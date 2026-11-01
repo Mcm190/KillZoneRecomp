@@ -12,6 +12,8 @@
 #include <pdh.h>
 #include <pdhmsg.h>
 #include <psapi.h>
+#else
+#include "gow3_process_memory.h" // Linux readings (TheRhysWyrill)
 #endif
 
 namespace Gow3PerfStats {
@@ -119,9 +121,22 @@ void Run(const Vulkan::Instance* instance) {
 }
 #else
 void Run(const Vulkan::Instance* instance) {
+    constexpr double GiB = 1024.0 * 1024.0 * 1024.0;
     while (true) {
         Sample s;
         s.gpu_name = std::string(instance->GetModelName());
+        const std::uint64_t ram_used = Gow3ProcessMemory::CurrentRssBytes();
+        if (ram_used) {
+            s.ram_used_gb = double(ram_used) / GiB;
+        }
+        const std::uint64_t ram_total = Gow3ProcessMemory::TotalRamBytes();
+        if (ram_total) {
+            s.ram_total_gb = double(ram_total) / GiB;
+        }
+        if (instance->CanReportMemoryUsage()) {
+            s.vram_used_gb = double(instance->GetDeviceMemoryUsage()) / GiB;
+            s.vram_total_gb = double(instance->GetDeviceMemoryBudgetNow()) / GiB;
+        }
         {
             std::scoped_lock lock{mutex};
             latest = std::move(s);
