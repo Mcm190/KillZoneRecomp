@@ -54,7 +54,9 @@ OWL_AUTHOR = 'Buser'  # the OWL launcher and fork
 # itself, so OWL must not check for or apply updates then.
 RECOMPLAUNCHER = os.environ.get('RECOMPLAUNCHER') == '1'
 BIG_PICTURE = RECOMPLAUNCHER and os.environ.get('RECOMPLAUNCHER_MODE') == 'bigpicture'
-UPDATES_ENABLED = not RECOMPLAUNCHER  # OWL releases only (kzsf_update.REPO = buser2/killzone-shadowfall-owl)
+# OWL releases only (kzsf_update.REPO = buser2/killzone-shadowfall-owl). They are Windows zips:
+# installing one would replace a Linux build, so Linux and Steam Deck builds update by hand (darokk).
+UPDATES_ENABLED = WINDOWS and not RECOMPLAUNCHER
 TITLE_ID = 'CUSA00190'
 # Other releases of the game players run (their languages), accepted untested: the port was built and
 # tested on CUSA00190. Every one must be at version 01.81.
