@@ -258,6 +258,12 @@ TEXTS = {
         'trophy_popups': 'Aviso al ganar un trofeo',
         'menu_combo': 'Botones que abren el menú del port',
         'menu_combos': ['R3 + L2', 'L3 + R3', 'Share + Options', 'Ninguno (solo Insert)'],
+        'pad_swipes': 'Deslizar del touchpad sin touchpad (órdenes del OWL)',
+        'pad_swipes_modes': ['No', 'L1 + cruceta', 'R1 + cruceta', 'L3 + cruceta'],
+        'pad_swipes_help': 'Para mandos sin touchpad (Xbox, Switch Pro, genéricos) y para el teclado: mantené el botón elegido '
+                           'y apretá una dirección de la cruceta para deslizar hacia ese lado (con L1 abrís las órdenes del OWL; '
+                           'en el teclado: 1 + flechas). Los mandos DualShock / DualSense no cambian. Si asignás tus propios '
+                           'deslizamientos más arriba, se usan esos.',
         'quick_menu_help': 'Mantenerlo apretado ~1 segundo abre Continuar / Ajustes / Salir del juego desde el '
                            'mando; un toque corto sigue funcionando como siempre (touchpad). Consejos: al empezar, '
                            'un aviso breve de cómo usar el dron OWL con teclado (Supr + mouse) y del menú rápido.',
@@ -588,6 +594,12 @@ TEXTS = {
         'trophy_popups': 'Trophy pop-ups',
         'menu_combo': 'Buttons that open the port menu',
         'menu_combos': ['R3 + L2', 'L3 + R3', 'Share + Options', 'None (Insert only)'],
+        'pad_swipes': 'Touchpad swipes without a touchpad (OWL commands)',
+        'pad_swipes_modes': ['Off', 'L1 + D-pad', 'R1 + D-pad', 'L3 + D-pad'],
+        'pad_swipes_help': 'For pads without a touchpad (Xbox, Switch Pro, generic) and for the keyboard: hold the chosen '
+                           'button and press a D-pad direction to swipe that way (L1 opens the OWL commands; on the keyboard: '
+                           '1 + arrow keys). DualShock / DualSense pads do not change. If you bind your own swipes above, '
+                           'those are used instead.',
         'quick_menu_help': 'Holding it about a second opens Resume / Settings / Exit game from the controller; '
                            'a short press still works as usual (touchpad). Tips: a short note at startup on '
                            'using the OWL drone with the keyboard (Delete + mouse) and the quick menu.',
@@ -1174,7 +1186,7 @@ LAUNCHER_DEFAULTS = {'game_dir': '', 'update_dir': '', 'dlc_dirs': [], 'language
                      'pad_look_ramp': True, 'pad_aim_assist': True, 'pad_ads': 100, 'pad_sprint_turn': 100,
                      'light_strip': 'game', 'light_strip_color': '200,30,20',
                      'pad_speaker': 100, 'music_volume': 100, 'sound_output': 'auto', 'fov': 100, 'quick_menu': True, 'quick_menu_hint': True,
-                     'owl_menu': True, 'third_person': False, 'trophy_popups': True, 'menu_combo': 0, 'prompt_style': 0, 'upscale_quality': 'native', 'game_language': 'auto',
+                     'owl_menu': True, 'third_person': False, 'trophy_popups': True, 'menu_combo': 0, 'pad_swipes': 1, 'prompt_style': 0, 'upscale_quality': 'native', 'game_language': 'auto',
                      'graphics_preset': 'custom', 'overlays_off': False, 'launcher_browser': False,
                      'frame_gen_multiplier': '2',
                      'cache_dir': '', 'save_dir': '',  # kzsf_paths: where the shader cache / the saves live ('' = default)
@@ -1466,6 +1478,7 @@ SHARED_SETTINGS = {
     'third_person': (bool, lambda v: '1' if v else '0'),  # experimental camera (src/thirdperson_hook.h)
     'trophy_popups': (bool, lambda v: '1' if v else '0'),
     'menu_combo': (int, lambda v: str(max(0, min(3, int(v))))),
+    'pad_swipes': (int, lambda v: str(max(0, min(3, int(v))))),
     'prompt_style': (int, lambda v: str(int(v))),
     # Quality mode: the in-game menu switches it live between reduced modes, or for the next start.
     'upscale_quality': (str, lambda v: v if v in UPSCALE_QUALITIES else 'native'),

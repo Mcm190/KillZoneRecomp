@@ -420,6 +420,7 @@ extern "C" void gow3gpu_input_settings(Gow3InputSettings* out) {
     out->pad_aim_assist = s.pad_aim_assist.load(std::memory_order_relaxed) ? 1 : 0;
     out->pad_ads = float(s.pad_ads.load(std::memory_order_relaxed)) / 100.0f;
     out->pad_sprint_turn = s.pad_sprint_turn.load(std::memory_order_relaxed);
+    out->pad_swipes = s.pad_swipes.load(std::memory_order_relaxed);
 }
 
 extern "C" void gow3gpu_button_maps(char* keys, uint64_t keys_size, char* pad, uint64_t pad_size) {

@@ -697,6 +697,10 @@ void ControllerTab() {
         static const char* const combo_labels[] = {"R3 + L2", "L3 + R3", "Share + Options", "None (Insert only)"};
         ChoiceRow("Menu shortcut", s.menu_combo, combo_labels, nullptr, 4,
                   "Controller buttons that open this menu.");
+        static const char* const swipe_labels[] = {"Off", "L1 + D-pad", "R1 + D-pad", "L3 + D-pad"};
+        ChoiceRow("Swipes without a touchpad", s.pad_swipes, swipe_labels, nullptr, 4,
+                  "Pads without a touchpad and the keyboard: hold the button and press a D-pad direction "
+                  "(keyboard: 1 + arrow keys) to swipe for the OWL. DualShock / DualSense are not changed.");
         CheckRow("Tips at startup", s.quick_menu_hint,
                  "A short note when the game starts: the OWL (hold Delete and move the mouse) and the quick menu.");
         ImGui::EndTable();

@@ -279,6 +279,8 @@ void Set(Values& v, const std::string& key, const std::string& value) {
         v.owl_menu = i ? 1 : 0;
     } else if (key == "third_person") {
         v.third_person = i ? 1 : 0;
+    } else if (key == "pad_swipes") {
+        v.pad_swipes = value.empty() ? 1 : std::clamp(i, 0, 3);
     } else if (key == "motion_blur") {
         v.motion_blur = value.empty() || i != 0;
     } else if (key == "depth_of_field") {
@@ -395,6 +397,7 @@ void Load() {
         {"GOW3_GYRO_INVERT", "gyro_invert"},
         {"GOW3_QUICK_MENU_HINT", "quick_menu_hint"},  {"GOW3_MENU_COMBO", "menu_combo"},
         {"GOW3_OWL_MENU", "owl_menu"},                {"GOW3_THIRD_PERSON", "third_person"},
+        {"GOW3_PAD_SWIPES", "pad_swipes"},
         {"GOW3_MOTION_BLUR", "motion_blur"},          {"GOW3_DEPTH_OF_FIELD", "depth_of_field"},
         {"GOW3_BLOOM", "bloom"},                      {"GOW3_FILM_GRAIN", "film_grain"},
         {"GOW3_CAMERA_SHAKE", "camera_shake"},        {"GOW3_UPSCALE_QUALITY", "upscale_quality"},
@@ -697,11 +700,11 @@ std::string KnownText() {
     Appendf(file,
                  "mouse_sens=%.1f\nmouse_turn_boost=%d\nmouse_invert=%d\nfov=%d\npad_dead_zone=%d\n"
                  "pad_speaker=%d\nprompt_style=%d\nquick_menu=%d\nquick_menu_hint=%d\nmenu_combo=%d\n"
-                 "upscaling_from_menu=%d\ntrophy_popups=%d\n",
+                 "upscaling_from_menu=%d\ntrophy_popups=%d\npad_swipes=%d\n",
                  v.mouse_sens.load(), v.mouse_turn_boost.load(), int(v.mouse_invert.load()), v.fov.load(),
                  v.pad_dead_zone.load(), v.pad_speaker.load(), v.prompt_style.load(), int(v.quick_menu.load()),
                  int(v.quick_menu_hint.load()), v.menu_combo.load(), int(v.upscaling_from_menu.load()),
-                 int(v.trophy_popups.load()));
+                 int(v.trophy_popups.load()), v.pad_swipes.load());
     Appendf(file, "motion_blur=%d\ndepth_of_field=%d\nbloom=%d\nfilm_grain=%d\ncamera_shake=%d\n",
                  int(v.motion_blur.load()), int(v.depth_of_field.load()), int(v.bloom.load()),
                  int(v.film_grain.load()), int(v.camera_shake.load()));

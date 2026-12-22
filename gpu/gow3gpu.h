@@ -70,6 +70,7 @@ typedef struct {
     int pad_aim_assist;
     float pad_ads;
     int pad_sprint_turn;
+    int pad_swipes;         /* OWL: swipes without a touchpad: 0 off, 1 L1+D-pad, 2 R1+D-pad, 3 L3+D-pad */
 } Gow3InputSettings;
 void gow3gpu_input_settings(Gow3InputSettings *out);
 /* OWL: the button bindings that differ from the defaults, as GOW3_KEY_MAP / GOW3_PAD_MAP (live:
