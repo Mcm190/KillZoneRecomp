@@ -1,9 +1,10 @@
 // SPDX-FileCopyrightText: Copyright 2026 OWL fork
 // SPDX-License-Identifier: GPL-2.0-or-later
-// gow3: what the shader warm-up costs in memory, and how much it may still take. Windows only.
+// gow3: what the shader warm-up costs in memory, and how much it may still take.
 //
 // Commit (private bytes plus the pagefile-backed guest section) is what runs out on a PC with
-// little RAM and a default page file; the working set is only what is resident now.
+// little RAM and a default page file; the working set is only what is resident now. Linux has no
+// such limit by default: its figures come from /proc (common/proc_memory.h says how they map).
 
 #pragma once
 
@@ -16,8 +17,16 @@
 #include "common/types.h"
 #include "video_core/renderer_vulkan/vk_warmup_files.h"
 
+#ifdef _WIN32
 #include <windows.h>
 #include <psapi.h>
+#else
+#include <fstream>
+#include <sstream>
+#include <string>
+
+#include "common/proc_memory.h"
+#endif
 
 namespace Vulkan::Warmup {
 
@@ -30,8 +39,32 @@ struct MemoryUse {
     u64 free_ram_mib = 0;
 };
 
+#ifndef _WIN32
+/// A small /proc file as text ("" when it cannot be read).
+inline std::string ReadProcText(const char* path) {
+    std::ifstream file(path);
+    std::ostringstream text;
+    text << file.rdbuf();
+    return text.str();
+}
+#endif
+
 inline MemoryUse CurrentMemoryUse() {
     MemoryUse out;
+#ifndef _WIN32
+    const std::string status = ReadProcText("/proc/self/status");
+    const std::string meminfo = ReadProcText("/proc/meminfo");
+    const bool strict = ReadProcText("/proc/sys/vm/overcommit_memory").rfind('2', 0) == 0;
+    const Common::ProcMemory::Figures f =
+        Common::ProcMemory::FromProc(status.c_str(), meminfo.c_str(), strict);
+    out.private_mib = f.private_mib;
+    out.peak_private_mib = f.peak_private_mib;
+    out.working_set_mib = f.working_set_mib;
+    out.peak_working_set_mib = f.peak_working_set_mib;
+    out.free_commit_mib = f.free_commit_mib;
+    out.free_ram_mib = f.free_ram_mib;
+    return out;
+#else
     PROCESS_MEMORY_COUNTERS_EX pmc{.cb = sizeof(pmc)};
     if (K32GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&pmc),
                                 sizeof(pmc))) {
@@ -46,6 +79,7 @@ inline MemoryUse CurrentMemoryUse() {
         out.free_ram_mib = status.ullAvailPhys >> 20;
     }
     return out;
+#endif
 }
 
 /// One log line: "Warm-up memory <phase>: private X MiB (peak Y), working set ..., free commit ...".

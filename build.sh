@@ -147,6 +147,11 @@ if [[ ${1:-} == --test ]]; then
     out/videodec-test tests/data/tiny.h264
     "$CC" -std=c11 -O2 -g -Wall -Wextra -Werror -pthread -I. -Isrc tests/test_services.c -o out/services-test
     out/services-test
+    # Linux port groundwork (owl-tools/research/LINUX-PORT-PLAN.md); also built by CMake on Windows.
+    "$CC" -std=c11 -O2 -g -Wall -Wextra -Werror -Isrc tests/test_owl_platform.c -o out/owl-platform-test
+    out/owl-platform-test
+    c++ -std=c++20 -O2 -g -Wall -Wextra -Werror -UNDEBUG -Igpu/shadps4 tests/test_proc_memory.cpp -o out/proc-memory-test
+    out/proc-memory-test
     "$CC" -std=c11 -O2 -g -Wall -Wextra -Werror -mbmi -mlzcnt -mmovbe -I. -Isrc tests/test_isa_emulate.c out/isa_emulate.o -o out/isa-emulate-test
     out/isa-emulate-test
     "$CC" -std=c11 -O2 -g -Wall -Wextra -Werror -c src/isa_rewrite.c -I. -Isrc -o out/isa_rewrite.o

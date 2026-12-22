@@ -37,6 +37,7 @@
 #include <sys/syscall.h>
 #include <sys/uio.h>
 #endif
+#include "owl_platform.h"
 
 typedef struct { uint64_t address, size, flags; } Segment;
 typedef struct { uint64_t target, kind, value, addend; } Reloc;
@@ -129,14 +130,8 @@ static ABI void guest_exit(void) { puts("Runtime: process finalizer callback rea
 static volatile uint8_t *cheat_flags[GOW3_CHEAT_COUNT];
 static uint64_t echo_site=UINT64_MAX, damage_site=UINT64_MAX, effects_site=UINT64_MAX;
 static int cheat_on(unsigned id) { return cheat_flags[id] && *cheat_flags[id]; }
-static int cheat_read(uintptr_t address, void *out, size_t size) {
-    SIZE_T got=0;
-    return ReadProcessMemory(GetCurrentProcess(),(const void *)address,out,size,&got) && got==size;
-}
-static int cheat_write(uintptr_t address, const void *in, size_t size) {
-    SIZE_T done=0;
-    return WriteProcessMemory(GetCurrentProcess(),(void *)address,in,size,&done) && done==size;
-}
+static int cheat_read(uintptr_t address, void *out, size_t size) { return owl_guest_read(address,out,size); }
+static int cheat_write(uintptr_t address, const void *in, size_t size) { return owl_guest_write(address,in,size); }
 /* The Tactical Echo int3: keeps an active scan going, then replays "mov r14,rdi". */
 static int echo_trap(CONTEXT *c, const void *address) {
     if (echo_site==UINT64_MAX || address!=image+echo_site) return 0;
@@ -1130,6 +1125,8 @@ static void music_volume_start(void) {
     if (!music_volume_slot) return;
     gow3gpu_music_volume_register(music_volume_slot, 0x213c);
     CloseHandle(CreateThread(NULL, 0, music_volume_thread, NULL, 0, NULL));
+#else
+    (void)music_volume_slot; /* the live setting needs the poll thread above (Linux port, step 3) */
 #endif
 }
 
@@ -1225,8 +1222,7 @@ static Gow3PromptMenu prompt_fresh_menu;
 static int prompt_read(uintptr_t address, void *out, size_t size) {
     if (address < 0x10000 || address > UINTPTR_MAX - size) return 0;
 #ifdef _WIN32
-    SIZE_T got = 0;
-    return ReadProcessMemory(GetCurrentProcess(), (const void *)address, out, size, &got) && got == size;
+    return owl_guest_read(address, out, size);
 #else
     extern uint64_t runtime_memory_clamp(uintptr_t, uint64_t);
     if (runtime_memory_clamp(address, size) != size) return 0;

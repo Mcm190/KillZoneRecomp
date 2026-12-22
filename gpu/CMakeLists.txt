@@ -49,6 +49,16 @@ elseif (GOW3_PGO STREQUAL "use")
     add_compile_options(-fprofile-use=${GOW3_PGO_DIR} -fprofile-partial-training
                         -fprofile-correction -Wno-missing-profile -Wno-coverage-mismatch)
 endif()
+# OWL Linux port (owl-tools/research/LINUX-PORT-PLAN.md): groundwork only, no OWL Linux build yet.
+# On Linux the GPU library is shared and build.sh links gow3-probe itself; the Windows-only parts
+# stay out by #ifdef (DLSS bridge DLL, the loader's int3 hooks, the WebView2 launcher window).
+option(OWL_LINUX_CMAKE_PROBE "Linux: build gow3-probe and its tests with CMake, as on Windows (not written yet)" OFF)
+if (NOT WIN32)
+    message(STATUS "OWL on Linux: DLSS off (Windows NGX bridge); FSR 3.1 and FSR 4 run on Vulkan")
+    if (OWL_LINUX_CMAKE_PROBE)
+        message(FATAL_ERROR "OWL_LINUX_CMAKE_PROBE is a stub (LINUX-PORT-PLAN.md step 1): use build.sh")
+    endif()
+endif()
 
 find_package(Vulkan REQUIRED)
 find_package(fmt REQUIRED)
@@ -397,6 +407,15 @@ add_executable(host-memory-test EXCLUDE_FROM_ALL ../tests/test_host_memory.cpp
     shadps4/video_core/renderer_vulkan/vk_host_memory.cpp)
 target_compile_options(host-memory-test PRIVATE -UNDEBUG -Wall -Wextra -Werror)
 target_include_directories(host-memory-test PRIVATE shadps4)
+# Linux port groundwork (owl-tools/research/LINUX-PORT-PLAN.md): the /proc memory figures of the
+# warm-up and the loader's guest memory access, tested on every platform.
+add_executable(proc-memory-test EXCLUDE_FROM_ALL ../tests/test_proc_memory.cpp)
+target_compile_options(proc-memory-test PRIVATE -UNDEBUG -Wall -Wextra -Werror)
+target_include_directories(proc-memory-test PRIVATE shadps4)
+add_executable(owl-platform-test EXCLUDE_FROM_ALL ../tests/test_owl_platform.c)
+set_target_properties(owl-platform-test PROPERTIES C_STANDARD 11 C_EXTENSIONS OFF)
+target_compile_options(owl-platform-test PRIVATE -Wall -Wextra -Werror)
+target_include_directories(owl-platform-test PRIVATE ../src)
 add_executable(no-msaa-test EXCLUDE_FROM_ALL ../tests/test_no_msaa.cpp
     shadps4/video_core/amdgpu/pixel_format.cpp)
 target_compile_options(no-msaa-test PRIVATE -UNDEBUG)
