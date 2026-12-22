@@ -18,6 +18,12 @@ if [[ -n ${APPIMAGE:-} ]]; then
     base=$(dirname -- "$(readlink -f -- "$APPIMAGE")")
 fi
 
+# RecompLauncher installs: its per-game data folder holds settings, saves and logs (the mapping
+# HilistonGit's Steam Deck AppRun uses).
+if [[ -n ${RECOMPLAUNCHER_DATA:-} && -z ${KZSF_USER_DIR:-} ]]; then
+    KZSF_USER_DIR=$RECOMPLAUNCHER_DATA
+fi
+
 if [[ -n ${KZSF_USER_DIR:-} ]]; then
     data=$KZSF_USER_DIR
 elif [[ -n ${KZSF_DATA_DIR:-} ]]; then

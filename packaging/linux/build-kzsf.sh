@@ -92,6 +92,7 @@ cp -r "out/kzsf-pyi-dist/$name/." "$share/"
 find "$share" -name __pycache__ -prune -exec rm -r {} +
 
 install -m755 packaging/linux/kzsf/AppRun "$appdir/AppRun"
+install -m644 packaging/linux/kzsf/recomplauncher.json "$appdir/recomplauncher.json"
 install -m644 packaging/linux/kzsf/kzsf.desktop "$appdir/killzone-shadowfall.desktop"
 install -m644 launcher/kzsf.png "$appdir/killzone-shadowfall.png"
 ln -sf killzone-shadowfall.png "$appdir/.DirIcon"
