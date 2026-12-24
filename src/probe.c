@@ -1315,10 +1315,10 @@ static void install_ultrawide(Segment *segments, uint64_t count, uint64_t size) 
 }
 
 /* Sun shadow quality (src/shadow_quality_hook.h): launcher "Shadow quality" (settings.ini
- * shadow_quality, env GOW3_SHADOW_QUALITY). Standard (the default) installs nothing. High / Ultra
- * make the four 1536 sun shadow maps 2048 / 3072 and set the sun cascades' own size records to the
- * same side. GOW3_SHADOW_DATA=0 leaves the records at 1536 (the 2026-12-10 test: misplaced
- * shadows), GOW3_SHADOW_LOG=1 prints the records the stub sees every 5 seconds. */
+ * shadow_quality, env GOW3_SHADOW_QUALITY). Standard (the default) installs nothing. High / Ultra /
+ * Max make the 1536 sun shadow maps 2048 / 3072 / 4096. GOW3_SHADOW_DATA=1 also installs the cascade
+ * record stub (it never writes: the records are not 1536, see the header), GOW3_SHADOW_LOG=1 prints
+ * what that stub sees every 5 seconds. */
 #ifdef _WIN32
 static Gow3ShadowCell *shadow_cell;
 static DWORD WINAPI shadow_log_thread(void *unused) {
@@ -1361,7 +1361,7 @@ static void install_shadow_quality(Segment *segments, uint64_t count, uint64_t s
         }
     }
     const char *data = getenv("GOW3_SHADOW_DATA");
-    const int records = !(data && data[0] == '0');
+    const int records = data && data[0] == '1';
     if (records) {
         const uint64_t at = gow3_signature_find(image, size, &gow3_shadow_cascade_site);
         if (at == UINT64_MAX || !mapped(segments, count, at, GOW3_SHADOW_CASCADE_LENGTH)) {
@@ -1390,10 +1390,10 @@ static void install_shadow_quality(Segment *segments, uint64_t count, uint64_t s
 #endif
     }
     for (unsigned i = 0; i < 1 + GOW3_SHADOW_WIDTH_SITES; ++i) gow3_shadow_write_size(image + sites[i], side);
-    printf("Shadow quality: %s, sun shadow maps %ux%u (4 maps, %u MiB, +%u MiB)%s\n",
+    printf("Shadow quality: %s, sun shadow maps %ux%u (2 images, %u MiB, +%u MiB)%s\n",
            gow3_shadow_quality_name(quality), side, side, gow3_shadow_maps_mib(side),
            gow3_shadow_maps_mib(side) - gow3_shadow_maps_mib(GOW3_SHADOW_NATIVE_SIZE),
-           records ? ", cascade records follow" : ", cascade records left at 1536 (GOW3_SHADOW_DATA=0)");
+           records ? ", cascade record stub on (GOW3_SHADOW_DATA=1)" : "");
 }
 
 /* Native PC button prompts (src/prompt_hook.h): for each icon set (keyboard and mouse, Xbox,

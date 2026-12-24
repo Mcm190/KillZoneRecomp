@@ -187,10 +187,10 @@ TEXTS = {
         'shadow_quality': 'Calidad de sombras (experimental)',
         'shadow_labels': ['Estándar (1536, como en PS4)', 'Alta (2048)', 'Ultra (3072)', 'Máxima (4096)'],
         'shadow_quality_help': 'Mapas de sombra del sol más grandes: bordes de sombra más nítidos. Memoria de '
-                               'video extra: Alta unos 28 MB, Ultra unos 108 MB, Máxima unos 220 MB, y más '
+                               'video extra: Alta unos 14 MB, Ultra unos 54 MB, Máxima unos 110 MB, y más '
                                'trabajo de GPU para las sombras. Experimental: si ves sombras corridas o que '
                                'faltan, volvé a Estándar. Con 4 GB o menos (o el modo de poca VRAM) queda en '
-                               'Estándar; con 6 GB, como mucho Alta. Se aplica al iniciar.',
+                               'Estándar; con 6 GB, como mucho Ultra. Se aplica al iniciar.',
         'sharpen': 'Nitidez (RCAS)', 'show_fps': 'Mostrar FPS en pantalla',
         'fsr1': 'Escalado FSR 1',
         'fsr1_help': 'Para pantallas de más de 1080p (1440p, 4K): imagen más nítida que el estirado normal. '
@@ -519,9 +519,9 @@ TEXTS = {
         'shadow_quality': 'Shadow quality (experimental)',
         'shadow_labels': ['Standard (1536, as on PS4)', 'High (2048)', 'Ultra (3072)', 'Max (4096)'],
         'shadow_quality_help': 'Bigger sun shadow maps: sharper shadow edges. Extra video memory: High about '
-                               '28 MB, Ultra about 108 MB, Max about 220 MB, and more GPU work for shadows. '
+                               '14 MB, Ultra about 54 MB, Max about 110 MB, and more GPU work for shadows. '
                                'Experimental: if shadows look shifted or go missing, go back to Standard. With '
-                               '4 GB or less (or Low VRAM mode) it stays Standard; with 6 GB, High at most. '
+                               '4 GB or less (or Low VRAM mode) it stays Standard; with 6 GB, Ultra at most. '
                                'Applied at start.',
         'sharpen': 'Sharpening (RCAS)', 'show_fps': 'Show FPS on screen',
         'fsr1': 'FSR 1 upscaling',

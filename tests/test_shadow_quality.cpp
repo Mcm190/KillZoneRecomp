@@ -68,7 +68,8 @@ int main() {
     assert(gow3_shadow_quality_cap(GOW3_SHADOW_MAX, 1, 0) == GOW3_SHADOW_STANDARD);
     assert(gow3_shadow_quality_cap(GOW3_SHADOW_HIGH, -1, 4096) == GOW3_SHADOW_STANDARD);
     assert(gow3_shadow_quality_cap(GOW3_SHADOW_HIGH, 0, 3072) == GOW3_SHADOW_STANDARD);
-    assert(gow3_shadow_quality_cap(GOW3_SHADOW_MAX, -1, 6144) == GOW3_SHADOW_HIGH);
+    assert(gow3_shadow_quality_cap(GOW3_SHADOW_MAX, -1, 6144) == GOW3_SHADOW_ULTRA);
+    assert(gow3_shadow_quality_cap(GOW3_SHADOW_ULTRA, -1, 6144) == GOW3_SHADOW_ULTRA);
     assert(gow3_shadow_quality_cap(GOW3_SHADOW_HIGH, -1, 6144) == GOW3_SHADOW_HIGH);
     assert(gow3_shadow_quality_cap(GOW3_SHADOW_MAX, 0, 8192) == GOW3_SHADOW_MAX);
     assert(gow3_shadow_quality_parse("standard") == 0 && gow3_shadow_quality_parse("High") == 1 &&
@@ -76,8 +77,9 @@ int main() {
            gow3_shadow_quality_parse("2") == 2 && gow3_shadow_quality_parse("4096") == 3 &&
            gow3_shadow_quality_parse("MAX") == 3 && gow3_shadow_quality_parse("8192") == -1 &&
            gow3_shadow_quality_parse("") == -1 && gow3_shadow_quality_parse(nullptr) == -1);
-    assert(gow3_shadow_maps_mib(1536) == 36 && gow3_shadow_maps_mib(2048) == 64 && gow3_shadow_maps_mib(3072) == 144 &&
-           gow3_shadow_maps_mib(4096) == 256);
+    // Two host images (measured 2026-12-24: two D32Sfloat images of the side at every level).
+    assert(gow3_shadow_maps_mib(1536) == 18 && gow3_shadow_maps_mib(2048) == 32 && gow3_shadow_maps_mib(3072) == 72 &&
+           gow3_shadow_maps_mib(4096) == 128);
 
     // The five size sites, found once each in a synthetic image, hold 1536 at their offset; the
     // writer changes 1536 only.

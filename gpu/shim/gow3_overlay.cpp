@@ -1901,7 +1901,7 @@ std::vector<OwlOption> OwlSteps(double lo, double hi, double step, int decimals,
 // Shadow quality levels and the card memory each needs: the same limits as launcher/data/vram_tiers.json
 // ("shadow_quality" min_mb) and src/shadow_quality_hook.h. card_mb 0: unknown, nothing is held back.
 int OwlShadowNeedMb(const std::string& level) {
-    return level == "high" ? 5000 : level == "ultra" || level == "max" ? 7500 : 0;
+    return level == "high" ? 4500 : level == "ultra" ? 6000 : level == "max" ? 7500 : 0;
 }
 
 // The highest level up to `level` that a card with `card_mb` takes; Low VRAM mode forced on keeps standard.

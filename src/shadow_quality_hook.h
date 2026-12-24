@@ -11,27 +11,29 @@
  * The scene renderer's target table (built in 0x50a950, the function the scene size reaches through
  * 0x50a670) holds every render target as a 0x3c-byte descriptor: width, height, ..., format, ...,
  * alias index. Four of them are the 1536x1536 depth maps (format 0x31) the sun cascades draw into
- * (the 2:2 captures show two of them in use, 9 MiB apart); each is followed by 1024 / 512 / 256 ones
- * (spot lights). Their widths are four "mov dword [rbp-X],0x600" stores and their heights one
+ * (three of them share one alias, so the host makes two images: the 2026-12-24 GOW3_SHADOW_LOG run
+ * at 2:2 shows exactly two D32Sfloat 1536x1536 images at Standard and two 3072x3072 at Ultra, plus
+ * 512x512 ones for spot lights); each is followed by 1024 / 512 / 256 ones (spot lights). Their widths are four "mov dword [rbp-X],0x600" stores and their heights one
  * "movabs rax,0xffffffff00000600" (height 1536 | next field -1) that all four store.
  *
- * The bigger map alone is not enough (tried 2026-12-10: shadows misplaced, the error changing with
- * the size): each sun cascade's settings record (0x24 bytes at SunLight resource + 0xcc + 0x24 * i,
- * i < 5; +0x4 = its ShadowMapSize, 1536 in the game data) still sizes the cascade. The cascade setup
- * at 0x504b93 loads the SunLight resource into r13 before it reads those records (0x504c27), so a
- * stub there sets every record still at 1536 to the new size (idempotent, every frame; the first
- * frame after a level load may still use 1536).
+ * Each sun cascade's settings record (0x24 bytes at SunLight resource + 0xcc + 0x24 * i, i < 5) has
+ * a size field at +0x4 that the 2026-12-10 notes took for the map size. It is not: in game it reads
+ * 2048/2048/2048/1024/1024 at every level while the maps are 1536, and the 2026-12-24 A/B shows the
+ * shadows in place at 3072 and 4096 with the records untouched. The optional stub at 0x504b93 (it
+ * would set records still at 1536 to the new size) therefore never writes anything; it is off unless
+ * GOW3_SHADOW_DATA=1.
  *
  * The resolve shader (ps 566b9758) reads the map size at run time (image_get_resinfo, then
  * uv * size, floor, / size for the 2x2 compare gathers), so its PCF follows the map. Nothing in the
  * code holds 1536.0f or 1/1536, and none of the 20090 cached shaders holds 1536 (int or float).
  *
- * The top level is 4096 (Max): the far shadow map the game already draws is 4096, Vulkan
- * guarantees 4096 as maxImageDimension2D on every device, and the four maps then take 256 MiB
- * (+220), which the smallest "Scene memory" patch covers. 8192 would be 1 GiB for the four. */
+ * The top level is 4096 (Max): Vulkan guarantees 4096 as maxImageDimension2D on every device, and
+ * the two images then take 128 MiB (+110 over Standard), which the smallest "Scene memory" patch
+ * covers. 8192 would be 512 MiB for the two and a 16x shadow pass. */
 
 enum { GOW3_SHADOW_STANDARD = 0, GOW3_SHADOW_HIGH = 1, GOW3_SHADOW_ULTRA = 2, GOW3_SHADOW_MAX = 3 };
-enum { GOW3_SHADOW_NATIVE_SIZE = 1536, GOW3_SHADOW_CASCADES = 5, GOW3_SHADOW_WIDTH_SITES = 4 };
+enum { GOW3_SHADOW_NATIVE_SIZE = 1536, GOW3_SHADOW_CASCADES = 5, GOW3_SHADOW_WIDTH_SITES = 4,
+       GOW3_SHADOW_IMAGES = 2 /* host images: three of the four targets share one alias */ };
 
 /* The map side of a quality level; anything unknown is the game's own 1536. */
 static inline uint32_t gow3_shadow_map_size(int quality) {
@@ -47,11 +49,11 @@ static inline const char *gow3_shadow_quality_name(int quality) {
 
 /* The highest level a video memory budget allows (launcher/data/vram_tiers.json and
  * scripts/shadow_options.py use the same limits): Low VRAM mode (forced on, or a budget of 3 GB or
- * less) and budgets up to 4 GB keep standard, up to 6 GB at most high. low_vram: GOW3_LOW_VRAM_MODE
+ * less) and budgets up to 4 GB keep standard, up to 6 GB at most ultra. low_vram: GOW3_LOW_VRAM_MODE
  * (1 on, 0 off, -1 Auto); budget_mb: GOW3_VRAM_BUDGET_MB, 0 = Auto (no limit known here). */
 static inline int gow3_shadow_quality_cap(int quality, int low_vram, uint32_t budget_mb) {
     if (low_vram == 1 || (budget_mb && budget_mb <= 4096)) return GOW3_SHADOW_STANDARD;
-    if (budget_mb && budget_mb <= 6144 && quality > GOW3_SHADOW_HIGH) return GOW3_SHADOW_HIGH;
+    if (budget_mb && budget_mb <= 6144 && quality > GOW3_SHADOW_ULTRA) return GOW3_SHADOW_ULTRA;
     return quality;
 }
 
@@ -72,9 +74,9 @@ static inline int gow3_shadow_quality_parse(const char *text) {
     return -1;
 }
 
-/* Video memory of the four maps (D32, 4 bytes a texel), in MiB. */
+/* Video memory of the sun shadow maps (two D32 images, 4 bytes a texel), in MiB. */
 static inline uint32_t gow3_shadow_maps_mib(uint32_t side) {
-    return (uint32_t)(((uint64_t)side * side * 4u * GOW3_SHADOW_WIDTH_SITES) >> 20);
+    return (uint32_t)(((uint64_t)side * side * 4u * GOW3_SHADOW_IMAGES) >> 20);
 }
 
 /* movabs rax,0xffffffff00000600 (the height of all four) and the four width stores. at: the

@@ -34,17 +34,18 @@ class LevelTests(unittest.TestCase):
             self.assertEqual(so.level(text), name, text)
 
     def test_memory(self):
-        self.assertEqual(so.maps_mib('standard'), 36)
-        self.assertEqual(so.maps_mib('high'), 64)
-        self.assertEqual(so.maps_mib('ultra'), 144)
-        self.assertEqual(so.maps_mib('max'), 256)
-        self.assertEqual([so.extra_mib(name) for name in so.LEVELS], [0, 28, 108, 220])
+        # Two host images (measured in game 2026-12-24: two D32Sfloat images of the side).
+        self.assertEqual(so.maps_mib('standard'), 18)
+        self.assertEqual(so.maps_mib('high'), 32)
+        self.assertEqual(so.maps_mib('ultra'), 72)
+        self.assertEqual(so.maps_mib('max'), 128)
+        self.assertEqual([so.extra_mib(name) for name in so.LEVELS], [0, 14, 54, 110])
 
     def test_lowered_with_little_video_memory(self):
         self.assertEqual(so.effective('ultra'), ('ultra', ''))
         self.assertEqual(so.effective('ultra', '8192'), ('ultra', ''))
-        self.assertEqual(so.effective('ultra', '6144')[0], 'high')
-        self.assertEqual(so.effective('max', '6144')[0], 'high')
+        self.assertEqual(so.effective('ultra', '6144'), ('ultra', ''))
+        self.assertEqual(so.effective('max', '6144')[0], 'ultra')
         self.assertEqual(so.effective('max', '8192'), ('max', ''))
         self.assertEqual(so.effective('max', None, '1'), ('standard', 'Low VRAM mode'))
         self.assertEqual(so.effective('high', '6144'), ('high', ''))
@@ -103,20 +104,21 @@ class GameSideTests(unittest.TestCase):
         self.assertIn('GOW3_SHADOW_NATIVE_SIZE = 1536', hook)
         # The game's memory cap: the same budgets as shadow_options.effective.
         self.assertIn(f'budget_mb <= {so.STANDARD_UP_TO_MB})) return GOW3_SHADOW_STANDARD', hook)
-        self.assertIn(f'budget_mb <= {so.HIGH_UP_TO_MB} && quality > GOW3_SHADOW_HIGH', hook)
+        self.assertIn(f'budget_mb <= {so.ULTRA_UP_TO_MB} && quality > GOW3_SHADOW_ULTRA', hook)
+        self.assertIn('GOW3_SHADOW_IMAGES = 2', hook)
         settings = (ROOT / 'gpu' / 'shim' / 'gow3_settings.cpp').read_text(encoding='utf-8')
         self.assertIn('{"standard", "high", "ultra", "max"}', settings)
 
     def test_in_game_page_uses_the_launcher_limits(self):
         overlay = (ROOT / 'gpu' / 'shim' / 'gow3_overlay.cpp').read_text(encoding='utf-8')
         self.assertIn('setting("shadow_quality", "standard"', overlay)
-        need = re.search(r'return level == "high" \? (\d+) : level == "ultra" \|\| level == "max" \? (\d+) : 0;',
+        need = re.search(r'return level == "high" \? (\d+) : level == "ultra" \? (\d+) : level == "max" \? (\d+) : 0;',
                          overlay)
         table = json.loads((ROOT / 'launcher' / 'data' / 'vram_tiers.json').read_text(encoding='utf-8'))
         limits = table['options']['shadow_quality']
         self.assertEqual(int(need.group(1)), limits['high']['min_mb'])
         self.assertEqual(int(need.group(2)), limits['ultra']['min_mb'])
-        self.assertEqual(int(need.group(2)), limits['max']['min_mb'])
+        self.assertEqual(int(need.group(3)), limits['max']['min_mb'])
         # In-game presets set the same levels as the launcher's.
         rows = re.findall(r'\{"(low|medium|high|ultra)", "\w+", "\d+", "\d+", "(\w+)"\}', overlay)
         self.assertEqual(dict(rows), {k: v['shadow_quality'] for k, v in core.PRESET_VALUES.items()})
@@ -150,11 +152,12 @@ class LauncherTests(unittest.TestCase):
                          {'low': 'standard', 'medium': 'standard', 'high': 'high', 'ultra': 'ultra'})
         self.assertIn('shadow_quality', core.PRESET_KEYS)
         self.assertEqual(core.apply_preset('ultra', {}, ('RTX 4090', 24564))[0]['shadow_quality'], 'ultra')
-        self.assertEqual(core.apply_preset('ultra', {}, ('GTX 1060', 6144))[0]['shadow_quality'], 'high')
+        self.assertEqual(core.apply_preset('ultra', {}, ('GTX 1060', 6144))[0]['shadow_quality'], 'ultra')
+        self.assertEqual(core.apply_preset('ultra', {}, ('GTX 1650 Super', 4096 + 1024))[0]['shadow_quality'], 'high')
         self.assertEqual(core.apply_preset('high', {}, ('GTX 970', 4096))[0]['shadow_quality'], 'standard')
         self.assertEqual(core.apply_preset('ultra', {}, ('?', 0))[0]['shadow_quality'], 'ultra')
         self.assertEqual(core.preset_shadow_quality('max', 8192), 'max')
-        self.assertEqual(core.preset_shadow_quality('max', 7000), 'high')
+        self.assertEqual(core.preset_shadow_quality('max', 7000), 'ultra')
 
     def test_picking_a_preset_writes_it_and_a_hand_change_makes_custom(self):
         api = kzsf_web.Api(core)
@@ -179,9 +182,8 @@ class LauncherTests(unittest.TestCase):
             texts = core.TEXTS[lang]
             self.assertIn('experimental', texts['shadow_quality'])
             self.assertEqual(len(texts['shadow_labels']), len(core.SHADOW_QUALITIES))
-            self.assertIn('28', texts['shadow_quality_help'])
-            self.assertIn('108', texts['shadow_quality_help'])
-            self.assertIn('220', texts['shadow_quality_help'])
+            for name in core.SHADOW_QUALITIES[1:]:  # the measured extra of every level, in both languages
+                self.assertIn(f' {so.extra_mib(name)} MB', texts['shadow_quality_help'], name)
         self.assertNotEqual(core.TEXTS['en']['shadow_quality_help'], core.TEXTS['es']['shadow_quality_help'])
 
     def test_on_the_display_page_with_video_memory_limits(self):
@@ -208,8 +210,8 @@ class LauncherTests(unittest.TestCase):
         limits = table['options']['shadow_quality']
         self.assertEqual(limits['standard']['min_mb'], 0)
         self.assertGreater(limits['high']['min_mb'], so.STANDARD_UP_TO_MB)
-        self.assertGreater(limits['ultra']['min_mb'], so.HIGH_UP_TO_MB)
-        self.assertGreater(limits['max']['min_mb'], so.HIGH_UP_TO_MB)
+        self.assertGreater(limits['ultra']['min_mb'], so.STANDARD_UP_TO_MB)
+        self.assertGreater(limits['max']['min_mb'], so.ULTRA_UP_TO_MB)
 
 
 if __name__ == '__main__':

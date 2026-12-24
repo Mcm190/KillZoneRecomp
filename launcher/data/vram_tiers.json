@@ -12,7 +12,7 @@
     "below that number. An option not listed here is never greyed. Delete a line to lift a limit.",
     "Integrated GPUs (Steam Deck, laptop APUs) share the system's memory: the launcher does not grey anything",
     "there unless the player picks a budget by hand.",
-    "2026-12-24: shadow_quality (OWL 1.4 sun shadow maps, owl-tools/research/SHADOWS-1.4.md): High +28 MiB, Ultra +108 MiB, Max +220 MiB,",
+    "2026-12-24: shadow_quality (OWL 1.4 sun shadow maps, owl-tools/research/SHADOWS-1.4.md): High +14 MiB, Ultra +54 MiB, Max +110 MiB (measured: two images),",
     "starting values, not measured on small cards; run.py also keeps budgets of 4 GB and less at standard."
   ],
   "version": 1,
@@ -63,9 +63,9 @@
     },
     "shadow_quality": {
       "standard": {"min_mb": 0},
-      "high":     {"min_mb": 5000},
-      "ultra":    {"min_mb": 7500},
-      "max":      {"min_mb": 7500, "warn_mb": 12000}
+      "high":     {"min_mb": 4500},
+      "ultra":    {"min_mb": 6000},
+      "max":      {"min_mb": 7500}
     }
   }
 }
