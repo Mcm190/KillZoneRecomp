@@ -17,6 +17,14 @@ static int fake_read(uintptr_t address, void *out, size_t size) {
 }
 static void put64(uintptr_t at, uint64_t v) { memcpy((void *)at, &v, 8); }
 static void put32(uintptr_t at, uint32_t v) { memcpy((void *)at, &v, 4); }
+/* A Decima String at `at` ({refcount, hash, length at +8, characters at +0x10}); returns `at`. */
+static uintptr_t put_string(uintptr_t at, const char *text) {
+    put32(at, 1);
+    put32(at + 4, 0x1234abcd);
+    put32(at + 8, (uint32_t)strlen(text));
+    strcpy((char *)(at + 0x10), text);
+    return at;
+}
 
 /* Builds: ejector (heap) -> resource (heap) whose vtable (image) has an RTTI getter (image) pointing
  * at a descriptor (image) with the class name at +name_at; WeaponId; AmmoResource; ammo state. */
@@ -39,7 +47,7 @@ static uintptr_t build(const char *class_name, unsigned name_at, const char *wea
     put64(ejector + OWL_EJECTOR_AMMO, ammo);
     put64(ejector + OWL_EJECTOR_OWNER, BASE + 0x6048);
     put64(resource, vt_res);
-    if (weapon_id) { strcpy((char *)id_text, weapon_id); put64(resource + OWL_RES_WEAPON_ID, id_text); }
+    if (weapon_id) put64(resource + OWL_RES_WEAPON_ID, put_string(id_text, weapon_id));
     put32(resource + OWL_RES_AMMO_PER_SHOT, 1);
     memcpy((void *)(resource + OWL_RES_CHARGE_TIME), &charge, 4);
     put64(resource + OWL_RES_AMMO_RESOURCE, ammo_res);
@@ -48,6 +56,10 @@ static uintptr_t build(const char *class_name, unsigned name_at, const char *wea
     put32(ammo + OWL_AMMO_MAGAZINE, (uint32_t)magazine);
     put32(ammo + OWL_AMMO_RESERVE, (uint32_t)reserve);
     return ejector;
+}
+/* Names the AmmoResource of the last build() (its Name String in the base-class slot `slot`). */
+static void name_ammo(unsigned slot, const char *name) {
+    put64(BASE + 0x5000 + slot, put_string(BASE + 0x5800, name));
 }
 
 static void effects(void) {
@@ -207,6 +219,120 @@ static void weapons(void) {
     /* The signature fits the matcher (64 bytes at most) and starts at "push rbp". */
     int pattern[GOW3_SIGNATURE_MAX];
     CHECK(gow3_signature_parse(owl_weapon_shot_site.pattern, pattern) == 64 && pattern[0] == 0x55 && owl_weapon_shot_site.at == 0);
+    /* 1.3 read the WeaponId String as a char pointer: its refcount and hash are no name. */
+    e = build("BulletEjectorResource", 0x18, "gun_sta11_smg", 30, 0.0f, 17, 90, 1);
+    CHECK(owl_weapon_info(e, BASE, IMAGE_SIZE, fake_read, &w) && !strcmp(w.weapon_id, "gun_sta11_smg"));
+    CHECK(owl_weapon_class(&w, 2) == OWL_WEAPON_SMG);
+    char text[16];
+    CHECK(!owl_read_text(BASE + 0x700, fake_read, text, sizeof(text)));
+}
+
+/* Every AmmoResource name of the 01.81 campaign and multiplayer weapon lumps, and its class. */
+static void names(void) {
+    static const struct { const char *name; int weapon; } table[] = {
+        {"AmmoResource_VSA_LSR44_AR", OWL_WEAPON_RIFLE}, {"AmmoResource_VSA_LSR44_AR_MP_High", OWL_WEAPON_RIFLE},
+        {"AmmoResource_HGH_StA47_AR", OWL_WEAPON_RIFLE}, {"AmmoResource_HGH_StA59B_AR", OWL_WEAPON_RIFLE},
+        {"AmmoResource_ISA_M82G_AR", OWL_WEAPON_RIFLE}, {"AmmoResource_ISA_M82_AR_MP_Low", OWL_WEAPON_RIFLE},
+        {"AmmoResource_VSA_M55_AR", OWL_WEAPON_RIFLE}, {"AmmoResource_HGH_Sta14_MP", OWL_WEAPON_RIFLE},
+        {"AmmoResource_HGH_StA25_SMG", OWL_WEAPON_SMG}, {"AmmoResource_VSA_LS21_SMG", OWL_WEAPON_SMG},
+        {"AmmoResource_DLC_LS12_SMG_MP_Normal", OWL_WEAPON_SMG},
+        {"AmmoResource_HGH_StA4_LMG", OWL_WEAPON_LMG}, {"AmmoResource_HGH_MiniGun_MK2_SP", OWL_WEAPON_LMG},
+        {"AmmoResource_HGH_MiniGun_MK2_Mounted_SP", OWL_WEAPON_LMG}, {"AmmoResource_HGH_Minigun_MK2_MP", OWL_WEAPON_LMG},
+        {"AmmoResource_HGH_MiniGun_MK2_AI", OWL_WEAPON_LMG},
+        {"AmmoResource_HGH_StA19_Pistol", OWL_WEAPON_PISTOL}, {"AmmoResource_VSA_LS12_Pistol", OWL_WEAPON_PISTOL},
+        {"AmmoResource_VSA_M6_Revolver", OWL_WEAPON_PISTOL},
+        {"AmmoResource_HGH_StA61_SR", OWL_WEAPON_SNIPER}, {"AmmoResource_VSA_LS70_SR", OWL_WEAPON_SNIPER},
+        {"AmmoResource_HGH_VC101_SR_MP", OWL_WEAPON_SNIPER}, {"AmmoResource_HGH_Pnv06_SC", OWL_WEAPON_SNIPER},
+        {"AmmoResource_Buckshot_HGH_VC30_SG", OWL_WEAPON_SHOTGUN}, {"AmmoResource_HGH_VC15_SG", OWL_WEAPON_SHOTGUN},
+        {"AmmoResource_VSA_LS36_SG_MP", OWL_WEAPON_SHOTGUN},
+        {"AmmoResource_HGH_BLR08_RL", OWL_WEAPON_LAUNCHER},
+        {"AmmoResource_SecFire_Grenade_HE", OWL_WEAPON_LAUNCHER}, {"AmmoResource_SecFire_Grenade_Cluster", OWL_WEAPON_LAUNCHER},
+        {"AmmoResource_SecFire_Grenade_Mobilemine_MP_Low", OWL_WEAPON_LAUNCHER},
+        {"AmmoResource_SecFire_HomingRocket", OWL_WEAPON_LAUNCHER},
+        {"AmmoResource_SecFire_Shotgun", OWL_WEAPON_SHOTGUN}, {"AmmoResource_SecFire_Shotgun_Buckshot", OWL_WEAPON_SHOTGUN},
+        {"AmmoResource_SecFire_Shotgun_Incendiary_MP", OWL_WEAPON_SHOTGUN},
+        {"AmmoResource_SecFire_Flamethrower", OWL_WEAPON_BEAM},
+        {"AmmoResource_ALL_Grenade_HighExplosive", OWL_WEAPON_IGNORE}, {"AmmoResource_ALL_Grenade_EPulse", OWL_WEAPON_IGNORE},
+        {"AmmoResource_ALL_Deployable_C4", OWL_WEAPON_IGNORE}, {"AmmoResource_ALL_Deployable_LaserTripMine_MP", OWL_WEAPON_IGNORE},
+        {"AmmoResource_", OWL_WEAPON_UNKNOWN}, {"AmmoResource_HGH_Thing", OWL_WEAPON_UNKNOWN},
+        {"Ammo_HGH_StA61_SR", OWL_WEAPON_UNKNOWN}, {"", OWL_WEAPON_UNKNOWN},
+    };
+    for (size_t k = 0; k < sizeof(table) / sizeof(table[0]); ++k) {
+        if (owl_weapon_from_name(table[k].name) != table[k].weapon)
+            fprintf(stderr, "name %s -> %d, want %d\n", table[k].name, owl_weapon_from_name(table[k].name), table[k].weapon);
+        CHECK(owl_weapon_from_name(table[k].name) == table[k].weapon);
+    }
+    OwlWeaponInfo w;
+    /* The name is found in any base-class slot below +0x38, and wins over the ejector class and the
+     * numbers: the 1.3 risks (SMG as rifle, sniper rifle as pistol or shotgun, revolver as sniper). */
+    for (unsigned slot = OWL_AMMORES_NAME_FIRST; slot <= OWL_AMMORES_NAME_LAST; slot += 8) {
+        uintptr_t e = build("BulletEjectorResource", 0x18, NULL, 5, 0.0f, 5, 20, 1);
+        name_ammo(slot, "AmmoResource_HGH_StA61_SR");
+        CHECK(owl_weapon_info(e, BASE, IMAGE_SIZE, fake_read, &w) && !strcmp(w.ammo_name, "AmmoResource_HGH_StA61_SR"));
+        CHECK(owl_weapon_class(&w, 0) == OWL_WEAPON_SNIPER && owl_weapon_class(&w, 1) == OWL_WEAPON_SNIPER);
+        CHECK(w.magazine_size == 5); /* the name sits below the fields, never over them */
+    }
+    uintptr_t e = build("BulletEjectorResource", 0x18, NULL, 30, 0.0f, 30, 90, 1);
+    name_ammo(0x10, "AmmoResource_HGH_StA25_SMG");
+    CHECK(owl_weapon_info(e, BASE, IMAGE_SIZE, fake_read, &w) && owl_weapon_class(&w, 2) == OWL_WEAPON_SMG);
+    e = build("ChargingBulletEjectorResource", 0x18, NULL, 6, 0.5f, 6, 30, 1);
+    name_ammo(0x18, "AmmoResource_VSA_M6_Revolver");
+    CHECK(owl_weapon_info(e, BASE, IMAGE_SIZE, fake_read, &w) && owl_weapon_class(&w, 0) == OWL_WEAPON_PISTOL);
+    /* The LSR44: its charged mode (a ChargingBulletEjector with the rifle's ammo) feels like a
+     * sniper, its bullets like a rifle; a rifle that fires once per pull clicks like a pistol. */
+    e = build("ChargingBulletEjectorResource", 0x18, NULL, 24, 1.0f, 24, 120, 1);
+    name_ammo(0x18, "AmmoResource_VSA_LSR44_AR");
+    CHECK(owl_weapon_info(e, BASE, IMAGE_SIZE, fake_read, &w) && owl_weapon_class(&w, 2) == OWL_WEAPON_SNIPER);
+    e = build("BulletEjectorResource", 0x18, NULL, 24, 0.0f, 24, 120, 1);
+    name_ammo(0x18, "AmmoResource_VSA_LSR44_AR");
+    CHECK(owl_weapon_info(e, BASE, IMAGE_SIZE, fake_read, &w) && owl_weapon_class(&w, 0) == OWL_WEAPON_RIFLE);
+    CHECK(owl_weapon_class(&w, 2) == OWL_WEAPON_RIFLE && owl_weapon_class(&w, 1) == OWL_WEAPON_PISTOL);
+    /* A String that is not an AmmoResource's name, or a damaged one, is not believed. */
+    e = build("BulletEjectorResource", 0x18, NULL, 30, 0.0f, 30, 90, 1);
+    name_ammo(0x18, "HGH_StA61_SR_Projectile");
+    CHECK(owl_weapon_info(e, BASE, IMAGE_SIZE, fake_read, &w) && w.ammo_name[0] == 0);
+    e = build("BulletEjectorResource", 0x18, NULL, 30, 0.0f, 30, 90, 1);
+    name_ammo(0x18, "AmmoResource_HGH_StA61_SR");
+    put32(BASE + 0x5808, 400); /* length past the buffer */
+    CHECK(owl_weapon_info(e, BASE, IMAGE_SIZE, fake_read, &w) && w.ammo_name[0] == 0);
+    put32(BASE + 0x5808, 25);
+    *(char *)(BASE + 0x5815) = 0x07; /* a control character */
+    CHECK(owl_weapon_info(e, BASE, IMAGE_SIZE, fake_read, &w) && w.ammo_name[0] == 0);
+    e = build("BulletEjectorResource", 0x18, NULL, 30, 0.0f, 30, 90, 1);
+    put64(BASE + 0x5000 + 0x18, BASE + 0x7ff0); /* a String pointer at the end of memory */
+    CHECK(owl_weapon_info(e, BASE, IMAGE_SIZE, fake_read, &w) && w.ammo_name[0] == 0);
+    /* Name in the AmmoResource's own fields (+0x38 on): not a base-class Name. */
+    e = build("BulletEjectorResource", 0x18, NULL, 30, 0.0f, 30, 90, 1);
+    name_ammo(0x40, "AmmoResource_HGH_StA61_SR");
+    CHECK(owl_weapon_info(e, BASE, IMAGE_SIZE, fake_read, &w) && w.ammo_name[0] == 0);
+}
+
+/* Shots that take over the triggers: guns by name always; thrown or placed items never; a shot
+ * without a gun's name only while R2 was pulled lately. */
+static void shots(void) {
+    OwlWeaponInfo w;
+    uintptr_t e = build("GrenadeEjectorResource", 0x18, NULL, 1, 0.0f, 1, 3, 1);
+    name_ammo(0x18, "AmmoResource_ALL_Grenade_HighExplosive");
+    CHECK(owl_weapon_info(e, BASE, IMAGE_SIZE, fake_read, &w));
+    int cls = owl_weapon_class(&w, 0);
+    CHECK(cls == OWL_WEAPON_IGNORE && !owl_weapon_shot_counts(&w, cls, 1) && !owl_weapon_shot_counts(&w, cls, 0));
+    /* A GrenadeEjector without a name: the launcher feel only with R2. */
+    e = build("GrenadeEjectorResource", 0x18, NULL, 1, 0.0f, 1, 3, 1);
+    CHECK(owl_weapon_info(e, BASE, IMAGE_SIZE, fake_read, &w));
+    cls = owl_weapon_class(&w, 0);
+    CHECK(cls == OWL_WEAPON_LAUNCHER && owl_weapon_shot_counts(&w, cls, 1) && !owl_weapon_shot_counts(&w, cls, 0));
+    /* The rocket launcher and the under-barrel launcher by name: always. */
+    e = build("GrenadeEjectorResource", 0x18, NULL, 1, 0.0f, 1, 3, 1);
+    name_ammo(0x18, "AmmoResource_HGH_BLR08_RL");
+    CHECK(owl_weapon_info(e, BASE, IMAGE_SIZE, fake_read, &w));
+    cls = owl_weapon_class(&w, 0);
+    CHECK(cls == OWL_WEAPON_LAUNCHER && owl_weapon_shot_counts(&w, cls, 0));
+    e = build("GrenadeEjectorResource", 0x18, NULL, 1, 0.0f, 1, 3, 1);
+    name_ammo(0x18, "AmmoResource_SecFire_Grenade_HE");
+    CHECK(owl_weapon_info(e, BASE, IMAGE_SIZE, fake_read, &w) && owl_weapon_shot_counts(&w, owl_weapon_class(&w, 0), 0));
+    /* The OWL drone's taser stays ignored, R2 or not. */
+    e = build("TaserEjectorResource", 0x18, NULL, 0, 0.0f, 0, 0, 1);
+    CHECK(owl_weapon_info(e, BASE, IMAGE_SIZE, fake_read, &w) && !owl_weapon_shot_counts(&w, owl_weapon_class(&w, 0), 1));
 }
 
 static void lights(void) {
@@ -264,6 +390,8 @@ int main(void) {
     effects();
     profiles();
     weapons();
+    names();
+    shots();
     lights();
     cadence();
     puts("PASS: DualSense weapon triggers and lights");
