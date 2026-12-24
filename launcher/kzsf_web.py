@@ -2067,7 +2067,9 @@ class Api:
         if warning:
             return {'health': warning}
         try:
-            self._process, out, err, self._run_dir = c.launch_game(self._settings, self._graphics, needs_update)
+            self._process, out, err, self._run_dir = c.launch_game(
+                self._settings, self._graphics, needs_update,
+                notify=lambda text: self._emit('message', {'text': text, 'level': 'warn'}))
         except OSError as error:
             self._process = None
             return {'error': c.tr('cant_start', error=error)}
