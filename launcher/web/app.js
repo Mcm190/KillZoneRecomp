@@ -1215,6 +1215,7 @@ async function start() {
   document.documentElement.lang = S.lang;
   render();
   api().ready();
+  if (S.bench_offer) owlBenchOffer();  // web/bench.js
 }
 
 if (window.KZ_PREVIEW) start();

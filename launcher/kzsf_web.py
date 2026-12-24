@@ -979,7 +979,7 @@ class Api:
                 'warmup': kzsf_health.warmup_note(c),
                 'online': self.online_info(), 'health': self._health, 'shader': self._shader_view(),
                 'paths': self.paths_view(), 'recommend': self._recommend(), 'look_env': look_env(),
-                'last_session': kzsf_session.summary(c), 'fps': self._fps_view()}
+                'last_session': kzsf_session.summary(c), 'fps': self._fps_view(), 'bench_offer': self._bench_offer()}
 
     def _recommend(self):
         """What Auto would pick for this PC (kzsf_launcher.auto_preset: the card's name and video memory, or the
@@ -1443,6 +1443,7 @@ class Api:
         view = kzsf_bench.view(self._core)
         view['running'] = self._bench_thread is not None and self._bench_thread.is_alive()
         view['plan'] = self.bench_plan()
+        view['can_undo'] = kzsf_undo.has_copy(self._core, 'bench')
         return view
 
     def bench_plan(self):
@@ -1495,6 +1496,12 @@ class Api:
         apply = last[0].get('apply') if last else None
         if not apply:
             return {'error': kzsf_bench.tr(c, 'pick_none')}
+        if self._process is not None:
+            return {'error': c.tr('busy_running')}
+        # Both files as they are now (a first start may have neither yet), then the copy "Undo" puts back.
+        c.save_launcher(self._settings)
+        c.save_graphics(dict(self._graphics))
+        undo = kzsf_undo.keep_before(c, 'bench')
         self._settings.update(apply.get('settings') or {})
         self._settings['graphics_preset'] = 'custom'
         c.save_launcher(self._settings)
@@ -1502,8 +1509,43 @@ class Api:
         if graphics:
             self._graphics.update(graphics)
             c.save_graphics(graphics)
-        return {'values': self._values(), 'pages': self._pages(), 'fps': self._fps_view(),
-                'text': kzsf_bench.tr(c, 'applied')}
+        return {'values': self._values(), 'pages': self._pages(), 'fps': self._fps_view(), 'undo': undo,
+                'text': kzsf_bench.tr(c, 'applied' if undo else 'applied_plain')}
+
+    def bench_undo(self):
+        """Puts back the options from before "Apply recommended settings" (kzsf_undo undo/bench)."""
+        c = self._core
+        if self._process is not None:
+            return {'error': c.tr('busy_running')}
+        if not kzsf_undo.has_copy(c, 'bench'):
+            return {'error': kzsf_bench.tr(c, 'undo_none')}
+        done = kzsf_undo.restore(c, 'bench')
+        if done:
+            kzsf_undo.drop(c, 'bench')
+        self._settings = c.load_launcher()
+        self._graphics = c.load_graphics()
+        return {'state': self.get_state(), 'ok': done,
+                'text': kzsf_bench.tr(c, 'undone' if done else 'undo_failed')}
+
+    def _bench_offer(self):
+        """The first-run question "Run a quick benchmark?": only where a run is possible (KZSF_BENCH for now),
+        with the game ready, never asked twice, and never after a run. It only asks: nothing starts on its own."""
+        c = self._core
+        if not os.environ.get('KZSF_BENCH') or self._settings.get('bench_offered') or kzsf_bench.history(c):
+            return None
+        ok, _, _ = c.check_game(self._settings['game_dir'], self._settings['update_dir'])
+        if not ok:
+            return None
+        plan = self.bench_plan()
+        return {'title': kzsf_bench.tr(c, 'offer_title'), 'later': kzsf_bench.tr(c, 'offer_later'),
+                'text': kzsf_bench.tr(c, 'offer_text', n=len(plan['setups']), minutes=plan['minutes']),
+                'no': kzsf_bench.tr(c, 'offer_no'), 'yes': kzsf_bench.tr(c, 'offer_yes')}
+
+    def bench_offer_answer(self, run=False):
+        """The first-run question was answered (either way): it is not asked again."""
+        self._settings['bench_offered'] = True
+        self._core.save_launcher(self._settings)
+        return {'ok': True, 'run': bool(run)}
 
     def bench_export(self, index=0):
         c = self._core

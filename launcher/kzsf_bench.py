@@ -61,7 +61,17 @@ TEXTS = {
                  'each setup and picks the best one for this PC. Your settings and saves are not touched.',
         'hands_off': 'Please do not touch the mouse, keyboard or controller while it runs. To stop, close the game '
                      'window.',
-        'run': 'Run the benchmark', 'stop': 'Stop', 'apply': 'Use these settings', 'applied': 'Settings applied.',
+        'run': 'Run the benchmark', 'stop': 'Stop', 'apply': 'Apply recommended settings',
+        'applied': 'Settings applied. "Undo" on this page puts your old ones back.',
+        'applied_plain': 'Settings applied.',
+        'undo': 'Undo', 'undone': 'Your settings from before are back.', 'undo_none': 'There is nothing to undo.',
+        'undo_failed': 'Your old settings could not be put back. See the launcher log.',
+        'offer_title': 'Run a quick benchmark?',
+        'offer_text': 'OWL can try {n} setups on this PC and suggest the one that runs best (about {minutes} '
+                      'minutes). The game starts and stops by itself; keep your hands off the mouse and keyboard '
+                      'while it runs. Nothing changes until you click "Apply recommended settings".',
+        'offer_later': 'You can run it later from Performance → Benchmark.',
+        'offer_no': 'Not now', 'offer_yes': 'Run the benchmark',
         'export': 'Save as text file', 'exported': 'Saved: {name}',
         'none': 'No benchmark yet.', 'history': 'Earlier results', 'skipped': 'Not tried',
         'running': 'Benchmark: setup {i} of {n}, {what}…',

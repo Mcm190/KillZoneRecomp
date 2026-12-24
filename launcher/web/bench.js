@@ -23,6 +23,7 @@ function benchButtons() {
   if (v.running) return [{ label: BT('stop'), value: 'stop', danger: true }];
   const out = [{ label: T('close'), value: null }, { label: T('bench_session_numbers'), value: 'session' }];
   if (v.last) out.push({ label: BT('export'), value: 'export' });
+  if (v.can_undo) out.push({ label: BT('undo'), value: 'undo' });
   if (v.last && v.last.apply) out.push({ label: BT('apply'), value: 'apply', primary: !v.can_run });
   if (v.can_run) out.push({ label: BT('run'), value: 'run', primary: true });
   return out;
@@ -48,11 +49,22 @@ async function benchAnswer(value) {
       toast(r.text);
       return;
     }
+    case 'undo': {
+      const r = await api().bench_undo();
+      if (!r) return;
+      if (r.error) return message(r.error);
+      S = r.state;
+      render();
+      if (r.ok) toast(r.text); else message(r.text);
+      return;
+    }
+    case 'run_now':  // the first-run question already said what happens
     case 'run': {
       const plan = bench.view.plan;
       const text = h('div', h('p', BT('intro', { n: plan.setups.length, minutes: plan.minutes })),
         h('p', h('b', BT('hands_off'))));
-      if (!await modal(text, [{ label: T('cancel'), value: false }, { label: BT('run'), value: true, primary: true }])) return;
+      if (value === 'run' && !await modal(text, [{ label: T('cancel'), value: false },
+        { label: BT('run'), value: true, primary: true }])) return;
       const r = await api().bench_run();
       if (r && r.error) return message(r.error);
       bench.status = BT('step_start');
@@ -117,4 +129,18 @@ function benchBody() {
     parts.push(h('div.bench-sub', BT('skipped')), h('ul.bench-skipped', v.plan.skipped.map(s => h('li', s))));
   }
   return h('div.bench-page', parts);
+}
+
+// First start with a run possible (kzsf_web.Api._bench_offer): one question, skippable. Either answer is kept,
+// so it is never asked again; "Not now" changes nothing, and nothing starts without the click.
+async function owlBenchOffer() {
+  const o = S.bench_offer;
+  if (!o) return;
+  S.bench_offer = null;
+  const body = h('div', h('div.card-title', o.title), h('p', o.text), h('p.bench-note', o.later));
+  const yes = await modal(body, [{ label: o.no, value: false }, { label: o.yes, value: true, primary: true }]);
+  await api().bench_offer_answer(!!yes);
+  if (!yes) return;
+  bench.view = await api().bench_view();
+  if (bench.view) await benchAnswer('run_now');
 }
