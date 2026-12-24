@@ -958,6 +958,7 @@ private:
     CommandPool command_pool;
     DynamicState dynamic_state;
     SubmitFunc on_submit{};
+    u64 busy_pair = ~0ull; ///< gow3: GPU busy timestamps of current_cmdbuf (gow3_gpu_busy.h)
     void (*before_submit)(void*) = nullptr;
     void* before_submit_context = nullptr;
     vk::CommandBuffer current_cmdbuf;

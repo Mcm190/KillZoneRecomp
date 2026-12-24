@@ -14,6 +14,7 @@
 #include <functional>
 
 #include "gow3_copy.h"
+#include "video_core/renderer_vulkan/gow3_gpu_busy.h"
 #include "video_core/renderer_vulkan/vk_gpu_profiler.h"
 #include "gow3_toggles.h"
 #include "video_core/renderer_vulkan/vk_wait_diagnostics.h"
@@ -501,6 +502,7 @@ void Scheduler::AllocateWorkerCommandBuffers() {
 
     current_cmdbuf = command_pool.Commit();
     Check(current_cmdbuf.begin(begin_info));
+    busy_pair = GpuBusy::Begin(current_cmdbuf);
     ResetRendering(current_cmdbuf, false);
 
     // Invalidate dynamic state so it gets applied to the new command buffer.
@@ -544,6 +546,7 @@ void Scheduler::SubmitExecution(SubmitInfo& info) {
     // Guest memory copies into staging read by this submission (copy threads).
     WaitHostCopies();
     ResetRendering(current_cmdbuf, true);
+    GpuBusy::End(current_cmdbuf, busy_pair);
     Check(current_cmdbuf.end());
 
     const vk::Semaphore timeline = work_semaphore.Handle();
@@ -612,6 +615,7 @@ void Scheduler::SubmitExecution(SubmitInfo& info) {
     ASSERT_MSG(submit_result != vk::Result::eErrorDeviceLost, "Device lost during submit");
 
     work_semaphore.Refresh();
+    GpuBusy::Collect();
     AllocateWorkerCommandBuffers();
 
     // Apply pending operations
