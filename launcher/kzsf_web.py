@@ -180,6 +180,9 @@ WEB_TEXTS = {
         'reflex': 'NVIDIA Reflex', 'reflex_labels': ['Desactivado', 'Activado', 'Activado + Boost'],
         'reflex_help': 'Menos retraso al mover cuando la placa de video es el límite. Solo GeForce; en otras '
                        'no hace nada.',
+        'anti_lag': 'AMD Anti-Lag 2',
+        'anti_lag_help': 'AMD Anti-Lag 2 reduce la latencia del sistema para que responda más rápido. Solo '
+                         'Radeon (RX 5000 o más nueva); en otras no hace nada.',
         'anisotropy_help': 'Mantiene nítidos pisos y paredes en ángulo. 16x casi no cuesta nada.',
         'smaa': 'Suavizado de bordes SMAA',
         'smaa_help': 'Suaviza los bordes dentados cuando no hay escalador (resolución de salida 1080p). DLSS y '
@@ -379,6 +382,9 @@ WEB_TEXTS = {
                                     'RTX 50.',
         'reflex': 'NVIDIA Reflex', 'reflex_labels': ['Off', 'On', 'On + Boost'],
         'reflex_help': 'Less input delay when the graphics card is the limit. GeForce only; ignored elsewhere.',
+        'anti_lag': 'AMD Anti-Lag 2',
+        'anti_lag_help': 'AMD Anti-Lag 2 reduces system latency for improved responsiveness. Radeon only '
+                         '(RX 5000 or newer); ignored elsewhere.',
         'anisotropy_help': 'Keeps floors and walls sharp at an angle. 16x costs almost nothing.',
         'smaa': 'SMAA edge smoothing',
         'smaa_help': 'Smooths jagged edges when no upscaler runs (output resolution 1080p). '
@@ -677,6 +683,7 @@ class Api:
                        show_if={'key': 'frame_gen', 'in': ['dlss']},
                        disabled=c.frame_gen_max(self._card()) <= 2),
                 select('reflex', 'reflex', ['0', '1', '2'], t('reflex_labels'), 'reflex_help'),
+                toggle('anti_lag', 'anti_lag', 'anti_lag_help'),
             ]},
             {'title': t('sec_image'), 'items': [
                 select('anisotropy', 'anisotropy', c.ANISOTROPY, [t('aniso_game'), '2x', '4x', '8x', '16x'],

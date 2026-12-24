@@ -16,6 +16,7 @@
 #endif
 #include "common/assert.h"
 #include "gow3_toggles.h"
+#include "video_core/renderer_vulkan/vk_anti_lag.h"
 #include "video_core/renderer_vulkan/vk_low_latency.h"
 #include "gow3_pacing.h"
 #include "gow3_settings.h"
@@ -308,13 +309,14 @@ int VideoOutDriver::ChangeBufferAttribute(VideoOutPort* port, s32 attributeIndex
 void VideoOutDriver::Flip(const Request& req) {
     // Update HDR status before presenting, then present the frame (gow3: on the swap thread).
     RunPresenter([this, frame = req.frame, hdr = req.port->is_hdr, id = req.latency_id,
-                  present = req.present] {
+                  anti_lag_id = req.anti_lag_id, present = req.present] {
         if (!present) {
             presenter->Discard(frame);
             return;
         }
         presenter->SetHDR(hdr);
         Vulkan::LowLatency::SetNextPresentId(id);
+        Vulkan::AntiLag::SetNextPresentId(anti_lag_id);
         presenter->Present(frame);
     });
     Vulkan::gow3_flip_count.fetch_add(1, std::memory_order_relaxed);
@@ -685,6 +687,7 @@ void VideoOutDriver::SubmitFlipInternal(VideoOutPort* port, s32 index, s64 flip_
             .index = index,
             .eop = is_eop,
             .latency_id = Vulkan::LowLatency::OnFlipSubmitted(),
+            .anti_lag_id = Vulkan::AntiLag::OnFlipSubmitted(),
             .arrival = std::chrono::steady_clock::now(),
             .draws = frame_draws,
         });
@@ -756,6 +759,7 @@ void VideoOutDriver::PresentThread(std::stop_token token) {
                                     : std::chrono::nanoseconds(0);
     auto next_flip = std::chrono::steady_clock::now();
     Vulkan::LowLatency::SetFrameLimit(frame_limit);
+    Vulkan::AntiLag::SetFrameLimit(frame_limit);
     std::printf("VideoOut: vblank %u Hz, frame limit %u FPS\n",
                 EmulatorSettings.GetVblankFrequency(), frame_limit);
     if (frame_gen_cap()) {
@@ -876,6 +880,7 @@ void VideoOutDriver::PresentThread(std::stop_token token) {
             frame_limit = limit;
             was_uncapped = lifted;
             Vulkan::LowLatency::SetFrameLimit(frame_limit);
+            Vulkan::AntiLag::SetFrameLimit(frame_limit);
             frame_period = limit ? std::chrono::nanoseconds(1000000000 / limit) : std::chrono::nanoseconds(0);
             immediate_flips = limit != 0;
             next_flip = std::chrono::steady_clock::now();

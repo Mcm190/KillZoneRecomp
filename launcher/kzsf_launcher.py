@@ -1137,6 +1137,8 @@ GRAPHICS_DEFAULTS = {
     'cheat_god': '0', 'cheat_ammo': '0', 'cheat_no_reload': '0', 'cheat_sprint': '0', 'cheat_echo': '0',
     'cheat_chapters': '0',
     'hdr_output': '0', 'hdr_paper_white': '200', 'reflex': '0', 'smaa': '0',
+    # OWL 1.4: AMD Anti-Lag 2 (VK_AMD_anti_lag), Radeon only; the game ignores it elsewhere.
+    'anti_lag': '0',
     'frame_pacer': '1', 'fast_loading': '1', 'present_mode': 'auto',
     # Video memory budget: 'auto' or MB (2048 / 3072 / 4096 / 6144 / 8192). run.py passes a number to the
     # game as GOW3_VRAM_BUDGET_MB, which lowers the game's memory budget (staging ring cap, texture cache).
@@ -1641,6 +1643,8 @@ def load_graphics():
         values['frames_queued'] = '1'
     if values['reflex'] not in ('0', '1', '2'):
         values['reflex'] = '0'
+    if values['anti_lag'] not in ('0', '1'):
+        values['anti_lag'] = '0'
     if values['adaptive_triggers'] not in ADAPTIVE_TRIGGER_LEVELS:
         values['adaptive_triggers'] = '0'
     if values['adaptive_trigger_style'] not in TRIGGER_STYLES:

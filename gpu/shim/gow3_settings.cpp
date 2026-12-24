@@ -146,6 +146,8 @@ void Set(Values& v, const std::string& key, const std::string& value) {
         v.fast_loading = value != "off" && value != "0";
     } else if (key == "reflex") {
         v.reflex = std::clamp(i, 0, 2);
+    } else if (key == "anti_lag") {
+        v.anti_lag = value == "on" ? 1 : std::clamp(i, 0, 1);
     } else if (key == "hdr_output") {
         v.hdr_output = i != 0;
     } else if (key == "hdr_paper_white") {
@@ -351,6 +353,7 @@ void Load() {
         {"GOW3_FRAME_PACER", "frame_pacer"},        {"GOW3_FAST_LOADING", "fast_loading"},
         {"GOW3_PRESENT_MODE", "present_mode"},
         {"GOW3_REFLEX", "reflex"},                  {"GOW3_HDR_OUTPUT", "hdr_output"},
+        {"GOW3_ANTI_LAG", "anti_lag"},
         {"GOW3_HDR_PAPER_WHITE", "hdr_paper_white"}, {"GOW3_HDR_PEAK", "hdr_peak"},
         {"GOW3_HDR_BOOST", "hdr_boost"},
         {"GOW3_REACTIVE", "reactive"},              {"GOW3_REACTIVE_SCALE", "reactive_scale"},
@@ -666,12 +669,12 @@ std::string KnownText() {
                  int(v.overlay_items >> 6 & 1), v.overlay_scale.load(), v.overlay_corner.load(),
                  v.overlay_opacity.load(), v.overlay_layout.load(), v.menu_tab.load());
     Appendf(file,
-                 "display_mode=%s\nvsync=%d\nreflex=%d\nhdr_output=%d\nhdr_paper_white=%d\nhdr_peak=%d\nhdr_boost=%d\nfps_limit=%d\nasync_shaders=%d\n"
+                 "display_mode=%s\nvsync=%d\nreflex=%d\nanti_lag=%d\nhdr_output=%d\nhdr_paper_white=%d\nhdr_peak=%d\nhdr_boost=%d\nfps_limit=%d\nasync_shaders=%d\n"
                  "fsr1=%d\nrcas=%d\nrcas_strength=%d\nsmaa=%d\nframes_queued=%d\n"
                  "render_resolution=%s\ndeferred_readback=%d\nstale_readback=%d\n"
                  "restart_unconfirmed=%d\n",
                  Gow3Graphics::DisplayModeKeys[std::clamp(v.display_mode.load(), 0, 2)].data(),
-                 int(v.vsync.load()), v.reflex.load(), int(v.hdr_output.load()),
+                 int(v.vsync.load()), v.reflex.load(), v.anti_lag.load(), int(v.hdr_output.load()),
                  v.hdr_paper_white.load(), v.hdr_peak.load(), v.hdr_boost.load(), v.fps_limit.load(), int(v.async_shaders.load()),
                  int(v.fsr1.load()), int(v.rcas.load()), v.rcas_strength.load(), int(v.smaa.load()), v.frames_queued.load(),
                  Gow3Graphics::Resolutions[std::clamp(v.render_resolution.load(), 0, 5)].data(),

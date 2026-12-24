@@ -409,6 +409,11 @@ target_include_directories(low-vram-test PRIVATE shadps4)
 add_executable(frame-gen-live-test EXCLUDE_FROM_ALL ../tests/test_frame_gen_live.cpp)
 target_compile_options(frame-gen-live-test PRIVATE -UNDEBUG -Wall -Wextra -Werror)
 target_include_directories(frame-gen-live-test PRIVATE shim)
+# gow3 (OWL 1.4): AMD Anti-Lag 2 call order (gow3_anti_lag.h) with a mock vkAntiLagUpdateAMD.
+add_executable(anti-lag-test EXCLUDE_FROM_ALL ../tests/test_anti_lag.cpp)
+target_compile_options(anti-lag-test PRIVATE -UNDEBUG -Wall -Wextra -Werror)
+target_include_directories(anti-lag-test PRIVATE shim)
+target_link_libraries(anti-lag-test PRIVATE Vulkan::Headers)
 add_executable(no-msaa-test EXCLUDE_FROM_ALL ../tests/test_no_msaa.cpp
     shadps4/video_core/amdgpu/pixel_format.cpp)
 target_compile_options(no-msaa-test PRIVATE -UNDEBUG)

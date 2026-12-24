@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Copyright 2024-2026 shadPS4 Emulator Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include "video_core/renderer_vulkan/vk_anti_lag.h"
 #include "video_core/renderer_vulkan/vk_low_latency.h"
 #include "common/assert.h"
 #include "common/elf_info.h"
@@ -178,8 +179,10 @@ s32 PS4_SYSV_ABI sceVideoOutSubmitFlip(s32 handle, s32 bufferIndex, s32 flipMode
               flipArg);
 
     Vulkan::LowLatency::BeginGuestFlip(); // gow3: Reflex (vk_low_latency)
+    Vulkan::AntiLag::BeginGuestFlip();    // gow3: AMD Anti-Lag 2 (vk_anti_lag)
     const bool flipped = driver->SubmitFlip(port, bufferIndex, flipArg);
     Vulkan::LowLatency::EndGuestFlip(flipped);
+    Vulkan::AntiLag::EndGuestFlip(flipped);
     if (!flipped) {
         LOG_ERROR(Lib_VideoOut, "Flip queue is full");
         return ORBIS_VIDEO_OUT_ERROR_FLIP_QUEUE_FULL;

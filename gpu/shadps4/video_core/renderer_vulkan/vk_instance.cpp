@@ -19,6 +19,7 @@
 #include "video_core/renderer_vulkan/vk_amd_paths.h"
 #include "video_core/renderer_vulkan/vk_dlss.h"
 #include "video_core/renderer_vulkan/vk_xess.h"
+#include "video_core/renderer_vulkan/vk_anti_lag.h"
 #include "video_core/renderer_vulkan/vk_low_latency.h"
 #include "video_core/renderer_vulkan/vk_low_vram.h"
 #include "video_core/renderer_vulkan/vk_instance.h"
@@ -546,6 +547,19 @@ bool Instance::CreateDevice() {
                       add_extension(VK_KHR_PRESENT_ID_EXTENSION_NAME) &&
                       add_extension(VK_NV_LOW_LATENCY_2_EXTENSION_NAME);
     }
+    // gow3: AMD Anti-Lag 2 (vk_anti_lag): VK_AMD_anti_lag, enabled whenever the driver offers it
+    // (the setting is live, so the extension must be there from the start); unused while off.
+    {
+        const char* env = std::getenv("GOW3_ANTI_LAG_EXT");
+        if (!(env && env[0] == '0') &&
+            std::any_of(available_extensions.begin(), available_extensions.end(),
+                        [](const std::string& e) { return e == VK_AMD_ANTI_LAG_EXTENSION_NAME; })) {
+            const auto chain = physical_device.getFeatures2<vk::PhysicalDeviceFeatures2,
+                                                            vk::PhysicalDeviceAntiLagFeaturesAMD>();
+            anti_lag = chain.get<vk::PhysicalDeviceAntiLagFeaturesAMD>().antiLag &&
+                       add_extension(VK_AMD_ANTI_LAG_EXTENSION_NAME);
+        }
+    }
     // gow3: FSR 4 v07 INT8 (vk_temporal_upscaler): quad derivatives in compute shaders.
     compute_shader_derivatives = add_extension(VK_KHR_COMPUTE_SHADER_DERIVATIVES_EXTENSION_NAME);
     // gow3: FSR 4.1.1 passes (dot2 of halves accumulated in float, as vkd3d-proton translates them).
@@ -816,6 +830,9 @@ bool Instance::CreateDevice() {
         vk::PhysicalDevicePresentIdFeaturesKHR{
             .presentId = true,
         },
+        vk::PhysicalDeviceAntiLagFeaturesAMD{
+            .antiLag = true,
+        },
         vk::PhysicalDevicePipelineExecutablePropertiesFeaturesKHR{
             .pipelineExecutableInfo = pipeline_executable_features.pipelineExecutableInfo,
         },
@@ -898,6 +915,9 @@ bool Instance::CreateDevice() {
     if (!low_latency) {
         device_chain.unlink<vk::PhysicalDevicePresentIdFeaturesKHR>();
     }
+    if (!anti_lag) {
+        device_chain.unlink<vk::PhysicalDeviceAntiLagFeaturesAMD>();
+    }
 
     if (Xess* xess = Xess::Get()) {
         xess->AppendDeviceFeatures(physical_device, *instance, device_chain.get<vk::DeviceCreateInfo>());
@@ -912,6 +932,11 @@ bool Instance::CreateDevice() {
     VULKAN_HPP_DEFAULT_DISPATCHER.init(*device);
     if (low_latency) {
         LowLatency::SetSupported(*device);
+    }
+    if (anti_lag) {
+        AntiLag::SetSupported(*device);
+    } else {
+        std::printf("Anti-Lag 2: unavailable (no VK_AMD_anti_lag on this GPU or driver)\n");
     }
     pipeline_binaries =
         InitializePipelineBinaryCache(*device, pipeline_binaries, pipeline_binary_global_key);
