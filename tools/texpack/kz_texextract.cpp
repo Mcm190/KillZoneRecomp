@@ -3,10 +3,20 @@
 // build_pack.py can make a texture pack without anyone playing through the game.
 //
 // Usage: kz_texextract <game dir> <out dir> [--colour-only] [--min-size N] [--limit N]
+//                      [--no-patches] [--keys]
 //   <game dir> holds localcachepink\lumps and localcachepink\streams.
+//   --no-patches  read the *.core lumps as they are (before 1.4 the extractor did only this)
+//   --keys        write nothing but <out dir>\keys.txt: one line per texture record found,
+//                 "<key0> <key1|-> <w> <h> <vk format> <levels> <streamed levels> <flat 0|1> <origin> <lump>",
+//                 origin core or patched; for the offline coverage report (texcover.py)
 //
 // Data layout (worked out from the game files; see tools/texpack/README.md):
 //   *.core lumps: u32 0xCB10C183, u32 block size, u32 unpacked size, block table at 0x20, LZ4 blocks.
+//   *.core.patch: the game update's changes to the packed .core of the same name, which the game
+//   reads in place of the .core: u32 table bytes T, u32 data bytes D, then T bytes of table (u32
+//   new size, then (u32 destination, u32 source) pairs), then the D data bytes. Each pair fills the
+//   new file from its destination to the next pair's (the last to the new size): from the old .core
+//   at the source offset when bit 31 of the destination is set, else from the data bytes.
 //   Texture record at H: log2 width H+0, log2 height H+1, zero H+2..4, levels H+5, format H+6,
 //   sRGB flag H+8, inline size u32 H+47, streamed size u32 H+51, streamed level count H+55,
 //   the small levels at H+59, then u32 path length (0 = no stream file), "cache:streams/<file>"
@@ -107,6 +117,35 @@ bool Unpack(const std::vector<u8>& in, std::vector<u8>& out) {
         s += csize;
     }
     return true;
+}
+
+// The packed .core the game reads: base with the update's .core.patch applied (layout at the top).
+// Every piece is checked against the patch's own sizes; false for anything that does not add up.
+bool ApplyPatch(const std::vector<u8>& base, const std::vector<u8>& patch, std::vector<u8>& out) {
+    if (patch.size() < 12) return false;
+    const u64 table = Rd32(patch.data()), data_size = Rd32(&patch[4]);
+    if (table < 4 || (table - 4) % 8 || 8 + table + data_size != patch.size()) return false;
+    const u32 new_size = Rd32(&patch[8]);
+    const size_t pairs = size_t(table - 4) / 8;
+    const u8* data = patch.data() + 8 + table;
+    out.clear();
+    if (pairs == 0) return new_size == 0;
+    out.reserve(new_size);
+    for (size_t i = 0; i < pairs; i++) {
+        const u32 dst = Rd32(&patch[12 + 8 * i]), src = Rd32(&patch[16 + 8 * i]);
+        const u64 start = dst & 0x7fffffffu;
+        const u64 end = i + 1 < pairs ? (Rd32(&patch[12 + 8 * (i + 1)]) & 0x7fffffffu) : new_size;
+        if (start != out.size() || end < start || end > new_size) return false;
+        const u64 n = end - start;
+        if (dst >> 31) {
+            if (src + n > base.size()) return false;
+            out.insert(out.end(), base.begin() + src, base.begin() + src + n);
+        } else {
+            if (src + n > data_size) return false;
+            out.insert(out.end(), data + src, data + src + n);
+        }
+    }
+    return out.size() == new_size;
 }
 
 // Tiled size of one level: blocks padded to whole 8x8 micro tiles.
@@ -221,21 +260,71 @@ std::vector<Texture> FindTextures(const std::vector<u8>& b) {
     return out;
 }
 
-}  // namespace
+// One lump as the game reads it: the .core, or the .core with its update patch applied.
+struct Lump {
+    fs::path core, patch;  // patch empty when there is none (or --no-patches)
+    std::string name;      // file name
+};
 
-int main(int argc, char** argv) {
+struct Counts {
+    u64 written = 0, flat = 0, small = 0, skipped_data = 0, failed = 0, seen = 0;
+    u64 patched = 0, patch_failed = 0, patch_only = 0;
+};
+
+// The lumps of one folder, sorted; .core.patch files with no .core here are only counted: their
+// .core is in an add-on folder (the DLC and co-op content packages), which is not read yet.
+void ListLumps(const fs::path& dir, bool patches, std::vector<Lump>& out, Counts& c) {
+    std::vector<Lump> found;
+    std::error_code ec;
+    for (const auto& e : fs::directory_iterator(dir, ec)) {
+        const fs::path& p = e.path();
+        if (p.extension() == ".core") {
+            fs::path patch = p;
+            patch += ".patch";
+            found.push_back({p, patches && fs::is_regular_file(patch) ? patch : fs::path(),
+                             p.filename().string()});
+        } else if (p.extension() == ".patch" && p.stem().extension() == ".core" &&
+                   !fs::exists(p.parent_path() / p.stem())) {
+            c.patch_only++;
+        }
+    }
+    std::sort(found.begin(), found.end(), [](const Lump& a, const Lump& b) { return a.name < b.name; });
+    out.insert(out.end(), found.begin(), found.end());
+}
+
+// The packed bytes of a lump. A patch that does not apply leaves the .core as it is (and is counted).
+bool LoadLump(const Lump& lump, std::vector<u8>& packed, std::vector<u8>& scratch, bool& patched, Counts& c) {
+    patched = false;
+    if (!ReadFile(lump.core, packed)) return false;
+    if (lump.patch.empty()) return true;
+    std::vector<u8> patch;
+    if (ReadFile(lump.patch, patch) && ApplyPatch(packed, patch, scratch)) {
+        packed.swap(scratch);
+        patched = true;
+        c.patched++;
+    } else {
+        c.patch_failed++;
+        std::printf("note %s: update patch did not apply, the .core is read as it is\n", lump.name.c_str());
+    }
+    return true;
+}
+
+int Run(int argc, char** argv) {
     if (argc < 3) {
-        std::fprintf(stderr, "usage: kz_texextract <game dir> <out dir> [--colour-only] [--min-size N] [--limit N]\n");
+        std::fprintf(stderr, "usage: kz_texextract <game dir> <out dir> [--colour-only] [--min-size N] [--limit N]"
+                             " [--no-patches] [--keys]\n");
         return 2;
     }
     const fs::path game = fs::path(argv[1]), out = fs::path(argv[2]);
-    bool colour_only = false;
+    bool colour_only = false, patches = true, keys_only = false;
     u32 min_size = 128;
     u64 limit = ~0ull;
     for (int i = 3; i < argc; i++) {
         if (!std::strcmp(argv[i], "--colour-only")) colour_only = true;
         else if (!std::strcmp(argv[i], "--min-size") && i + 1 < argc) min_size = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--limit") && i + 1 < argc) limit = std::strtoull(argv[++i], nullptr, 10);
+        else if (!std::strcmp(argv[i], "--no-patches")) patches = false;
+        else if (!std::strcmp(argv[i], "--keys")) keys_only = true;
     }
     const fs::path lumps = game / "localcachepink" / "lumps";
     Streams streams{game / "localcachepink" / "streams", {}, {}};
@@ -245,33 +334,36 @@ int main(int argc, char** argv) {
     }
     fs::create_directories(out);
 
-    std::vector<fs::path> files;
-    for (const auto& e : fs::directory_iterator(lumps))
-        if (e.path().extension() == ".core") files.push_back(e.path());
-    std::sort(files.begin(), files.end());
+    Counts c;
+    std::vector<Lump> files;
+    ListLumps(lumps, patches, files, c);
 
     // Resume: keys already in the index are skipped.
     std::unordered_set<u64> done, alias_done;
-    {
+    std::ofstream index, aliases, keys;
+    if (keys_only) {
+        keys.open(out / "keys.txt", std::ios::binary | std::ios::trunc);
+    } else {
         std::ifstream idx(out / "dump-index.txt");
         std::string line;
         while (std::getline(idx, line)) done.insert(std::strtoull(line.c_str(), nullptr, 16));
         std::ifstream al(out / "aliases.txt");
         while (std::getline(al, line)) alias_done.insert(std::strtoull(line.c_str(), nullptr, 16));
+        index.open(out / "dump-index.txt", std::ios::app);
+        aliases.open(out / "aliases.txt", std::ios::app);
     }
-    std::ofstream index(out / "dump-index.txt", std::ios::app), aliases(out / "aliases.txt", std::ios::app);
-    u64 written = 0, flat = 0, small = 0, skipped_data = 0, failed = 0, seen = 0;
-    std::vector<u8> packed, unpacked, level0, level1;
-    for (size_t fi = 0; fi < files.size() && written < limit; fi++) {
-        if (!ReadFile(files[fi], packed) || !Unpack(packed, unpacked)) {
-            std::printf("skip %s (could not unpack)\n", files[fi].filename().u8string().c_str());
+    std::vector<u8> packed, scratch, unpacked, level0, level1;
+    for (size_t fi = 0; fi < files.size() && c.written < limit; fi++) {
+        bool patched = false;
+        if (!LoadLump(files[fi], packed, scratch, patched, c) || !Unpack(packed, unpacked)) {
+            std::printf("skip %s (could not unpack)\n", files[fi].name.c_str());
             continue;
         }
         for (const Texture& t : FindTextures(unpacked)) {
-            if (written >= limit) break;
-            seen++;
-            if (std::max(t.w, t.h) < min_size) { small++; continue; }
-            if (colour_only && !t.srgb) { skipped_data++; continue; }
+            if (c.written >= limit) break;
+            c.seen++;
+            if (!keys_only && std::max(t.w, t.h) < min_size) { c.small++; continue; }
+            if (!keys_only && colour_only && !t.srgb) { c.skipped_data++; continue; }
             const u32 bpb = t.fmt->bpb;
             const u64 s0 = LevelSize(t.w, t.h, 0, bpb), s1 = t.levels > 1 ? LevelSize(t.w, t.h, 1, bpb) : 0;
             // Level 0 and 1: streamed levels come first in the stream file, then the inline ones.
@@ -286,28 +378,47 @@ int main(int argc, char** argv) {
                 dst.assign(t.inline_data + off, t.inline_data + off + size);
                 return true;
             };
-            if (!level(0, s0, level0)) { failed++; continue; }
+            if (!level(0, s0, level0)) { c.failed++; continue; }
             const u64 key0 = XXH3_64bits(level0.data(), s0);
-            if (s1 && level(1, s1, level1)) {
-                const u64 key1 = XXH3_64bits_withSeed(level1.data(), s1, 1);
-                if (alias_done.insert(key1).second)
-                    aliases << std::hex << key1 << ' ' << key0 << std::dec << '\n';
+            u64 key1 = 0;
+            const bool has1 = s1 && level(1, s1, level1);
+            if (has1) key1 = XXH3_64bits_withSeed(level1.data(), s1, 1);
+            const u32 vkfmt = t.srgb ? t.fmt->vk_srgb : t.fmt->vk_unorm;
+            if (keys_only) {
+                char k0[20], k1[20];
+                std::snprintf(k0, sizeof(k0), "%016llx", (unsigned long long)key0);
+                std::snprintf(k1, sizeof(k1), "%016llx", (unsigned long long)key1);
+                const bool flat = Flat(Detile(level0.data(), t.w, t.h, bpb), bpb);
+                keys << k0 << ' ' << (has1 ? k1 : "-") << ' ' << t.w << ' ' << t.h << ' ' << vkfmt << ' '
+                     << t.levels << ' ' << t.nst << ' ' << (flat ? 1 : 0) << ' ' << (patched ? "patched" : "core")
+                     << ' ' << files[fi].name << '\n';
+                c.written++;
+                continue;
             }
+            if (has1 && alias_done.insert(key1).second)
+                aliases << std::hex << key1 << ' ' << key0 << std::dec << '\n';
             if (!done.insert(key0).second) continue;
             const auto blocks = Detile(level0.data(), t.w, t.h, bpb);
-            if (Flat(blocks, bpb)) { flat++; continue; }
+            if (Flat(blocks, bpb)) { c.flat++; continue; }
             char name[32];
             std::snprintf(name, sizeof(name), "%016llx", (unsigned long long)key0);
             WriteDds(out / (std::string(name) + ".dds"), t.w, t.h, t.fmt->dxgi, blocks);
-            index << name << ' ' << t.w << ' ' << t.h << ' ' << (t.srgb ? t.fmt->vk_srgb : t.fmt->vk_unorm)
-                  << " 1 " << name << ".dds 0\n";
-            written++;
+            index << name << ' ' << t.w << ' ' << t.h << ' ' << vkfmt << " 1 " << name << ".dds 0\n";
+            c.written++;
         }
-        std::printf("progress %zu/%zu files, %llu textures\n", fi + 1, files.size(), (unsigned long long)written);
+        std::printf("progress %zu/%zu files, %llu textures\n", fi + 1, files.size(), (unsigned long long)c.written);
         std::fflush(stdout);
     }
     std::printf("done: %llu written, %llu seen, %llu flat, %llu small, %llu data skipped, %llu unreadable\n",
-                (unsigned long long)written, (unsigned long long)seen, (unsigned long long)flat,
-                (unsigned long long)small, (unsigned long long)skipped_data, (unsigned long long)failed);
+                (unsigned long long)c.written, (unsigned long long)c.seen, (unsigned long long)c.flat,
+                (unsigned long long)c.small, (unsigned long long)c.skipped_data, (unsigned long long)c.failed);
+    std::printf("patches: %llu applied, %llu did not apply, %llu for add-on lumps (not read)\n",
+                (unsigned long long)c.patched, (unsigned long long)c.patch_failed, (unsigned long long)c.patch_only);
     return 0;
 }
+
+}  // namespace
+
+#ifndef KZ_TEXEXTRACT_NO_MAIN
+int main(int argc, char** argv) { return Run(argc, argv); }
+#endif

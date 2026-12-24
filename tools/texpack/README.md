@@ -31,6 +31,16 @@ suggests one from the graphics card's memory) and press Build. No playthrough is
      there is none) and the offset of the large levels in it.
    - Levels are PS4 1D thin micro-tiled (8x8 blocks), padded to whole tiles: the same bytes the
      port hashes, so the keys match without running the game.
+   - Update patches (`<lump>.core.patch`, 606 files in a fully updated copy): the game reads the
+     patched lump in place of the `.core`, so the extractor applies the patch in memory first (the game
+     folder is never written). Format: u32 table bytes, u32 data bytes, the table (u32 new size,
+     then u32 destination / u32 source pairs; bit 31 of the destination = copy from the old
+     `.core`, else from the data bytes), then the data. A patch with no `.core` beside it patches
+     an add-on lump (DLC / co-op packages, 236 `.core` in their own folders): add-ons are not read yet. `--no-patches` reads the `.core` files as they
+     are (the language folders `english\`, `french\` hold no textures); `--keys` writes only `keys.txt` (every
+     texture key, no `.dds`) for `texcover.py`, the offline coverage report:
+     `kz_texextract <game> before --keys --no-patches`, `kz_texextract <game> after --keys`,
+     `python -I texcover.py before/keys.txt after/keys.txt --game <keys the game asked for>`.
 2. `build_pack.py <source> <pack> --texconv texconv.exe --upscaler realesrgan-ncnn-vulkan.exe
    --preset quick|balanced|best`. Quick: colour textures up to 512 px, 4x. Balanced: every colour
    texture, up to 4096 px. Best: also surface and material maps, enlarged 2x with a cubic resize

@@ -129,6 +129,8 @@ echo "Built $PWD/out/gow3-probe"
 "$CC" -std=c11 -O2 -Wall -Wextra -Werror -Igpu/shadps4 tools/gpu_capabilities.c "${libraries[@]}" -o out/gow3-gpu-capabilities
 clang++ -std=c++20 -O2 -Wall -static tools/texpack/kz_texextract.cpp -o out/kz_texextract
 if [[ ${1:-} == --test ]]; then
+    clang++ -std=c++20 -O2 -g -Wall -Wextra -static tests/test_texextract.cpp -o out/texextract-test
+    out/texextract-test
     "$CC" -std=c11 -O2 -g -Wall -Wextra -Werror -pthread "${includes[@]}" -I. -Isrc tests/test_pad.c "${libraries[@]}" -o out/pad-test
     out/pad-test
     "$CC" -std=c11 -O2 -g -Wall -Wextra -Werror -pthread "${includes[@]}" -I. -Isrc tests/test_pad_family.c "${libraries[@]}" -o out/pad-family-test
