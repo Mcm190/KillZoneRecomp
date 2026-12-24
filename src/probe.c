@@ -170,12 +170,17 @@ static int damage_trap(CONTEXT *c, const void *address) {
  * at all while those settings are off. */
 #include "pad_weapon.h"
 #include "runtime_pad_ds5.h"
+#include "runtime_give_weapon.h"
 static uint64_t weapon_site=UINT64_MAX;
 static int weapon_trap(CONTEXT *c, const void *address) {
     if (weapon_site==UINT64_MAX || address!=image+weapon_site) return 0;
-    if (runtime_ds5_wants_weapon()) {
+    const int ds5=runtime_ds5_wants_weapon(), give=runtime_give_wanted();
+    if (ds5 || give) {
         const uintptr_t owner=owl_ejector_owner(c->Rdi,cheat_read);
-        if (owner && gow3_player_entity(owner,(uintptr_t)image,cheat_read,0)) runtime_ds5_weapon_fired(c->Rdi);
+        if (owner && gow3_player_entity(owner,(uintptr_t)image,cheat_read,0)) {
+            if (ds5) runtime_ds5_weapon_fired(c->Rdi);
+            if (give) runtime_give_player_shot(); /* OWL 1.4 give weapon: notes the thread only */
+        }
     }
     c->Rsp-=8;
     *(DWORD64 *)c->Rsp=c->Rbp;
@@ -713,6 +718,7 @@ static void install_weapon_hook(Segment *segments, uint64_t count, uint64_t size
     }
     weapon_site = at;
     runtime_ds5_set_image((uintptr_t)image, size);
+    runtime_give_set_image((uintptr_t)image, size); /* OWL 1.4 GOW3_GIVE_WEAPON, off unless set */
     image[at] = 0xcc;
     printf("DualSense: weapon shots followed at image+0x%" PRIx64 "\n", at);
 #else
