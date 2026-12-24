@@ -1161,6 +1161,12 @@ Frame* Presenter::PrepareFrame(const Libraries::VideoOut::BufferAttributeGroup& 
                         frame_dump_index);
             }
         }
+        // Without HDR output: the generated frame next to the game's frame (output above).
+        if (!fg_hdr && frame->generated_count && frame->generated[0].image) {
+            DumpRaw(instance, draw_scheduler, cmdbuf, frame->generated[0].image,
+                    vk::ImageLayout::eGeneral, frame->width, frame->height, "fggen",
+                    frame_dump_index);
+        }
         ++frame_dump_index;
     }
 
