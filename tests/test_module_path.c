@@ -13,6 +13,8 @@ uintptr_t runtime_lookup(const RuntimeExport *table,size_t count,const char *nid
     for (size_t i=0;i<count;++i) if (!strcmp(table[i].name,nid)) return (uintptr_t)table[i].function;
     return 0;
 }
+static unsigned dlcldr_starts;
+void runtime_content_dlcldr_start(void) { ++dlcldr_starts; }
 typedef int32_t (ABI *LoadStart)(const char *,uint64_t,const void *,uint32_t,const void *,int32_t *);
 typedef int32_t (ABI *Dlsym)(int32_t,const char *,void **);
 #define EFAULT_RESULT ((int32_t)0x8002000e)
@@ -48,6 +50,15 @@ int main(void) {
     void *address=NULL;
     assert(dlsym_(0x100,"AAAAAAAAAAA",&address)==0 && address==image+0x10);
     assert(dlsym_(0x100,NULL,&address)==(int32_t)0x80020016);
+    /* Issues #5/#19/#129: dlcldr.prx has no linkable code; the host starts it and hands out a handle. */
+    assert(load("/app0/dlcldr.prx",0,NULL,0,NULL,&result)==0x1f0 && result==0 && dlcldr_starts==1);
+    assert(load("/APP0/DLCLDR.PRX",0,NULL,0,NULL,&result)==0x1f0 && dlcldr_starts==2);
+    assert(load("dlcldr.prx",0,NULL,0,NULL,&result)==0x1f0);
+    assert(load("/app0/sub/dlcldr.prx",0,NULL,0,NULL,&result)==(int32_t)0x80020002);
+    assert(load("/app0/mydlcldr.prx",0,NULL,0,NULL,&result)==(int32_t)0x80020002);
+    typedef int32_t (ABI *Stop)(int32_t,uint64_t,const void *,uint32_t,const void *,int32_t *);
+    Stop stop=(Stop)runtime_module_resolve("sceKernelStopUnloadModule");
+    assert(stop && stop(0x1f0,0,NULL,0,NULL,&result)==0);
     puts("module path test OK");
     return 0;
 }

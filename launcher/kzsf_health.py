@@ -166,6 +166,12 @@ TEXTS = {
         'dlcldr_title': 'Archivo dlcldr.prx',
         'dlcldr': 'Hay un dlcldr.prx suelto en la carpeta del juego (lo deja algún extractor). OWL lo oculta al '
                   'juego: no tienes que hacer nada.',
+        'dlcldr_other_eboot': 'El eboot.bin de esta carpeta es de otra compilación (la que dejan algunos extractores '
+                              'de PKG, y que carga dlcldr.prx): no es el 01.81 que OWL conoce. Puede cerrarse al '
+                              'arrancar con el error 20 («first unsupported PS4 import ... dlcldr»). OWL 1.4 intenta '
+                              'arrancarla, pero no está verificado.',
+        'dlcldr_other_eboot_fix': 'Usa el eboot.bin 01.81 de tu propio volcado (SHA-256 {want}...). Si no lo tienes, '
+                                  'vuelve a extraer el juego con su actualización 01.81 aplicada.',
 
         'pathlen_title': 'Longitud de las rutas',
         'pathlen_ok': 'La ruta más larga del juego tiene {n} caracteres.',
@@ -443,6 +449,12 @@ TEXTS = {
         'dlcldr_title': 'dlcldr.prx file',
         'dlcldr': 'There is a stray dlcldr.prx in the game folder (some extractors leave it). OWL hides it from the '
                   'game: nothing to do.',
+        'dlcldr_other_eboot': 'The eboot.bin in this folder is a different build (the kind some PKG extractors leave, '
+                              'and it loads dlcldr.prx): it is not the 01.81 one OWL knows. It may stop at startup '
+                              'with error 20 ("first unsupported PS4 import ... dlcldr"). OWL 1.4 tries to start it, '
+                              'but that is not verified.',
+        'dlcldr_other_eboot_fix': 'Use the 01.81 eboot.bin from your own dump (SHA-256 {want}...). If you do not '
+                                  'have it, extract the game again with its 01.81 update applied.',
 
         'pathlen_title': 'Path length',
         'pathlen_ok': 'The longest path in the game folder has {n} characters.',
@@ -895,8 +907,30 @@ def check_update_copy(ctx):
     return ctx.check('update', OK, ctx.t('update_ok', ver=game['version']))
 
 
+# The eboot.bin of the PKG-extractor builds that load dlcldr.prx (issues #5 and #19, #129): same size
+# class and code layout as the 01.81 one, but a different hash and not supported before OWL 1.4.
+EBOOT_DLCLDR_SHA256 = 'ed2ca08db822e7d9d4cd35de5934241e53ebf47297e4b21aa23c268e2f50e06a'
+
+
+def eboot_sha256(path):
+    import hashlib
+    digest = hashlib.sha256()
+    try:
+        with open(path, 'rb') as f:
+            for block in iter(lambda: f.read(1 << 20), b''):
+                digest.update(block)
+    except OSError:
+        return ''
+    return digest.hexdigest()
+
+
 def check_dlcldr(ctx):
     if ctx.game_dir and (Path(ctx.game_dir) / 'dlcldr.prx').is_file():
+        game = ctx.game()
+        eboot = Path(game['update']) / 'eboot.bin' if game['update'] else Path(ctx.game_dir) / 'eboot.bin'
+        if eboot_sha256(eboot) == EBOOT_DLCLDR_SHA256:
+            return ctx.check('dlcldr', WARN, ctx.t('dlcldr_other_eboot'),
+                             ctx.t('dlcldr_other_eboot_fix', want=ctx.core.EBOOT_0181_SHA256[:8]))
         return ctx.check('dlcldr', OK, ctx.t('dlcldr'))
     return None
 

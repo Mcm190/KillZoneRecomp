@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <pthread.h>
 #ifdef _WIN32
 #include <windows.h>
@@ -15,6 +16,7 @@
 #define ERR(n) ((int32_t)(UINT32_C(0x80020000)|(n)))
 #define MAX_MODULES 8
 #define HANDLE_BASE 0x100
+#define DLCLDR_HANDLE 0x1f0 /* outside the linked modules' handles */
 
 typedef struct { RuntimeDynamicModule info; unsigned char *image; unsigned loads; } Module;
 static Module modules[MAX_MODULES];
@@ -91,6 +93,12 @@ static Module *find_module(const char *path) {
     }
     return NULL;
 }
+/* "/app0/dlcldr.prx" and "dlcldr.prx" in any letter case. */
+static int is_dlcldr(const char *path) {
+    const char *base=strrchr(path,'/');
+    base=base ? base+1 : path;
+    return !strcasecmp(base,"dlcldr.prx") && (base==path || !strcasecmp(path,"/app0/dlcldr.prx"));
+}
 static Module *from_handle(int32_t handle) {
     unsigned index=(unsigned)(handle-HANDLE_BASE);
     return handle>=HANDLE_BASE && index<module_count ? &modules[index] : NULL;
@@ -154,6 +162,12 @@ static ABI int32_t load_start_module(const char *path,uint64_t args,const void *
     Module *m=find_module(path);
     if (m) ++m->loads;
     pthread_mutex_unlock(&lock);
+    if (!m && is_dlcldr(path)) { /* issue #5/#19/#129: served by the host, see runtime_content_dlcldr_start */
+        runtime_content_dlcldr_start();
+        printf("Runtime: sceKernelLoadStartModule(%s) -> host handle 0x%x (dlcldr.prx has no linkable code)\n",path,DLCLDR_HANDLE);
+        if (result) *result=0;
+        return DLCLDR_HANDLE;
+    }
     if (!m) {
         printf("Runtime: sceKernelLoadStartModule(%s): not linked into the image (link_modules.py --dynamic)\n",path);
         return ERR(2); /* ENOENT */
@@ -165,6 +179,7 @@ static ABI int32_t load_start_module(const char *path,uint64_t args,const void *
 static ABI int32_t stop_unload_module(int32_t handle,uint64_t args,const void *argp,uint32_t flags,
                                       const void *options,int32_t *result) {
     (void)args; (void)argp; (void)flags; (void)options;
+    if (handle==DLCLDR_HANDLE) { if (result) *result=0; return 0; }
     pthread_mutex_lock(&lock);
     Module *m=from_handle(handle);
     int known=m && m->loads;

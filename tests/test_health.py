@@ -301,6 +301,19 @@ class HealthTests(unittest.TestCase):
         write(self.game / 'dlcldr.prx')
         self.assertEqual(self.run_one(health.check_dlcldr).status, 'ok')
 
+    def test_dlcldr_with_the_other_eboot_warns(self):
+        # Issues #5/#19/#129: the PKG-extractor eboot.bin (sha256 ed2ca08d...) loads dlcldr.prx.
+        write(self.game / 'dlcldr.prx')
+        write(self.game / 'eboot.bin', b'not the real eboot')
+        with mock.patch.object(health, 'EBOOT_DLCLDR_SHA256', hashlib.sha256(b'not the real eboot').hexdigest()):
+            check = self.run_one(health.check_dlcldr)
+        self.assertEqual(check.status, 'warn')
+        self.assertIn('434e9ac1', check.fix)
+        self.assertEqual(self.run_one(health.check_dlcldr).status, 'ok')  # another eboot: only informs
+        (self.game / 'dlcldr.prx').unlink()
+        with mock.patch.object(health, 'EBOOT_DLCLDR_SHA256', hashlib.sha256(b'not the real eboot').hexdigest()):
+            self.assertIsNone(self.run_one(health.check_dlcldr))  # no dlcldr.prx: nothing to say
+
     # -- folders and disk ---------------------------------------------------------------------
 
     def test_path_length(self):
