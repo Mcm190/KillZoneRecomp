@@ -1012,17 +1012,51 @@ bool PipelineCache::WaitForPending() {
     if (!lookup_pending) {
         return false; // the draw failed for another reason: nothing to wait for
     }
+    // gow3: GOW3_COMPILE_WAIT_LOG=1: one line per wait (first 400): what the draw waited for.
+    static const bool log_waits = [] {
+        const char* env = std::getenv("GOW3_COMPILE_WAIT_LOG");
+        return env && env[0] == '1';
+    }();
+    static u32 logged_waits = 0;
+    const bool log_this = log_waits && logged_waits < 400;
+    const auto wait_started = std::chrono::steady_clock::now();
+    const auto waited_ms = [&] {
+        return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() -
+                                                         wait_started)
+            .count();
+    };
+    const bool vs_motion = sel.runtime_infos[u32(Shader::SwStage::Vertex)].hw.vs.motion_vectors;
     if (sel.compilation_pending) {
         if (Program* program = sel.pending_program; program && program->pending) {
             program->pending->job.Wait();
             PublishShaders();
+            if (log_this) {
+                ++logged_waits;
+                std::printf("Compile wait: shader %016llx (hw stage %u), %.2f ms; vs motion %d\n",
+                            static_cast<unsigned long long>(program->info.pgm_hash),
+                            u32(program->info.hw_stage), waited_ms(), int(vs_motion));
+            }
             return true;
         }
     } else if (const auto it = pending_graphics.find(sel.graphics_key);
                it != pending_graphics.end()) {
         it.value()->job.Wait();
         PublishGraphics();
+        if (log_this) {
+            ++logged_waits;
+            std::printf("Compile wait: pipeline");
+            for (const u64 hash : sel.graphics_key.stage_hashes) {
+                if (hash) {
+                    std::printf(" %016llx", static_cast<unsigned long long>(hash));
+                }
+            }
+            std::printf(", %.2f ms; vs motion %d\n", waited_ms(), int(vs_motion));
+        }
         return true;
+    }
+    if (log_this) {
+        ++logged_waits;
+        std::printf("Compile wait: queue full, the oldest job\n");
     }
     // Its job is not queued (the compiler queue was full): let the oldest one finish, the
     // next lookup queues it.
