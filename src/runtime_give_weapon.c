@@ -1,9 +1,10 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* OWL 1.4 prototype: GOW3_GIVE_WEAPON=<name> (src/give_weapon.h). The give calls game code, so it
- * runs only where the game itself would: on the thread that runs the player's shots, inside one
- * import that thread calls once a frame outside the game's locks (the call point, GOW3_GIVE_AT,
- * found by the GOW3_GIVE_COUNT diagnostic), two seconds after a shot of the player, once. The pad
- * read runs on another thread (game check 2026-12-24 07:01), so it only logs the count. Every
+ * runs where the game's own code runs: inside one import the game's job threads call from a known
+ * site (the call point, GOW3_GIVE_AT=<symbol>@<caller offset>, default the pad light-bar update),
+ * two seconds after a shot of the player, once. The GOW3_GIVE_COUNT diagnostic (2026-12-24 07:36)
+ * showed the player's shots run on the job threads (JobSched_000 and others) and the pad read on
+ * a thread of its own, so the call point takes any thread and checks the caller instead. Every
  * check and the result go to the log ("Give weapon: ..."). */
 #include "runtime_give_weapon.h"
 #include "runtime.h"
@@ -24,7 +25,7 @@ static volatile uint32_t shot_thread; /* atomic */
 static volatile uint64_t shot_us;     /* atomic */
 /* The call point (GOW3_GIVE_AT=<import symbol>[@<caller image offset, hex>]). */
 #ifndef OWL_GIVE_AT_DEFAULT
-#define OWL_GIVE_AT_DEFAULT ""
+#define OWL_GIVE_AT_DEFAULT "scePadSetLightBar@0x30aa33" /* 01.81: the game's pad device wrapper */
 #endif
 enum { HOOK_MAX = 4 };
 static unsigned char *hook_area; /* [0] the shots' thread id, then up to HOOK_MAX thunks */
@@ -32,6 +33,7 @@ static unsigned hook_count;
 static char hook_symbol[96];
 static uint64_t hook_site; /* the caller's image offset; 0: any caller */
 static int hook_told;
+static int hook_claimed; /* atomic: the job threads may reach the call point together */
 
 static uint64_t now_us(void) {
     struct timespec t;
@@ -191,7 +193,7 @@ int runtime_give_set_image(uintptr_t base, uint64_t size) {
     }
     snprintf(wanted, sizeof(wanted), "%s", name);
     state = 1;
-    printf("Give weapon: %s, once, two seconds after a shot of the player, inside %s on the shots' thread",
+    printf("Give weapon: %s, once, two seconds after a shot of the player, inside %s",
            wanted, hook_symbol);
     if (hook_site) printf(" from image+0x%llx", (unsigned long long)hook_site);
     printf(" (%u thunk%s)\n", hook_count, hook_count == 1 ? "" : "s");
@@ -203,9 +205,8 @@ void runtime_give_player_shot(void) {
     if (state <= 0 || !hook_area) return;
     const uint32_t me = thread_id();
     __atomic_store_n(&shot_thread, me, __ATOMIC_RELAXED);
-    __atomic_store_n((uint64_t *)hook_area, (uint64_t)me, __ATOMIC_RELAXED);
     __atomic_store_n(&shot_us, now_us(), __ATOMIC_RELEASE);
-    if (!schedule.done) hook_arm(1);
+    if (!__atomic_load_n(&hook_claimed, __ATOMIC_ACQUIRE)) hook_arm(1);
 }
 
 /* The game's functions (System V calls into the game's own code). */
@@ -242,7 +243,7 @@ static void hook_arm(int on) {
         __atomic_store_n(hook_area + 64 + (size_t)i * OWL_HOOK_THUNK + OWL_HOOK_ARMED, (unsigned char)on, __ATOMIC_RELEASE);
 }
 static ABI void give_hook(uintptr_t ret) {
-    if (state <= 0 || schedule.done) { hook_arm(0); return; }
+    if (state <= 0 || __atomic_load_n(&hook_claimed, __ATOMIC_ACQUIRE)) { hook_arm(0); return; }
     const uint64_t at = ret >= image_base ? ret - image_base : ret;
     if (hook_site && at != hook_site) {
         if (!hook_told) {
@@ -254,8 +255,8 @@ static ABI void give_hook(uintptr_t ret) {
     }
     const uint64_t when = __atomic_load_n(&shot_us, __ATOMIC_ACQUIRE);
     const uint32_t me = thread_id();
-    owl_give_note_shot(&schedule, __atomic_load_n(&shot_thread, __ATOMIC_RELAXED), when);
-    if (owl_give_due(&schedule, me, now_us()) != 1) return;
+    if (!when || now_us() < when || now_us() - when < 2000000) return; /* two seconds after the last shot */
+    if (__atomic_exchange_n(&hook_claimed, 1, __ATOMIC_ACQ_REL)) return;
     hook_arm(0);
     schedule.done = 1;
     const OwlGiveApi api = {guest_read, image_base, NULL, game_string_make, game_string_free, game_find,
@@ -290,7 +291,7 @@ static uintptr_t give_hook_wrap(const char *name, uintptr_t function) {
         memcpy(&target, hook_area + 64 + (size_t)i * OWL_HOOK_THUNK + OWL_HOOK_TARGET, 8);
         if (target == function) return (uintptr_t)(hook_area + 64 + (size_t)i * OWL_HOOK_THUNK);
     }
-    if (!owl_hook_thunk(t, (uintptr_t)t, (uintptr_t)hook_area, function, (uintptr_t)give_hook)) return function;
+    if (!owl_hook_thunk(t, (uintptr_t)t, 0, function, (uintptr_t)give_hook)) return function; /* any thread */
     ++hook_count;
     return (uintptr_t)t;
 #else

@@ -292,6 +292,8 @@ static void hook_thunk(void) {
     unsigned char t[OWL_HOOK_THUNK];
     CHECK(!owl_hook_thunk(t, 0x100000000ull, 0x10, 0x1234, 0x5678));
     CHECK(owl_hook_thunk(t, 0x1000, 0x800, 0x1234, 0x5678));
+    CHECK(owl_hook_thunk(t, 0x100000000ull, 0, 0x1234, 0x5678) && t[0] == 0x90 && t[21] == 0x90 && t[22] == 0x80);
+    CHECK(owl_hook_thunk(t, 0x1000, 0x800, 0x1234, 0x5678));
     CHECK(t[182] == 0xff && t[183] == 0x25 && t[116] == 0x41 && t[118] == 0xd3);
 #ifdef _WIN32
     unsigned char *area = VirtualAlloc(NULL, 4096, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
@@ -313,6 +315,10 @@ static void hook_thunk(void) {
     CHECK(hook_ret > (uintptr_t)call_mixed && hook_ret < (uintptr_t)call_mixed + 256);
     CHECK(*hook_armed == 0);
     CHECK(call_mixed(f) == want && hook_calls == 1); /* the hook disarmed itself */
+    CHECK(owl_hook_thunk(thunk, (uintptr_t)thunk, 0, (uintptr_t)mixed, (uintptr_t)hook)); /* any thread */
+    memcpy(area, &other, 8);
+    *hook_armed = 1;
+    CHECK(call_mixed(f) == want && hook_calls == 2 && *hook_armed == 0);
     VirtualFree(area, 0, MEM_RELEASE);
 #endif
 }

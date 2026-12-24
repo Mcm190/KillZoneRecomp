@@ -198,7 +198,7 @@ static inline int owl_count_thunk(unsigned char *t, uintptr_t at, uintptr_t tid_
     return 1;
 }
 /* The give's call point: one import, wrapped by a 256-byte thunk. On the thread in the tid slot
- * and while the armed byte is set, it saves the argument registers (rdi rsi rdx rcx r8 r9 rax,
+ * (any thread when tid_slot is 0: the thread test becomes nops) and while the armed byte is set, it saves the argument registers (rdi rsi rdx rcx r8 r9 rax,
  * xmm0-7), calls hook(return address of this call) with the stack 16-byte aligned, restores
  * them and jumps on; otherwise it only jumps on. The hook may clear the armed byte.
  *   mov r11,gs:[0x48] ; cmp r11,[rip+tid] ; jne go ; cmp byte [rip+armed],0 ; je go
@@ -208,7 +208,7 @@ enum { OWL_HOOK_THUNK = 256, OWL_HOOK_TARGET = 192, OWL_HOOK_ARMED = 200 };
 static inline int owl_hook_thunk(unsigned char *t, uintptr_t at, uintptr_t tid_slot, uintptr_t target,
                                  uintptr_t hook) {
     const int64_t tid = (int64_t)tid_slot - (int64_t)(at + 16);
-    if (tid < INT32_MIN || tid > INT32_MAX) return 0;
+    if (tid_slot && (tid < INT32_MIN || tid > INT32_MAX)) return 0;
     unsigned char *p = t;
     memset(t, 0xcc, OWL_HOOK_THUNK);
 #define OWL_EMIT(...) do { const unsigned char b_[] = {__VA_ARGS__}; memcpy(p, b_, sizeof(b_)); p += sizeof(b_); } while (0)
@@ -234,6 +234,7 @@ static inline int owl_hook_thunk(unsigned char *t, uintptr_t at, uintptr_t tid_s
     if (p - t != 188) return 0;
     const int32_t rel = (int32_t)tid;
     memcpy(t + 12, &rel, 4);
+    if (!tid_slot) memset(t, 0x90, 22); /* any thread */
     memset(t + OWL_HOOK_TARGET, 0, OWL_HOOK_THUNK - OWL_HOOK_TARGET);
     memcpy(t + OWL_HOOK_TARGET, &target, 8);
     return 1;
