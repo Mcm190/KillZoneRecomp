@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <string>
 #include "common/types.h"
+#include "gow3_graphics.h"
 
 u32 Gow3DisplayRefreshHz(); // gow3gpu.cpp: primary display refresh rate, 60 when unknown
 
@@ -42,6 +43,12 @@ public:
     /// Frames per second the present thread lets through; 0 = no limit. GOW3_FPS_LIMIT overrides.
     u32 GetFrameLimit() {
         static const u32 value = [] {
+            // gow3: the launcher's monitor limits are words: refresh, half, under.
+            if (const char* text = std::getenv("GOW3_FPS_LIMIT")) {
+                if (const int named = Gow3Graphics::LimitFromName(text); named < 0) {
+                    return u32(Gow3Graphics::ResolveLimit(named, double(Gow3DisplayRefreshHz())));
+                }
+            }
             const long limit = Number("GOW3_FPS_LIMIT", -1);
             if (limit >= 0) return u32(limit);
             return Number("GOW3_VBLANK_HZ", 60) > 0 ? 0u : std::min<u32>(Gow3DisplayRefreshHz(), 120);

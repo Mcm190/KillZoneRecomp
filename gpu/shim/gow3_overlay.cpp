@@ -73,6 +73,8 @@ extern "C" const unsigned char gow3_system_font_ttf[];
 extern "C" const unsigned char gow3_system_font_ttf_end[];
 #endif
 
+std::uint32_t Gow3DisplayRefreshHz(); // gow3gpu.cpp: the primary display's refresh rate
+
 namespace Gow3Overlay {
 
 namespace {
@@ -333,6 +335,33 @@ const std::vector<std::string>& TexturePackNames() {
         std::sort(out.begin(), out.end());
         return out;
     }();
+    return names;
+}
+
+const char* T(const char* en, const char* es);
+
+// The frame rate limits with the monitor's own numbers in the monitor choices.
+std::vector<std::string> FpsLimitLabels() {
+    namespace G = Gow3Graphics;
+    const double hz = double(Gow3DisplayRefreshHz());
+    std::vector<std::string> names;
+    for (const int limit : G::FpsLimits) {
+        const int fps = G::ResolveLimit(limit, hz);
+        if (limit > 0) {
+            names.push_back(std::to_string(limit));
+        } else if (limit == 0) {
+            names.push_back(T("Unlimited", "Sin l\xc3\xadmite"));
+        } else if (limit == G::LimitRefresh) {
+            names.push_back(std::string(T("Monitor refresh", "Refresco del monitor")) + " (" +
+                            std::to_string(fps) + ")");
+        } else if (limit == G::LimitHalfRefresh) {
+            names.push_back(std::string(T("Half refresh", "Mitad del refresco")) + " (" +
+                            std::to_string(fps) + ")");
+        } else {
+            names.push_back(std::string(T("Just under refresh", "Justo bajo el refresco")) + " (" +
+                            std::to_string(fps) + ")");
+        }
+    }
     return names;
 }
 
@@ -862,9 +891,9 @@ void UpscalingSection() {
     ChoiceRow("Frame generation", s.frame_gen, fg_labels, fg_values, dlssg ? 3 : 2,
               s.startup_frame_gen == Gow3Settings::FrameGenOff
                   ? "Turning it on needs a restart. Doubles the frames shown; best above 60 FPS. "
-                    "The frame rate limit counts the frames shown. HDR output is off with it."
+                    "The frame rate limit counts the frames shown. HDR output stays on."
                   : "Switches at once. Doubles the frames shown; best above 60 FPS. The frame rate "
-                    "limit counts the frames shown. HDR output is off with it.");
+                    "limit counts the frames shown. HDR output stays on.");
     if (s.frame_gen != before) {
         s.upscaling_from_menu = true;
     }
@@ -942,7 +971,7 @@ void ImageTab() {
             CheckRow("HDR output", s.hdr_output,
                      "Sends the game's picture to an HDR display (HDR10): white at the paper white "
                      "level below, deeper blacks than Windows' own SDR-in-HDR. Turn HDR on in "
-                     "Windows display settings first. While frame generation is on, HDR output is off.");
+                     "Windows display settings first. Works together with frame generation.");
             ImGui::BeginDisabled(!s.hdr_output);
             SliderRow("HDR paper white", s.hdr_paper_white, 80, 500, "%d nits",
                       "Brightness of white text and the sky's ordinary brightness: raise it in a bright room.");
@@ -1095,19 +1124,25 @@ void PerformanceTab() {
     auto& s = Gow3Settings::Get();
     ImGui::SeparatorText("Live");
     if (BeginRows("##live")) {
-        static const char* const fps_labels[] = {"30", "60", "120", "144", "240", "Unlimited"};
-        ChoiceRow("Frame rate limit", s.fps_limit, fps_labels, G::FpsLimits.data(), int(G::FpsLimits.size()),
+        const auto limit_names = FpsLimitLabels();
+        std::vector<const char*> fps_labels;
+        for (const auto& name : limit_names) {
+            fps_labels.push_back(name.c_str());
+        }
+        ChoiceRow("Frame rate limit", s.fps_limit, fps_labels.data(), G::FpsLimits.data(), int(G::FpsLimits.size()),
                   s.frame_gen != Gow3Settings::FrameGenOff
                       ? "Caps the frames shown, generated ones included: the game itself runs at "
                         "half of it with 2x frame generation (a third with 3x, a quarter with 4x)."
-                      : "Caps the frame rate.");
+                      : "Caps the frame rate. The monitor choices follow its refresh rate; \"Just under "
+                        "refresh\" suits G-Sync / FreeSync monitors.");
         // gow3: a vblank-paced session (launcher 30 / 60) cannot go above 60 live.
         static const bool vblank_paced = [] {
             const char* v = std::getenv("GOW3_VBLANK_HZ");
             return !v || std::atoi(v) > 0;
         }();
-        if (vblank_paced && (s.fps_limit == 0 || s.fps_limit > 60)) {
-            InfoRow("Effective limit", "60 FPS: choose 120 / 144 / 240 / Unlimited in the launcher");
+        const int resolved = G::ResolveLimit(s.fps_limit, double(Gow3DisplayRefreshHz()));
+        if (vblank_paced && (resolved == 0 || resolved > 60)) {
+            InfoRow("Effective limit", "60 FPS: choose a limit above 60 in the launcher");
         }
         static const char* const queued_labels[] = {"1 (lowest latency)", "2", "Unlimited"};
         ChoiceRow("Frames queued", s.frames_queued, queued_labels, G::FramesQueued.data(),
@@ -2034,10 +2069,10 @@ std::vector<OwlRow> OwlSettingsRows(int page, const OwlIni& ini) {
                 const char* v = std::getenv("GOW3_VBLANK_HZ");
                 return !v || std::atoi(v) > 0;
             }();
-            const std::vector<std::string> labels = {"30 FPS", "60 FPS", "120 FPS", "144 FPS", "240 FPS",
-                                                     T("Unlimited", "Sin l\xc3\xadmite")};
+            const std::vector<std::string> labels = FpsLimitLabels();
             const int limit = s.fps_limit;
-            const bool above = limit == 0 || limit > 60;
+            const int resolved = G::ResolveLimit(limit, double(Gow3DisplayRefreshHz()));
+            const bool above = resolved == 0 || resolved > 60;
             choice(T("Frame rate limit", "L\xc3\xadmite de FPS"), labels, index_of(G::FpsLimits, limit),
                    [&s](int i) { Store(s.fps_limit, G::FpsLimits[size_t(i)], true); },
                    vblank_paced && above ? OwlStatus::Pending : OwlStatus::Live,
@@ -2310,8 +2345,8 @@ std::vector<OwlRow> OwlSettingsRows(int page, const OwlIni& ini) {
                    : s.startup_frame_gen == Gow3Settings::FrameGenOff
                        ? T("This launch started without it: turning it on applies next launch. Best above 60 FPS.",
                            "Esta sesi\xc3\xb3n arranc\xc3\xb3 sin ella: activarla se aplica al reiniciar. Mejor por encima de 60 FPS.")
-                       : T("Switches at once. Doubles the frames shown; HDR output is off with it.",
-                           "Cambia al momento. Duplica los fotogramas mostrados; sin salida HDR."));
+                       : T("Switches at once. Doubles the frames shown; HDR output stays on.",
+                           "Cambia al momento. Duplica los fotogramas mostrados; la salida HDR sigue activa."));
         }
         {
             std::vector<OwlOption> options = {{"2", "2x"}};

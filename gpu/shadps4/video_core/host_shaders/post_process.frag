@@ -9,10 +9,13 @@ layout (location = 0) out vec4 color;
 layout (binding = 0) uniform sampler2D texSampler;
 // gow3 (hdr 2): the same picture before the game drew its HUD (bound to texSampler when absent)
 layout (binding = 1) uniform sampler2D hudlessSampler;
+// gow3 (hdr 3): the game's own frame (composed SDR), to find the HUD for a generated frame
+layout (binding = 2) uniform sampler2D realSampler;
 
 layout (push_constant) uniform settings {
     float gamma;
-    uint hdr; // 0 SDR, 1 the guest's own HDR (passed through), 2 gow3: SDR expanded to HDR10
+    uint hdr; // 0 SDR, 1 the guest's own HDR (passed through), 2 gow3: SDR expanded to HDR10, 3 the same
+           // from an already encoded picture (frame generation: generated and real frames)
     bool srgb_input;
     float paper_white; // nits of SDR white (hdr 2)
     float peak;        // nits the brightest SDR values are stretched to (hdr 2)
@@ -68,7 +71,21 @@ vec3 pq_encode(vec3 nits) {
 
 void main() {
     vec4 color_linear = texture(texSampler, uv);
-    if (pp.hdr == 2u) {
+    if (pp.hdr == 3u) {
+        // gow3: frame generation works on the encoded SDR picture; the expansion runs after it, on
+        // the game's frame and on every generated frame the same way (no brightness step between
+        // them). The HUD of the game's frame (its difference from the HUD-free picture) marks the
+        // HUD of the generated frames too: it hardly moves between two frames.
+        float peak = pp.peak;
+        if (pp.hud_split != 0u) {
+            const vec3 diff = abs(texture(realSampler, uv).rgb - texture(hudlessSampler, uv).rgb);
+            const float hud = smoothstep(6.0 / 255.0, 16.0 / 255.0, max(max(diff.r, diff.g), diff.b));
+            peak = mix(pp.peak, pp.paper_white, hud);
+        }
+        const vec3 sdr = pow(clamp(color_linear.rgb, vec3(0.0), vec3(1.0)), vec3(2.2));
+        const vec3 nits = bt709_to_bt2020 * expand_nits(sdr, peak);
+        color = vec4(pq_encode(max(nits, vec3(0.0))), color_linear.a);
+    } else if (pp.hdr == 2u) {
         // HUD pixels (they differ from the HUD-free picture) stay at paper white: the boost is
         // for the scene's highlights, not the game's white text.
         float peak = pp.peak;

@@ -16,7 +16,7 @@
 namespace Vulkan::HostPasses {
 
 void PostProcessingPass::Create(vk::Device device, const vk::Format surface_format) {
-    boost::container::static_vector<vk::DescriptorSetLayoutBinding, 2> bindings{
+    boost::container::static_vector<vk::DescriptorSetLayoutBinding, 3> bindings{
         {
             .binding = 0,
             .descriptorType = vk::DescriptorType::eCombinedImageSampler,
@@ -25,6 +25,12 @@ void PostProcessingPass::Create(vk::Device device, const vk::Format surface_form
         },
         {
             .binding = 1,
+            .descriptorType = vk::DescriptorType::eCombinedImageSampler,
+            .descriptorCount = 1,
+            .stageFlags = vk::ShaderStageFlagBits::eFragment,
+        },
+        {
+            .binding = 2,
             .descriptorType = vk::DescriptorType::eCombinedImageSampler,
             .descriptorCount = 1,
             .stageFlags = vk::ShaderStageFlagBits::eFragment,
@@ -193,7 +199,7 @@ void PostProcessingPass::Create(vk::Device device, const vk::Format surface_form
 
 void PostProcessingPass::Render(vk::CommandBuffer cmdbuf, vk::ImageView input,
                                 vk::Extent2D input_size, Frame& frame, Settings settings,
-                                vk::ImageView hudless) {
+                                vk::ImageView hudless, vk::ImageView real, bool input_general) {
     if (EmulatorSettings.IsVkHostMarkersEnabled()) {
         cmdbuf.beginDebugUtilsLabelEXT(vk::DebugUtilsLabelEXT{
             .pLabelName = "Host/Post processing",
@@ -228,7 +234,8 @@ void PostProcessingPass::Render(vk::CommandBuffer cmdbuf, vk::ImageView input,
     vk::DescriptorImageInfo image_info{
         .sampler = *sampler,
         .imageView = input,
-        .imageLayout = vk::ImageLayout::eShaderReadOnlyOptimal,
+        .imageLayout = input_general ? vk::ImageLayout::eGeneral
+                                     : vk::ImageLayout::eShaderReadOnlyOptimal,
     };
 
     vk::DescriptorImageInfo hudless_info = image_info;
@@ -237,6 +244,11 @@ void PostProcessingPass::Render(vk::CommandBuffer cmdbuf, vk::ImageView input,
         hudless_info.imageLayout = vk::ImageLayout::eGeneral;
     } else {
         settings.hud_split = 0;
+    }
+    vk::DescriptorImageInfo real_info = hudless_info;
+    if (real) {
+        real_info.imageView = real;
+        real_info.imageLayout = vk::ImageLayout::eGeneral;
     }
     const std::array set_writes{
         vk::WriteDescriptorSet{
@@ -254,6 +266,14 @@ void PostProcessingPass::Render(vk::CommandBuffer cmdbuf, vk::ImageView input,
             .descriptorCount = 1,
             .descriptorType = vk::DescriptorType::eCombinedImageSampler,
             .pImageInfo = &hudless_info,
+        },
+        vk::WriteDescriptorSet{
+            .dstSet = VK_NULL_HANDLE,
+            .dstBinding = 2,
+            .dstArrayElement = 0,
+            .descriptorCount = 1,
+            .descriptorType = vk::DescriptorType::eCombinedImageSampler,
+            .pImageInfo = &real_info,
         },
     };
 

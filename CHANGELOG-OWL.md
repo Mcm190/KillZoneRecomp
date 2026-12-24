@@ -13,6 +13,20 @@ to build.
   game's own frames are reported to the driver. game.log shows `Anti-Lag 2:` lines (available, on, and every
   30 s how long the driver held the game). Not tested on a Radeon yet.
 
+- Game: **HDR output together with frame generation.** Until now HDR output was switched off while frame
+  generation was on. Now the game and the generated frames are made in SDR (the only format the DLSS and FSR 3.1
+  generators take), and the HDR expansion runs afterwards on the real frame and on every generated frame, so a
+  generated frame has the same brightness as the real one. The HUD stays at paper white (the mask comes from the
+  real frame and is shared by the generated frames), game.log shows `Frame generation + HDR: on (expand after)`.
+  `GOW3_FG_HDR=0` brings back the 1.3 behaviour (HDR off with frame generation). HDR off, or frame generation off,
+  behave as before. Costs about 33 MB of video memory per generated frame at 4K.
+- Game: **more frame limit choices.** 30, 45, 60, 75, 90, 120, 144, 240, unlimited, plus three that follow the
+  monitor: *Monitor refresh*, *Half refresh* and *Just under refresh* (refresh minus refresh^2/3600, for G-Sync and
+  FreeSync monitors: 138 at 144 Hz, 59 at 60 Hz). With frame generation the limit still counts frames shown, as in
+  1.3. Launcher, Insert menu and the OWL tab list them (EN/ES); settings.ini `fps_limit` takes -1 (refresh),
+  -2 (half) and -3 (just under), `GOW3_FPS_LIMIT` takes the words `refresh`, `half`, `under`. No separate cutscene
+  cap yet.
+
 ## OWL 1.3.0 (2026-12-22)
 
 Not tested (nobody has run these on real hardware): a PC where the launcher window really stays black, a real

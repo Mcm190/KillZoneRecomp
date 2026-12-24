@@ -4,6 +4,7 @@
 // apply through "Apply and restart". The launcher reads and writes the same keys.
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <string_view>
 
@@ -15,8 +16,15 @@ inline constexpr std::array<std::string_view, DisplayModeCount> DisplayModeKeys 
 inline constexpr std::array<const char*, DisplayModeCount> DisplayModeNames = {
     "Windowed", "Borderless", "Fullscreen"};
 
-/// Present rate limits; 0 = unlimited.
-inline constexpr std::array<int, 6> FpsLimits = {30, 60, 120, 144, 240, 0};
+/// Present rate limits; 0 = unlimited. The negative ones follow the monitor (LimitFromName,
+/// ResolveLimit): its refresh rate, half of it, and just under it (for G-Sync / FreeSync monitors,
+/// so the picture stays inside the variable refresh range and never waits on a vblank).
+inline constexpr int LimitRefresh = -1;
+inline constexpr int LimitHalfRefresh = -2;
+inline constexpr int LimitUnderRefresh = -3;
+inline constexpr std::array<int, 12> FpsLimits = {30,  45,  60,  75,           90,
+                                                  120, 144, 240, LimitRefresh, LimitHalfRefresh,
+                                                  LimitUnderRefresh, 0};
 
 /// Startup render resolution names of gow3.ini; "native" is the game's own.
 inline constexpr std::array<std::string_view, 6> Resolutions = {"native", "480p", "720p",
@@ -36,6 +44,34 @@ inline int ParseDisplayMode(std::string_view text) {
 /// A listed limit, else unlimited.
 inline int ParseFpsLimit(int value) {
     return IndexOf(FpsLimits, value, -1) >= 0 ? value : 0;
+}
+/// A limit by name (the launcher's GOW3_FPS_LIMIT text): refresh, half, under; 0 when it is not one.
+inline int LimitFromName(std::string_view name) {
+    return name == "refresh" ? LimitRefresh
+         : name == "half"    ? LimitHalfRefresh
+         : name == "under"   ? LimitUnderRefresh
+                             : 0;
+}
+/// The frames per second a limit means on a monitor of `hz`: a plain number stays, the monitor
+/// limits follow it, 0 stays unlimited. "Under" is the refresh rate minus hz^2/3600 (138 at 144 Hz,
+/// 116 at 120 Hz, 59 at 60 Hz), the margin Reflex and NVIDIA's own limiter keep for variable refresh.
+inline int ResolveLimit(int limit, double hz) {
+    if (limit >= 0) {
+        return limit;
+    }
+    if (!(hz >= 24.0)) {
+        hz = 60.0;
+    }
+    switch (limit) {
+    case LimitRefresh:
+        return int(hz + 0.5);
+    case LimitHalfRefresh:
+        return std::max(int(hz / 2.0 + 0.5), 15);
+    case LimitUnderRefresh:
+        return std::max(int(hz - hz * hz / 3600.0), 24);
+    default:
+        return 0;
+    }
 }
 /// Index into Resolutions; unknown text is native.
 inline int ParseResolution(std::string_view text) {

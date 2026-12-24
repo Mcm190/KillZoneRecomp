@@ -52,6 +52,10 @@ struct Frame {
         VmaAllocation allocation{};
     };
     std::array<Generated, FrameGenerator::MaxGenerated> generated{};
+    /// gow3: frame generation with HDR output: the generated frames expanded to 10-bit HDR10
+    /// (presented instead of `generated` when `generated_expanded`).
+    std::array<Generated, FrameGenerator::MaxGenerated> generated_hdr{};
+    bool generated_expanded{};
     u32 generated_count{};
 };
 
@@ -119,9 +123,9 @@ public:
 private:
     Frame* GetRenderFrame();
 
-    void RecreateFrame(Frame* frame, u32 width, u32 height);
+    void RecreateFrame(Frame* frame, u32 width, u32 height, bool force_sdr = false);
     /// gow3: frame generation's output images of a frame.
-    void EnsureGenerated(Frame* frame, u32 count);
+    void EnsureGenerated(Frame* frame, u32 count, bool hdr_out = false);
     void DestroyGenerated(Frame* frame);
     /// gow3: blits `image` (a frame's, or one generated for it) into a swapchain image and
     /// presents it; `last`: the frame's own image, which signals its present fence.
@@ -161,6 +165,7 @@ private:
     // gow3: frame generation. hudless_frame: the picture without UI composed like a frame.
     std::unique_ptr<FrameGenerator> frame_generator;
     Frame hudless_frame{};
+    Frame sdr_frame{}; ///< the game's frame composed SDR (RGBA8) for frame generation with HDR output
     std::atomic<double> game_frame_ms{16.6}; ///< smoothed interval of the game's frames
     std::chrono::steady_clock::time_point last_game_present{};
 };
