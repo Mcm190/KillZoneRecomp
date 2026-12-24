@@ -9,6 +9,7 @@
 #include <vector>
 #include <unordered_map>
 #include <algorithm>
+#include <atomic>
 #include <bit>
 #include <cstdlib>
 #include <magic_enum/magic_enum.hpp>
@@ -26,6 +27,8 @@
 #include "video_core/renderer_vulkan/vk_runtime.h"
 #include "video_core/renderer_vulkan/vk_scheduler.h"
 #include "video_core/texture_cache/texture_cache.h"
+#include "video_core/buffer_cache/arena_retry.h"
+#include "video_core/renderer_vulkan/vk_host_memory.h"
 
 #include <vk_mem_alloc.h>
 
@@ -627,27 +630,77 @@ void BufferCache::EnsureResident(const Buffer* arena, u64 first_block, u64 last_
             .memoryTypeIndex = arena_memory_type_index,
         };
         vk::DeviceMemory device_memory;
-        auto result = instance.GetDevice().allocateMemory(&alloc_info, nullptr, &device_memory);
+        vk::Result result = vk::Result::eSuccess;
         bool fallback = false;
-        if (result == vk::Result::eErrorOutOfDeviceMemory && arena_fallback_type_index) {
-            if (resident_fallback_bytes == 0) {
-                std::printf("GPU: device memory exhausted (%llu MiB of buffer arena blocks): new "
-                            "blocks use system memory\n",
-                            (unsigned long long)(resident_device_bytes >> 20));
+        // GOW3_TEST_ARENA_FAIL=N: the first N tries answer out of memory without asking the driver.
+        static std::atomic<u32> test_fail_tries{0};
+        const auto try_allocate = [&](u32 type) {
+            alloc_info.memoryTypeIndex = type;
+            if (ArenaRetry::TestFailCount() != 0 &&
+                test_fail_tries.fetch_add(1, std::memory_order_relaxed) < ArenaRetry::TestFailCount()) {
+                result = vk::Result::eErrorOutOfDeviceMemory;
+            } else {
+                result = instance.GetDevice().allocateMemory(&alloc_info, nullptr, &device_memory);
             }
-            alloc_info.memoryTypeIndex = *arena_fallback_type_index;
-            result = instance.GetDevice().allocateMemory(&alloc_info, nullptr, &device_memory);
-            fallback = true;
+            return ArenaRetry::Step{result == vk::Result::eSuccess,
+                                    result == vk::Result::eErrorOutOfDeviceMemory};
+        };
+        bool reclaimed = false;
+        u64 reclaimed_staging = 0;
+        u64 reclaimed_images = 0;
+        const auto outcome = ArenaRetry::Allocate(
+            [&] {
+                fallback = false;
+                return try_allocate(arena_memory_type_index);
+            },
+            [&] {
+                if (resident_fallback_bytes == 0 && !fallback_logged) {
+                    fallback_logged = true;
+                    std::printf("GPU: device memory exhausted (%llu MiB of buffer arena blocks): new "
+                                "blocks use system memory\n",
+                                (unsigned long long)(resident_device_bytes >> 20));
+                }
+                fallback = true;
+                return try_allocate(*arena_fallback_type_index);
+            },
+            arena_fallback_type_index.has_value(),
+            [&] {
+                // gow3 (issue #18): both memories refused. Idle staging blocks (the loading
+                // screen fills the rings to ~2 GB), idle images, then the GPU's own deferred
+                // frees; one more try follows, and only a second refusal is fatal.
+                reclaimed = true;
+                reclaimed_staging = staging_pool.ReclaimIdle();
+                reclaimed_images = texture_cache.ReclaimMemory();
+                scheduler.Finish();
+                std::printf("GPU: buffer arena allocation of %llu KiB refused: gave back %llu MiB "
+                            "of idle staging and %llu MiB of images, trying again\n",
+                            (unsigned long long)(alloc_info.allocationSize >> 10),
+                            (unsigned long long)(reclaimed_staging >> 20),
+                            (unsigned long long)(reclaimed_images >> 20));
+                std::fflush(stdout);
+                return true;
+            });
+        if (outcome == ArenaRetry::Outcome::RecoveredDevice ||
+            outcome == ArenaRetry::Outcome::RecoveredFallback) {
+            std::printf("GPU: buffer arena allocation recovered after giving memory back (%s)\n",
+                        outcome == ArenaRetry::Outcome::RecoveredDevice ? "device memory"
+                                                                        : "system memory");
         }
         if (result != vk::Result::eSuccess) {
+            const u64 free_commit = Vulkan::HostMemory::FreeCommitBytes();
             std::printf("GPU: buffer arena allocation of %llu KiB failed (%s; %llu MiB device, %llu "
                         "MiB system so far; memory type %u; process device usage %llu MiB of "
-                        "%llu MiB budget)\n",
+                        "%llu MiB budget; free system commit %s%llu MiB; %s)\n",
                         (unsigned long long)(alloc_info.allocationSize >> 10),
                         vk::to_string(result).c_str(), (unsigned long long)(resident_device_bytes >> 20),
                         (unsigned long long)(resident_fallback_bytes >> 20), alloc_info.memoryTypeIndex,
                         (unsigned long long)(instance.GetDeviceMemoryUsage() >> 20),
-                        (unsigned long long)(instance.GetDeviceMemoryBudgetNow() >> 20));
+                        (unsigned long long)(instance.GetDeviceMemoryBudgetNow() >> 20),
+                        free_commit == Vulkan::HostMemory::UNKNOWN ? "unknown " : "",
+                        (unsigned long long)(free_commit == Vulkan::HostMemory::UNKNOWN
+                                                 ? 0
+                                                 : free_commit >> 20),
+                        reclaimed ? "after giving idle memory back" : "nothing to give back tried");
             std::fflush(stdout);
         }
         Vulkan::Check(result);

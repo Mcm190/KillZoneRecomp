@@ -339,6 +339,12 @@ public:
     /// Runs the garbage collector.
     void RunGarbageCollector();
 
+    /// gow3 (issue #18): the card refused an allocation. Evicts what the collector may evict
+    /// without waiting for the pressure marks (images idle for a few ticks, never GPU-written
+    /// ones). Skipped, returning 0, when the cache is busy on another thread. Returns the device
+    /// bytes the cache stopped counting; the GPU still owns them until its work is done.
+    u64 ReclaimMemory();
+
     template <typename Func>
     void ForEachImageInRegion(VAddr cpu_addr, size_t size, Func&& func) {
         using FuncReturn = typename std::invoke_result<Func, ImageId, Image&>::type;
@@ -452,7 +458,7 @@ private:
         DeleteImage(image_id);
     }
 
-    void GarbageCollectImages();
+    void GarbageCollectImages(bool reclaim = false);
     void GarbageCollectSamplers();
 
 private:

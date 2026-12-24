@@ -447,7 +447,8 @@ void StagingBufferPool::TickFrame() {
     PublishStats();
 }
 
-void StagingBufferPool::TrimRing(Ring& ring, size_t type, u64 keep, u64 idle_frames) {
+void StagingBufferPool::TrimRing(Ring& ring, size_t type, u64 keep, u64 idle_frames,
+                                 bool all_big) {
     // gow3: keep counts 16 MiB blocks; with the bigger prewarm blocks it is kept as bytes (a
     // block goes only if what stays is still keep x 16 MiB). All blocks 16 MiB: as before.
     auto& blocks = ring.blocks;
@@ -461,7 +462,7 @@ void StagingBufferPool::TrimRing(Ring& ring, size_t type, u64 keep, u64 idle_fra
         const u64 block_bytes = block.buffer->SizeBytes();
         const bool big = block_bytes > BLOCK_SIZE;
         if (bytes - block_bytes < keep_bytes || frame - block.last_used_frame < idle_frames ||
-            (big && last_big_release_flip[type] == flip) ||
+            (big && !all_big && last_big_release_flip[type] == flip) ||
             !scheduler.IsFree(block.buffer->LastTick())) {
             continue;
         }
@@ -486,6 +487,18 @@ void StagingBufferPool::TrimRing(Ring& ring, size_t type, u64 keep, u64 idle_fra
     if (ring.current >= blocks.size()) {
         ring.current = 0;
     }
+}
+
+u64 StagingBufferPool::ReclaimIdle() {
+    u64 before = 0;
+    u64 after = 0;
+    for (size_t i = 0; i < NUM_TYPES; ++i) {
+        before += RingBytes(rings[i]);
+        TrimRing(rings[i], i, 0, 1, true);
+        TrimLarge(large_caches[i], 1);
+        after += RingBytes(rings[i]);
+    }
+    return before - after;
 }
 
 void StagingBufferPool::TrimLarge(std::vector<LargeBuffer>& cache, u64 idle_frames) {
