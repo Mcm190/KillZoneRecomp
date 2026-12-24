@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Copyright 2024-2026 shadPS4 Emulator Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include "video_core/renderer_vulkan/vk_anti_lag.h"
 #include "video_core/renderer_vulkan/vk_low_latency.h"
 #include "gnm_error.h"
 #include "gnmdriver.h"
@@ -2330,6 +2331,7 @@ s32 PS4_SYSV_ABI sceGnmSubmitAndFlipCommandBuffersForWorkload(
     // gow3: Reflex (vk_low_latency): the frame ends here; the guest sleeps after the submission,
     // outside the submit lock.
     Vulkan::LowLatency::BeginGuestFlip();
+    Vulkan::AntiLag::BeginGuestFlip(); // gow3: AMD Anti-Lag 2 (vk_anti_lag), the same points
     s32 result;
     {
         std::scoped_lock lk{m_submit_lock};
@@ -2343,6 +2345,7 @@ s32 PS4_SYSV_ABI sceGnmSubmitAndFlipCommandBuffersForWorkload(
         }
     }
     Vulkan::LowLatency::EndGuestFlip(result == ORBIS_OK);
+    Vulkan::AntiLag::EndGuestFlip(result == ORBIS_OK);
     return result;
 }
 

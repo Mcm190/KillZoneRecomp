@@ -11,6 +11,7 @@
 #include "sdl_window.h"
 #include "video_core/buffer_cache/buffer.h"
 #include "video_core/renderdoc.h"
+#include "video_core/renderer_vulkan/vk_anti_lag.h"
 #include "video_core/renderer_vulkan/vk_platform.h"
 #include "gow3_overlay.h"
 #include "gow3_pacing.h"
@@ -1441,6 +1442,12 @@ bool Presenter::PresentImage(Frame* frame, vk::Image image, bool last) {
         info.AddSignal(frame->present_done);
     }
     scheduler.Flush(info);
+
+    // gow3: AMD Anti-Lag 2 (vk_anti_lag): the PRESENT marker of the game's own frame, never of a
+    // generated one (they come first and carry no new input). Nothing without the extension.
+    if (last) {
+        AntiLag::BeforeGamePresent();
+    }
 
     // Present to swapchain.
     bool recreate = false;

@@ -103,6 +103,7 @@ private:
         s32 index;
         bool eop;
         u64 latency_id = 0; ///< gow3: Reflex frame id (vk_low_latency), 0 none
+        u64 anti_lag_id = 0; ///< gow3: Anti-Lag 2 frame id (vk_anti_lag), 0 none
         std::chrono::steady_clock::time_point arrival{}; ///< gow3: when it was queued (flip pacer)
         u32 draws = 0;         ///< gow3: draw calls of this frame (loading detector)
         bool present = true;   ///< gow3: false: completed without being shown (loading screen)

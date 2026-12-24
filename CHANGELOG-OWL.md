@@ -4,6 +4,15 @@ OWL, by Buser, is a fork of [lesca-191204/killzone-shadowfall-pc](https://github
 v0.8.1 (GPL-2.0). All original credits and the licence stay. No game files are included or needed
 to build.
 
+## OWL 1.4 (in progress)
+
+- Game: **AMD Anti-Lag 2** (`VK_AMD_anti_lag`, Radeon RX 5000 or newer; Windows: Adrenalin 24.9.1 or later).
+  The game reads input later, closer to when the frame is shown, as NVIDIA Reflex does on GeForce. Off by
+  default; launcher Graphics, the Insert menu and the OWL tab (Latency) switch it live; `anti_lag=1` in
+  settings.ini or `GOW3_ANTI_LAG=1`. Nothing changes on GeForce or Intel cards. With frame generation only the
+  game's own frames are reported to the driver. game.log shows `Anti-Lag 2:` lines (available, on, and every
+  30 s how long the driver held the game). Not tested on a Radeon yet.
+
 ## OWL 1.3.0 (2026-12-22)
 
 Not tested (nobody has run these on real hardware): a PC where the launcher window really stays black, a real

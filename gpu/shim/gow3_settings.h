@@ -87,6 +87,10 @@ struct Values {
     /// NVIDIA Reflex (VK_NV_low_latency2): 0 off, 1 on, 2 on with boost. GOW3_REFLEX.
     std::atomic<int> reflex{0};
     std::atomic<bool> reflex_supported{false};
+    /// OWL 1.4: AMD Anti-Lag 2 (VK_AMD_anti_lag): 0 off, 1 on. Live. GOW3_ANTI_LAG.
+    /// anti_lag_supported: the device has the extension (Radeon, Adrenalin 24.9.1+ or RADV).
+    std::atomic<int> anti_lag{0};
+    std::atomic<bool> anti_lag_supported{false};
     /// HDR output of the game's SDR picture (HDR10 / PQ): expanded around a paper white (nits)
     /// with highlights stretched toward the display's peak (nits). GOW3_HDR_OUTPUT,
     /// GOW3_HDR_PAPER_WHITE, GOW3_HDR_PEAK. hdr_available: the display takes HDR10.

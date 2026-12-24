@@ -932,6 +932,12 @@ void ImageTab() {
                       "frames can be slightly less even. No effect while the GPU limits the frame "
                       "rate. Boost also keeps the GPU clocks up (more power).");
         }
+        if (s.anti_lag_supported) {
+            static const char* const anti_lag_labels[] = {"Off", "On"};
+            ChoiceRow("AMD Anti-Lag 2", s.anti_lag, anti_lag_labels, nullptr, 2,
+                      "AMD Anti-Lag 2 reduces system latency for improved responsiveness: the game "
+                      "reads input later, closer to when the frame is shown. Radeon only.");
+        }
         if (s.hdr_available) {
             CheckRow("HDR output", s.hdr_output,
                      "Sends the game's picture to an HDR display (HDR10): white at the paper white "
@@ -2272,6 +2278,16 @@ std::vector<OwlRow> OwlSettingsRows(int page, const OwlIni& ini) {
             info("NVIDIA Reflex", T("not supported", "no compatible"), OwlStatus::Unavailable,
                  T("Reflex needs an NVIDIA GeForce card.", "Reflex necesita una tarjeta NVIDIA GeForce."));
         }
+        // OWL 1.4: AMD Anti-Lag 2 (VK_AMD_anti_lag). Hidden on GeForce, which has Reflex.
+        if (s.anti_lag_supported) {
+            on_off("anti_lag", "0", "AMD Anti-Lag 2", When::Live,
+                   T("AMD Anti-Lag 2 reduces system latency for improved responsiveness. Radeon only.",
+                     "AMD Anti-Lag 2 reduce la latencia del sistema para una respuesta m\xc3\xa1s r\xc3\xa1pida. Solo Radeon."));
+        } else if (!s.reflex_supported) {
+            info("AMD Anti-Lag 2", T("not supported", "no compatible"), OwlStatus::Unavailable,
+                 T("Anti-Lag 2 needs a Radeon RX 5000 or newer (Windows: Adrenalin 24.9.1 or later).",
+                   "Anti-Lag 2 necesita una Radeon RX 5000 o m\xc3\xa1s nueva (Windows: Adrenalin 24.9.1 o posterior)."));
+        }
         break;
     }
     case OwlPagePerformance: {
@@ -2534,6 +2550,9 @@ std::vector<OwlRow> OwlSetupRows() {
     }
     info("NVIDIA Reflex", s.reflex_supported ? (s.reflex ? T("on", "activado") : T("off", "desactivado"))
                                              : T("not supported", "no compatible"));
+    if (s.anti_lag_supported) {
+        info("AMD Anti-Lag 2", s.anti_lag ? T("on", "activado") : T("off", "desactivado"));
+    }
     info("HDR", s.hdr_available ? (s.hdr_output ? T("on", "activado") : T("available, off", "disponible, desactivado"))
                                 : T("display without HDR10", "pantalla sin HDR10"));
     header(T("FILES", "ARCHIVOS"));

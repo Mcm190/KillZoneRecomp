@@ -63,7 +63,8 @@ work of Buser; the port underneath is Lesca's and the open-source projects it bu
 **Speed and feel**
 - **Profile-guided build:** the game's code is optimised for how it actually runs (about 10-13% more
   FPS), plus CPU speed fixes taken from BlackPope215's fork (about 17-22% more FPS in our tests).
-- **NVIDIA Reflex** for lower input delay.
+- **NVIDIA Reflex** for lower input delay, and **AMD Anti-Lag 2** on Radeon (RX 5000 or newer; off by
+  default, not yet tested on a Radeon).
 - **DualSense:** optional adaptive triggers, gyro aiming, and the light strip (the game's colours,
   your own, or off).
 
@@ -136,7 +137,8 @@ Your saves and settings live in `user\` next to the launcher, and updates never 
   graphics to Vulkan with the [shadPS4](https://github.com/shadps4-emu/shadPS4) video core. It grew out
   of the native-port technique of the Bloodborne, Uncharted, inFAMOUS and God of War III PC ports.
 - **Built with:** C and C++ (clang, MSYS2 CLANG64), Vulkan, Python with pywebview for the launcher,
-  AMD FSR 3.1 / FSR 4, NVIDIA DLSS and Reflex, Intel XeSS, and Real-ESRGAN plus Microsoft's texconv
+  AMD FSR 3.1 / FSR 4 and Anti-Lag 2 (the `VK_AMD_anti_lag` Vulkan extension), NVIDIA DLSS and Reflex,
+  Intel XeSS, and Real-ESRGAN plus Microsoft's texconv
   for the texture packs.
 - **Made with Claude.** OWL was developed by Buser with [Claude Code](https://claude.com/claude-code),
   Anthropic's AI coding assistant. Buser set the goals and priorities, played and tested every
