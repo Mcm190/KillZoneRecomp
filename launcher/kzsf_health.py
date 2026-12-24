@@ -46,6 +46,8 @@ WEBVIEW2_URL = 'https://developer.microsoft.com/microsoft-edge/webview2/'
 SUSPECT_LAYERS = (('rtss', 'RivaTuner / MSI Afterburner'), ('overwolf', 'Overwolf'), ('mirillis', 'Mirillis Action!'),
                   ('bandicam', 'Bandicam'), ('bdcam', 'Bandicam'), ('fraps', 'Fraps'))
 RESHADE_LAYER = 'reshade'
+# docs/OVERLAYS.md (B43): ReShade, Special K and RivaTuner with Vulkan, the leftover VK_LAYER_reshade of issue #14.
+OVERLAY_GUIDE_URL = 'https://github.com/buser2/killzone-shadowfall-owl/blob/main/docs/OVERLAYS.md'
 # Vulkan extensions vk_instance.cpp cannot run without.
 REQUIRED_EXTENSIONS = ('VK_KHR_swapchain', 'VK_KHR_push_descriptor', 'VK_EXT_vertex_attribute_divisor',
                        'VK_EXT_robustness2')
@@ -74,6 +76,7 @@ TEXTS = {
         'apply_auto_preset': 'Usar el ajuste automático', 'texture_pack_off': 'Desactivar el pack',
         'native_render': 'Usar render nativo',
         'gpu_driver': 'Descargar driver', 'webview2': 'Abrir la página de WebView2',
+        'overlay_guide': 'Guía de overlays (inglés)',
 
         'version_title': 'Versión del juego',
         'version_none': 'Todavía no elegiste la carpeta del juego.',
@@ -183,6 +186,23 @@ TEXTS = {
                          'guardan.',
         'onedrive_fix': 'Mueve la carpeta de OWL fuera de OneDrive, por ejemplo a C:\\Games\\OWL, o pausa la '
                         'sincronización mientras juegas.',
+        'drive_title': 'Tipo de disco',
+        'drive_hdd': 'En un disco duro mecánico: {where}. Leer la caché de shaders de un disco mecánico es lento, así '
+                     'que el juego vuelve a compilar shaders y hay tirones al llegar a zonas nuevas.',
+        'drive_fix': 'Mueve la carpeta de OWL (o, en Avanzado, la caché de shaders) a un SSD. La carpeta del juego '
+                     'también va mejor en un SSD.',
+        'drive_ok': 'La carpeta del juego y la caché de shaders están en un SSD.',
+        'drive_what_game': 'la carpeta del juego', 'drive_what_cache': 'la caché de shaders',
+        'gpu_pick_title': 'Tarjeta gráfica del juego',
+        'gpu_pick': 'Tarjeta gráfica',
+        'gpu_pick_help': 'Este PC tiene varias tarjetas gráficas. Automático usa la que el juego elige solo (la '
+                         'dedicada con más memoria). Elige otra solo si el juego usa la equivocada.',
+        'gpu_pick_auto': 'Automático ({name})',
+        'gpu_pick_integrated': '{name} (integrada)',
+        'gpu_integrated_chosen': '{name} (gráfica integrada) · Vulkan {api} · driver {driver}. La elegiste en Avanzado, '
+                                 'pero este PC tiene una tarjeta dedicada: el juego irá mucho más lento.',
+        'gpu_fix_chosen': 'En Avanzado → Tarjeta gráfica del juego, elige Automático.',
+        'gpu_pick_gone': 'La tarjeta elegida en Avanzado ya no está; el juego elige una sola.',
         'names_user': 'el usuario de Windows', 'names_owl': 'la carpeta de OWL', 'names_game': 'la carpeta del juego',
 
         'write_title': 'Carpeta de OWL',
@@ -310,6 +330,7 @@ TEXTS = {
         'apply_auto_preset': 'Use the automatic preset', 'texture_pack_off': 'Turn the pack off',
         'native_render': 'Use native rendering',
         'gpu_driver': 'Get the driver', 'webview2': 'Open the WebView2 page',
+        'overlay_guide': 'Read the overlays guide',
 
         'version_title': 'Game version',
         'version_none': 'No game folder chosen yet.',
@@ -414,6 +435,23 @@ TEXTS = {
                          'hold the options and save files open while it syncs, and then they are not saved.',
         'onedrive_fix': 'Move the OWL folder out of OneDrive, for example to C:\\Games\\OWL, or pause syncing while you '
                         'play.',
+        'drive_title': 'Drive type',
+        'drive_hdd': 'On a spinning hard disk: {where}. Reading the shader cache from a hard disk is slow, so the game '
+                     'compiles shaders again and stutters when you reach new areas.',
+        'drive_fix': 'Move the OWL folder (or, in Advanced, the shader cache) to an SSD. The game folder is better on '
+                     'an SSD too.',
+        'drive_ok': 'The game folder and the shader cache are on an SSD.',
+        'drive_what_game': 'the game folder', 'drive_what_cache': 'the shader cache',
+        'gpu_pick_title': 'Graphics card for the game',
+        'gpu_pick': 'Graphics card',
+        'gpu_pick_help': 'This PC has more than one graphics card. Automatic uses the one the game picks by itself (the '
+                         'dedicated card with the most memory). Choose another only if the game uses the wrong one.',
+        'gpu_pick_auto': 'Automatic ({name})',
+        'gpu_pick_integrated': '{name} (integrated)',
+        'gpu_integrated_chosen': '{name} (integrated graphics) · Vulkan {api} · driver {driver}. You chose it in '
+                                 'Advanced, but this PC has a dedicated card: the game will be much slower.',
+        'gpu_fix_chosen': 'In Advanced → Graphics card for the game, choose Automatic.',
+        'gpu_pick_gone': 'The card chosen in Advanced is no longer there; the game picks one by itself.',
         'names_user': 'the Windows user name', 'names_owl': 'the OWL folder', 'names_game': 'the game folder',
 
         'write_title': 'OWL folder',
@@ -897,6 +935,65 @@ def check_paths(ctx):
     return ctx.check('paths', OK, kp.tr(core, 'health_ok_default'))
 
 
+# DeviceIoControl(IOCTL_STORAGE_QUERY_PROPERTY, StorageDeviceSeekPenaltyProperty): the drive says itself whether
+# it has a seek penalty (a spinning disk). No admin rights are needed for this query (access 0).
+IOCTL_STORAGE_QUERY_PROPERTY = 0x2D1400
+SEEK_PENALTY_PROPERTY = 7
+
+
+def _seek_penalty_windows(drive):
+    """True (spinning disk), False (SSD) or None (unknown: a network drive, a RAM disk, a failed query)."""
+    from ctypes import wintypes
+    k32 = ctypes.WinDLL('kernel32', use_last_error=True)
+    k32.CreateFileW.restype = wintypes.HANDLE
+    k32.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD,
+                                wintypes.DWORD, wintypes.HANDLE]
+    k32.DeviceIoControl.argtypes = [wintypes.HANDLE, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD, ctypes.c_void_p,
+                                    wintypes.DWORD, ctypes.POINTER(wintypes.DWORD), ctypes.c_void_p]
+    k32.CloseHandle.argtypes = [wintypes.HANDLE]
+    handle = k32.CreateFileW('\\\\.\\' + drive, 0, 3, None, 3, 0, None)  # share read|write, OPEN_EXISTING
+    if handle in (None, wintypes.HANDLE(-1).value):
+        return None
+    try:
+        query = (wintypes.DWORD * 3)(SEEK_PENALTY_PROPERTY, 0, 0)  # PropertyId, PropertyStandardQuery, padding
+        out = (ctypes.c_ubyte * 12)()  # DEVICE_SEEK_PENALTY_DESCRIPTOR: Version, Size, IncursSeekPenalty
+        got = wintypes.DWORD()
+        if not k32.DeviceIoControl(handle, IOCTL_STORAGE_QUERY_PROPERTY, query, ctypes.sizeof(query), out,
+                                   ctypes.sizeof(out), ctypes.byref(got), None) or got.value < 9:
+            return None
+        return bool(out[8])
+    finally:
+        k32.CloseHandle(handle)
+
+
+def seek_penalty(folder):
+    """Whether the drive of `folder` is a spinning disk: True, False, or None when it cannot be told (not Windows,
+    a network share, a query the driver does not answer)."""
+    if os.name != 'nt' or not folder:
+        return None
+    drive = os.path.splitdrive(os.path.abspath(str(folder)))[0]
+    if len(drive) != 2 or drive[1] != ':':  # \\server\share: nothing to ask
+        return None
+    try:
+        return _seek_penalty_windows(drive.upper())
+    except (OSError, AttributeError, ValueError):
+        return None
+
+
+def check_drive(ctx):
+    """B05: the game folder and the shader cache on a spinning disk (Lesca #75, #84: the game compiles again instead
+    of reading the cache). No line when neither drive can be told."""
+    core = ctx.core
+    places = [('drive_what_game', ctx.game_dir), ('drive_what_cache', str(core.cache_root()))]
+    found = [(what, folder, seek_penalty(folder)) for what, folder in places if folder]
+    hdd = [f'{ctx.t(what)} ({folder})' for what, folder, spinning in found if spinning]
+    if hdd:
+        return ctx.check('drive', WARN, ctx.t('drive_hdd', where='; '.join(hdd)), ctx.t('drive_fix'), 'open_folder')
+    if found and all(spinning is False for _, _, spinning in found):
+        return ctx.check('drive', OK, ctx.t('drive_ok'))
+    return None
+
+
 def check_disk(ctx):
     core = ctx.core
     free = free_space(core.USER_DIR)
@@ -1181,7 +1278,7 @@ def check_gpu(ctx):
         return ctx.check('gpu', PROBLEM, ctx.t('gpu_crash'), ctx.t('gpu_fix_crash'))
     if error:
         return ctx.check('gpu', WARN, ctx.t('gpu_unknown', error=probe.get('message', error)))
-    device = game_gpu(probe['devices'])
+    device, chosen, gone = chosen_gpu(probe['devices'], ctx.settings.get('gpu_index'))
     if device is None:
         return ctx.check('gpu', PROBLEM, ctx.t('gpu_no_driver'), ctx.t('gpu_fix'))
     values = {'name': device['name'], 'api': api_text(device['api']),
@@ -1195,8 +1292,31 @@ def check_gpu(ctx):
         return ctx.check('gpu', PROBLEM, ctx.t('gpu_extensions', missing=', '.join(device['missing']), **values),
                          ctx.t('gpu_fix_old'), action)
     if device['type'] == 1:
+        if chosen and any(d['type'] == 2 for d in probe['devices']):
+            return ctx.check('gpu', WARN, ctx.t('gpu_integrated_chosen', **values), ctx.t('gpu_fix_chosen'))
         return ctx.check('gpu', WARN, ctx.t('gpu_integrated', **values), ctx.t('gpu_fix_integrated'), action)
+    if gone:
+        return ctx.check('gpu', WARN, ctx.t('gpu_ok', **values) + ' ' + ctx.t('gpu_pick_gone'), ctx.t('gpu_fix_chosen'))
     return ctx.check('gpu', OK, ctx.t('gpu_ok', **values))
+
+
+def gpu_choices(devices):
+    """The real cards (no software renderer) by their index in the Vulkan order the game counts in
+    (vkEnumeratePhysicalDevices: GOW3_GPU_ID, vk_instance.cpp): [(index, device)]."""
+    return [(i, d) for i, d in enumerate(devices) if d.get('type') != 4]
+
+
+def chosen_gpu(devices, choice):
+    """(device the game uses, chosen by the player?, chosen card gone?) for the launcher setting gpu_index:
+    'auto' (or anything not a number) is the game's own pick (game_gpu); an index past the cards the game
+    ignores (vk_instance.cpp falls back to its own pick), as here."""
+    text = str(choice if choice is not None else 'auto')
+    if text.isdigit():
+        index = int(text)
+        if index < len(devices):
+            return devices[index], True, False
+        return game_gpu(devices), False, True
+    return game_gpu(devices), False, False
 
 
 def active_texture_pack(core):
@@ -1335,10 +1455,11 @@ def check_layers(ctx):
     paths = implicit_layers()
     names = suspect_layers(paths)
     if names:
-        return ctx.check('layers', WARN, ctx.t('layers_found', names=', '.join(names)), ctx.t('layers_fix'))
+        return ctx.check('layers', WARN, ctx.t('layers_found', names=', '.join(names)), ctx.t('layers_fix'),
+                         'overlay_guide')
     if any(RESHADE_LAYER in path.lower() for path in paths):
-        return ctx.check('layers', OK, ctx.t('layers_none'), ctx.t('layers_reshade'))
-    return ctx.check('layers', OK, ctx.t('layers_none'))
+        return ctx.check('layers', OK, ctx.t('layers_none'), ctx.t('layers_reshade'), 'overlay_guide')
+    return ctx.check('layers', OK, ctx.t('layers_none'), '', 'overlay_guide')
 
 
 
@@ -1438,7 +1559,7 @@ def check_cpu(ctx):
 
 CHECKS = (check_version, check_files, check_lang, check_langs, check_savedlang, check_hooks, check_update_copy,
           check_dlc, check_dlcldr, check_path_length, check_names,
-          check_writable, check_onedrive, check_gpu, check_vram, check_fsr, check_disk, check_paths, check_memory, check_warmup, check_webview, check_layers, check_cpu, check_cpu_info)
+          check_writable, check_onedrive, check_drive, check_gpu, check_vram, check_fsr, check_disk, check_paths, check_memory, check_warmup, check_webview, check_layers, check_cpu, check_cpu_info)
 # The ones that can answer 'problem': the quiet pass before PLAY.
 PROBLEM_CHECKS = (check_version, check_files, check_update_copy, check_writable, check_gpu, check_disk)
 # play_warning also runs this one: its warning (never a problem) is shown before PLAY, once, and PLAY still works.
@@ -1542,8 +1663,10 @@ def perform(core, action, settings, graphics):
         core.open_folder(core.PORT_DIR)
     elif action == 'webview2':
         webbrowser.open(WEBVIEW2_URL)
+    elif action == 'overlay_guide':
+        webbrowser.open(OVERLAY_GUIDE_URL)
     elif action == 'gpu_driver':
-        device = game_gpu(gpu_info(core).get('devices', []))
+        device = chosen_gpu(gpu_info(core).get('devices', []), settings.get('gpu_index'))[0]
         url = DRIVER_URLS.get(device['vendor']) if device else None
         if url:
             webbrowser.open(url)

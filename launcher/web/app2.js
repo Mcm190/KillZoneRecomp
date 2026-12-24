@@ -205,6 +205,7 @@ function homeNew() {
   const out = [hero];
   if (!g.ok) out.push(h('h2.section-title', T('ui_setup_first')), folderCardNew());
   out.push(recommendCard());
+  out.push(lastSessionCard());  // web/session.js
   const v = S.shader;
   // The shader list card only when it asks or has something to send; otherwise it lives on Performance.
   if (v && !v.unavailable && v.consent !== 'no' && (v.consent !== 'yes' || v.count > 0 || v.busy)) out.push(shaderCard());

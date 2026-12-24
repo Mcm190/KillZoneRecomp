@@ -706,5 +706,105 @@ class ManifestTests(unittest.TestCase):
         self.assertFalse([n for n in names if '/localized.' in n])
 
 
+class DriveAndGpuPickTests(unittest.TestCase):
+    """B05: a spinning disk under the game folder or the shader cache; the card the game uses on a PC with more
+    than one (gpu_index -> GOW3_GPU_ID). Fake drives and a fake card list: nothing here asks the real hardware."""
+    setUp, make_game, missing_streams = HealthTests.setUp, HealthTests.make_game, HealthTests.missing_streams
+    context, run_one = HealthTests.context, HealthTests.run_one
+
+    def drive(self, spinning):
+        """seek_penalty() by folder: the game folder answers spinning['game'], the cache spinning['cache']."""
+        def answer(folder):
+            return spinning['game'] if str(folder).startswith(str(self.game)) else spinning['cache']
+        return mock.patch.object(health, 'seek_penalty', answer)
+
+    def test_a_spinning_disk_is_a_warning_that_names_the_folder(self):
+        with self.drive({'game': True, 'cache': False}):
+            result = self.run_one(health.check_drive)
+        self.assertEqual(result.status, 'warn')
+        self.assertIn('the game folder', result.detail)
+        self.assertNotIn('the shader cache (', result.detail)
+        self.assertIn('SSD', result.fix)
+        with self.drive({'game': False, 'cache': True}):
+            self.assertIn('the shader cache (', self.run_one(health.check_drive).detail)
+
+    def test_ssds_pass_and_unknown_drives_say_nothing(self):
+        with self.drive({'game': False, 'cache': False}):
+            self.assertEqual(self.run_one(health.check_drive).status, 'ok')
+        with self.drive({'game': None, 'cache': None}):
+            self.assertIsNone(self.run_one(health.check_drive))
+        with self.drive({'game': None, 'cache': False}):  # one unknown: no "both on an SSD" claim
+            self.assertIsNone(self.run_one(health.check_drive))
+
+    def test_seek_penalty_never_raises(self):
+        self.assertIsNone(health.seek_penalty(''))
+        self.assertIsNone(health.seek_penalty('\\\\server\\share\\games'))
+        with mock.patch.object(health, '_seek_penalty_windows', side_effect=OSError('no')), \
+                mock.patch.object(health.os, 'name', 'nt'):
+            self.assertIsNone(health.seek_penalty('C:\\Games'))
+        with mock.patch.object(health.os, 'name', 'posix'):
+            self.assertIsNone(health.seek_penalty('/home/x'))
+
+    def test_the_check_is_in_the_list(self):
+        self.assertIn(health.check_drive, health.CHECKS)
+        self.assertNotIn(health.check_drive, health.PROBLEM_CHECKS)  # a warning only, never blocks Play
+
+    def two_cards(self):
+        igpu = {**gpu()['devices'][0], 'name': 'Intel(R) Arc(TM) Graphics', 'type': 1, 'vendor': 0x8086, 'vram_mb': 2048}
+        dgpu = {**gpu()['devices'][0], 'name': 'NVIDIA GeForce RTX 4060 Laptop GPU', 'type': 2, 'vram_mb': 8188}
+        cpu = {**gpu()['devices'][0], 'name': 'llvmpipe', 'type': 4, 'vram_mb': 4096}
+        return {'error': '', 'devices': [igpu, dgpu, cpu]}  # the iGPU first, as Windows often lists it
+
+    def test_automatic_uses_the_dedicated_card(self):
+        probe = self.two_cards()
+        device, chosen, gone = health.chosen_gpu(probe['devices'], 'auto')
+        self.assertEqual((device['name'], chosen, gone), ('NVIDIA GeForce RTX 4060 Laptop GPU', False, False))
+        self.assertEqual(self.run_one(health.check_gpu, probe=probe, gpu_index='auto').status, 'ok')
+        self.assertEqual([i for i, _ in health.gpu_choices(probe['devices'])], [0, 1])  # no software renderer
+
+    def test_choosing_the_integrated_card_next_to_a_dedicated_one_warns(self):
+        result = self.run_one(health.check_gpu, probe=self.two_cards(), gpu_index='0')
+        self.assertEqual(result.status, 'warn')
+        self.assertIn('You chose it in Advanced', result.detail)
+        self.assertIn('Automatic', result.fix)
+
+    def test_a_chosen_card_that_is_gone(self):
+        device, chosen, gone = health.chosen_gpu(self.two_cards()['devices'], '7')
+        self.assertTrue(gone)
+        self.assertEqual(device['type'], 2)
+        result = self.run_one(health.check_gpu, probe=self.two_cards(), gpu_index='7')
+        self.assertEqual(result.status, 'warn')
+        self.assertIn('no longer there', result.detail)
+
+    def test_the_game_gets_the_index_only_when_chosen(self):
+        base = dict(core.LAUNCHER_DEFAULTS)
+        self.assertNotIn('GOW3_GPU_ID', core.game_env(base, dict(core.GRAPHICS_DEFAULTS), False))
+        env = core.game_env({**base, 'gpu_index': '1'}, dict(core.GRAPHICS_DEFAULTS), False)
+        self.assertEqual(env['GOW3_GPU_ID'], '1')
+        self.assertNotIn('GOW3_GPU_ID', core.game_env({**base, 'gpu_index': 'x'}, dict(core.GRAPHICS_DEFAULTS), False))
+        self.assertEqual(core.LAUNCHER_DEFAULTS['gpu_index'], 'auto')
+
+    def test_spanish_texts_have_the_same_placeholders(self):
+        import string
+        keys = [k for k in health.TEXTS['en'] if k.startswith(('drive_', 'gpu_pick', 'gpu_integrated_chosen',
+                                                               'gpu_fix_chosen'))]
+        self.assertGreaterEqual(len(keys), 12)
+        names = lambda s: sorted({f[1] for f in string.Formatter().parse(s) if f[1]})  # noqa: E731
+        for key in keys:
+            self.assertEqual(names(health.TEXTS['en'][key]), names(health.TEXTS['es'][key]), key)
+
+
+    def test_the_overlays_check_links_the_guide(self):
+        for paths in ([r'C:\x\RTSSVkLayer64.json'], [r'C:\x\ReShade64.json'], [r'C:\x\nvidia.json']):
+            with mock.patch.object(health, 'implicit_layers', return_value=paths), mock.patch.object(health.os, 'name', 'nt'):
+                result = self.run_one(health.check_layers)
+            self.assertEqual(result.action, 'overlay_guide', paths)
+            self.assertEqual(result.action_label, 'Read the overlays guide')
+        self.assertTrue(health.OVERLAY_GUIDE_URL.endswith('/docs/OVERLAYS.md'))
+        self.assertTrue((ROOT / 'docs' / 'OVERLAYS.md').is_file())
+        with mock.patch.object(health.webbrowser, 'open') as opened:
+            health.perform(core, 'overlay_guide', {}, {})
+        opened.assert_called_once_with(health.OVERLAY_GUIDE_URL)
+
 if __name__ == '__main__':
     unittest.main()

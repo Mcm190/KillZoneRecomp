@@ -671,7 +671,7 @@ function homePage() {
       h('button', { onclick: () => api().open('logs') }, icon('file'), T('open_logs')),
       h('button', { onclick: () => action('bug_report') }, icon('alert'), T('bug_report')),
       h('button', { onclick: () => action('benchmark') }, icon('bolt'), T('benchmark'))));
-  return [hero, shaderCard(), folder, dlcCard(), setupCard(), quick, h('div.page-note', T('home_hint'))];
+  return [hero, shaderCard(), lastSessionCard(), folder, dlcCard(), setupCard(), quick, h('div.page-note', T('home_hint'))];
 }
 
 // Share my shader list (kzsf_shaders.py): the count of recipes the player's game built that OWL's list
@@ -1177,6 +1177,7 @@ window.kz = {
         break;
       case 'trophies': S.trophy_view = data; ui.trophyBusy = false; if (ui.page === 'trophies') renderPage(); loadTrophyIcons(data); break;
       case 'status': ui.status = data; renderBar(); break;
+      case 'last_session': S.last_session = data; if (ui.page === 'home') renderPage(); break;  // web/session.js
       case 'playing': S.playing = data.playing; renderBar(); if (ui.page === 'online') renderPage(); break;
       case 'online':
         ui.onlineBusy = false;

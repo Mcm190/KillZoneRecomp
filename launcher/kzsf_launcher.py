@@ -1177,6 +1177,7 @@ LAUNCHER_DEFAULTS = {'game_dir': '', 'update_dir': '', 'dlc_dirs': [], 'language
                      'owl_menu': True, 'third_person': False, 'trophy_popups': True, 'menu_combo': 0, 'prompt_style': 0, 'upscale_quality': 'native', 'game_language': 'auto',
                      'graphics_preset': 'custom', 'overlays_off': False, 'launcher_browser': False,
                      'frame_gen_multiplier': '2',
+                     'gpu_index': 'auto',  # the card the game uses (GOW3_GPU_ID): 'auto' or its Vulkan index
                      'cache_dir': '', 'save_dir': '',  # kzsf_paths: where the shader cache / the saves live ('' = default)
                      'vram_override': False}  # "I know what I'm doing": greyed-out video memory limits unlocked
 # Discord Rich Presence: the application "Killzone Shadow Fall" (its name is what Discord shows) and the
@@ -1935,6 +1936,8 @@ def game_env(settings, graphics, needs_update):
     else:
         env.pop('GOW3_VBLANK_HZ', None)
         env.pop('GOW3_FPS_LIMIT', None)
+    if str(settings.get('gpu_index', 'auto')).isdigit():  # Advanced, several cards (kzsf_health.chosen_gpu)
+        env['GOW3_GPU_ID'] = str(int(settings['gpu_index']))
     if BIG_PICTURE:  # the game borderless full screen rather than in a window
         env['GOW3_FULLSCREEN'] = '1'
     if needs_update and settings['update_dir']:

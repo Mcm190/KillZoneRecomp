@@ -28,6 +28,7 @@ import kzsf_pads
 import kzsf_shaders
 import kzsf_support
 import kzsf_rollback
+import kzsf_session
 import kzsf_trophy_page
 import kzsf_undo
 import kzsf_vram
@@ -798,6 +799,7 @@ class Api:
                 toggle('async_shaders', 'async_shaders', 'async_help'),
                 toggle('smart_pending', 'smart_pending', 'smart_pending_help'),
             ]},
+            *self._gpu_pick_section(),
             {'title': t('sec_perf'), 'help': t('perf_help'), 'items': [
                 toggle('draw_pipe', 'draw_pipe', 'draw_pipe_help'),
                 toggle('nowait_writes', 'nowait_writes', 'nowait_help'),
@@ -869,7 +871,7 @@ class Api:
                     'pad_look_ramp', 'pad_aim_assist', 'pad_ads', 'pad_sprint_turn',
                     'pad_speaker', 'music_volume', 'sound_output', 'quick_menu', 'quick_menu_hint', 'trophy_popups', 'prompt_style', 'upscale_quality',
                     'owl_menu', 'third_person', 'check_updates', 'game_language', 'menu_combo', 'graphics_preset', 'overlays_off',
-                    'launcher_browser', 'vram_override'):
+                    'launcher_browser', 'vram_override', 'gpu_index'):
             values[key] = s.get(key, c.LAUNCHER_DEFAULTS.get(key))
         values['window_size'] = s.get('window_size') if s.get('window_size') in c.WINDOW_SIZES else '1920x1080'
         values['ultrawide'] = s.get('ultrawide') if s.get('ultrawide') in c.ULTRAWIDE else 'off'
@@ -941,7 +943,8 @@ class Api:
                 'dlc': self._dlc(), 'trophy': self._trophy(), 'vram': self._vram_view(),
                 'warmup': kzsf_health.warmup_note(c),
                 'online': self.online_info(), 'health': self._health, 'shader': self._shader_view(),
-                'paths': self.paths_view(), 'recommend': self._recommend(), 'look_env': look_env()}
+                'paths': self.paths_view(), 'recommend': self._recommend(), 'look_env': look_env(),
+                'last_session': kzsf_session.summary(c)}
 
     def _recommend(self):
         """What Auto would pick for this PC (kzsf_launcher.auto_preset: the card's name and video memory, or the
@@ -1032,6 +1035,8 @@ class Api:
             value = 'vektan'
         if key == 'launcher_ui' and value not in LOOKS:
             value = LOOK_DEFAULT
+        if key == 'gpu_index' and not (str(value) == 'auto' or str(value).isdigit()):
+            value = 'auto'
         if key == 'shader_share':
             self._settings['shader_share'] = 'yes' if value else 'no'
             c.save_launcher(self._settings)
@@ -1404,6 +1409,24 @@ class Api:
                'notes': (self._update or {}).get('page'), 'trophy_key': c.kzsf_trophy.KEY_HELP_URL}.get(name)
         if url:
             webbrowser.open(url)
+
+    def _gpu_pick_section(self):
+        """Advanced: which graphics card the game uses (GOW3_GPU_ID), only on a PC with more than one real card."""
+        c, probe = self._core, kzsf_health.probe_result()
+        devices = (probe or {}).get('devices') or []
+        cards = kzsf_health.gpu_choices(devices)
+        if len(cards) < 2:
+            return []
+        auto = kzsf_health.game_gpu(devices)
+        tr = lambda key, **v: kzsf_health.tr(c, key, **v)  # noqa: E731
+        options = [['auto', tr('gpu_pick_auto', name=auto['name'] if auto else '?')]] + [
+            [str(i), tr('gpu_pick_integrated', name=d['name']) if d.get('type') == 1 else d['name']] for i, d in cards]
+        current = str(self._settings.get('gpu_index', 'auto'))
+        if current not in [o[0] for o in options]:
+            options.append([current, tr('gpu_pick_gone')])
+        return [{'title': tr('gpu_pick_title'), 'items': [
+            {'type': 'select', 'key': 'gpu_index', 'label': tr('gpu_pick'), 'help': tr('gpu_pick_help'),
+             'options': options}]}]
 
     # -- going back to OWL 1.2.0 (kzsf_rollback.py) ---------------------------------------------
 
@@ -1958,6 +1981,7 @@ class Api:
                 self._emit('playing', {'playing': True})
             return
         self._emit('playing', {'playing': False})
+        self._emit('last_session', kzsf_session.summary(c))  # Home: 'Your last session' (web/session.js)
         self.cache_size()
         undo = '' if code in (0, None) else kzsf_undo.offer(c, code, self._run_dir)
         # The in-game menu's changes (gow3.ini: controls, key bindings): read them again, or the
@@ -2138,7 +2162,7 @@ def page_html(state=None, shim=''):
     html = (WEB_DIR / 'index.html').read_text(encoding='utf-8')
     style = (WEB_DIR / 'style.css').read_text(encoding='utf-8')
     style2 = (WEB_DIR / 'style2.css').read_text(encoding='utf-8')
-    script = '\n'.join((WEB_DIR / name).read_text(encoding='utf-8') for name in ('layout.js', 'app.js', 'app2.js', 'rollback.js'))
+    script = '\n'.join((WEB_DIR / name).read_text(encoding='utf-8') for name in ('layout.js', 'app.js', 'app2.js', 'rollback.js', 'session.js'))
     if state is not None:
         script = f'window.KZ_PREVIEW = {json.dumps(state)};\n' + script
     script = kzsf_pads.page_script(WEB_DIR) + script  # the controller pictures (web/pads.js)
