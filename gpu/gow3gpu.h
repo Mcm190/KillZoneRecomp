@@ -126,6 +126,8 @@ int gow3gpu_trophy_platinum_due(void);
 void gow3gpu_music_volume_register(uintptr_t *slot, unsigned offset);
 /* The Music setting in percent (100: the game's own value). */
 int gow3gpu_music_volume(void);
+/* Sun shadow quality at start: 0 standard (1536), 1 high (2048), 2 ultra (3072) (src/shadow_quality_hook.h). */
+int gow3gpu_shadow_quality(void);
 /* The scene size cell of the upscaler quality modes (src/scene_res_hook.h Gow3SceneSize: requested
  * width, height, then the applied ones); the menu writes the requested pair to switch live. */
 void gow3gpu_scene_size_register(uint32_t *cell);

@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cstdio>
+#include <cstdlib>
 #include <map>
 #include <mutex>
 #include <ranges>
@@ -175,6 +176,21 @@ void UniqueImage::Create(const vk::ImageCreateInfo& image_ci) {
         .pUserData = nullptr,
     };
 
+    // gow3: GOW3_SHADOW_LOG=1 prints the square depth images (the sun shadow maps) as they are
+    // made, so a log shows the real shadow map size at every shadow_quality level.
+    if (image_ci.format == vk::Format::eD32Sfloat && image_ci.extent.width == image_ci.extent.height &&
+        image_ci.extent.width >= 512) {
+        static const bool shadow_log = [] {
+            const char* value = std::getenv("GOW3_SHADOW_LOG");
+            return value && value[0] == '1';
+        }();
+        static std::atomic<u32> shadow_reports{0};
+        if (shadow_log && shadow_reports.fetch_add(1, std::memory_order_relaxed) < 16) {
+            std::printf("Shadow image: D32Sfloat %ux%u, %u layer(s), %u mip(s)\n",
+                        image_ci.extent.width, image_ci.extent.height, image_ci.arrayLayers,
+                        image_ci.mipLevels);
+        }
+    }
     const VkImageCreateInfo image_ci_unsafe = static_cast<VkImageCreateInfo>(image_ci);
     VkImage unsafe_image{};
     VmaAllocationInfo alloc_info{};

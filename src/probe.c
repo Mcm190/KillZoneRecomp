@@ -21,6 +21,7 @@
 #include "pad_family.h"
 #include "free_camera_hook.h"
 #include "thirdperson_hook.h"
+#include "shadow_quality_hook.h"
 #include "gpu/gow3gpu.h"
 #if !defined(__x86_64__) || !defined(__GNUC__)
 #error This prototype requires x86-64 GCC or Clang (including MinGW).
@@ -1334,6 +1335,88 @@ static void install_ultrawide(Segment *segments, uint64_t count, uint64_t size) 
            width, height, k, at);
 }
 
+/* Sun shadow quality (src/shadow_quality_hook.h): launcher "Shadow quality" (settings.ini
+ * shadow_quality, env GOW3_SHADOW_QUALITY). Standard (the default) installs nothing. High / Ultra /
+ * Max make the 1536 sun shadow maps 2048 / 3072 / 4096. GOW3_SHADOW_DATA=1 also installs the cascade
+ * record stub (it never writes: the records are not 1536, see the header), GOW3_SHADOW_LOG=1 prints
+ * what that stub sees every 5 seconds. */
+#ifdef _WIN32
+static Gow3ShadowCell *shadow_cell;
+static DWORD WINAPI shadow_log_thread(void *unused) {
+    (void)unused;
+    uint32_t last = 0;
+    for (;;) {
+        Sleep(5000);
+        const uint32_t passes = shadow_cell->passes;
+        printf("Shadow quality: %u cascade passes in 5 s, game records %u/%u/%u/%u/%u, side %u\n", passes - last,
+               shadow_cell->seen[0], shadow_cell->seen[1], shadow_cell->seen[2], shadow_cell->seen[3],
+               shadow_cell->seen[4], shadow_cell->side);
+        last = passes;
+        fflush(stdout);
+    }
+    return 0;
+}
+#endif
+static void install_shadow_quality(Segment *segments, uint64_t count, uint64_t size) {
+    const int wanted = gow3gpu_shadow_quality();
+    if (wanted == GOW3_SHADOW_STANDARD) return;
+    // The same video memory limits as the launcher (run.py passes a lowered level already).
+    const char *low = getenv("GOW3_LOW_VRAM_MODE"), *budget = getenv("GOW3_VRAM_BUDGET_MB");
+    const int low_vram = !low ? -1 : (low[0] == '1' || !strcmp(low, "on")) ? 1 : (low[0] == '0' || !strcmp(low, "off")) ? 0 : -1;
+    const int quality = gow3_shadow_quality_cap(wanted, low_vram, budget ? (uint32_t)strtoul(budget, NULL, 10) : 0);
+    if (quality != wanted)
+        printf("Shadow quality: %s lowered to %s (video memory)\n", gow3_shadow_quality_name(wanted),
+               gow3_shadow_quality_name(quality));
+    if (quality == GOW3_SHADOW_STANDARD) return;
+    const uint32_t side = gow3_shadow_map_size(quality);
+    uint64_t sites[1 + GOW3_SHADOW_WIDTH_SITES];
+    sites[0] = gow3_signature_find(image, size, &gow3_shadow_height_site);
+    for (unsigned i = 0; i < GOW3_SHADOW_WIDTH_SITES; ++i)
+        sites[1 + i] = gow3_signature_find(image, size, &gow3_shadow_width_sites[i]);
+    for (unsigned i = 0; i < 1 + GOW3_SHADOW_WIDTH_SITES; ++i) {
+        uint32_t old;
+        if (sites[i] == UINT64_MAX || !mapped(segments, count, sites[i], 4) ||
+            (memcpy(&old, image + sites[i], 4), old != GOW3_SHADOW_NATIVE_SIZE)) {
+            printf("Shadow quality: unavailable (shadow map size code not found in this eboot.bin), standard kept\n");
+            return;
+        }
+    }
+    const char *data = getenv("GOW3_SHADOW_DATA");
+    const int records = data && data[0] == '1';
+    if (records) {
+        const uint64_t at = gow3_signature_find(image, size, &gow3_shadow_cascade_site);
+        if (at == UINT64_MAX || !mapped(segments, count, at, GOW3_SHADOW_CASCADE_LENGTH)) {
+            printf("Shadow quality: unavailable (sun cascade code not found in this eboot.bin), standard kept\n");
+            return;
+        }
+        Gow3ShadowCell *cell = hook_page();
+        memset(cell, 0, sizeof *cell);
+        cell->side = side;
+        unsigned char *stub = hook_page();
+        if (!gow3_shadow_cascade_build_stub(stub, (uintptr_t)stub, (uintptr_t)(image + at), cell, side)) {
+            printf("Shadow quality: unavailable (stub outside relative range), standard kept\n");
+            return;
+        }
+        protect(stub, page_size, 5);
+        if (!install_jump(at, GOW3_SHADOW_CASCADE_LENGTH, stub)) {
+            printf("Shadow quality: unavailable (hook outside relative-jump range), standard kept\n");
+            return;
+        }
+#ifdef _WIN32
+        const char *log = getenv("GOW3_SHADOW_LOG");
+        if (log && log[0] == '1') {
+            shadow_cell = cell;
+            CloseHandle(CreateThread(NULL, 0, shadow_log_thread, NULL, 0, NULL));
+        }
+#endif
+    }
+    for (unsigned i = 0; i < 1 + GOW3_SHADOW_WIDTH_SITES; ++i) gow3_shadow_write_size(image + sites[i], side);
+    printf("Shadow quality: %s, sun shadow maps %ux%u (2 images, %u MiB, +%u MiB)%s\n",
+           gow3_shadow_quality_name(quality), side, side, gow3_shadow_maps_mib(side),
+           gow3_shadow_maps_mib(side) - gow3_shadow_maps_mib(GOW3_SHADOW_NATIVE_SIZE),
+           records ? ", cascade record stub on (GOW3_SHADOW_DATA=1)" : "");
+}
+
 /* Native PC button prompts (src/prompt_hook.h): for each icon set (keyboard and mouse, Xbox,
  * Nintendo, DualSense) one copy per distinct game atlas, a slot claimed by the atlas texture's
  * address (state 1 preparing, 2 ready, 3 refused). The keyboard and Xbox copies are made when an
@@ -2401,6 +2484,7 @@ int main(int argc, char **argv) {
     if (gpu_enabled) install_lod_distance(segments, ns, size);
     if (gpu_enabled) install_post_effects(segments, ns, size);
     if (gpu_enabled) install_scene_resolution(segments, ns, size);
+    if (gpu_enabled) install_shadow_quality(segments, ns, size);
     if (gpu_enabled) install_ultrawide(segments, ns, size);
     if (gpu_enabled) install_prompts(segments, ns, size);
     if (gpu_enabled) install_free_camera(segments, ns, size);

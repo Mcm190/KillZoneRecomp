@@ -560,6 +560,8 @@ endif()
 
 add_executable(cheat-hook-test ../tests/test_cheat_hook.cpp)
 target_compile_options(cheat-hook-test PRIVATE -UNDEBUG -Wall -Wextra -Werror)
+add_executable(shadow-quality-test ../tests/test_shadow_quality.cpp)
+target_compile_options(shadow-quality-test PRIVATE -UNDEBUG -Wall -Wextra -Werror)
 add_executable(third-person-test EXCLUDE_FROM_ALL ../tests/test_third_person.cpp)
 target_compile_options(third-person-test PRIVATE -UNDEBUG -Wall -Wextra -Werror)
 

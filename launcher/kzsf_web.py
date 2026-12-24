@@ -693,6 +693,8 @@ class Api:
                         t('mip_game'), f"+0.5 ({t('mip_softer')})", f"+1 ({t('mip_softer')})",
                         f"+2 ({t('mip_softer')})"], 'mip_bias_help'),
                 select('lod_distance', 'lod_distance', c.LOD_DISTANCES, t('lod_labels'), 'lod_distance_help'),
+                vselect('shadow_quality', 'shadow_quality', 'shadow_quality', c.SHADOW_QUALITIES, t('shadow_labels'),
+                        'shadow_quality_help'),
                 self._texpack_row(),
                 toggle('smaa', 'smaa', 'smaa_help'),
                 toggle('fsr1', 'fsr1', 'fsr1_help'),

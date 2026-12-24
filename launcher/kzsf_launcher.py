@@ -184,6 +184,13 @@ TEXTS = {
         'lod_distance_help': 'Hasta qué distancia personajes y objetos mantienen su versión detallada. '
                              'Más alto: menos aparición repentina de detalle, más carga de GPU y CPU. '
                              'Se puede cambiar en el juego (Insert).',
+        'shadow_quality': 'Calidad de sombras (experimental)',
+        'shadow_labels': ['Estándar (1536, como en PS4)', 'Alta (2048)', 'Ultra (3072)', 'Máxima (4096)'],
+        'shadow_quality_help': 'Mapas de sombra del sol más grandes: bordes de sombra más nítidos. Memoria de '
+                               'video extra: Alta unos 14 MB, Ultra unos 54 MB, Máxima unos 110 MB, y más '
+                               'trabajo de GPU para las sombras. Experimental: si ves sombras corridas o que '
+                               'faltan, volvé a Estándar. Con 4 GB o menos (o el modo de poca VRAM) queda en '
+                               'Estándar; con 6 GB, como mucho Ultra. Se aplica al iniciar.',
         'sharpen': 'Nitidez (RCAS)', 'show_fps': 'Mostrar FPS en pantalla',
         'fsr1': 'Escalado FSR 1',
         'fsr1_help': 'Para pantallas de más de 1080p (1440p, 4K): imagen más nítida que el estirado normal. '
@@ -509,6 +516,13 @@ TEXTS = {
         'lod_labels': ['50% (faster)', '75%', '100% (as on PS4)', '150%', '200%', '300% (less pop-in)'],
         'lod_distance_help': 'How far characters and objects keep their detailed version. Higher: less '
                              'pop-in, more GPU and CPU load. Can be changed in game (Insert).',
+        'shadow_quality': 'Shadow quality (experimental)',
+        'shadow_labels': ['Standard (1536, as on PS4)', 'High (2048)', 'Ultra (3072)', 'Max (4096)'],
+        'shadow_quality_help': 'Bigger sun shadow maps: sharper shadow edges. Extra video memory: High about '
+                               '14 MB, Ultra about 54 MB, Max about 110 MB, and more GPU work for shadows. '
+                               'Experimental: if shadows look shifted or go missing, go back to Standard. With '
+                               '4 GB or less (or Low VRAM mode) it stays Standard; with 6 GB, Ultra at most. '
+                               'Applied at start.',
         'sharpen': 'Sharpening (RCAS)', 'show_fps': 'Show FPS on screen',
         'fsr1': 'FSR 1 upscaling',
         'fsr1_help': 'For screens above 1080p (1440p, 4K): sharper than plain stretching. No change at 1080p.',
@@ -1129,6 +1143,7 @@ def clean_title(title):
 GRAPHICS_DEFAULTS = {
     'display_mode': 'windowed', 'render_resolution': 'native', 'fps_limit': '60', 'vsync': '1', 'anisotropy': '16',
     'rcas': '0', 'fsr1': '0', 'mip_lod_bias': '0', 'lod_distance': '100',
+    'shadow_quality': 'standard',  # OWL: sun shadow maps (src/shadow_quality_hook.h), experimental
     'show_fps': '0', 'vibration': '100', 'async_shaders': '1', 'stale_readback': '1',
     # OWL, DualSense (src/runtime_pad_ds5.c): off / even / SDL's player number by default.
     'adaptive_triggers': '0', 'adaptive_trigger_style': 'even', 'player_lights': 'player',
@@ -1197,13 +1212,30 @@ def light_color(value):
 # Graphics presets (launcher Graphics page and the in-game menu): Auto picks one from the graphics
 # card. Changing one of the preset's options by hand makes it Custom.
 GRAPHICS_PRESETS = ('auto', 'low', 'medium', 'high', 'ultra', 'custom')
+# shadow_quality (OWL 1.4): only written when the player picks a preset, so a saved setup keeps its
+# level; a preset never picks one the card's memory greys out (preset_shadow_quality).
 PRESET_VALUES = {
-    'low': {'upscale_quality': 'performance', 'anisotropy': '4', 'mip_lod_bias': '0', 'lod_distance': '75'},
-    'medium': {'upscale_quality': 'balanced', 'anisotropy': '8', 'mip_lod_bias': '0', 'lod_distance': '100'},
-    'high': {'upscale_quality': 'quality', 'anisotropy': '16', 'mip_lod_bias': '0', 'lod_distance': '150'},
-    'ultra': {'upscale_quality': 'full', 'anisotropy': '16', 'mip_lod_bias': '0', 'lod_distance': '300'},
+    'low': {'upscale_quality': 'performance', 'anisotropy': '4', 'mip_lod_bias': '0', 'lod_distance': '75',
+            'shadow_quality': 'standard'},
+    'medium': {'upscale_quality': 'balanced', 'anisotropy': '8', 'mip_lod_bias': '0', 'lod_distance': '100',
+               'shadow_quality': 'standard'},
+    'high': {'upscale_quality': 'quality', 'anisotropy': '16', 'mip_lod_bias': '0', 'lod_distance': '150',
+             'shadow_quality': 'high'},
+    'ultra': {'upscale_quality': 'full', 'anisotropy': '16', 'mip_lod_bias': '0', 'lod_distance': '300',
+              'shadow_quality': 'ultra'},
 }
-PRESET_KEYS = ('upscale_quality', 'anisotropy', 'mip_lod_bias', 'lod_distance', 'res_method')
+PRESET_KEYS = ('upscale_quality', 'anisotropy', 'mip_lod_bias', 'lod_distance', 'res_method', 'shadow_quality')
+
+
+def preset_shadow_quality(level, mb):
+    """The highest shadow level up to `level` that the card's memory (MB; 0 / None unknown) does not
+    grey out in launcher/data/vram_tiers.json."""
+    if not mb:
+        return level
+    index = SHADOW_QUALITIES.index(level) if level in SHADOW_QUALITIES else 0
+    while index and int(kzsf_vram.limit('shadow_quality', SHADOW_QUALITIES[index]).get('min_mb', 0) or 0) > mb:
+        index -= 1
+    return SHADOW_QUALITIES[index]
 
 
 def graphics_card():
@@ -1274,8 +1306,12 @@ def apply_preset(preset, settings, card=None):
     """The graphics.ini values and launcher settings of a preset; returns (graphics values, method or None)."""
     method = None
     if preset == 'auto':
+        card = card if card is not None else graphics_card()
         preset, method = auto_preset(card)
     values = dict(PRESET_VALUES.get(preset, {}))
+    if values.get('shadow_quality', 'standard') != 'standard':
+        values['shadow_quality'] = preset_shadow_quality(values['shadow_quality'],
+                                                         (card if card is not None else graphics_card())[1])
     quality = values.pop('upscale_quality', None)
     if method == 'native':
         # No FSR 3.1 at all: the game's own 1080p (render resolution and quality Native, frame
@@ -1350,6 +1386,7 @@ RENDER_RESOLUTIONS = ('720p', 'native', '1440p', '1800p', '4K')
 ANISOTROPY = ('0', '2', '4', '8', '16')
 MIP_BIASES = ('-2.0', '-1.0', '-0.5', '0', '0.5', '1.0', '2.0')
 LOD_DISTANCES = ('50', '75', '100', '150', '200', '300')
+SHADOW_QUALITIES = ('standard', 'high', 'ultra', 'max')  # sun shadow maps 1536 / 2048 / 3072 / 4096
 FRAMES_QUEUED = ('1', '2', '0')
 
 # PS4 button, label, default key (SDL scancode name) and default controller button (SDL name).
@@ -1639,6 +1676,8 @@ def load_graphics():
     except ValueError:
         lod = 100.0
     values['lod_distance'] = min(LOD_DISTANCES, key=lambda d: abs(float(d) - lod))
+    if values['shadow_quality'] not in SHADOW_QUALITIES:
+        values['shadow_quality'] = 'standard'
     if values['frames_queued'] not in FRAMES_QUEUED:
         values['frames_queued'] = '1'
     if values['reflex'] not in ('0', '1', '2'):

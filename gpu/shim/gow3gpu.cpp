@@ -493,6 +493,10 @@ extern "C" int gow3gpu_music_volume(void) {
     return Gow3Settings::Get().music_volume.load();
 }
 
+extern "C" int gow3gpu_shadow_quality(void) {
+    return std::clamp(Gow3Settings::Get().shadow_quality.load(), 0, 3);
+}
+
 // OWL trophies (gow3_trophy.h): the icons come from the player's own trophy file; the overlay
 // draws the pop-up and the Trophies page.
 extern "C" void gow3gpu_trophy_setup(const char* trp_path, const int64_t* unlocked_time, int count,
