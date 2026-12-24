@@ -72,4 +72,14 @@ inline uint32_t TestFailCount() {
     return count;
 }
 
+/// GOW3_TEST_ARENA_FAIL_SKIP=M: the failures above start after the first M tries (to fail in a
+/// level load, not at the menu). Read once.
+inline uint32_t TestFailSkip() {
+    static const uint32_t skip = [] {
+        const char* env = std::getenv("GOW3_TEST_ARENA_FAIL_SKIP");
+        return env ? static_cast<uint32_t>(std::strtoul(env, nullptr, 10)) : 0u;
+    }();
+    return skip;
+}
+
 } // namespace VideoCore::ArenaRetry

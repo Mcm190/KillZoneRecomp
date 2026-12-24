@@ -636,8 +636,12 @@ void BufferCache::EnsureResident(const Buffer* arena, u64 first_block, u64 last_
         static std::atomic<u32> test_fail_tries{0};
         const auto try_allocate = [&](u32 type) {
             alloc_info.memoryTypeIndex = type;
-            if (ArenaRetry::TestFailCount() != 0 &&
-                test_fail_tries.fetch_add(1, std::memory_order_relaxed) < ArenaRetry::TestFailCount()) {
+            u32 test_try = 0;
+            if (ArenaRetry::TestFailCount() != 0) {
+                test_try = test_fail_tries.fetch_add(1, std::memory_order_relaxed);
+            }
+            if (ArenaRetry::TestFailCount() != 0 && test_try >= ArenaRetry::TestFailSkip() &&
+                test_try < ArenaRetry::TestFailSkip() + ArenaRetry::TestFailCount()) {
                 result = vk::Result::eErrorOutOfDeviceMemory;
             } else {
                 result = instance.GetDevice().allocateMemory(&alloc_info, nullptr, &device_memory);
