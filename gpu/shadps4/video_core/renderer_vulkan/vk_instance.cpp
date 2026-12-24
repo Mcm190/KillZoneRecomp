@@ -936,7 +936,7 @@ bool Instance::CreateDevice() {
     if (anti_lag) {
         AntiLag::SetSupported(*device);
     } else {
-        std::printf("Anti-Lag 2: unavailable (no VK_AMD_anti_lag on this GPU or driver)\n");
+        AntiLag::LogUnavailable();
     }
     pipeline_binaries =
         InitializePipelineBinaryCache(*device, pipeline_binaries, pipeline_binary_global_key);

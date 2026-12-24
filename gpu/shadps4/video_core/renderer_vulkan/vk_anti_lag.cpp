@@ -39,6 +39,12 @@ void SetSupported(vk::Device dev) {
     std::fflush(stdout);
 }
 
+void LogUnavailable() {
+    std::printf("Anti-Lag 2: unavailable (no VK_AMD_anti_lag on this GPU or driver), setting %s\n",
+                Gow3Settings::Get().anti_lag ? "on (ignored)" : "off");
+    std::fflush(stdout);
+}
+
 bool Supported() {
     return controller.Available();
 }

@@ -16,6 +16,8 @@ namespace Vulkan::AntiLag {
 
 /// Instance: VK_AMD_anti_lag with antiLag was enabled on this device.
 void SetSupported(vk::Device device);
+/// Instance: the device has no VK_AMD_anti_lag (game.log line with the setting, which is ignored).
+void LogUnavailable();
 bool Supported();
 /// Present thread: the game-frame limit now in force (0 = none).
 void SetFrameLimit(u32 fps);
