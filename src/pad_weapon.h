@@ -10,8 +10,18 @@
  *   reserve), and the owner at [ejector+0x78]-0x48, whose controller decides "player" exactly as
  *   gow3_player_entity (src/cheat_hook.h) reads it.
  * - AmmoEjectorResource (all ejector resources share it): +0x58 AmmoResource, +0x80 WeaponId
- *   (a String: a char pointer), +0x2bc AmmoPerShot (int), +0x2c0 FireChargeTime (float).
- *   AmmoResource: +0x3c RoundsPerMagazine, +0x4c AmmoLowWarningAmount.
+ *   (a String), +0x2bc AmmoPerShot (int), +0x2c0 FireChargeTime (float).
+ *   AmmoResource: +0x3c RoundsPerMagazine, +0x4c AmmoLowWarningAmount; its own fields start at
+ *   +0x38, so the base class (the resource's Name) lies below that.
+ * - A Decima String is a pointer to {refcount, hash, int length at +8, characters at +0x10} (as
+ *   src/prompt_hook.h reads it), not to the characters: 1.3 read it as a char pointer, which is why
+ *   the WeaponId always came out empty ('?' in the logs).
+ * - The weapon's name: every gun's AmmoResource is named after it in the game files
+ *   ("AmmoResource_HGH_StA25_SMG", "AmmoResource_VSA_LS70_SR", "AmmoResource_Buckshot_HGH_VC30_SG",
+ *   "AmmoResource_SecFire_Grenade_HE" for an under-barrel launcher, "AmmoResource_ALL_Grenade_EPulse"
+ *   for thrown items; 01.81 localcachepink, every weapon lump). The Name's offset in the base class
+ *   is not proven, so the slots below +0x38 are tried and only a String starting with
+ *   "AmmoResource_" is believed (owl-tools/research/WEAPON-CLASSES-14.md).
  * - The resource's class: its vtable's first method is "lea rax,[rip+descriptor]; ret" (the RTTI
  *   getter); the class name sits in the descriptor. The name's offset there is not certain, so
  *   +0x18 and +0x58 are both tried and only a name from the list below is believed. */
@@ -53,6 +63,7 @@ typedef struct {
     uintptr_t ejector, resource, vtable;
     char class_name[40];  /* "" when not one of the known ones */
     char weapon_id[48];   /* "" when unreadable */
+    char ammo_name[64];   /* the AmmoResource's Name ("AmmoResource_HGH_StA25_SMG"), "" when unreadable */
     int magazine_size;    /* 0 when unknown */
     int low_warning;      /* -1 when unknown */
     int ammo_per_shot;
@@ -99,6 +110,34 @@ static inline int owl_read_text(uintptr_t address, OwlWeaponRead read, char *out
     return 1;
 }
 
+/* A Decima String (the field holds a pointer to {refcount, hash, length at +8, characters at +0x10}):
+ * 2..size-1 printable characters, else "". */
+static inline int owl_read_string(uintptr_t string, OwlWeaponRead read, char *out, size_t size) {
+    int32_t length = 0;
+    out[0] = 0;
+    if (!string || size < 3 || !read(string + 8, &length, 4) || length < 2 || (size_t)length >= size ||
+        !read(string + 0x10, out, (size_t)length)) { out[0] = 0; return 0; }
+    for (int32_t i = 0; i < length; ++i)
+        if (out[i] < 0x20 || out[i] > 0x7e) { out[0] = 0; return 0; }
+    out[length] = 0;
+    return 1;
+}
+
+/* The Name of an AmmoResource: the first String below its own fields (+0x38) that starts with
+ * "AmmoResource_". */
+enum { OWL_AMMORES_NAME_FIRST = 0x08, OWL_AMMORES_NAME_LAST = 0x30 };
+static inline int owl_ammo_name(uintptr_t ammo_resource, OwlWeaponRead read, char *out, size_t size) {
+    out[0] = 0;
+    for (unsigned at = OWL_AMMORES_NAME_FIRST; at <= OWL_AMMORES_NAME_LAST; at += 8) {
+        uintptr_t string = 0;
+        if (read(ammo_resource + at, &string, 8) && owl_read_string(string, read, out, size) &&
+            !strncmp(out, "AmmoResource_", 13) && out[13])
+            return 1;
+        out[0] = 0;
+    }
+    return 0;
+}
+
 static inline int owl_in_image(uintptr_t address, uintptr_t base, uint64_t size) {
     return address >= base && address - base < size;
 }
@@ -142,7 +181,7 @@ static inline int owl_weapon_info(uintptr_t ejector, uintptr_t base, uint64_t si
         return 0;
     w->ejector = ejector;
     owl_rtti_class(w->vtable, base, size, read, w->class_name, sizeof(w->class_name));
-    if (read(w->resource + OWL_RES_WEAPON_ID, &id, 8)) owl_read_text(id, read, w->weapon_id, sizeof(w->weapon_id));
+    if (read(w->resource + OWL_RES_WEAPON_ID, &id, 8)) owl_read_string(id, read, w->weapon_id, sizeof(w->weapon_id));
     int per_shot = 0;
     float charge = 0.0f;
     if (read(w->resource + OWL_RES_AMMO_PER_SHOT, &per_shot, 4) && per_shot >= 0 && per_shot <= 100) w->ammo_per_shot = per_shot;
@@ -152,6 +191,7 @@ static inline int owl_weapon_info(uintptr_t ejector, uintptr_t base, uint64_t si
         int rounds = 0, low = 0;
         if (read(ammo_resource + OWL_AMMORES_MAGAZINE, &rounds, 4) && rounds > 0 && rounds <= 1000) w->magazine_size = rounds;
         if (read(ammo_resource + OWL_AMMORES_LOW, &low, 4) && low >= 0 && low <= 1000) w->low_warning = low;
+        owl_ammo_name(ammo_resource, read, w->ammo_name, sizeof(w->ammo_name));
     }
     /* The ammo state is read only where the ejector's getter is the known one. */
     unsigned char code[5];
@@ -190,9 +230,72 @@ static inline int owl_contains(const char *text, const char *word) {
     return 0;
 }
 
-/* The class: the resource's own class first, then words in its WeaponId, then its numbers, then
- * what the trigger taught (learned: 0 not yet, 1 one shot per pull, 2 keeps firing). */
+/* The class an AmmoResource name says (OWL_WEAPON_UNKNOWN: none). The names of 01.81, after
+ * "AmmoResource_": <faction>_<model>_<kind>[_MP[_High|_Low|_Normal]|_AI|_SP|_Mounted_SP], the kind
+ * being AR, SMG, LMG, SR, SG, RL, SC (the charged PNV06), Pistol or Revolver (MiniGun: the minigun;
+ * Sta14_MP: the StA-14 rifle); Buckshot_<gun>_SG; SecFire_<add-on> for the under-barrel parts
+ * (Grenade_HE, Grenade_Cluster, Grenade_Mobilemine, HomingRocket, Shotgun[_Buckshot|_Incendiary],
+ * Flamethrower); ALL_<item> for what is thrown or placed (Grenade_HighExplosive, Grenade_EPulse,
+ * Deployable_C4, Deployable_LaserTripMine): ignored, so the gun in hand keeps its feel. */
+static inline int owl_weapon_from_name(const char *name) {
+    if (strncmp(name, "AmmoResource_", 13)) return OWL_WEAPON_UNKNOWN;
+    const char *p = name + 13;
+    char token[24];
+    int index = 0, secondary = 0, weapon = OWL_WEAPON_UNKNOWN;
+    while (*p) {
+        size_t n = 0;
+        while (p[n] && p[n] != '_') ++n;
+        if (n > 0 && n < sizeof(token)) {
+            for (size_t i = 0; i < n; ++i) token[i] = (char)(p[i] | 0x20);
+            token[n] = 0;
+            if (index == 0 && !strcmp(token, "all")) return OWL_WEAPON_IGNORE;
+            if (index == 0 && !strcmp(token, "secfire")) secondary = 1;
+            static const struct { const char *token; int weapon; } kinds[] = {
+                {"sg", OWL_WEAPON_SHOTGUN}, {"shotgun", OWL_WEAPON_SHOTGUN}, {"buckshot", OWL_WEAPON_SHOTGUN},
+                {"sr", OWL_WEAPON_SNIPER}, {"sc", OWL_WEAPON_SNIPER}, {"smg", OWL_WEAPON_SMG},
+                {"lmg", OWL_WEAPON_LMG}, {"minigun", OWL_WEAPON_LMG}, {"pistol", OWL_WEAPON_PISTOL},
+                {"revolver", OWL_WEAPON_PISTOL}, {"rl", OWL_WEAPON_LAUNCHER}, {"grenade", OWL_WEAPON_LAUNCHER},
+                {"homingrocket", OWL_WEAPON_LAUNCHER}, {"flamethrower", OWL_WEAPON_BEAM}, {"ar", OWL_WEAPON_RIFLE},
+                {"sta14", OWL_WEAPON_RIFLE},
+            };
+            for (size_t k = 0; k < sizeof(kinds) / sizeof(kinds[0]); ++k)
+                if (!strcmp(token, kinds[k].token)) {
+                    /* An add-on's first word decides (SecFire_Shotgun_Buckshot, SecFire_Grenade_HE);
+                     * a gun's kind is its last known word (Buckshot_HGH_VC30_SG). */
+                    if (!secondary || weapon == OWL_WEAPON_UNKNOWN) weapon = kinds[k].weapon;
+                    break;
+                }
+        }
+        p += n;
+        if (*p == '_') ++p;
+        ++index;
+    }
+    return weapon;
+}
+
+/* Whether a shot with a new ejector should take over the triggers. Not for what is thrown or
+ * placed: those ejectors are ignored by name, and a shot without a gun's name while the fire
+ * trigger was not pulled lately (r2_recent 0) is taken for one (a grenade's GrenadeEjector would
+ * otherwise turn R2 into the launcher until the next gun shot). */
+static inline int owl_weapon_shot_counts(const OwlWeaponInfo *w, int cls, int r2_recent) {
+    if (cls == OWL_WEAPON_IGNORE) return 0;
+    const int named = owl_weapon_from_name(w->ammo_name);
+    if (named != OWL_WEAPON_UNKNOWN) return 1;
+    return r2_recent;
+}
+
+/* The class: the weapon's name first (its AmmoResource), then the resource's own class, then words
+ * in its WeaponId, then its numbers, then what the trigger taught (learned: 0 not yet, 1 one shot
+ * per pull, 2 keeps firing). A charging shot of a rifle (the LSR44's charged mode: a
+ * ChargingBulletEjector with the rifle's ammo) feels like a sniper; a rifle that fires once per pull
+ * (the StA-14) gets the pistol's click. */
 static inline int owl_weapon_class(const OwlWeaponInfo *w, int learned) {
+    const int named = owl_weapon_from_name(w->ammo_name);
+    if (named == OWL_WEAPON_RIFLE) {
+        if (!strcmp(w->class_name, "ChargingBulletEjectorResource")) return OWL_WEAPON_SNIPER;
+        return learned == 1 ? OWL_WEAPON_PISTOL : OWL_WEAPON_RIFLE;
+    }
+    if (named != OWL_WEAPON_UNKNOWN) return named;
     for (int k = 0; k < OWL_EJECTOR_CLASS_COUNT; ++k)
         if (w->class_name[0] && !strcmp(w->class_name, owl_ejector_classes[k].name) &&
             owl_ejector_classes[k].weapon != OWL_WEAPON_UNKNOWN)

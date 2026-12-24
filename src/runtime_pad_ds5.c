@@ -65,6 +65,7 @@ static struct {
     int fullest;            /* the fullest magazine seen for it */
     OwlCadence cadence;
     uint64_t shots_seen;
+    uint64_t r2_us;         /* when R2 was last held */
     int logged;
 } weapon_state;
 
@@ -73,15 +74,22 @@ static struct {
 static void track_weapon(int r2_held, uint64_t now, int *firing_hz) {
     const uint64_t shots = __atomic_load_n(&fired_shots, __ATOMIC_ACQUIRE);
     const uintptr_t ejector = __atomic_load_n(&fired_ejector, __ATOMIC_RELAXED);
+    if (r2_held) weapon_state.r2_us = now;
     if (shots != weapon_state.shots_seen && ejector && ejector != weapon_state.info.ejector) {
         OwlWeaponInfo info;
         if (owl_weapon_info(ejector, image_base, image_size, guest_read, &info)) {
             const int cls = owl_weapon_class(&info, 0);
-            if (cls == OWL_WEAPON_IGNORE) {
-                weapon_state.shots_seen = shots; /* the OWL drone, the grapple: keep the gun's feel */
+            /* R2 held now or in the last 300 ms (a quick tap is often released before the shot
+             * is seen here). */
+            const int r2_recent = r2_held || (weapon_state.r2_us && now - weapon_state.r2_us < 300000);
+            if (!owl_weapon_shot_counts(&info, cls, r2_recent)) {
+                /* The OWL drone, the grapple, a thrown grenade: keep the gun's feel. */
+                weapon_state.shots_seen = shots;
                 if (weapon_state.logged < 64) {
                     ++weapon_state.logged;
-                    printf("DualSense: ignored shot of %s (%s)\n", info.class_name, info.weapon_id[0] ? info.weapon_id : "?");
+                    printf("DualSense: ignored shot of %s (%s)%s\n", info.class_name[0] ? info.class_name : "class unknown",
+                           info.ammo_name[0] ? info.ammo_name : "no ammo name", cls == OWL_WEAPON_IGNORE ? "" : ", R2 not pulled");
+                    fflush(stdout);
                 }
                 return;
             }
@@ -96,8 +104,9 @@ static void track_weapon(int r2_held, uint64_t now, int *firing_hz) {
     if (cls != weapon_state.weapon || verbose()) {
         if (cls != weapon_state.weapon && weapon_state.logged < 64) {
             ++weapon_state.logged;
-            printf("DualSense: weapon '%s' (%s, magazine %d, charge %.2f s) -> %s triggers\n",
-                   weapon_state.info.weapon_id[0] ? weapon_state.info.weapon_id : "?",
+            printf("DualSense: weapon '%s' (WeaponId '%s', %s, magazine %d, charge %.2f s) -> %s triggers\n",
+                   weapon_state.info.ammo_name[0] ? weapon_state.info.ammo_name : "?",
+                   weapon_state.info.weapon_id[0] ? weapon_state.info.weapon_id : "",
                    weapon_state.info.class_name[0] ? weapon_state.info.class_name : "class unknown",
                    weapon_state.info.magazine_size, (double)weapon_state.info.charge_time, owl_weapon_class_names[cls]);
             fflush(stdout);
