@@ -128,6 +128,7 @@ async function setValue(key, value) {
     if (r.pages) S.pages = r.pages;      // the video memory budget changes which options are greyed out
     if (r.vram) S.vram = r.vram;
     if (r.recommend) S.recommend = r.recommend;
+    if (r.fps) S.fps = r.fps;            // the base frame rate sentence (kzsf_fps.view)
     renderPage();
     return;
   }
@@ -285,6 +286,7 @@ function pathsStart(kind, r) {
 
 function row(item) {
   if (item.type === 'help') return h('div.row-help', helpText(item.help));
+  if (item.type === 'fps_explain') return fpsExplain();
   let control;
   let wide = false;
   switch (item.type) {
@@ -312,6 +314,13 @@ function row(item) {
   return h(`div.row${wide ? '.wide' : ''}`, { 'data-key': item.key || null }, h('div', h('div.row-label', item.label), helpText(item.help),
     item.vram_note ? h('div.vram-note', item.vram_note) : null,
     reason ? h('div.vram-why', { id: `why-${item.key}`, role: 'note' }, reason) : null), h('div.control', control));
+}
+
+// What the frame rate options add up to, and the screen's refresh rate (kzsf_fps.view).
+function fpsExplain() {
+  const f = S.fps;
+  if (!f) return null;
+  return h('div.row-help.fps-explain', { role: 'note' }, h('div.fps-text', f.text), f.refresh ? h('div.fps-screen', f.refresh) : null);
 }
 
 function card(section) {

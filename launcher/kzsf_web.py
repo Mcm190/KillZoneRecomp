@@ -21,6 +21,7 @@ import webbrowser
 import zipfile
 
 import kzsf_browser
+import kzsf_fps
 import kzsf_health
 import kzsf_paths
 import kzsf_pads
@@ -649,6 +650,9 @@ class Api:
                 select('fps_limit', 'fps_limit', c.FPS_LIMITS,
                        ['30 FPS', '45 FPS', '60 FPS', '75 FPS', '90 FPS', '120 FPS', '144 FPS', '240 FPS',
                         t('fps_refresh'), t('fps_half'), t('fps_under'), t('fps_unlimited')], 'fps_limit_help'),
+                {'type': 'help', 'help': kzsf_fps.tr(c.LANG, 'base_fps_display_note'),
+                 'show_if': {'key': 'base_fps', 'not': ['limit']}},
+                {'type': 'fps_explain'},
                 select('present_mode', 'present_mode', c.PRESENT_MODES, t('present_modes'), 'present_mode_help'),
                 toggle('vsync', 'vsync', 'vsync_help', show_if={'key': 'present_mode', 'in': ['auto']}),
                 toggle('frame_pacer', 'frame_pacer', 'frame_pacer_help'),
@@ -692,6 +696,11 @@ class Api:
                                    else 'frame_gen_multiplier_one'),
                        show_if={'key': 'frame_gen', 'in': ['dlss']},
                        disabled=c.frame_gen_max(self._card()) <= 2),
+                # The frame rate the game runs at; the limit (frames shown) follows from it (kzsf_fps).
+                select('base_fps', 'base_fps', kzsf_fps.BASE_FPS,
+                       [kzsf_fps.tr(c.LANG, 'base_fps_limit')] + [f'{v} FPS' for v in kzsf_fps.BASE_FPS[1:-1]]
+                       + [kzsf_fps.tr(c.LANG, 'base_fps_unlimited')], help_text=kzsf_fps.tr(c.LANG, 'base_fps_help')),
+                {'type': 'fps_explain'},
                 select('reflex', 'reflex', ['0', '1', '2'], t('reflex_labels'), 'reflex_help'),
                 toggle('anti_lag', 'anti_lag', 'anti_lag_help'),
             ]},
@@ -880,7 +889,7 @@ class Api:
                     'pad_look_ramp', 'pad_aim_assist', 'pad_ads', 'pad_sprint_turn',
                     'pad_speaker', 'music_volume', 'sound_output', 'quick_menu', 'quick_menu_hint', 'trophy_popups', 'prompt_style', 'upscale_quality',
                     'owl_menu', 'third_person', 'check_updates', 'game_language', 'menu_combo', 'graphics_preset', 'overlays_off',
-                    'launcher_browser', 'vram_override', 'gpu_index'):
+                    'launcher_browser', 'vram_override', 'gpu_index', 'base_fps'):
             values[key] = s.get(key, c.LAUNCHER_DEFAULTS.get(key))
         values['window_size'] = s.get('window_size') if s.get('window_size') in c.WINDOW_SIZES else '1920x1080'
         values['ultrawide'] = s.get('ultrawide') if s.get('ultrawide') in c.ULTRAWIDE else 'off'
@@ -953,7 +962,7 @@ class Api:
                 'warmup': kzsf_health.warmup_note(c),
                 'online': self.online_info(), 'health': self._health, 'shader': self._shader_view(),
                 'paths': self.paths_view(), 'recommend': self._recommend(), 'look_env': look_env(),
-                'last_session': kzsf_session.summary(c)}
+                'last_session': kzsf_session.summary(c), 'fps': self._fps_view()}
 
     def _recommend(self):
         """What Auto would pick for this PC (kzsf_launcher.auto_preset: the card's name and video memory, or the
@@ -1039,7 +1048,19 @@ class Api:
     # -- options ------------------------------------------------------------------------------
 
     def set(self, key, value):
+        result = self._set(key, value)
+        if key not in kzsf_fps.KEYS:
+            return result
+        # The sentence under Base frame rate and the frame rate limit follows these options.
+        return {**(result if isinstance(result, dict) else {}), 'values': self._values(), 'fps': self._fps_view()}
+
+    def _fps_view(self):
+        return kzsf_fps.view(self._core, self._settings, self._graphics)
+
+    def _set(self, key, value):
         c = self._core
+        if key == 'base_fps' and str(value) not in kzsf_fps.BASE_FPS:
+            value = kzsf_fps.BASE_DEFAULT
         if key == 'launcher_theme' and value not in THEMES:
             value = 'vektan'
         if key == 'launcher_ui' and value not in LOOKS:

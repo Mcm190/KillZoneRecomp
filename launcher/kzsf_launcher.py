@@ -28,6 +28,7 @@ import sys
 import time
 
 import kzsf_dlc
+import kzsf_fps
 import kzsf_fsr4
 import kzsf_health
 import kzsf_paths
@@ -155,7 +156,7 @@ TEXTS = {
                            'modestas: el juego mismo dibuja a 1280 × 720 (menos VRAM, imagen más suave, sin '
                            'generación de cuadros).',
         'res_720p': '720p (1280 × 720, placas modestas)',
-        'fps_limit': 'Límite de FPS', 'vsync': 'VSync (sincronización vertical)',
+        'fps_limit': 'Límite de FPS', 'base_fps': 'Frames base del juego', 'vsync': 'VSync (sincronización vertical)',
         'fps_unlimited': 'Sin límite (experimental)', 
         'fps_limit_help': '120 / 144 / 240 / sin límite: experimental. Con monitor de 60 Hz, sin VSync.',
         'frame_gen': 'Generación de frames', 'frame_gen_off': 'Desactivada',
@@ -489,7 +490,7 @@ TEXTS = {
                            'cards: the game itself draws at 1280 × 720 (less VRAM, softer picture, no frame '
                            'generation).',
         'res_720p': '720p (1280 × 720, low-end GPUs)',
-        'fps_limit': 'Frame rate limit', 'vsync': 'VSync (vertical sync)',
+        'fps_limit': 'Frame rate limit', 'base_fps': 'Base frame rate', 'vsync': 'VSync (vertical sync)',
         'fps_unlimited': 'Unlimited (experimental)', 
         'fps_limit_help': '120 / 144 / 240 / unlimited: experimental. On a 60 Hz monitor, no VSync.',
         'frame_gen': 'Frame generation', 'frame_gen_off': 'Off',
@@ -1177,6 +1178,7 @@ LAUNCHER_DEFAULTS = {'game_dir': '', 'update_dir': '', 'dlc_dirs': [], 'language
                      'owl_menu': True, 'third_person': False, 'trophy_popups': True, 'menu_combo': 0, 'prompt_style': 0, 'upscale_quality': 'native', 'game_language': 'auto',
                      'graphics_preset': 'custom', 'overlays_off': False, 'launcher_browser': False,
                      'frame_gen_multiplier': '2',
+                     'base_fps': 'limit',  # Graphics → Base frame rate (kzsf_fps): 'limit' = Display's limit
                      'gpu_index': 'auto',  # the card the game uses (GOW3_GPU_ID): 'auto' or its Vulkan index
                      'cache_dir': '', 'save_dir': '',  # kzsf_paths: where the shader cache / the saves live ('' = default)
                      'vram_override': False}  # "I know what I'm doing": greyed-out video memory limits unlocked
@@ -1933,7 +1935,13 @@ def game_env(settings, graphics, needs_update):
         env['GOW3_FRAME_GEN'] = 'off'
         for key in ('GOW3_UPSCALER', 'GOW3_SCENE_NATIVE', 'GOW3_JITTER', 'GOW3_NATIVE_AA', 'GOW3_RENDER_RES'):
             env.pop(key, None)
-    if graphics['fps_limit'] in EXPERIMENTAL_FPS:
+    # Base frame rate (Graphics, kzsf_fps): the game gets base x frames shown per game frame, through the
+    # present thread; a 30 / 60 that is also Display's limit keeps the vblank pacing it has there.
+    base_limit = kzsf_fps.shown_limit(settings, graphics)
+    if base_limit is not None and not (base_limit in kzsf_fps.VBLANK_PACED and base_limit == graphics['fps_limit']):
+        env['GOW3_VBLANK_HZ'] = '0'
+        env['GOW3_FPS_LIMIT'] = base_limit
+    elif graphics['fps_limit'] in EXPERIMENTAL_FPS:
         env['GOW3_VBLANK_HZ'] = '0'
         env['GOW3_FPS_LIMIT'] = FPS_LIMIT_WORDS.get(graphics['fps_limit'], graphics['fps_limit'])
     else:

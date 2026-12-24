@@ -538,3 +538,7 @@ input.text:focus-visible { border-color: var(--accent); }
 .last-session .ls-text { color: var(--text); }
 .last-session .ls-try { margin-top: 4px; }
 .last-session .ls-old { margin-top: 4px; font-style: italic; }
+
+/* Base frame rate sentence (kzsf_fps) */
+.fps-explain .fps-text { color: var(--text); font-weight: 600; }
+.fps-explain .fps-screen { margin-top: 4px; opacity: .8; }

@@ -1,0 +1,183 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""Base frame rate and the screen's refresh rate, in plain words, for both launcher windows.
+
+OWL's frame rate limit counts the frames SHOWN (generated ones included, like NVIDIA's own limiter:
+gpu/shadps4/core/libraries/videoout/driver.cpp current_limit). Players think in the frame rate the
+GAME runs at, so Graphics → Frame generation has a "Base frame rate": with frame generation on, the
+limit the game gets is base × frames shown per game frame (2x / 3x / 4x); with it off, the base is the
+plain limit. 'limit' (the default) keeps the Frame rate limit of Display as before, so settings.ini
+and older launcher.json files mean what they meant.
+
+The sentence under the control says what the game will do: "The game runs at 40 FPS, you see 80
+(frame generation 2x)". It mirrors the game's own sums: the monitor limits (gow3_graphics.h
+ResolveLimit) and the display cap with frame generation (driver.cpp frame_gen_cap).
+
+The refresh rate is read the way the game reads it: the primary display's current mode (Windows
+EnumDisplaySettings, which SDL_GetCurrentDisplayMode reports too); the last game.log's
+"vblank follows the display refresh rate, N Hz" line when Windows does not say.
+"""
+import ctypes
+import re
+
+# The launcher.json key, its choices ('limit' = the Frame rate limit of Display; '0' = unlimited).
+BASE_FPS = ('limit', '30', '35', '40', '45', '50', '60', '0')
+BASE_DEFAULT = 'limit'
+# Options whose change changes the sentence (kzsf_web.Api.set sends it again).
+KEYS = {'base_fps', 'fps_limit', 'frame_gen', 'frame_gen_multiplier', 'render_resolution', 'graphics_preset'}
+# Shown limits the game paces on the display's vblank at the launcher's 30 / 60 (kzsf_launcher.EXPERIMENTAL_FPS).
+VBLANK_PACED = ('30', '60')
+REFRESH_LINE = re.compile(r'vblank follows the display refresh rate, (\d+) Hz')
+
+TEXTS = {
+    'es': {
+        'base_fps': 'Frames base del juego',
+    },
+    'en': {
+        'base_fps': 'Base frame rate',
+        'base_fps_limit': 'Follow the frame rate limit (Display)',
+        'base_fps_unlimited': 'Unlimited',
+        'base_fps_help': 'The frame rate the game itself runs at. With frame generation on, you see two, three '
+                         'or four times as many frames, so OWL sets the limit for you. A steady lower base (35 or '
+                         '40) often feels smoother than a base that jumps around.',
+        'base_fps_display_note': 'Base frame rate (Graphics → Frame generation) sets the limit now. This list '
+                                 'counts again when Base frame rate is "Follow the frame rate limit".',
+        'fps_fg': 'The game runs at {game} FPS, you see {shown} (frame generation {k}x).',
+        'fps_fg_screen': 'The game runs at about {game} FPS, you see {shown} (frame generation {k}x): frame '
+                         'generation keeps the frames under what your {hz} Hz screen can show.',
+        'fps_plain': 'The game runs at up to {game} FPS.',
+        'fps_unlimited': 'No limit: the game runs as fast as your PC allows.',
+        'fps_over_screen': ' Your screen cannot show more than {hz}.',
+        'fps_refresh': 'Your screen shows up to {hz} frames per second; frames above that are not seen.',
+    },
+}
+
+
+def tr(lang, key, **values):
+    text = TEXTS.get(lang, TEXTS['en']).get(key) or TEXTS['en'][key]
+    return text.format(**values) if values else text
+
+
+def base_fps(settings):
+    value = str(settings.get('base_fps', BASE_DEFAULT))
+    return value if value in BASE_FPS else BASE_DEFAULT
+
+
+def shown_per_game_frame(settings, graphics):
+    """Frames shown per game frame at the next start: 1 without frame generation (or at 720p, the game's
+    own patch, which has no frame path: kzsf_launcher.game_env), 2 with FSR, 2-4 with DLSS (the saved
+    multiplier, as GOW3_FRAME_GEN_MULTIPLIER gets it)."""
+    frame_gen = settings.get('frame_gen')
+    if frame_gen not in ('fsr3', 'dlss') or graphics.get('render_resolution') == '720p':
+        return 1
+    if frame_gen == 'fsr3':
+        return 2
+    try:
+        return max(2, min(4, int(str(settings.get('frame_gen_multiplier', '2')).strip().rstrip('xX'))))
+    except ValueError:
+        return 2
+
+
+def shown_limit(settings, graphics):
+    """The Frame rate limit value the game gets, as the launcher's FPS_LIMITS spell it, or None for the
+    Frame rate limit of Display (base 'limit'). Base × frames shown; '0' stays unlimited."""
+    base = base_fps(settings)
+    if base == BASE_DEFAULT:
+        return None
+    if base == '0':
+        return '0'
+    return str(int(base) * shown_per_game_frame(settings, graphics))
+
+
+def resolve(limit, hz):
+    """Frames per second a limit value means on a screen of hz (gow3_graphics.h ResolveLimit)."""
+    hz = float(hz) if hz and hz >= 24 else 60.0
+    limit = int(limit)
+    if limit >= 0:
+        return limit
+    if limit == -1:
+        return int(hz + 0.5)
+    if limit == -2:
+        return max(int(hz / 2 + 0.5), 15)
+    if limit == -3:
+        return max(int(hz - hz * hz / 3600), 24)
+    return 0
+
+
+def plan(settings, graphics, hz):
+    """{'game', 'shown', 'k', 'screen_cap'}: frames per second the game runs at and the frames shown (0 =
+    no limit), frames shown per game frame, and whether the display cap of frame generation decided it.
+    hz is the refresh rate (None: 60, as the game assumes)."""
+    k = shown_per_game_frame(settings, graphics)
+    value = shown_limit(settings, graphics)
+    limit = resolve(value if value is not None else graphics.get('fps_limit', '60'), hz)
+    game_hz = max(int(hz or 60), 60)  # the game never plans below 60 Hz (gow3gpu.cpp Gow3DisplayRefreshHz)
+    if k == 1:
+        return {'game': limit, 'shown': limit, 'k': 1, 'screen_cap': False}
+    cap = int(max(30.0, (game_hz - game_hz * game_hz / 3600) / k))
+    game = max(limit // k, 1) if limit else 0
+    capped = not game or game > cap
+    game = cap if capped else game
+    return {'game': game, 'shown': game * k, 'k': k, 'screen_cap': capped}
+
+
+def sentence(lang, settings, graphics, hz):
+    p = plan(settings, graphics, hz)
+    if p['k'] > 1:
+        key = 'fps_fg_screen' if p['screen_cap'] and hz else 'fps_fg'
+        return tr(lang, key, game=p['game'], shown=p['shown'], k=p['k'], hz=hz)
+    if not p['game']:
+        return tr(lang, 'fps_unlimited') + (tr(lang, 'fps_over_screen', hz=hz) if hz else '')
+    text = tr(lang, 'fps_plain', game=p['game'])
+    return text + (tr(lang, 'fps_over_screen', hz=hz) if hz and p['game'] > hz else '')
+
+
+# -- the screen's refresh rate ------------------------------------------------------------------
+
+def _windows_refresh():
+    """The primary display's refresh rate from Windows (EnumDisplaySettingsW, ENUM_CURRENT_SETTINGS); None
+    when it does not say (0 / 1 mean "the hardware's default")."""
+    try:
+        mode = ctypes.create_string_buffer(220)  # DEVMODEW
+        ctypes.memmove(ctypes.addressof(mode) + 68, ctypes.byref(ctypes.c_ushort(220)), 2)  # dmSize
+        if not ctypes.windll.user32.EnumDisplaySettingsW(None, -1, mode):
+            return None
+        rate = int.from_bytes(mode.raw[184:188], 'little')  # dmDisplayFrequency
+    except (AttributeError, OSError, ValueError):
+        return None
+    return rate if 24 <= rate <= 1000 else None
+
+
+def _log_refresh(logs_dir):
+    """The rate the game printed in the newest game.log that has the line; None without one."""
+    try:
+        runs = sorted((p for p in logs_dir.iterdir() if p.is_dir()), key=lambda p: p.name, reverse=True)
+    except OSError:
+        return None
+    for run in runs[:5]:
+        try:
+            with open(run / 'game.log', 'rb') as f:
+                head = f.read(512 * 1024).decode('utf-8', 'replace')
+        except OSError:
+            continue
+        found = REFRESH_LINE.search(head)
+        if found:
+            return int(found.group(1))
+    return None
+
+
+_cached = []
+
+
+def refresh_hz(core, fresh=False):
+    """The screen's refresh rate in Hz, or None when neither Windows nor a game.log says. Read once per
+    launcher (fresh=True reads again)."""
+    if fresh or not _cached:
+        _cached[:] = [_windows_refresh() or _log_refresh(core.LOGS_DIR)]
+    return _cached[0]
+
+
+def view(core, settings, graphics):
+    """What the pages show: the sentence and the screen line (None when the rate is not known)."""
+    hz = refresh_hz(core)
+    return {'text': sentence(core.LANG, settings, graphics, hz), 'hz': hz,
+            'refresh': tr(core.LANG, 'fps_refresh', hz=hz) if hz else None}
