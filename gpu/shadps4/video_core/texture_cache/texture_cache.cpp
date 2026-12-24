@@ -752,18 +752,37 @@ void TextureCache::InvalidateMemoryFromGPU(VAddr address, size_t max_size, bool 
     // Partial buffer writes still need the image's untouched bytes in guest memory.
     ResolveReadbacks(address, max_size, true, ReadbackSource::GpuPartialWrite);
     std::scoped_lock lock{mutex};
-    ForEachImageInRegion(address, max_size, [&](ImageId image_id, Image& image) {
-        // Only consider images that match base address, or with whole_range every image
-        // overlapping the written range.
-        // TODO: Maybe also consider subresources
-        if (whole_range ? !image.Overlaps(address, max_size) : image.info.guest_address != address) {
-            return;
-        }
+    const auto mark = [&](ImageId image_id, Image& image) {
         // Ensure image is reuploaded when accessed again.
         CaptureEvent("GPU buffer write", image, image_id.index);
         InvalidateAlias(image);
         image.flags |= ImageFlagBits::GpuDirty;
-    });
+    };
+    if (whole_range) {
+        // Every image overlapping the written range.
+        ForEachImageInRegion(address, max_size, [&](ImageId image_id, Image& image) {
+            if (image.Overlaps(address, max_size)) {
+                mark(image_id, image);
+            }
+        });
+        return;
+    }
+    // owl (upstream 6add101d): mark the image at the written address, then follow images
+    // stored right after it inside the written range (e.g. chroma planes after a luma plane).
+    // TODO: Maybe also consider subresources
+    const VAddr end = address + max_size;
+    VAddr next = address;
+    while (next < end) {
+        VAddr next_end = 0;
+        ForEachImageInRegion(next, 1, [&](ImageId image_id, Image& image) {
+            if (image.info.guest_address != next) {
+                return;
+            }
+            mark(image_id, image);
+            next_end = std::max<VAddr>(next_end, next + image.info.guest_size);
+        });
+        next = next_end > next ? next_end : end;
+    }
 }
 
 void TextureCache::UnmapMemory(VAddr cpu_addr, size_t size) {
