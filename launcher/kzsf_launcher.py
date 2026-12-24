@@ -29,6 +29,7 @@ import time
 
 import kzsf_dlc
 import kzsf_fsr4
+import kzsf_ffx
 import kzsf_health
 import kzsf_paths
 import kzsf_report
@@ -74,6 +75,9 @@ LOGS_DIR = USER_DIR / 'logs'
 UPDATE_DIR = USER_DIR / 'update'
 # FSR 4 shaders, downloaded by the launcher (kzsf_fsr4.py); the game reads GOW3_FSR4_DIR.
 FSR4_DIR = PORT_DIR / 'fsr4_shaders'
+# OWL: AMD's signed FSR SDK DLLs for FSR 4.1.2 (experimental), downloaded by the launcher with a SHA-256
+# check (kzsf_ffx.py), never in git or the zip; the game reads GOW3_FFX_DIR.
+FFX_DIR = kzsf_ffx.folder(PORT_DIR)
 # Intel XeSS: Intel's libxess.dll, shipped in bin\ (Intel's licence in licenses\, never in git), or the
 # 'xess_dir' setting (kzsf_xess.py); the game reads GOW3_XESS_DIR.
 KEEP_LOGS = 10
@@ -320,6 +324,17 @@ TEXTS = {
                      'pesado. Funciona en placas con Vulkan 1.3 y punto entero de 8 bits (RTX 20 o más nuevas, '
                      'Radeon RX 6000/7000/9000, Arc). Los archivos vienen de FireBurn/Q2RTX en GitHub '
                      '(compilados del código FidelityFX de AMD, licencia MIT). Sin ellos o en otra placa usa FSR 3.1.',
+        'ffx_files': 'Archivos del SDK de AMD (FSR 4.1.2)',
+        'ffx_ready': 'Instalados y comprobados',
+        'ffx_missing': 'No instalados (unos {mb} MB)',
+        'ffx_bad': 'Dañados o de otra versión: descárgalos de nuevo',
+        'ffx_download': 'Descargar',
+        'ffx_downloading': 'Descargando… {done}/{total}',
+        'ffx_failed': 'Falló la descarga: {error}',
+        'ffx_help': 'EXPERIMENTAL, SIN PROBAR EN UNA PLACA: FSR 4.1.2 con las DLL firmadas de AMD (FidelityFX SDK '
+                    '2.4.0, de AMD en GitHub, sin cambios, con la licencia de AMD al lado). Pensado para Radeon RX '
+                    '6000/7000/9000 con un driver de AMD reciente. Sin las DLL, sin FSR 4 para tu placa o si falla, '
+                    'el juego usa FSR 4 (v07) o FSR 3.1 como hoy y el registro dice por qué.',
         'res_method_help': 'Solo cambia algo por encima de 1080p. FSR 3.1 (recomendado): el juego renderiza en '
                            '1080p y FSR lleva la imagen a la resolución elegida, con HUD, menús y videos nítidos. '
                            'DLSS: lo mismo con NVIDIA DLSS (GeForce RTX; en otras placas usa FSR 3.1). Para la escena a '
@@ -658,6 +673,17 @@ TEXTS = {
                      'cards with Vulkan 1.3 and 8-bit integer dot product (RTX 20 or newer, Radeon RX '
                      '6000/7000/9000, Arc). The files come from FireBurn/Q2RTX on GitHub (built from AMD’s '
                      'MIT-licensed FidelityFX source). Without them or on other cards it uses FSR 3.1.',
+        'ffx_files': "AMD's SDK files (FSR 4.1.2)",
+        'ffx_ready': 'Installed and checked',
+        'ffx_missing': 'Not installed (about {mb} MB)',
+        'ffx_bad': 'Damaged or a different version: download them again',
+        'ffx_download': 'Download',
+        'ffx_downloading': 'Downloading… {done}/{total}',
+        'ffx_failed': 'Download failed: {error}',
+        'ffx_help': "EXPERIMENTAL, NOT TESTED ON A GRAPHICS CARD YET: FSR 4.1.2 through AMD's own signed DLLs "
+                    "(FidelityFX SDK 2.4.0, from AMD on GitHub, unchanged, with AMD's licence beside them). Meant for "
+                    'Radeon RX 6000/7000/9000 with a recent AMD driver. Without the DLLs, without FSR 4 for your card, '
+                    'or if it fails, the game uses FSR 4 (v07) or FSR 3.1 as today and the log says why.',
         'res_method_help': 'Only matters above 1080p. FSR 3.1 (recommended): the game renders at 1080p and FSR '
                            'takes the image to the chosen resolution, with sharp HUD, menus and videos. DLSS: the '
                            'same with NVIDIA DLSS (GeForce RTX; other cards get FSR 3.1). For the scene at the full '
@@ -1187,7 +1213,7 @@ DISCORD_DETAILS = 'OWL by Buser'
 # The classic game resolution patch ('patch') was retired on 2026-12-10: it broke the HUD counters
 # and zoomed videos above 1080p; quality mode 'full' gives the same true-resolution scene through
 # the port. A saved 'patch' becomes 'dlss' (DLSS falls back to FSR 3.1 by itself without an RTX card).
-RES_METHODS = ('upscale', 'fsr4', 'dlss', 'xess')
+RES_METHODS = ('upscale', 'fsr4', 'dlss', 'xess', 'fsr412')
 # Sound output (src/runtime_audio.c): '7.1' is for Windows spatial sound on headphones.
 SOUND_OUTPUTS = ('auto', 'stereo', '7.1')
 
@@ -1630,7 +1656,7 @@ def load_launcher():
             settings['frame_gen'] = ini['frame_gen']
         if ini.get('frame_gen_multiplier') in FRAME_GEN_MULTIPLIERS:
             settings['frame_gen_multiplier'] = ini['frame_gen_multiplier']
-        if ini.get('upscaler') in ('fsr3', 'fsr4', 'dlss') and settings.get('res_method') != 'patch':
+        if ini.get('upscaler') in ('fsr3', 'fsr4', 'dlss', 'fsr412') and settings.get('res_method') != 'patch':
             settings['res_method'] = {'fsr3': 'upscale'}.get(ini['upscaler'], ini['upscaler'])
         write_keys(SETTINGS_FILE, {'upscaling_from_menu': '0'})
         write_launcher_file(settings)
@@ -1894,6 +1920,8 @@ def game_env(settings, graphics, needs_update):
         render = ultrawide_scene(ultrawide, quality)
     # The game looks for XeSS only when this names its folder: set below for XeSS alone.
     env.pop('GOW3_XESS_DIR', None)
+    # The same for AMD's FSR SDK DLLs (FSR 4.1.2): set below for 'fsr412' alone, and only when checked.
+    env.pop('GOW3_FFX_DIR', None)
     if output and (method != 'patch' or native_aa):
         # DLSS falls back to FSR 3.1 by itself when the card or the DLLs cannot run it.
         # FSR 4 falls back to FSR 3.1 the same way (no INT8 support, files missing: fsr4_problem).
@@ -1903,6 +1931,13 @@ def game_env(settings, graphics, needs_update):
         if xess and xess['ok']:
             upscaler = 'xess'
             env.update(kzsf_xess.game_env(xess))
+        # OWL: FSR 4.1.2 through AMD's SDK (experimental, untested on hardware) only when its DLLs are
+        # downloaded and match their SHA-256 (kzsf_ffx.py); otherwise today's FSR 4, which falls back to
+        # FSR 3.1 by itself. The game also falls back when the DLLs refuse the card.
+        if method == 'fsr412':
+            upscaler = 'fsr412' if kzsf_ffx.status(FFX_DIR)['ok'] else 'fsr4'
+            if upscaler == 'fsr412':
+                env.update(kzsf_ffx.game_env(FFX_DIR))
         env.update({'GOW3_OUTPUT_RES': output, 'GOW3_UPSCALER': upscaler,
                     'GOW3_FSR4_DIR': os.environ.get('GOW3_FSR4_DIR', str(FSR4_DIR)),
                     'GOW3_SCENE_NATIVE': '1',

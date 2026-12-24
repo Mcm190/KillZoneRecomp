@@ -156,6 +156,7 @@ WEB_TEXTS = {
         'res_method_fsr4': 'AMD FSR 4 (Radeon RX 9000)',
         'res_method_dlss': 'NVIDIA DLSS (GeForce RTX)',
         'res_method_xess': 'Intel XeSS (cualquier placa reciente)',
+        'res_method_fsr412': 'AMD FSR 4.1.2 con el SDK de AMD (experimental, sin probar)',
         'res_method_native': 'ninguno, resolución nativa (FSR 3.1 puede perder la placa en las Radeon RX 5000/6000)',
         'res_method_help': 'Sugerido para tu placa: {pick}. DLSS en una placa que no lo tiene, o FSR 4 en una '
                            'Radeon anterior, pasa a FSR 3.1.',
@@ -360,6 +361,7 @@ WEB_TEXTS = {
         'res_method_fsr4': 'AMD FSR 4 (Radeon RX 9000)',
         'res_method_dlss': 'NVIDIA DLSS (GeForce RTX)',
         'res_method_xess': 'Intel XeSS (any recent graphics card)',
+        'res_method_fsr412': "AMD FSR 4.1.2 through AMD's SDK (experimental, untested)",
         'res_method_native': 'none, native resolution (FSR 3.1 can lose the card on Radeon RX 5000/6000)',
         'res_method_help': 'Suggested for your graphics card: {pick}. DLSS on a card without it, or FSR 4 on '
                            'an older Radeon, falls back to FSR 3.1.',
@@ -563,6 +565,7 @@ class Api:
         self._paths_move = None  # a move of the shader cache / saves folder in progress (kzsf_paths)
         self._paths_cancel = False
         self._fsr4_busy = False
+        self._ffx_busy = False
         self._texpack_stop = None  # threading.Event while a pack builds
         self._texpack_view = None
         self._online = None  # multiplayer/kz_online.Online, once the Multiplayer page is used
@@ -664,10 +667,14 @@ class Api:
             ]},
             {'title': t('sec_upscaling'), 'subtitle': t('sec_upscaling_sub'), 'items': [
                 self._xess_select(vselect('res_method', 'res_method', 'res_method', c.RES_METHODS,
-                       [t('res_method_upscale'), t('res_method_fsr4'), t('res_method_dlss'), t('res_method_xess')],
+                       [t('res_method_upscale'), t('res_method_fsr4'), t('res_method_dlss'), t('res_method_xess'),
+                        t('res_method_fsr412')],
                        help_text=t('res_method_help', pick=self._suggested_method()))),
                 {'type': 'fsr4', 'label': t('fsr4_files'), 'help': t('fsr4_help'),
-                 'show_if': {'key': 'res_method', 'in': ['fsr4']}},
+                 'show_if': {'key': 'res_method', 'in': ['fsr4', 'fsr412']}},
+                # OWL: AMD's signed FSR SDK DLLs for FSR 4.1.2 (kzsf_ffx.py); FSR 4 v07 above is its fallback.
+                {'type': 'ffx', 'label': t('ffx_files'), 'help': t('ffx_help'),
+                 'show_if': {'key': 'res_method', 'in': ['fsr412']}},
                 select('upscale_quality', 'upscale_quality', c.UPSCALE_QUALITIES,
                        [t('uq_full'), t('uq_native'), t('uq_quality'), t('uq_balanced'), t('uq_performance'), t('uq_ultra')],
                        'upscale_quality_help'),
@@ -845,7 +852,7 @@ class Api:
         keys = ('play', 'playing', 'preparing', 'game_folder', 'game_folder_help', 'update_folder',
                 'update_folder_help', 'browse', 'open_saves', 'open_shots', 'open_logs', 'donate',
                 'footer_hint', 'language', 'update_now', 'update_notes', 'update_later', 'fsr4_ready',
-                'fsr4_missing', 'fsr4_download', 'press_key', 'clear_confirm', 'reset_all_confirm',
+                'fsr4_missing', 'fsr4_download', 'ffx_download', 'press_key', 'clear_confirm', 'reset_all_confirm',
                 'update_previous_failed', 'cleared', 'bug_report', 'benchmark', 'bench_copy', 'bench_copied')
         texts = {k: t(k) for k in keys}
         texts.update(kzsf_health.texts(self._core))
@@ -936,6 +943,7 @@ class Api:
                 'icon': self._art('icon0.png', 128), 'key_map': self._settings['key_map'],
                 'pad_map': self._settings['pad_map'], 'playing': self._process is not None,
                 'fsr4_ready': not self._core.kzsf_fsr4.missing(c.FSR4_DIR),
+                'ffx': self._ffx_view(),
                 'texpack': self._texpack_view,
                 'update': self._update_view(), 'reserved': sorted(c.RESERVED_KEYS),
                 'dlc': self._dlc(), 'trophy': self._trophy(), 'vram': self._vram_view(),
@@ -1662,6 +1670,33 @@ class Api:
             except OSError as e:
                 self._emit('fsr4', {'state': 'error', 'text': c.tr('fsr4_failed', error=e)})
             self._fsr4_busy = False
+        threading.Thread(target=work, daemon=True).start()
+
+    # -- AMD FSR SDK files (FSR 4.1.2, kzsf_ffx.py) --------------------------------------------
+
+    def _ffx_view(self):
+        c = self._core
+        state = c.kzsf_ffx.status(c.FFX_DIR)
+        if state['ok']:
+            return {'state': 'ready', 'text': c.tr('ffx_ready')}
+        if state['bad']:
+            return {'state': 'error', 'text': c.tr('ffx_bad')}
+        return {'state': 'missing', 'text': c.tr('ffx_missing', mb=c.kzsf_ffx.TOTAL_MB)}
+
+    def ffx_download(self):
+        c = self._core
+        if self._ffx_busy:
+            return
+        self._ffx_busy = True
+
+        def work():
+            try:
+                c.kzsf_ffx.download(c.FFX_DIR, lambda done, total: self._emit(
+                    'ffx', {'state': 'busy', 'text': c.tr('ffx_downloading', done=done, total=total)}))
+                self._emit('ffx', self._ffx_view())
+            except OSError as e:
+                self._emit('ffx', {'state': 'error', 'text': c.tr('ffx_failed', error=e)})
+            self._ffx_busy = False
         threading.Thread(target=work, daemon=True).start()
 
     # -- AI texture pack (kzsf_texpack.py) ----------------------------------------------------

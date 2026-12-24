@@ -556,6 +556,22 @@ if (WIN32)
     target_link_libraries(xess-probe PRIVATE Vulkan::Vulkan)
     target_link_options(xess-probe PRIVATE -Wl,--subsystem,console)
     target_link_options(xess-loader-test PRIVATE -Wl,--subsystem,console)
+    # OWL: FSR 4.1.2 through AMD's FSR SDK (vk_fsr41_sdk.h). ffx-sdk-loader-test runs the
+    # amd_fidelityfx_loader_vk.dll loader against fake DLLs built here (no AMD code, no GPU).
+    foreach(variant full old noexport noquery)
+        add_library(fake-ffx-${variant} SHARED EXCLUDE_FROM_ALL ../tests/fake_ffx_loader.c)
+        set_target_properties(fake-ffx-${variant} PROPERTIES PREFIX "" OUTPUT_NAME "amd_fidelityfx_loader_vk"
+            RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/fake-ffx/${variant}
+            ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/fake-ffx/${variant})
+        target_compile_definitions(fake-ffx-${variant} PRIVATE FAKE_FFX_${variant})
+    endforeach()
+    add_executable(ffx-sdk-loader-test EXCLUDE_FROM_ALL ../tests/test_ffx_sdk_loader.cpp
+        shadps4/video_core/renderer_vulkan/ffx_sdk_loader.cpp)
+    target_include_directories(ffx-sdk-loader-test PRIVATE shadps4 shim)
+    target_compile_definitions(ffx-sdk-loader-test PRIVATE FAKE_FFX_DIR="${CMAKE_BINARY_DIR}/fake-ffx")
+    target_compile_options(ffx-sdk-loader-test PRIVATE -UNDEBUG -Wall -Wextra -Werror)
+    target_link_options(ffx-sdk-loader-test PRIVATE -Wl,--subsystem,console)
+    add_dependencies(ffx-sdk-loader-test fake-ffx-full fake-ffx-old fake-ffx-noexport fake-ffx-noquery)
 endif()
 
 add_executable(cheat-hook-test ../tests/test_cheat_hook.cpp)

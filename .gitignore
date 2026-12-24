@@ -4,6 +4,8 @@ user/
 *.mp4
 gow3.ini
 fsr4_shaders/
+# AMD's signed FSR SDK DLLs (FSR 4.1.2): the launcher downloads them, never in git (launcher/kzsf_ffx.py)
+ffx_sdk/
 pgo/
 *.png
 last_run.log

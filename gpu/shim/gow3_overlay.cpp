@@ -368,6 +368,7 @@ const char* UpscalerLabel(int upscaler) {
     case Gow3Settings::UpscalerTaa: return "TAA";
     case Gow3Settings::UpscalerDlss: return "DLSS";
     case Gow3Settings::UpscalerXess: return "XeSS";
+    case Gow3Settings::UpscalerFsr412: return "FSR 4.1.2 (AMD SDK)";
     default: return "";
     }
 }
@@ -816,8 +817,8 @@ void UpscalingSection() {
         // FSR 4 (v07 INT8 model) when the card runs it; its shaders come from the launcher download
         // (fsr4_shaders) and a missing file falls back to FSR 3.1 (fsr4_problem says why).
         const bool dlss = s.dlss_supported.load();
-        const char* labels[4] = {"FSR 3.1"};
-        int values[4] = {Gow3Settings::UpscalerFsr3};
+        const char* labels[5] = {"FSR 3.1"};
+        int values[5] = {Gow3Settings::UpscalerFsr3};
         int count = 1;
         if (s.fsr4_supported.load()) {
             labels[count] = "FSR 4";
@@ -832,6 +833,16 @@ void UpscalingSection() {
             labels[count] = "XeSS";
             values[count++] = Gow3Settings::UpscalerXess;
         }
+        // OWL: FSR 4.1.2 through AMD's SDK only in a session the launcher started with its DLLs
+        // (GOW3_FFX_DIR), and no more once it failed (the reason is on the status page).
+        static const bool ffx_session = [] {
+            const char* dir = std::getenv("GOW3_FFX_DIR");
+            return dir && *dir;
+        }();
+        if (ffx_session && !s.fsr412_failed.load()) {
+            labels[count] = "FSR 4.1.2 (AMD SDK, untested)";
+            values[count++] = Gow3Settings::UpscalerFsr412;
+        }
         const int before = s.upscaler;
         ChoiceRow("Upscaler", s.upscaler, labels, values, count,
                   dlss ? "Switches at once." : "DLSS needs an NVIDIA RTX card and its files.");
@@ -842,6 +853,9 @@ void UpscalingSection() {
             InfoRow("", problem);
         }
         if (const char* problem = s.xess_problem.load()) {
+            InfoRow("", problem);
+        }
+        if (const char* problem = s.fsr412_problem.load()) {
             InfoRow("", problem);
         }
         if (dlss && s.upscaler == Gow3Settings::UpscalerDlss) {
@@ -2590,6 +2604,9 @@ std::vector<OwlRow> OwlSetupRows() {
     info("FSR 4", s.fsr4_supported ? T("available", "disponible")
                   : s.fsr4_problem.load() ? std::string(s.fsr4_problem.load())
                                           : std::string(T("not available", "no disponible")));
+    if (const char* problem = s.fsr412_problem.load()) {
+        info("FSR 4.1.2 (AMD SDK)", problem);
+    }
     info(T("Frame generation", "Generaci\xc3\xb3n de fotogramas"),
          s.frame_gen_problem.load() ? std::string(s.frame_gen_problem.load())
                                     : std::string(Gow3Settings::FrameGenName(s.frame_gen)));
