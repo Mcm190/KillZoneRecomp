@@ -1059,7 +1059,8 @@ Frame* Presenter::PrepareFrame(const Libraries::VideoOut::BufferAttributeGroup& 
                 outputs[i] = {frame->generated[i].image, frame->generated[i].view};
             }
             frame->generated_count = frame_generator->Generate(
-                cmdbuf, frame->image, frame->image_view,
+                cmdbuf, fg_hdr ? sdr_frame.image : frame->image,
+                fg_hdr ? sdr_frame.image_view : frame->image_view,
                 vk::ImageUsageFlagBits::eColorAttachment | vk::ImageUsageFlagBits::eTransferDst |
                     vk::ImageUsageFlagBits::eTransferSrc | vk::ImageUsageFlagBits::eSampled,
                 hudless, hudless_view, frame->width, frame->height, outputs);
