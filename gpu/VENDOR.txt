@@ -17,3 +17,4 @@ Catch-up B1 (2026-12-22): 612713d5 53af37af 282f6445 caeb240d 4c7b287f 3f21ee0b 
   de278985 0951d80f b2ad718f bf36bb1e f46a693c 1f1f4c6a (format.cpp) abe42da9 f3687cc4 312cfbae 05799981.
 Catch-up B2 (2026-12-22): e0cd957a 30d82c90 fec7684d 9ac8b23b 3ab91d2b.
 Catch-up B5a (2026-12-22): 2338a06f (without the iGPU budget floor) 359234bb c01ae7e6 1ac65aa7.
+0.22.0 picks (2026-12-24, claude/14-shadps4-022): 5eb0b88e (equeue lock part only) 6add101d a267e8fd 5c3b6910.

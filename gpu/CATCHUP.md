@@ -96,3 +96,37 @@ seeding, no new errors.log kinds, screenshots the same. Results: owl-tools/resea
 SHADPS4-CATCHUP-RESULTS.md.
 Note: `pipeline-binary-cache-test` fails its temp-folder save when run from a shell that sourced
 `msys2-env.sh`; run it from a plain shell (only the CLANG64 `bin` on PATH).
+
+## shadPS4 0.22.0 picks (claude/14-shadps4-022, on owl-1.3 98e22db; for 1.4)
+
+Review: owl-tools/research/SHADPS4-0.22-REVIEW.md section 3, items 1 and 2. One commit each.
+- 5eb0b88e equeue (lock part only): `kqueues_mutex` around every map access, queues held by
+  shared_ptr (GetEqueue returns one; DeleteEqueue moves the entry out under the lock, the last
+  holder frees it), the timer lambda captures the handle instead of `this`, gnmdriver passes
+  `equeue.get()` as the IRQ uid. Not taken: Close()/m_closing wake-up, name-length off-by-one,
+  libkernel kqueue/kevent exports, fd close/fstat (needs upstream file_system).
+  Files: core/libraries/kernel/equeue.cpp/.h, core/libraries/gnmdriver/gnmdriver.cpp.
+- 6add101d: InvalidateMemoryFromGPU (base-address mode) also marks images stored right after
+  the written image inside the written range; whole_range mode unchanged. OWL's page table has no
+  per-address keys: walks with ForEachImageInRegion(next, 1).
+- a267e8fd: no stencil image is linked in FindDepthTarget when the depth buffer has no stencil
+  (OWL does it inline; upstream's AssociateStencil).
+- 5c3b6910: ResolveOverlap reuses an equal-address image that differs only in guest size (was:
+  only pow2 padding).
+  Files: texture_cache/texture_cache.cpp (all three).
+Offline gate: build OK, 12 unit tests pass, shipped list (9,433 variants) identical 9,276 / other
+guess 3 / spec mismatch 0 / differs 0 / faulted 0; AMD and Intel profiles 9,279 identical, 0
+differs; spirv-val 0 failed (9,279). No shader code touched, so ShaderBinaryVersion stays 8.
+Game gates: owl-tools/catchup14/gate022.ps1 (ch2 / ch8 vs base, Low VRAM 3 GB, 9 min menu).
+
+Measured, not ported (scratch branch claude/14-scratch-swz, counter over the shipped list):
+- 62434bde Ubnorm: 0 of 9,282 recorded variants use an Ubnorm/UbnormNz colour buffer, formatted
+  buffer or image conversion, so no KZSF shader would change; but `num_conversion` 3->4 bits moves
+  PsColorBuffer's later bit-fields, so taking it as upstream wrote it forces a list re-record
+  (widening by a separate high bit after the existing fields would keep the layout).
+- a575ac28 swizzles: colour export unchanged for KZSF (COMP_SWAP table identical, no remapped
+  colour formats), 0 of 23,922 formatted buffer loads change (no channel past the format's
+  component count, no integer load selecting One); candidates are 5 variants (3 shaders) with
+  formatted stores and 2 with storage images whose dst_sel is not identity, 1 fetch attribute.
+  The commit changes PsColorBuffer and ImageSpecialization layouts (raw in the list): any port
+  re-records the list. It also overlaps OWL's own 4_4_4_4 DstSelect fix (knife crosshair).

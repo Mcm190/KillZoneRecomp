@@ -752,18 +752,37 @@ void TextureCache::InvalidateMemoryFromGPU(VAddr address, size_t max_size, bool 
     // Partial buffer writes still need the image's untouched bytes in guest memory.
     ResolveReadbacks(address, max_size, true, ReadbackSource::GpuPartialWrite);
     std::scoped_lock lock{mutex};
-    ForEachImageInRegion(address, max_size, [&](ImageId image_id, Image& image) {
-        // Only consider images that match base address, or with whole_range every image
-        // overlapping the written range.
-        // TODO: Maybe also consider subresources
-        if (whole_range ? !image.Overlaps(address, max_size) : image.info.guest_address != address) {
-            return;
-        }
+    const auto mark = [&](ImageId image_id, Image& image) {
         // Ensure image is reuploaded when accessed again.
         CaptureEvent("GPU buffer write", image, image_id.index);
         InvalidateAlias(image);
         image.flags |= ImageFlagBits::GpuDirty;
-    });
+    };
+    if (whole_range) {
+        // Every image overlapping the written range.
+        ForEachImageInRegion(address, max_size, [&](ImageId image_id, Image& image) {
+            if (image.Overlaps(address, max_size)) {
+                mark(image_id, image);
+            }
+        });
+        return;
+    }
+    // owl (upstream 6add101d): mark the image at the written address, then follow images
+    // stored right after it inside the written range (e.g. chroma planes after a luma plane).
+    // TODO: Maybe also consider subresources
+    const VAddr end = address + max_size;
+    VAddr next = address;
+    while (next < end) {
+        VAddr next_end = 0;
+        ForEachImageInRegion(next, 1, [&](ImageId image_id, Image& image) {
+            if (image.info.guest_address != next) {
+                return;
+            }
+            mark(image_id, image);
+            next_end = std::max<VAddr>(next_end, next + image.info.guest_size);
+        });
+        next = next_end > next ? next_end : end;
+    }
 }
 
 void TextureCache::UnmapMemory(VAddr cpu_addr, size_t size) {
@@ -926,8 +945,9 @@ std::tuple<ImageId, int, int> TextureCache::ResolveOverlap(const ImageInfo& imag
             return {ExpandImage(image_info, cache_image_id), -1, -1};
         }
 
-        const bool pow2_padding_only =
-            image_info.props.is_pow2 != cache_image.info.props.is_pow2 &&
+        // owl (upstream 5c3b6910): any equal-address image that differs only in guest size,
+        // not just pow2 padding.
+        const bool guest_size_only =
             image_info.tile_mode == cache_image.info.tile_mode &&
             image_info.size == cache_image.info.size &&
             image_info.pitch == cache_image.info.pitch && image_info.resources.levels == 1 &&
@@ -936,7 +956,7 @@ std::tuple<ImageId, int, int> TextureCache::ResolveOverlap(const ImageInfo& imag
 
         // Size and resources are less than or equal, use image view.
         if (image_info.pixel_format != cache_image.info.pixel_format ||
-            image_info.guest_size <= cache_image.info.guest_size || pow2_padding_only) {
+            image_info.guest_size <= cache_image.info.guest_size || guest_size_only) {
             auto result_id = merged_image_id ? merged_image_id : cache_image_id;
             const auto& result_image = slot_images[result_id];
             const bool is_compatible =
@@ -1439,7 +1459,9 @@ ImageView& TextureCache::FindDepthTarget(ImageId image_id, const ImageDesc& desc
     }
 
     // If there is a stencil attachment, link depth and stencil.
-    if (desc.info.stencil_addr != 0) {
+    // owl (upstream a267e8fd): skip it when the depth buffer has no stencil.
+    if (desc.info.stencil_addr != 0 && desc.info.props.has_stencil &&
+        desc.info.stencil_size != 0) {
         ImageId stencil_id{};
         ForEachImageInRegion(desc.info.stencil_addr, desc.info.stencil_size,
                              [&](ImageId image_id, Image& image) {
