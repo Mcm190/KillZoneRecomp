@@ -115,6 +115,8 @@ WEB_TEXTS = {
         'online_saves': 'Dos botones de jugar, dos partidas guardadas',
         'online_saves_help': 'JUGAR (abajo) abre la campaña con tu partida de siempre. JUGAR EN LA SALA abre el multijugador con una partida guardada aparte: el juego arranca en el menú principal sin tu progreso de campaña. Es normal: tu partida de la campaña no se borró ni se tocó, la vas a ver de nuevo con JUGAR. En multijugador el rango, las armas y los desafíos vienen todos desbloqueados. El perfil nuevo toma el idioma de Avanzado → Juego → Idioma del juego. En multijugador el juego se ve a resolución completa: DLSS / FSR siguen activos como anti-aliasing, pero los modos que bajan la resolución (Calidad, Equilibrado, Rendimiento) son solo para la campaña por ahora.',
         'bench_session_numbers': 'Números de la última partida',
+        'reshade_guide': 'Guía de ReShade', 'reshade_guide_button': 'Leer la guía (inglés)',
+        'reshade_guide_help': 'Ajustes seguros, efectos de profundidad, por qué apagar la generación de frames y cómo desactivarlo.',
         'more': 'Ver más', 'less': 'Ver menos', 'cancel': 'Cancelar', 'ok': 'Aceptar', 'yes': 'Sí',
         'open_logs_q': 'Abrir logs', 'close': 'Cerrar', 'game_status': 'Estado',
         'home_sub': 'Port nativo para Windows', 'quick_links': 'Accesos rápidos',
@@ -326,6 +328,8 @@ WEB_TEXTS = {
         'online_saves': 'Two play buttons, two saves',
         'online_saves_help': 'PLAY (at the bottom) opens the campaign with your usual save. PLAY IN THE ROOM opens multiplayer with a save of its own: the game starts at the main menu without your campaign progress. That is expected: your campaign save was not deleted or touched, PLAY shows it again. In multiplayer the rank, weapons and challenges are all unlocked. The new profile takes the language from Advanced → Game → Game language. In multiplayer the game renders at full resolution: DLSS / FSR stay on as anti-aliasing, but the modes that lower the resolution (Quality, Balanced, Performance) are campaign-only for now.',
         'bench_session_numbers': 'Last session numbers',
+        'reshade_guide': 'ReShade guide', 'reshade_guide_button': 'Read the guide',
+        'reshade_guide_help': 'Safe starting values, what to expect from depth effects, why to turn frame generation off with it, and how to switch it off.',
         'more': 'More', 'less': 'Less', 'cancel': 'Cancel', 'ok': 'OK', 'yes': 'Yes',
         'open_logs_q': 'Open logs', 'close': 'Close', 'game_status': 'Status',
         'home_sub': 'Native Windows port', 'quick_links': 'Shortcuts',
@@ -559,6 +563,10 @@ def available():
         UNAVAILABLE_REASON = f'pywebview chose the renderer "{renderer or "none"}", not Edge WebView2 [{_windows_details()}]'
         return False
     return True
+
+
+# docs/RESHADE.md (STUNNING-PLAN.md section 5): links only, no effect files. Works once the doc is on GitHub main.
+RESHADE_GUIDE_URL = 'https://github.com/buser2/killzone-shadowfall-owl/blob/main/docs/RESHADE.md'
 
 
 class Api:
@@ -842,6 +850,8 @@ class Api:
                  'help': t('reshade_help') + ' ' + t('reshade_found' if any(
                      (c.PORT_DIR / 'bin' / n).is_file() for n in ('ReShade.ini', 'ReShade64.dll', 'dxgi.dll'))
                      else 'reshade_missing')},
+                {'type': 'button', 'label': t('reshade_guide'), 'id': 'reshade_guide', 'button': t('reshade_guide_button'),
+                 'icon': 'info', 'help': t('reshade_guide_help')},
                 # RecompLauncher has its own shortcuts; this one would start OWL without it.
                 *([] if c.RECOMPLAUNCHER else [
                     {'type': 'button', 'label': t('shortcut'), 'help': t('shortcut_help'),
@@ -1520,7 +1530,8 @@ class Api:
     def open_url(self, name):
         c = self._core
         url = {'donate': c.DONATE_URL, 'radmin': 'https://www.radmin-vpn.com/', 'issues': c.kzsf_report.ISSUES_URL,
-               'notes': (self._update or {}).get('page'), 'trophy_key': c.kzsf_trophy.KEY_HELP_URL}.get(name)
+               'notes': (self._update or {}).get('page'), 'trophy_key': c.kzsf_trophy.KEY_HELP_URL,
+               'reshade_guide': RESHADE_GUIDE_URL}.get(name)
         if url:
             webbrowser.open(url)
 

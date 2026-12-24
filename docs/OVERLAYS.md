@@ -38,6 +38,7 @@ Things to know:
 - **Frame generation:** if the game closes or stutters with ReShade and frame generation together, turn
   frame generation off in **Graphics**.
 - **OWL's own overlay** opens with **Insert**. ReShade uses **Home**, so the two do not clash.
+- **Safe settings, depth effects and how to switch it off:** see [RESHADE.md](RESHADE.md).
 
 ### Removing ReShade, and the leftover it can leave
 

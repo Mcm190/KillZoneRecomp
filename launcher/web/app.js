@@ -1090,6 +1090,8 @@ async function action(id) {
       return renderPage();
     case 'check_updates_now':
       return api().check_updates(false);
+    case 'reshade_guide':
+      return api().open_url('reshade_guide');  // docs/RESHADE.md
     case 'open_bin':
       return api().open_bin();
     case 'create_shortcut': {
