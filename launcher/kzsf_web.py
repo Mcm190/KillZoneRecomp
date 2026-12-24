@@ -20,6 +20,7 @@ import time
 import webbrowser
 import zipfile
 
+import kzsf_bench
 import kzsf_browser
 import kzsf_fps
 import kzsf_health
@@ -113,6 +114,7 @@ WEB_TEXTS = {
         'online_missing': 'Falta la carpeta multiplayer del port: volvé a descargar el port.',
         'online_saves': 'Dos botones de jugar, dos partidas guardadas',
         'online_saves_help': 'JUGAR (abajo) abre la campaña con tu partida de siempre. JUGAR EN LA SALA abre el multijugador con una partida guardada aparte: el juego arranca en el menú principal sin tu progreso de campaña. Es normal: tu partida de la campaña no se borró ni se tocó, la vas a ver de nuevo con JUGAR. En multijugador el rango, las armas y los desafíos vienen todos desbloqueados. El perfil nuevo toma el idioma de Avanzado → Juego → Idioma del juego. En multijugador el juego se ve a resolución completa: DLSS / FSR siguen activos como anti-aliasing, pero los modos que bajan la resolución (Calidad, Equilibrado, Rendimiento) son solo para la campaña por ahora.',
+        'bench_session_numbers': 'Números de la última partida',
         'more': 'Ver más', 'less': 'Ver menos', 'cancel': 'Cancelar', 'ok': 'Aceptar', 'yes': 'Sí',
         'open_logs_q': 'Abrir logs', 'close': 'Cerrar', 'game_status': 'Estado',
         'home_sub': 'Port nativo para Windows', 'quick_links': 'Accesos rápidos',
@@ -323,6 +325,7 @@ WEB_TEXTS = {
         'online_missing': "The port's multiplayer folder is missing: download the port again.",
         'online_saves': 'Two play buttons, two saves',
         'online_saves_help': 'PLAY (at the bottom) opens the campaign with your usual save. PLAY IN THE ROOM opens multiplayer with a save of its own: the game starts at the main menu without your campaign progress. That is expected: your campaign save was not deleted or touched, PLAY shows it again. In multiplayer the rank, weapons and challenges are all unlocked. The new profile takes the language from Advanced → Game → Game language. In multiplayer the game renders at full resolution: DLSS / FSR stay on as anti-aliasing, but the modes that lower the resolution (Quality, Balanced, Performance) are campaign-only for now.',
+        'bench_session_numbers': 'Last session numbers',
         'more': 'More', 'less': 'Less', 'cancel': 'Cancel', 'ok': 'OK', 'yes': 'Yes',
         'open_logs_q': 'Open logs', 'close': 'Close', 'game_status': 'Status',
         'home_sub': 'Native Windows port', 'quick_links': 'Shortcuts',
@@ -567,6 +570,8 @@ class Api:
         self._shown = threading.Event()
         self._graphics = core.load_graphics()
         self._process = None
+        self._bench_thread = self._bench_stop = None  # a benchmark run (kzsf_bench.Runner)
+        kzsf_bench.clean(core)  # the sandbox of a run that never ended (launcher closed, PC off)
         self._run_dir = None
         self._update = None
         self._updating = False
@@ -1420,6 +1425,81 @@ class Api:
     def benchmark(self):
         return self._core.kzsf_report.benchmark(self._core)
 
+    # -- benchmark and auto-settings (kzsf_bench.py, owl-tools/research/BENCHMARK-DESIGN.md) ------
+
+    def bench_view(self):
+        view = kzsf_bench.view(self._core)
+        view['running'] = self._bench_thread is not None and self._bench_thread.is_alive()
+        view['plan'] = self.bench_plan()
+        return view
+
+    def bench_plan(self):
+        """What a run would try: {'setups': [labels], 'skipped': [lines], 'minutes'}."""
+        setups, skipped = kzsf_bench.setups(self._core, self._card(), self._settings, self._bench_mb())
+        return {'setups': [kzsf_bench.tr(self._core, 'setup_' + s['id']) for s in setups], 'skipped': skipped,
+                'minutes': kzsf_bench.minutes(len(setups))}
+
+    def _bench_mb(self):
+        return self._card()[1] or None
+
+    def bench_run(self):
+        c = self._core
+        if not os.environ.get('KZSF_BENCH'):
+            return {'error': 'The benchmark run is not available in this version yet.'}
+        if self._process is not None or (self._bench_thread is not None and self._bench_thread.is_alive()):
+            return {'error': kzsf_rollback.tr(c, 'busy_game')}
+        setups, skipped = kzsf_bench.setups(c, self._card(), self._settings, self._bench_mb())
+        self._bench_stop = threading.Event()
+        driver = kzsf_bench.GameDriver(c, self._bench_stop)
+
+        def progress(i, n, step):
+            self._emit('bench', {'running': True, 'text': kzsf_bench.tr(c, 'running', i=i, n=n,
+                                                                       what=kzsf_bench.tr(c, step))})
+
+        def work():
+            hz = kzsf_fps.refresh_hz(c)
+            results = kzsf_bench.Runner(c, driver, setups, dict(self._settings), dict(self._graphics),
+                                        progress).run()
+            stopped = any(r.get('failure') == 'stopped' for r in results)
+            pick = {'id': None, 'why': []} if stopped else kzsf_bench.choose(c, results, hz)
+            if any(r.get('measure') for r in results):
+                kzsf_bench.record(c, results, pick, kzsf_bench.system_info(), hz, skipped=skipped)
+            self._emit('bench', {'running': False, 'view': self.bench_view()})
+        self._bench_thread = threading.Thread(target=work, daemon=True)
+        self._bench_thread.start()
+        return {'started': True}
+
+    def bench_stop(self):
+        if self._bench_stop is not None:
+            self._bench_stop.set()
+        return {}
+
+    def bench_apply(self):
+        """Puts the last benchmark's pick into the options (one click on the results page)."""
+        c = self._core
+        last = kzsf_bench.history(c)[:1]
+        apply = last[0].get('apply') if last else None
+        if not apply:
+            return {'error': kzsf_bench.tr(c, 'pick_none')}
+        self._settings.update(apply.get('settings') or {})
+        self._settings['graphics_preset'] = 'custom'
+        c.save_launcher(self._settings)
+        graphics = {k: str(v) for k, v in (apply.get('graphics') or {}).items() if k in c.GRAPHICS_DEFAULTS}
+        if graphics:
+            self._graphics.update(graphics)
+            c.save_graphics(graphics)
+        return {'values': self._values(), 'pages': self._pages(), 'fps': self._fps_view(),
+                'text': kzsf_bench.tr(c, 'applied')}
+
+    def bench_export(self, index=0):
+        c = self._core
+        entries = kzsf_bench.history(c)
+        if not entries:
+            return {'error': kzsf_bench.tr(c, 'none')}
+        path = kzsf_bench.save_export(c, entries[min(max(int(index), 0), len(entries) - 1)])
+        c.open_folder(path.parent)
+        return {'text': kzsf_bench.tr(c, 'exported', name=path.name)}
+
     def open_bin(self):
         folder = self._core.PORT_DIR / 'bin'
         if folder.is_dir():
@@ -2192,7 +2272,7 @@ def page_html(state=None, shim=''):
     html = (WEB_DIR / 'index.html').read_text(encoding='utf-8')
     style = (WEB_DIR / 'style.css').read_text(encoding='utf-8')
     style2 = (WEB_DIR / 'style2.css').read_text(encoding='utf-8')
-    script = '\n'.join((WEB_DIR / name).read_text(encoding='utf-8') for name in ('layout.js', 'app.js', 'app2.js', 'rollback.js', 'session.js'))
+    script = '\n'.join((WEB_DIR / name).read_text(encoding='utf-8') for name in ('layout.js', 'app.js', 'app2.js', 'rollback.js', 'session.js', 'bench.js'))
     if state is not None:
         script = f'window.KZ_PREVIEW = {json.dumps(state)};\n' + script
     script = kzsf_pads.page_script(WEB_DIR) + script  # the controller pictures (web/pads.js)

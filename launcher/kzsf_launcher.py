@@ -407,7 +407,7 @@ TEXTS = {
         'fix_folder': 'Primero elegí una carpeta del juego válida (Inicio).',
         'footer_hint': 'Port nativo para Windows · usa tu propio dump',
         'donate': 'Apoyar con PayPal',
-        'bug_report': 'Crear reporte de error', 'benchmark': 'Resultados de benchmark',
+        'bug_report': 'Crear reporte de error', 'benchmark': 'Benchmark',
         'bug_report_done': 'Reporte creado: {name}\n\nTiene los registros y las opciones de la última partida, sin '
                            'el nombre de usuario de Windows ni el de la PC. Se puede revisar antes de adjuntarlo '
                            'al reporte en GitHub.\n\n¿Abrir la página de GitHub?',
@@ -735,7 +735,7 @@ TEXTS = {
         'fix_folder': 'Choose a valid game folder first (Home).',
         'footer_hint': 'Native Windows port · uses your own dump',
         'donate': 'Support with PayPal',
-        'bug_report': 'Make bug report', 'benchmark': 'Benchmark results',
+        'bug_report': 'Make bug report', 'benchmark': 'Benchmark',
         'bug_report_done': 'Report created: {name}\n\nIt holds the logs and options of the last session, without '
                            'your Windows user name or PC name. Check it, then attach it to your report on GitHub.'
                            '\n\nOpen the GitHub page?',
@@ -2043,7 +2043,8 @@ def direct_play():
         settings, graphics = load_launcher(), load_graphics()
     # As Launcher.game_ended: restore the options (kzsf_undo), else whether to open the logs.
     # Not in Big Picture mode, where a controller cannot answer: RecompLauncher shows the exit code itself.
-    if code not in (0, None) and WINDOWS and not BIG_PICTURE:
+    # KZSF_NO_DIALOGS: a run the launcher drives itself (the benchmark, kzsf_bench.GameDriver) stops the game.
+    if code not in (0, None) and WINDOWS and not BIG_PICTURE and not os.environ.get('KZSF_NO_DIALOGS'):
         core = sys.modules[__name__]
 
         def ask(text):  # MB_YESNO | MB_ICONWARNING; IDYES

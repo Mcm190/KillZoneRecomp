@@ -1072,7 +1072,7 @@ async function action(id) {
       return;
     }
     case 'benchmark':
-      return showBenchmark();
+      return owlBenchPage();  // web/bench.js (the last session's numbers are one button there)
     case 'clear_cache': {
       if (!await confirmBox(await api().cache_confirm_text())) return;
       const r = await api().clear_cache();
@@ -1186,6 +1186,7 @@ window.kz = {
         break;
       case 'trophies': S.trophy_view = data; ui.trophyBusy = false; if (ui.page === 'trophies') renderPage(); loadTrophyIcons(data); break;
       case 'status': ui.status = data; renderBar(); break;
+      case 'bench': owlBenchEvent(data); break;  // web/bench.js
       case 'last_session': S.last_session = data; if (ui.page === 'home') renderPage(); break;  // web/session.js
       case 'playing': S.playing = data.playing; renderBar(); if (ui.page === 'online') renderPage(); break;
       case 'online':

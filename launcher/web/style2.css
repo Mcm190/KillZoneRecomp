@@ -542,3 +542,15 @@ input.text:focus-visible { border-color: var(--accent); }
 /* Base frame rate sentence (kzsf_fps) */
 .fps-explain .fps-text { color: var(--text); font-weight: 600; }
 .fps-explain .fps-screen { margin-top: 4px; opacity: .8; }
+
+/* Benchmark (web/bench.js) */
+.bench-page { max-width: 760px; text-align: left; }
+.bench-page .bench-why { margin: 6px 0; font-weight: 600; }
+.bench-table { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: 13px; }
+.bench-table th, .bench-table td { padding: 6px 8px; border-bottom: 1px solid var(--line, rgba(255,255,255,.08)); text-align: left; vertical-align: top; }
+.bench-table tr.bench-pick td { background: rgba(80, 200, 220, .10); }
+.bench-note { opacity: .75; font-size: 12px; }
+.bench-sub { margin-top: 12px; font-weight: 600; }
+.bench-skipped { margin: 4px 0 0 18px; font-size: 13px; }
+.modal:has(.bench-page) { max-width: 860px; width: min(860px, 92vw); }
+.modal:has(.bench-page) .buttons { flex-wrap: wrap; }
