@@ -225,6 +225,98 @@ static void schedule(void) {
     CHECK(z.shot_us == 1);
 }
 
+/* GOW3_GIVE_COUNT's thunk, run for real on Windows: counts only the chosen thread's calls, keeps
+ * the return address, and passes arguments and the result through. */
+#ifdef _WIN32
+#include <windows.h>
+typedef __attribute__((sysv_abi)) long (*Six)(long, long, long, long, long, long);
+static __attribute__((sysv_abi)) long six(long a, long b, long c, long d, long e, long f) {
+    return a + 10 * b + 100 * c + 1000 * d + 10000 * e + 100000 * f;
+}
+static __attribute__((noinline)) long call_six(Six f) { volatile long r = f(1, 2, 3, 4, 5, 6); return r; }
+#endif
+static void count_thunk(void) {
+    unsigned char t[OWL_COUNT_THUNK];
+    CHECK(!owl_count_thunk(t, 0x100000000ull, 0x10, 0x1234)); /* tid slot out of rel32 range */
+    CHECK(owl_count_thunk(t, 0x1000, 0x800, 0x1234));
+    CHECK(t[0] == 0x65 && t[16] == 0x75 && t[36] == 0xff && t[37] == 0x25);
+    int32_t rel;
+    memcpy(&rel, t + 12, 4);
+    CHECK(rel == 0x800 - 0x1010);
+    uint64_t target;
+    memcpy(&target, t + OWL_COUNT_TARGET, 8);
+    CHECK(target == 0x1234);
+#ifdef _WIN32
+    unsigned char *area = VirtualAlloc(NULL, 4096, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
+    CHECK(area);
+    unsigned char *thunk = area + 64;
+    CHECK(owl_count_thunk(thunk, (uintptr_t)thunk, (uintptr_t)area, (uintptr_t)six));
+    const uint64_t me = GetCurrentThreadId(), other = me + 4;
+    memcpy(area, &other, 8);
+    Six f = (Six)(void *)thunk;
+    CHECK(call_six(f) == 654321);
+    uint64_t calls, ret;
+    memcpy(&calls, thunk + OWL_COUNT_CALLS, 8);
+    CHECK(calls == 0);
+    memcpy(area, &me, 8);
+    CHECK(call_six(f) == 654321);
+    CHECK(call_six(f) == 654321);
+    memcpy(&calls, thunk + OWL_COUNT_CALLS, 8);
+    memcpy(&ret, thunk + OWL_COUNT_RET, 8);
+    CHECK(calls == 2);
+    CHECK(ret > (uintptr_t)call_six && ret < (uintptr_t)call_six + 256);
+    VirtualFree(area, 0, MEM_RELEASE);
+#endif
+}
+
+#ifdef _WIN32
+typedef __attribute__((sysv_abi)) double (*Mixed)(long, long, long, long, long, long, double, double);
+static __attribute__((sysv_abi)) double mixed(long a, long b, long c, long d, long e, long f, double x, double y) {
+    return (double)(a + 10 * b + 100 * c + 1000 * d + 10000 * e + 100000 * f) + x * 2 + y * 4;
+}
+static __attribute__((noinline)) double call_mixed(Mixed f) { volatile double r = f(1, 2, 3, 4, 5, 6, 0.5, 0.25); return r; }
+static unsigned char *hook_armed;
+static uintptr_t hook_ret;
+static int hook_calls;
+static volatile double sink;
+static __attribute__((sysv_abi, noinline)) void hook(uintptr_t ret) {
+    ++hook_calls;
+    hook_ret = ret;
+    char text[64]; /* clobbers argument registers and xmm through a real call */
+    snprintf(text, sizeof(text), "%f %d %s", sink * 3.0 + 7.0, hook_calls, "x");
+    sink = (double)strlen(text);
+    *hook_armed = 0;
+}
+#endif
+static void hook_thunk(void) {
+    unsigned char t[OWL_HOOK_THUNK];
+    CHECK(!owl_hook_thunk(t, 0x100000000ull, 0x10, 0x1234, 0x5678));
+    CHECK(owl_hook_thunk(t, 0x1000, 0x800, 0x1234, 0x5678));
+    CHECK(t[182] == 0xff && t[183] == 0x25 && t[116] == 0x41 && t[118] == 0xd3);
+#ifdef _WIN32
+    unsigned char *area = VirtualAlloc(NULL, 4096, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
+    CHECK(area);
+    unsigned char *thunk = area + 64;
+    CHECK(owl_hook_thunk(thunk, (uintptr_t)thunk, (uintptr_t)area, (uintptr_t)mixed, (uintptr_t)hook));
+    hook_armed = thunk + OWL_HOOK_ARMED;
+    Mixed f = (Mixed)(void *)thunk;
+    const double want = 654321.0 + 1.0 + 1.0;
+    const uint64_t me = GetCurrentThreadId(), other = me + 4;
+    memcpy(area, &other, 8);
+    *hook_armed = 1;
+    CHECK(call_mixed(f) == want && hook_calls == 0); /* other thread */
+    memcpy(area, &me, 8);
+    *hook_armed = 0;
+    CHECK(call_mixed(f) == want && hook_calls == 0); /* not armed */
+    *hook_armed = 1;
+    CHECK(call_mixed(f) == want && hook_calls == 1); /* armed: the hook runs, the call is unchanged */
+    CHECK(hook_ret > (uintptr_t)call_mixed && hook_ret < (uintptr_t)call_mixed + 256);
+    CHECK(*hook_armed == 0);
+    CHECK(call_mixed(f) == want && hook_calls == 1); /* the hook disarmed itself */
+    VirtualFree(area, 0, MEM_RELEASE);
+#endif
+}
+
 int main(void) {
     mem = calloc(1, IMAGE + HEAP);
     CHECK(mem);
@@ -233,6 +325,8 @@ int main(void) {
     players();
     gives();
     schedule();
+    count_thunk();
+    hook_thunk();
     free(mem);
     puts("PASS: give weapon prototype");
     return 0;

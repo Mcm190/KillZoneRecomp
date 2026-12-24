@@ -2377,6 +2377,8 @@ int main(int argc, char **argv) {
                 if (binding_kinds[relocs[i].value]!=relocs[i].kind || !mapped(segments,ns,address,relocs[i].addend+1)) fail("native export kind/range mismatch");
                 value=(uintptr_t)image+address+relocs[i].addend;
             }
+            if (relocs[i].kind == 1 && !relocs[i].addend && (resolved || (native_libc && bindings[relocs[i].value])))
+                value = runtime_give_count_wrap(relocs[i].value, names[relocs[i].value], value); /* GOW3_GIVE_COUNT */
         }
         memcpy(image + relocs[i].target, &value, 8);
     }

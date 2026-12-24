@@ -170,4 +170,72 @@ static inline int owl_give_due(const OwlGiveSchedule *s, uint32_t thread, uint64
     /* Two seconds after the last shot, so a reload or weapon switch has settled. */
     return now_us >= s->shot_us && now_us - s->shot_us >= 2000000 ? 1 : 0;
 }
+/* GOW3_GIVE_COUNT=1 (diagnostic): each resolved import goes through a 80-byte thunk that counts
+ * the calls made on one thread (the player's shots) and keeps the last return address, then
+ * jumps on. It touches only r11 and the flags (free at a call in System V and Windows x64), not
+ * the stack, so arguments, varargs (al) and the return address stay as the game left them.
+ *   mov r11,gs:[0x48]  ; this thread's id (TEB ClientId.UniqueThread, = GetCurrentThreadId)
+ *   cmp r11,[rip+tid]  ; jne go ; inc qword [rip+count] ; mov r11,[rsp] ; mov [rip+ret],r11
+ *   go: jmp [rip+target] */
+enum { OWL_COUNT_THUNK = 80, OWL_COUNT_TARGET = 48, OWL_COUNT_CALLS = 56, OWL_COUNT_RET = 64 };
+static inline int owl_count_thunk(unsigned char *t, uintptr_t at, uintptr_t tid_slot, uintptr_t target) {
+    const int64_t tid = (int64_t)tid_slot - (int64_t)(at + 16);
+    if (tid < INT32_MIN || tid > INT32_MAX) return 0;
+    static const unsigned char code[42] = {
+        0x65, 0x4c, 0x8b, 0x1c, 0x25, 0x48, 0x00, 0x00, 0x00, /* mov r11,gs:[0x48] */
+        0x4c, 0x3b, 0x1d, 0, 0, 0, 0,                         /* cmp r11,[rip+tid] */
+        0x75, 0x12,                                           /* jne +18 (to the jmp) */
+        0x48, 0xff, 0x05, 31, 0, 0, 0,                        /* inc qword [rip+count] */
+        0x4c, 0x8b, 0x1c, 0x24,                               /* mov r11,[rsp] */
+        0x4c, 0x89, 0x1d, 28, 0, 0, 0,                        /* mov [rip+ret],r11 */
+        0xff, 0x25, 6, 0, 0, 0};                              /* jmp [rip+target] */
+    memset(t, 0xcc, OWL_COUNT_THUNK);
+    memcpy(t, code, sizeof(code));
+    const int32_t rel = (int32_t)tid;
+    memcpy(t + 12, &rel, 4);
+    memset(t + OWL_COUNT_TARGET, 0, OWL_COUNT_THUNK - OWL_COUNT_TARGET);
+    memcpy(t + OWL_COUNT_TARGET, &target, 8);
+    return 1;
+}
+/* The give's call point: one import, wrapped by a 256-byte thunk. On the thread in the tid slot
+ * and while the armed byte is set, it saves the argument registers (rdi rsi rdx rcx r8 r9 rax,
+ * xmm0-7), calls hook(return address of this call) with the stack 16-byte aligned, restores
+ * them and jumps on; otherwise it only jumps on. The hook may clear the armed byte.
+ *   mov r11,gs:[0x48] ; cmp r11,[rip+tid] ; jne go ; cmp byte [rip+armed],0 ; je go
+ *   push rdi..rax ; sub rsp,128 ; movdqu [rsp+16n],xmmN ; mov rdi,[rsp+184] ; call hook
+ *   movdqu xmmN,[rsp+16n] ; add rsp,128 ; pop rax..rdi ; go: jmp [rip+target] */
+enum { OWL_HOOK_THUNK = 256, OWL_HOOK_TARGET = 192, OWL_HOOK_ARMED = 200 };
+static inline int owl_hook_thunk(unsigned char *t, uintptr_t at, uintptr_t tid_slot, uintptr_t target,
+                                 uintptr_t hook) {
+    const int64_t tid = (int64_t)tid_slot - (int64_t)(at + 16);
+    if (tid < INT32_MIN || tid > INT32_MAX) return 0;
+    unsigned char *p = t;
+    memset(t, 0xcc, OWL_HOOK_THUNK);
+#define OWL_EMIT(...) do { const unsigned char b_[] = {__VA_ARGS__}; memcpy(p, b_, sizeof(b_)); p += sizeof(b_); } while (0)
+    OWL_EMIT(0x65, 0x4c, 0x8b, 0x1c, 0x25, 0x48, 0x00, 0x00, 0x00);  /* 0: mov r11,gs:[0x48] */
+    OWL_EMIT(0x4c, 0x3b, 0x1d, 0, 0, 0, 0);                         /* 9: cmp r11,[rip+tid] */
+    OWL_EMIT(0x0f, 0x85, 160, 0, 0, 0);                             /* 16: jne go (182) */
+    OWL_EMIT(0x80, 0x3d, OWL_HOOK_ARMED - 29, 0, 0, 0, 0x00);       /* 22: cmp byte [rip+armed],0 */
+    OWL_EMIT(0x0f, 0x84, 147, 0, 0, 0);                             /* 29: je go */
+    OWL_EMIT(0x57, 0x56, 0x52, 0x51, 0x41, 0x50, 0x41, 0x51, 0x50); /* 35: push rdi rsi rdx rcx r8 r9 rax */
+    OWL_EMIT(0x48, 0x81, 0xec, 0x80, 0, 0, 0);                      /* 44: sub rsp,128 */
+    OWL_EMIT(0xf3, 0x0f, 0x7f, 0x04, 0x24);                         /* 51: movdqu [rsp],xmm0 */
+    for (int n = 1; n < 8; ++n) OWL_EMIT(0xf3, 0x0f, 0x7f, (unsigned char)(0x44 | n << 3), 0x24, (unsigned char)(16 * n));
+    OWL_EMIT(0x48, 0x8b, 0xbc, 0x24, 0xb8, 0, 0, 0);                /* 98: mov rdi,[rsp+184] (return address) */
+    OWL_EMIT(0x49, 0xbb);                                           /* 106: mov r11,hook */
+    memcpy(p, &hook, 8); p += 8;
+    OWL_EMIT(0x41, 0xff, 0xd3);                                     /* 116: call r11 */
+    OWL_EMIT(0xf3, 0x0f, 0x6f, 0x04, 0x24);                         /* 119: movdqu xmm0,[rsp] */
+    for (int n = 1; n < 8; ++n) OWL_EMIT(0xf3, 0x0f, 0x6f, (unsigned char)(0x44 | n << 3), 0x24, (unsigned char)(16 * n));
+    OWL_EMIT(0x48, 0x81, 0xc4, 0x80, 0, 0, 0);                      /* 166: add rsp,128 */
+    OWL_EMIT(0x58, 0x41, 0x59, 0x41, 0x58, 0x59, 0x5a, 0x5e, 0x5f); /* 173: pop rax r9 r8 rcx rdx rsi rdi */
+    OWL_EMIT(0xff, 0x25, OWL_HOOK_TARGET - 188, 0, 0, 0);           /* 182: go: jmp [rip+target] */
+#undef OWL_EMIT
+    if (p - t != 188) return 0;
+    const int32_t rel = (int32_t)tid;
+    memcpy(t + 12, &rel, 4);
+    memset(t + OWL_HOOK_TARGET, 0, OWL_HOOK_THUNK - OWL_HOOK_TARGET);
+    memcpy(t + OWL_HOOK_TARGET, &target, 8);
+    return 1;
+}
 #endif

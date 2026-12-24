@@ -13,4 +13,7 @@ int runtime_give_wanted(void);
 void runtime_give_player_shot(void);
 /* The game's pad read (runtime_pad.c), outside the pad lock: the moment the give may run. */
 void runtime_give_poll(void);
+/* The loader, for each resolved function import: with GOW3_GIVE_COUNT=1 a counting thunk
+ * (give_weapon.h owl_count_thunk) in its place; otherwise `function` unchanged. */
+uintptr_t runtime_give_count_wrap(uint64_t index, const char *name, uintptr_t function);
 #endif
