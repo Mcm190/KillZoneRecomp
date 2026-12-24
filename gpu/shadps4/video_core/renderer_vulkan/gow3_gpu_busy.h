@@ -19,7 +19,7 @@
 #include <vector>
 
 #include "common/types.h"
-#include "gow3_toggles.h"
+#include "gow3_pacing.h"
 #include "video_core/renderer_vulkan/vk_common.h"
 #include "video_core/renderer_vulkan/vk_instance.h"
 
@@ -40,7 +40,7 @@ struct State {
     u64 skipped = 0;
     std::chrono::steady_clock::time_point window{};
     std::chrono::steady_clock::time_point last_collect{};
-    u64 window_frames = 0;
+    u32 window_frames = 0; // Gow3Pacing::flips: game frames, as in the Pacing lines
 };
 inline State* state = nullptr;
 
@@ -71,7 +71,7 @@ inline void Init(const Instance& instance) {
     s->period_ns = instance.GetPhysicalDevice().getProperties().limits.timestampPeriod;
     s->mask = bits >= 64 ? ~0ull : (1ull << bits) - 1;
     s->window = s->last_collect = std::chrono::steady_clock::now();
-    s->window_frames = Gow3Stats::gpu_frames.load(std::memory_order_relaxed);
+    s->window_frames = Gow3Pacing::flips.load(std::memory_order_relaxed);
     state = s;
     std::printf("GPU busy: on (GPU time per frame every 5 s; GOW3_GPU_BUSY=0 turns it off)\n");
 }
@@ -140,8 +140,8 @@ inline void Collect() {
     if (seconds < 5.0) {
         return;
     }
-    const u64 frames_now = Gow3Stats::gpu_frames.load(std::memory_order_relaxed);
-    const u64 frames = frames_now - s->window_frames;
+    const u32 frames_now = Gow3Pacing::flips.load(std::memory_order_relaxed);
+    const u32 frames = frames_now - s->window_frames;
     if (frames) {
         std::printf("GPU busy: %.2f ms per frame (%.0f%% of %.1f s, %llu frames, %llu "
                     "submissions%s)\n",
