@@ -1458,7 +1458,9 @@ ImageView& TextureCache::FindDepthTarget(ImageId image_id, const ImageDesc& desc
     }
 
     // If there is a stencil attachment, link depth and stencil.
-    if (desc.info.stencil_addr != 0) {
+    // owl (upstream a267e8fd): skip it when the depth buffer has no stencil.
+    if (desc.info.stencil_addr != 0 && desc.info.props.has_stencil &&
+        desc.info.stencil_size != 0) {
         ImageId stencil_id{};
         ForEachImageInRegion(desc.info.stencil_addr, desc.info.stencil_size,
                              [&](ImageId image_id, Image& image) {
