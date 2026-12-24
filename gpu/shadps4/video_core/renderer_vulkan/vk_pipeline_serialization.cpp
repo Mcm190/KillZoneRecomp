@@ -27,6 +27,7 @@
 #include "shader_recompiler/frontend/fetch_shader.h"
 #include "shader_recompiler/info.h"
 #include "video_core/cache_storage.h"
+#include "video_core/renderer_vulkan/gow3_motion_preload.h"
 #include "video_core/renderer_vulkan/vk_amd_paths.h"
 #include "video_core/renderer_vulkan/vk_instance.h"
 #include "video_core/renderer_vulkan/vk_lighting_test.h"
@@ -697,8 +698,10 @@ bool LoadShaderMeta(Serialization::Archive& ar, Shader::Info& info,
     info.Deserialize(ar);
 
     // Motion vertex shaders embed session-local buffer device addresses. They must be
-    // recompiled for the current allocation, never loaded from a previous process.
-    if (info.hw_stage == Shader::HwStage::Vertex && spec.runtime_info.hw.vs.motion_vectors) {
+    // recompiled for the current allocation, never loaded from a previous process, unless
+    // the loader moves them to this session's addresses (gow3_motion_preload.h).
+    if (info.hw_stage == Shader::HwStage::Vertex && spec.runtime_info.hw.vs.motion_vectors &&
+        !Vulkan::MotionPreload::accept) {
         return false;
     }
 
@@ -888,7 +891,11 @@ bool PipelineCache::LoadPipelineStage(Serialization::Archive& ar, size_t stage) 
     // the ES read an unfed input (Killzone's stream-out decal geometry came out as garbage,
     // so bullet holes never found a surface).
     std::optional<Shader::Gcn::FetchShaderData> stage_fetch;
-    if (!LoadShaderMeta(ar, program->info, stage_fetch, spec, perm_idx)) {
+    // gow3: a motion vertex shader is accepted here and rebased below (gow3_motion_preload.h).
+    MotionPreload::accept = MotionPreload::Enabled();
+    const bool meta_loaded = LoadShaderMeta(ar, program->info, stage_fetch, spec, perm_idx);
+    MotionPreload::accept = false;
+    if (!meta_loaded) {
         // gow3: refused for the addresses it embeds, not because the record is stale.
         if (program->info.hw_stage == Shader::HwStage::Vertex &&
             spec.runtime_info.hw.vs.motion_vectors) {
@@ -910,6 +917,13 @@ bool PipelineCache::LoadPipelineStage(Serialization::Archive& ar, size_t stage) 
                                        fmt::format("{:#018x}_{}", program->info.pgm_hash, perm_idx),
                                        spv);
     if (spv.empty()) {
+        return false;
+    }
+    const bool motion = program->info.hw_stage == Shader::HwStage::Vertex &&
+                        spec.runtime_info.hw.vs.motion_vectors;
+    if (motion && !MotionPreload::Rebase(spv)) {
+        ++MotionPreload::refused;
+        warmup_motion_program = program->info.pgm_hash;
         return false;
     }
 
@@ -942,6 +956,9 @@ bool PipelineCache::LoadPipelineStage(Serialization::Archive& ar, size_t stage) 
         }
     }
     it_pgm.value()->InsertPermut(module, std::move(spec), perm_idx);
+    if (motion) {
+        ++MotionPreload::rebased;
+    }
 
     sel.infos[stage] = &it_pgm.value()->info;
     sel.modules[stage] = module;
@@ -1179,6 +1196,11 @@ void PipelineCache::WarmUp(const std::function<void(u32, u32, const char*)>& pro
     if (!motion_records.empty()) {
         std::printf("Pipeline warm-up: kept %zu motion-vector records (built in game)\n",
                     motion_records.size());
+    }
+    if (MotionPreload::rebased || MotionPreload::refused) {
+        std::printf("Pipeline warm-up: %u motion-vector shaders loaded at this session's buffer "
+                    "addresses, %u left to build in game\n",
+                    MotionPreload::rebased.load(), MotionPreload::refused.load());
     }
     if (!stale.empty()) {
         LOG_WARNING(Render, "{} stale pipelines were found. Consider re-generating the cache",
