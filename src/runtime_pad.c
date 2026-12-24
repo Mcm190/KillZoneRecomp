@@ -170,10 +170,34 @@ static void swipe_log(int mode, int pad_has_touchpad, int own_swipes) {
                 swipe_modifier_name[mode]);
 }
 
+/* GOW3_TEST_PAD=xbox360 (automated checks only): attach a virtual Xbox 360 pad (no touchpad, every
+ * button released), so pad-file input (GOW3_PAD_FILE) takes the path of a real pad without a
+ * touchpad. A real pad can be hidden from SDL with SDL_GAMECONTROLLER_IGNORE_DEVICES. */
+static void test_virtual_pad(void) {
+    static int done;
+    if (done) return;
+    done=1;
+    const char *v=getenv("GOW3_TEST_PAD");
+    if (!v || strcmp(v,"xbox360")) return;
+    SDL_VirtualJoystickDesc desc;
+    SDL_INIT_INTERFACE(&desc);
+    desc.type=SDL_JOYSTICK_TYPE_GAMEPAD;
+    desc.vendor_id=0x045e; desc.product_id=0x028e; /* Microsoft Xbox 360 Controller */
+    desc.naxes=SDL_GAMEPAD_AXIS_COUNT;
+    desc.nbuttons=SDL_GAMEPAD_BUTTON_DPAD_RIGHT+1; /* face, shoulders, sticks, Back/Guide/Start, D-pad */
+    desc.button_mask=(1u<<(SDL_GAMEPAD_BUTTON_DPAD_RIGHT+1))-1;
+    desc.axis_mask=(1u<<SDL_GAMEPAD_AXIS_COUNT)-1;
+    desc.name="OWL test Xbox 360 pad";
+    const SDL_JoystickID id=SDL_AttachVirtualJoystick(&desc);
+    if (id) printf("Runtime: test pad: virtual Xbox 360 pad attached (no touchpad)\n");
+    else printf("Runtime: test pad: virtual pad failed: %s\n",SDL_GetError());
+}
+
 /* Opens the first gamepad SDL knows about; called under lock. */
 static SDL_Gamepad *current_gamepad(void) {
     if (!sdl_ready) sdl_ready = SDL_WasInit(SDL_INIT_GAMEPAD) ? 1 : SDL_InitSubSystem(SDL_INIT_GAMEPAD) ? 1 : -1;
     if (sdl_ready<0) return NULL;
+    test_virtual_pad();
     if (gamepad && !SDL_GamepadConnected(gamepad)) { SDL_CloseGamepad(gamepad); gamepad=NULL; }
     if (!gamepad) {
         int count=0;
@@ -1333,7 +1357,12 @@ static void sample(PadData *d) {
     {
         const int own=maps_have_swipes();
         swipe_log(input.pad_swipes,swipe_pad_touchpad,own);
-        swipe_chord(d,input.pad_swipes,swipe_pad_touchpad,own);
+        static uint32_t chord_last;
+        const uint32_t chord=swipe_chord(d,input.pad_swipes,swipe_pad_touchpad,own) ? d->buttons & SWIPE_MASK : 0;
+        if (chord && chord!=chord_last)
+            printf("Runtime: touchpad swipe %s (%s + D-pad)\n", (chord & SWIPE_UP) ? "up" : (chord & SWIPE_DOWN) ? "down"
+                   : (chord & SWIPE_LEFT) ? "left" : "right", swipe_modifier_name[input.pad_swipes]);
+        chord_last=chord;
     }
     play_swipe(d);
     play_click(d);

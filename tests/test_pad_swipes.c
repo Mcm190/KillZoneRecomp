@@ -19,6 +19,8 @@ int gow3gpu_mouse_sample(float *dx, float *dy, uint32_t *buttons, int *wheel) {
 }
 int gow3gpu_adaptive_triggers(void) { return 0; }
 void gow3gpu_quick_menu_open(void) {}
+int gow3gpu_owl_back_tap(void) { return 0; }
+void runtime_ds5_update(void *gamepad, int level, uint64_t now_us) { (void)gamepad; (void)level; (void)now_us; }
 void gow3gpu_button_maps(char *keys, uint64_t keys_size, char *pad, uint64_t pad_size) {
     (void)keys_size; (void)pad_size;
     keys[0]=pad[0]=0;
@@ -31,6 +33,19 @@ uintptr_t runtime_lookup(const RuntimeExport *table, size_t count, const char *n
 static PadData state(uint32_t buttons) { PadData d; memset(&d,0,sizeof(d)); d.buttons=buttons; return d; }
 
 int main(void) {
+    /* GOW3_TEST_PAD=xbox360: the virtual Xbox 360 pad of the in-game check is a gamepad without a
+     * touchpad, so the chord path is the one of a real Xbox pad. Real Sony pads are hidden here. */
+    SDL_SetHint(SDL_HINT_GAMECONTROLLER_IGNORE_DEVICES,"0x054c/0x0ce6,0x054c/0x0df2,0x054c/0x05c4,0x054c/0x09cc");
+    _putenv_s("GOW3_TEST_PAD","xbox360");
+    {
+        SDL_Gamepad *g=current_gamepad();
+        CHECK(g);
+        CHECK(SDL_GetGamepadType(g)==SDL_GAMEPAD_TYPE_XBOX360);
+        CHECK(SDL_GetNumGamepadTouchpads(g)==0);
+        PadData v;
+        sample_host(&v);
+        CHECK(!swipe_pad_touchpad && v.buttons==0);
+    }
     /* Chord: L1 + each D-pad direction is one swipe; L1 stays, the D-pad is hidden. */
     const uint32_t dirs[4][2]={{BTN_UP,SWIPE_UP},{BTN_DOWN,SWIPE_DOWN},{BTN_LEFT,SWIPE_LEFT},{BTN_RIGHT,SWIPE_RIGHT}};
     for (int i=0;i<4;++i) {
