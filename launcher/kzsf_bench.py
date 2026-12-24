@@ -38,7 +38,7 @@ FOCUS_TRIES = 4           # presses in a row that could not bring the game windo
 HISTORY_MAX = 50
 TARGET_FPS = 60
 HOLD_SHARE = 0.9          # a setup "holds" the target when its 1% low is this share of it
-FG_MIN_BASE = 35          # frame generation only with a game frame rate this steady
+FG_MIN_BASE = 40          # frame generation only with a game frame rate this steady (Intel's floor, kzsf_fps.FG_FLOOR)
 STEADY_30 = 45            # under this 1% low, a 30 FPS limit feels better than a jumpy rate
 CPU_BUSY = 70             # GPU busy under this % while slow: the processor is the limit
 BASES = (30, 35, 40, 45, 50, 60)
@@ -77,6 +77,7 @@ TEXTS = {
         'nodata': 'Not measured', 'stopped': 'Stopped',
         'skip_dlss_fg': 'DLSS frame generation needs a GeForce RTX 40 or 50: FSR 3.1 frame generation is tried.',
         'skip_rdna12': 'Frame generation: these Radeon cards do not run FSR 3.1 in OWL.',
+        'skip_60hz': 'Frame generation: on a 60 Hz screen it would mean a 30 FPS game, so it is left off.',
         'skip_fg_slow': 'Frame generation: the other setups stayed under 40 FPS, too low a base for it.',
         'skip_vram': '{what}: {why}',
         'pick_holds': 'This PC holds {target} FPS with {setup}: 1% low {low} FPS in a busy scene.',
@@ -109,11 +110,12 @@ def _dlss_fg(name):
     return bool(re.search(r'\bRTX\s*[45]0\d\d', str(name).upper()))
 
 
-def setups(core, card, settings, mb=None, full=True):
+def setups(core, card, settings, mb=None, full=True, hz=None):
     """(setups, skipped): the setups to try for this card, in the order of the table in the design, and
     the lines for what is not tried. A setup is {'id', 'settings': launcher.json values, 'graphics':
     settings.ini values, 'needs': the FPS an earlier setup must reach first (0: none)}. mb is the video
-    memory the launcher plans with (None: unknown, nothing greyed)."""
+    memory the launcher plans with (None: unknown, nothing greyed). hz: the screen's refresh rate; at 60 Hz frame
+    generation is not tried (it would mean a 30 FPS game)."""
     base = dict(settings)
     preset, _ = core.auto_preset(card)
     graphics, method = core.apply_preset('auto', base, card)
@@ -138,6 +140,9 @@ def setups(core, card, settings, mb=None, full=True):
         out.append({'id': 'lighter', 'settings': dict(common),
                     'graphics': {**graphics, 'render_resolution': '720p'}, 'needs': 0})
         fg = 'fsr3'
+    if fg and full and hz and hz <= 61:
+        skipped.append(tr(core, 'skip_60hz'))
+        fg = None
     if fg and full:
         multiplier = str(core.frame_gen_max(card)) if fg == 'dlss' else '2'
         out.append({'id': 'framegen', 'settings': {**common, 'frame_gen': fg, 'frame_gen_multiplier': multiplier,

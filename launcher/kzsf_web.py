@@ -175,7 +175,7 @@ WEB_TEXTS = {
                                 'escena más grande daba fallos de luz). Ultra rendimiento baja más (720p en 4K). El '
                                 'HUD y los menús quedan nítidos en todos los modos.',
         'frame_gen_help': 'Agrega un frame inventado entre cada par de frames reales: casi el doble de FPS en '
-                          'pantalla, un poco más de retraso. Ideal desde 60 FPS reales. DLSS necesita una '
+                          'pantalla, un poco más de retraso. Ideal desde 60 FPS reales; por debajo de 40 responde lento. DLSS necesita una '
                           'GeForce RTX 40 o 50. El límite de FPS cuenta los frames que se ven, los inventados '
                           'incluidos: con 2x, un límite de 60 hace que el juego corra a 30. Funciona junto con '
                           'la salida HDR.',
@@ -384,7 +384,8 @@ WEB_TEXTS = {
                                 'glitches). Ultra performance goes lower (720p at 4K). HUD and menus stay sharp in '
                                 'every mode.',
         'frame_gen_help': 'Adds a made-up frame between each pair of real ones: about twice the FPS on screen, '
-                          'a little more input delay. Best from 60 real FPS up. DLSS needs a GeForce RTX 40 or 50. '
+                          'a little more input delay. Best from 60 real FPS (AMD\'s advice); under 40 the game answers '
+                          'slowly (Intel\'s floor). DLSS needs a GeForce RTX 40 or 50. '
                           'The FPS limit counts the frames you see, made-up ones included: with 2x, a limit of 60 '
                           'makes the game run at 30. Works together with HDR output.',
         'frame_gen_multiplier': 'Frames generated',
@@ -1436,7 +1437,8 @@ class Api:
 
     def bench_plan(self):
         """What a run would try: {'setups': [labels], 'skipped': [lines], 'minutes'}."""
-        setups, skipped = kzsf_bench.setups(self._core, self._card(), self._settings, self._bench_mb())
+        setups, skipped = kzsf_bench.setups(self._core, self._card(), self._settings, self._bench_mb(),
+                                            hz=kzsf_fps.refresh_hz(self._core))
         return {'setups': [kzsf_bench.tr(self._core, 'setup_' + s['id']) for s in setups], 'skipped': skipped,
                 'minutes': kzsf_bench.minutes(len(setups))}
 
@@ -1449,7 +1451,8 @@ class Api:
             return {'error': 'The benchmark run is not available in this version yet.'}
         if self._process is not None or (self._bench_thread is not None and self._bench_thread.is_alive()):
             return {'error': kzsf_rollback.tr(c, 'busy_game')}
-        setups, skipped = kzsf_bench.setups(c, self._card(), self._settings, self._bench_mb())
+        setups, skipped = kzsf_bench.setups(c, self._card(), self._settings, self._bench_mb(),
+                                            hz=kzsf_fps.refresh_hz(c))
         self._bench_stop = threading.Event()
         driver = kzsf_bench.GameDriver(c, self._bench_stop)
 

@@ -107,6 +107,19 @@ class SetupTests(Base):
         self.assertIn('With frame generation: needs 10 GB', skipped[-1])
 
 
+class SixtyHzTests(Base):
+    def test_no_frame_generation_on_60_hz(self):
+        found, skipped = kb.setups(core, RTX4060, core.load_launcher(), mb=8188, hz=60)
+        self.assertEqual([s['id'] for s in found], ['recommended', 'lighter'])
+        self.assertIn('60 Hz screen', skipped[-1])
+        found, _ = kb.setups(core, RTX4060, core.load_launcher(), mb=8188, hz=144)
+        self.assertEqual(len(found), 3)
+
+    def test_frame_generation_needs_a_40_base(self):
+        fg = result('framegen', 45, 38, settings={'frame_gen': 'dlss', 'frame_gen_multiplier': '2', 'base_fps': '0'})
+        pick = kb.choose(core, [result('recommended', 40, 30), result('lighter', 50, 36), fg], 144)
+        self.assertEqual(pick['id'], 'lighter')
+
 class MeasureTests(unittest.TestCase):
     def test_numbers_of_a_window(self):
         lines = [pacing(16.67, 16.9), 'GPU busy: 4.19 ms per frame (39% of 5.1 s, 479 frames, 990 submissions)',

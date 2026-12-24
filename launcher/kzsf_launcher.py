@@ -2013,7 +2013,9 @@ def launch_game(settings, graphics, needs_update):
     err = open(run_dir / 'errors.log', 'w', encoding='utf-8')
     for line in kzsf_paths.fallback_texts(sys.modules[__name__], settings):
         out.write(f'Folders: {line}\n')
-        out.flush()
+    # What this start asks for in one line (kzsf_fps.start_line), for reports like issue #14.
+    out.write(kzsf_fps.start_line(settings, graphics, kzsf_fps.refresh_hz(sys.modules[__name__])) + '\n')
+    out.flush()
     try:
         process = subprocess.Popen(run_command(), cwd=str(PORT_DIR), env=env, stdin=subprocess.DEVNULL,
                                    stdout=out, stderr=err, creationflags=NO_WINDOW)

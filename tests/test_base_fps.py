@@ -233,5 +233,66 @@ class PageAndUndoTests(unittest.TestCase):
         self.assertEqual(read_ini(core.SETTINGS_FILE)['fps_limit'], '60')
 
 
+class OlderGpuAdviceTests(unittest.TestCase):
+    """owl-tools/research/OLDER-GPU-UPSCALE-FG.md items 1, 7, 8: base floor 40, 60 Hz, VRR, the start line."""
+
+    def test_warning_under_40_and_on_60_hz(self):
+        self.assertIn('Under 40 FPS', fps.warning('en', {**FG, 'base_fps': '35'}, graphics(), 144))
+        self.assertIsNone(fps.warning('en', {**FG, 'base_fps': '45'}, graphics(), 144))
+        self.assertIn('Under 40 FPS', fps.warning('en', FG, graphics(fps_limit='60'), 144))  # limit 60 + 2x = 30
+        self.assertIn('60 Hz screen', fps.warning('en', {**FG, 'base_fps': 'match'}, graphics(), 60))
+        self.assertIsNone(fps.warning('en', {'base_fps': '30'}, graphics(), 60))  # no frame generation
+
+    def test_vrr_advice_with_frame_generation_only(self):
+        core_ = mock.Mock(LOGS_DIR=Path(tempfile.gettempdir()) / 'none-owl', LANG='en')
+        with mock.patch.object(fps, '_windows_refresh', lambda: 144):
+            fps._cached.clear()
+            self.assertIn('G-Sync / FreeSync', fps.view(core_, {**FG, 'base_fps': '60'}, graphics())['vrr'])
+            self.assertIsNone(fps.view(core_, {}, graphics())['vrr'])
+            self.assertIsNone(fps.view(core_, {}, graphics())['warn'])
+        fps._cached.clear()
+
+    def test_help_texts(self):
+        self.assertIn("Best from 60 real FPS (AMD's advice); under 40", kzsf_web.WEB_TEXTS['en']['frame_gen_help'])
+        self.assertIn('under 40 the game', fps.tr('en', 'base_fps_help'))
+
+    def test_frame_generation_stays_off_by_default(self):
+        self.assertEqual(core.LAUNCHER_DEFAULTS.get('frame_gen', 'off'), 'off')
+        settings = dict(core.LAUNCHER_DEFAULTS)
+        core.apply_preset('auto', settings, ('NVIDIA GeForce RTX 4090', 24564))
+        self.assertEqual(settings.get('frame_gen', 'off'), 'off')
+
+    def test_start_line(self):
+        line = fps.start_line({**FG, 'res_method': 'dlss', 'upscale_quality': 'quality', 'base_fps': 'match'},
+                              graphics(reflex='2', vsync='1', present_mode='mailbox'), 144)
+        self.assertEqual(line, 'Launcher: start settings: upscaler DLSS quality; frame generation DLSS 2x; shown '
+                               'limit 138 (base match, value -1); game frame rate 69; vsync on, present mode mailbox; '
+                               'latency Reflex on + boost; screen 144 Hz')
+        line = fps.start_line({'res_method': 'upscale', 'upscale_quality': 'native'},
+                              graphics(fps_limit='60', anti_lag='1', vsync='0'), None)
+        self.assertIn('upscaler none (native 1080p); frame generation off; shown limit 60 (Display limit, value 60)', line)
+        self.assertIn('vsync off', line)
+        self.assertIn('latency Anti-Lag 2 on; screen unknown Hz', line)
+        self.assertIn('upscaler none (the game', fps.start_line({}, graphics(render_resolution='720p'), 60))
+
+    def test_launch_writes_the_start_line(self):
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root, True)
+        with mock.patch.object(core, 'USER_DIR', root), mock.patch.object(core, 'LOGS_DIR', root / 'logs'), \
+                mock.patch.object(core, 'SETTINGS_FILE', root / 'settings.ini'), \
+                mock.patch.object(core, 'LAUNCHER_FILE', root / 'launcher.json'), \
+                mock.patch.object(core.subprocess, 'Popen', mock.Mock(return_value=mock.Mock())), \
+                mock.patch.object(core, 'adopt_region_saves', lambda: None), \
+                mock.patch.object(fps, '_windows_refresh', lambda: 75):
+            fps._cached.clear()
+            settings = {**core.LAUNCHER_DEFAULTS, **FG, 'base_fps': '40'}
+            _, out, err, run_dir = core.launch_game(settings, graphics(), False)
+            out.close()
+            err.close()
+        fps._cached.clear()
+        text = (run_dir / 'game.log').read_text(encoding='utf-8')
+        self.assertIn('Launcher: start settings:', text)
+        self.assertIn('game frame rate 36', text)  # 75 Hz holds 2x frame generation at 36
+
 if __name__ == '__main__':
     unittest.main()

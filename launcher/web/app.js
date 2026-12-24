@@ -321,7 +321,8 @@ function fpsExplain() {
   const f = S.fps;
   if (!f) return null;
   return h('div.row-help.fps-explain', { role: 'note' }, h('div.fps-text', f.text),
-    f.note ? h('div.fps-screen', f.note) : null, f.refresh ? h('div.fps-screen', f.refresh) : null);
+    f.warn ? h('div.fps-warn', f.warn) : null, f.note ? h('div.fps-screen', f.note) : null,
+    f.vrr ? h('div.fps-screen', f.vrr) : null, f.refresh ? h('div.fps-screen', f.refresh) : null);
 }
 
 function card(section) {
