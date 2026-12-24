@@ -11,7 +11,9 @@
     "An option is greyed when min_mb is above the budget; with warn_mb it stays selectable but is marked tight",
     "below that number. An option not listed here is never greyed. Delete a line to lift a limit.",
     "Integrated GPUs (Steam Deck, laptop APUs) share the system's memory: the launcher does not grey anything",
-    "there unless the player picks a budget by hand."
+    "there unless the player picks a budget by hand.",
+    "2026-12-24: shadow_quality (OWL 1.4 sun shadow maps, owl-tools/research/SHADOWS-1.4.md): High +28 MiB, Ultra +108 MiB, Max +220 MiB,",
+    "starting values, not measured on small cards; run.py also keeps budgets of 4 GB and less at standard."
   ],
   "version": 1,
   "warn_below_mb": 3800,
@@ -58,6 +60,12 @@
       "quick":    {"min_mb": 0},
       "balanced": {"min_mb": 7500},
       "best":     {"min_mb": 12000}
+    },
+    "shadow_quality": {
+      "standard": {"min_mb": 0},
+      "high":     {"min_mb": 5000},
+      "ultra":    {"min_mb": 7500},
+      "max":      {"min_mb": 7500, "warn_mb": 12000}
     }
   }
 }

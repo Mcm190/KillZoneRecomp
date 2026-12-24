@@ -183,6 +183,15 @@ def main():
         print(f"Graphics: video memory budget {graphics['vram_budget']} MB passed as GOW3_VRAM_BUDGET_MB "
               '(the game keeps its video memory use under it: GPU copy buffers and texture cache; '
               'the "GPU: GOW3_VRAM_BUDGET_MB" line below shows what it applied)', flush=True)
+    # Sun shadow quality (scripts/shadow_options.py): lowered with little video memory; the game reads
+    # GOW3_SHADOW_QUALITY before settings.ini, so a lowered level is passed that way.
+    import shadow_options
+    shadows, shadows_applied, shadows_reason = shadow_options.from_environment(
+        env, graphics_options.read_ini(env['GOW3_CONFIG']))
+    if shadows_applied != shadows:
+        env['GOW3_SHADOW_QUALITY'] = shadows_applied
+        derived.append('GOW3_SHADOW_QUALITY')
+        print(f'Graphics: shadow quality {shadows} lowered to {shadows_applied} ({shadows_reason})', flush=True)
     if not env.get('GOW3_FSR411_DIR') and not (PORT / 'fsr4_411').is_dir() and (data / 'fsr4_411').is_dir():
         env['GOW3_FSR411_DIR'] = str(data / 'fsr4_411')
 
@@ -264,7 +273,9 @@ def main():
             names = graphics_options.patch_names(names, graphics)
             # A 3D scene above 1080p (ultrawide, GOW3_RENDER_RES): the smallest "Scene memory" patch
             # for its pixels (~430 MiB of video pool per extra 1080p, tools/make_kzsf_res_patches.py).
-            if (memory := scene_memory_patch(env.get('GOW3_RENDER_RES', ''))):
+            # Bigger shadow maps take theirs from the same arena (scripts/shadow_options.py).
+            if (memory := shadow_options.memory_patch(scene_memory_patch(env.get('GOW3_RENDER_RES', '')),
+                                                      shadows_applied, env.get('GOW3_SHADOW_POOL') != '0')):
                 names.append(memory)
             names = graphics_options.restrict_to_available(names, patches.available_patches(profile[1], profile[2]))
             env['GOW3_PATCHES'] = ';'.join(names)

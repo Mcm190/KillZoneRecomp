@@ -198,6 +198,12 @@ void Set(Values& v, const std::string& key, const std::string& value) {
         v.gyro_sens = std::isfinite(f) && f > 0.0f ? Clamp(f, 0.2f, 4.0f) : 1.0f;
     } else if (key == "gyro_invert") {
         v.gyro_invert = i != 0;
+    } else if (key == "shadow_quality") {
+        // standard / high / ultra / max (the launcher), also 0..3 or the map side; unknown: standard
+        v.shadow_quality = value == "max" || value == "3" || value == "4096"     ? 3
+                           : value == "ultra" || value == "2" || value == "3072" ? 2
+                           : value == "high" || value == "1" || value == "2048"  ? 1
+                                                                                 : 0;
     } else if (key == "lod_distance") {
         v.lod_distance = value.empty() ? 100 : std::clamp((i + 5) / 10 * 10, 50, 300);
     } else if (key == "fov") {
@@ -371,6 +377,7 @@ void Load() {
         {"GOW3_PAD_LOOK_RAMP", "pad_look_ramp"},      {"GOW3_PAD_AIM_ASSIST", "pad_aim_assist"},
         {"GOW3_PAD_ADS", "pad_ads"},                  {"GOW3_PAD_SPRINT_TURN", "pad_sprint_turn"},
         {"GOW3_MOUSE_INVERT_Y", "mouse_invert"},      {"GOW3_FOV", "fov"}, {"GOW3_LOD_DISTANCE", "lod_distance"},
+        {"GOW3_SHADOW_QUALITY", "shadow_quality"},
         {"GOW3_PAD_SPEAKER_VOLUME", "pad_speaker"},   {"GOW3_QUICK_MENU", "quick_menu"},
         {"GOW3_MUSIC_VOLUME", "music_volume"},      {"GOW3_SOUND_OUTPUT", "sound_output"},
         {"GOW3_PROMPT_STYLE", "prompt_style"},        {"GOW3_DLSS_PRESET", "dlss_preset"},
@@ -679,6 +686,8 @@ std::string KnownText() {
                  int(v.restart_unconfirmed.load()));
     Appendf(file, "anisotropy=%d\nvibration=%d\nmip_lod_bias=%.3f\nlod_distance=%d\n",
                  v.anisotropy.load(), v.vibration.load(), v.mip_lod_bias.load(), v.lod_distance.load());
+    static const char* const shadow_levels[] = {"standard", "high", "ultra", "max"};
+    Appendf(file, "shadow_quality=%s\n", shadow_levels[std::clamp(v.shadow_quality.load(), 0, 3)]);
     Appendf(file,
                  "mouse_sens=%.1f\nmouse_turn_boost=%d\nmouse_invert=%d\nfov=%d\npad_dead_zone=%d\n"
                  "pad_speaker=%d\nprompt_style=%d\nquick_menu=%d\nquick_menu_hint=%d\nmenu_combo=%d\n"

@@ -1898,6 +1898,25 @@ std::vector<OwlOption> OwlSteps(double lo, double hi, double step, int decimals,
     return out;
 }
 
+// Shadow quality levels and the card memory each needs: the same limits as launcher/data/vram_tiers.json
+// ("shadow_quality" min_mb) and src/shadow_quality_hook.h. card_mb 0: unknown, nothing is held back.
+int OwlShadowNeedMb(const std::string& level) {
+    return level == "high" ? 5000 : level == "ultra" || level == "max" ? 7500 : 0;
+}
+
+// The highest level up to `level` that a card with `card_mb` takes; Low VRAM mode forced on keeps standard.
+std::string OwlShadowFit(const std::string& level, double card_mb) {
+    const char* low = std::getenv("GOW3_LOW_VRAM_MODE");
+    if (low && (low[0] == '1' || std::string(low) == "on")) return "standard";
+    static const char* const order[] = {"standard", "high", "ultra", "max"};
+    int index = 0;
+    for (int i = 0; i < 4; ++i) {
+        if (level == order[i]) index = i;
+    }
+    while (index > 0 && card_mb > 0 && OwlShadowNeedMb(order[index]) > card_mb) --index;
+    return order[index];
+}
+
 std::vector<OwlOption> OwlOnOff() {
     return {{"0", T("Off", "No")}, {"1", T("On", "S\xc3\xad")}};
 }
@@ -2057,11 +2076,12 @@ std::vector<OwlRow> OwlSettingsRows(int page, const OwlIni& ini) {
         header(T("GRAPHICS PRESET", "AJUSTE DE GR\xc3\x81""FICOS"));
         {
             // The launcher's presets (kzsf_launcher.py PRESET_VALUES): Auto is decided by the launcher.
-            struct Preset { const char *key, *quality, *aniso, *lod; };
-            static const Preset presets[] = {{"low", "performance", "4", "75"},
-                                             {"medium", "balanced", "8", "100"},
-                                             {"high", "quality", "16", "150"},
-                                             {"ultra", "full", "16", "300"}};
+            struct Preset { const char *key, *quality, *aniso, *lod, *shadows; };
+            static const Preset presets[] = {{"low", "performance", "4", "75", "standard"},
+                                             {"medium", "balanced", "8", "100", "standard"},
+                                             {"high", "quality", "16", "150", "high"},
+                                             {"ultra", "full", "16", "300", "ultra"}};
+            const double card_mb = Gow3PerfStats::Latest().vram_total_gb * 1024.0;
             const std::string now = text_of(ini, "graphics_preset", "custom");
             std::vector<OwlOption> options;
             if (now == "auto") options.push_back({"auto", T("Auto (the launcher's pick)", "Auto (elige el launcher)")});
@@ -2073,7 +2093,7 @@ std::vector<OwlRow> OwlSettingsRows(int page, const OwlIni& ini) {
             std::vector<std::string> labels;
             for (const auto& o : options) labels.push_back(o.label);
             choice(T("Graphics preset", "Ajuste de gr\xc3\xa1""ficos"), labels, OwlMatch(options, now),
-                   [options](int i) {
+                   [options, card_mb](int i) {
                        const std::string& key = options[size_t(i)].value;
                        Gow3Settings::SetText("graphics_preset", key);
                        for (const auto& p : presets) {
@@ -2082,6 +2102,7 @@ std::vector<OwlRow> OwlSettingsRows(int page, const OwlIni& ini) {
                                Gow3Settings::SetText("anisotropy", p.aniso);
                                Gow3Settings::SetText("mip_lod_bias", "0");
                                Gow3Settings::SetText("lod_distance", p.lod);
+                               Gow3Settings::SetText("shadow_quality", OwlShadowFit(p.shadows, card_mb));
                            }
                        }
                        dirty = true;
@@ -2122,6 +2143,37 @@ std::vector<OwlRow> OwlSettingsRows(int page, const OwlIni& ini) {
                 {{"50", T("50% (faster)", "50% (m\xc3\xa1s r\xc3\xa1pido)")}, {"75", "75%"}, {"100", T("100% (as on PS4)", "100% (como en PS4)")},
                  {"150", "150%"}, {"200", "200%"}, {"300", T("300% (less pop-in)", "300% (menos pop-in)")}},
                 When::Live, T("How far detailed models are kept.", "Hasta d\xc3\xb3nde se mantienen los modelos detallados."));
+        {
+            // Sun shadow maps (src/shadow_quality_hook.h). Like the budget list above, a level the card's
+            // memory cannot take is left out (the saved one always shows) and the help says why.
+            const double card_mb = Gow3PerfStats::Latest().vram_total_gb * 1024.0;
+            const std::string now = text_of(ini, "shadow_quality", "standard");
+            const OwlOption levels[] = {{"standard", T("Standard (1536, as on PS4)", "Est\xc3\xa1ndar (1536, como en PS4)")},
+                                        {"high", T("High (2048)", "Alta (2048)")},
+                                        {"ultra", "Ultra (3072)"},
+                                        {"max", T("Max (4096)", "M\xc3\xa1xima (4096)")}};
+            std::vector<OwlOption> options;
+            std::string left_out;
+            for (const auto& level : levels) {
+                const bool fits = OwlShadowFit(level.value, card_mb) == level.value;
+                if (fits || OwlSame(now, level.value)) options.push_back(level);
+                if (!fits && left_out.empty()) {
+                    const int more = std::max(1, int(OwlShadowNeedMb(level.value) - card_mb));
+                    left_out = card_mb > 0 && OwlShadowNeedMb(level.value) > card_mb
+                                   ? std::string(T(" ", " ")) + level.label +
+                                         T(" and above need about ", " y superiores necesitan unos ") + std::to_string(more) +
+                                         T(" MB more video memory.", " MB m\xc3\xa1s de memoria de video.")
+                                   : std::string(T(" Low VRAM mode keeps Standard.", " El modo de poca VRAM deja Est\xc3\xa1ndar."));
+                }
+            }
+            setting("shadow_quality", "standard", T("Shadow quality (experimental)", "Calidad de sombras (experimental)"),
+                    options, When::Restart,
+                    T("Bigger sun shadow maps: sharper shadow edges, more video memory (High +28 MB, Ultra +108 MB, "
+                      "Max +220 MB). If shadows look shifted, go back to Standard.",
+                      "Mapas de sombra del sol m\xc3\xa1s grandes: bordes m\xc3\xa1s n\xc3\xadtidos, m\xc3\xa1s memoria de video "
+                      "(Alta +28 MB, Ultra +108 MB, M\xc3\xa1xima +220 MB). Si las sombras se ven corridas, volv\xc3\xa9 a Est\xc3\xa1ndar.") +
+                        left_out);
+        }
         header(T("IMAGE", "IMAGEN"));
         on_off("smaa", "0", T("SMAA edge smoothing", "Suavizado SMAA"), When::Live,
                s.smaa && !s.smaa_applied ? T("No effect: DLSS or FSR already smooths edges.", "Sin efecto: DLSS o FSR ya suavizan los bordes.")
