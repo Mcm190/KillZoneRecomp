@@ -1377,10 +1377,13 @@ RESTART_CODE = 75  # the game's exit code for "Apply and restart" (src/probe.c r
 PORT_OUTPUTS = {'1440p': '2560x1440', '1800p': '3200x1800', '4K': '3840x2160'}
 WINDOW_SIZES = ('1280x720', '1600x900', '1920x1080', '2560x1440', '3840x2160')
 DISPLAY_MODES = ('windowed', 'borderless', 'fullscreen')
-FPS_LIMITS = ('30', '60', '120', '144', '240', '0')
+# '-1' / '-2' / '-3' follow the monitor: its refresh rate, half of it, just under it (variable refresh
+# monitors); the game works the number out (gow3_graphics.h ResolveLimit), the launcher passes the word.
+FPS_LIMITS = ('30', '45', '60', '75', '90', '120', '144', '240', '-1', '-2', '-3', '0')
+FPS_LIMIT_WORDS = {'-1': 'refresh', '-2': 'half', '-3': 'under'}
 # Above 60 the game is not vblank paced: vblank runs at 480 Hz and the present thread caps the rate
 # (GOW3_FPS_LIMIT). The engine measures frame time with the guest TSC, so game speed is unchanged.
-EXPERIMENTAL_FPS = ('120', '144', '240', '0')
+EXPERIMENTAL_FPS = ('45', '75', '90', '120', '144', '240', '-1', '-2', '-3', '0')
 # 1440p and up are the output size (port-side); 720p is the game's own 720p patch (low-end GPUs).
 RENDER_RESOLUTIONS = ('720p', 'native', '1440p', '1800p', '4K')
 ANISOTROPY = ('0', '2', '4', '8', '16')
@@ -1931,7 +1934,7 @@ def game_env(settings, graphics, needs_update):
             env.pop(key, None)
     if graphics['fps_limit'] in EXPERIMENTAL_FPS:
         env['GOW3_VBLANK_HZ'] = '0'
-        env['GOW3_FPS_LIMIT'] = graphics['fps_limit']
+        env['GOW3_FPS_LIMIT'] = FPS_LIMIT_WORDS.get(graphics['fps_limit'], graphics['fps_limit'])
     else:
         env.pop('GOW3_VBLANK_HZ', None)
         env.pop('GOW3_FPS_LIMIT', None)

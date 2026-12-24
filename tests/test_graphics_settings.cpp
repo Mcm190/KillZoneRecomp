@@ -22,7 +22,16 @@ static std::string Read(const char* path) {
 
 int main() {
     assert(G::ParseDisplayMode("borderless") == G::Borderless && G::ParseDisplayMode("bogus") == G::Windowed);
-    assert(G::ParseFpsLimit(240) == 240 && G::ParseFpsLimit(75) == 0);
+    assert(G::ParseFpsLimit(240) == 240 && G::ParseFpsLimit(75) == 75 && G::ParseFpsLimit(77) == 0);
+    assert(G::ParseFpsLimit(-1) == -1 && G::ParseFpsLimit(-3) == -3 && G::ParseFpsLimit(-4) == 0);
+    // Monitor limits: refresh, half, just under (refresh - refresh^2/3600); unknown refresh is 60.
+    assert(G::ResolveLimit(90, 144.0) == 90 && G::ResolveLimit(0, 144.0) == 0);
+    assert(G::ResolveLimit(G::LimitRefresh, 144.0) == 144 && G::ResolveLimit(G::LimitRefresh, 119.88) == 120);
+    assert(G::ResolveLimit(G::LimitHalfRefresh, 144.0) == 72 && G::ResolveLimit(G::LimitHalfRefresh, 60.0) == 30);
+    assert(G::ResolveLimit(G::LimitUnderRefresh, 144.0) == 138 && G::ResolveLimit(G::LimitUnderRefresh, 120.0) == 116);
+    assert(G::ResolveLimit(G::LimitUnderRefresh, 60.0) == 59 && G::ResolveLimit(G::LimitRefresh, 0.0) == 60);
+    assert(G::LimitFromName("refresh") == -1 && G::LimitFromName("half") == -2 && G::LimitFromName("under") == -3);
+    assert(G::LimitFromName("120") == 0 && G::LimitFromName("") == 0);
     assert(G::ParseResolution("1440p") == 3 && G::ParseResolution("8K") == 0);
     assert(G::ParseFramesQueued(2) == 2 && G::ParseFramesQueued(0) == 0 && G::ParseFramesQueued(5) == 1);
     assert(G::ParseRcasStrength(100) == 100 && G::ParseRcasStrength(101) == 75 && G::ParseRcasStrength(-1) == 75);

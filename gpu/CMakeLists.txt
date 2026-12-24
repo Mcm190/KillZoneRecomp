@@ -572,3 +572,6 @@ set_target_properties(rwlock-isolated-test PROPERTIES C_STANDARD 11 C_EXTENSIONS
 target_include_directories(rwlock-isolated-test PRIVATE ../src)
 target_compile_options(rwlock-isolated-test PRIVATE -UNDEBUG -Wall -Wextra -Werror)
 target_link_libraries(rwlock-isolated-test PRIVATE -pthread)
+add_executable(hdr-expand-test EXCLUDE_FROM_ALL ../tests/test_hdr_expand.cpp)
+target_include_directories(hdr-expand-test PRIVATE shim)
+target_compile_options(hdr-expand-test PRIVATE -UNDEBUG -Wall -Wextra -Werror)

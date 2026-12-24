@@ -1142,6 +1142,25 @@ Frame* Presenter::PrepareFrame(const Libraries::VideoOut::BufferAttributeGroup& 
         cmdbuf.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &done});
         DumpRaw(instance, draw_scheduler, cmdbuf, frame->image, vk::ImageLayout::eGeneral,
                 frame->width, frame->height, "output", frame_dump_index);
+        // Frame generation with HDR output: the SDR inputs and the generated frame before and
+        // after the expansion, to check the HDR expansion against a CPU reference (tests/).
+        if (fg_hdr && sdr_frame.image) {
+            DumpRaw(instance, draw_scheduler, cmdbuf, sdr_frame.image, vk::ImageLayout::eGeneral,
+                    frame->width, frame->height, "fgsdr", frame_dump_index);
+            if (hudless_frame.image && hudless_frame.format == FrameGenerator::ColorFormat) {
+                DumpRaw(instance, draw_scheduler, cmdbuf, hudless_frame.image,
+                        vk::ImageLayout::eGeneral, frame->width, frame->height, "fghudless",
+                        frame_dump_index);
+            }
+            if (frame->generated_expanded) {
+                DumpRaw(instance, draw_scheduler, cmdbuf, frame->generated[0].image,
+                        vk::ImageLayout::eGeneral, frame->width, frame->height, "fggen",
+                        frame_dump_index);
+                DumpRaw(instance, draw_scheduler, cmdbuf, frame->generated_hdr[0].image,
+                        vk::ImageLayout::eGeneral, frame->width, frame->height, "fggenhdr",
+                        frame_dump_index);
+            }
+        }
         ++frame_dump_index;
     }
 

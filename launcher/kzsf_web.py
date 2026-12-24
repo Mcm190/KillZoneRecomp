@@ -138,8 +138,12 @@ WEB_TEXTS = {
                            'La nitidez de la escena 3D depende de Gráficos → Calidad del escalado.',
         'ultrawide_help': 'Para monitores 21:9 y 32:9: se ve más a los costados, el HUD y los menús quedan en '
                           '16:9 al centro. Reemplaza la resolución de salida.',
+        'fps_refresh': 'Frecuencia del monitor', 'fps_half': 'Mitad de la frecuencia',
+        'fps_under': 'Justo bajo la frecuencia (G-Sync / FreeSync)',
         'fps_limit_help': 'Más de 60 supera lo que hacía la PS4; la velocidad del juego no cambia. Con VSync, '
-                          'la frecuencia del monitor también limita.',
+                          'la frecuencia del monitor también limita. Las opciones del monitor siguen su '
+                          'frecuencia; "justo bajo" es para monitores G-Sync / FreeSync. Con la generación '
+                          'de frames el límite cuenta los frames que se ven.',
         'vsync_help': 'Evita el tearing. Desactivado: un poco menos de retraso al mover.',
         'frame_pacer': 'Cuadros a ritmo parejo',
         'frame_pacer_help': 'Muestra los cuadros a intervalos iguales: menos tirones, con un poco más de retraso.',
@@ -343,8 +347,12 @@ WEB_TEXTS = {
                            'How sharp the 3D scene is depends on Graphics → Upscaling quality.',
         'ultrawide_help': 'For 21:9 and 32:9 monitors: more view at the sides, HUD and menus stay 16:9 in the '
                           'middle. Replaces the output resolution.',
+        'fps_refresh': 'Monitor refresh rate', 'fps_half': 'Half the refresh rate',
+        'fps_under': 'Just under refresh (G-Sync / FreeSync)',
         'fps_limit_help': 'Above 60 goes past what the PS4 ran; game speed stays right. With VSync on, '
-                          'your monitor\'s refresh rate is also a limit.',
+                          'your monitor\'s refresh rate is also a limit. The monitor choices follow its '
+                          'refresh rate; "just under" is for G-Sync / FreeSync monitors. With frame '
+                          'generation the limit counts the frames you see.',
         'vsync_help': 'Stops tearing. Off: a little less input delay.',
         'frame_pacer': 'Even frame pacing',
         'frame_pacer_help': 'Shows frames at equal intervals: less judder, with a little more input delay.',
@@ -638,7 +646,8 @@ class Api:
             ]},
             {'title': t('sec_frames'), 'items': [
                 select('fps_limit', 'fps_limit', c.FPS_LIMITS,
-                       ['30 FPS', '60 FPS', '120 FPS', '144 FPS', '240 FPS', t('fps_unlimited')], 'fps_limit_help'),
+                       ['30 FPS', '45 FPS', '60 FPS', '75 FPS', '90 FPS', '120 FPS', '144 FPS', '240 FPS',
+                        t('fps_refresh'), t('fps_half'), t('fps_under'), t('fps_unlimited')], 'fps_limit_help'),
                 select('present_mode', 'present_mode', c.PRESENT_MODES, t('present_modes'), 'present_mode_help'),
                 toggle('vsync', 'vsync', 'vsync_help', show_if={'key': 'present_mode', 'in': ['auto']}),
                 toggle('frame_pacer', 'frame_pacer', 'frame_pacer_help'),
