@@ -104,6 +104,37 @@ class SentenceTests(unittest.TestCase):
         self.assertIn('frame generation', fps.tr('es', 'fps_fg', game=1, shown=2, k=2))
 
 
+class MatchMonitorTests(unittest.TestCase):
+    """Base frame rate "Match my monitor": refresh / multiplier, through the game's own monitor limit."""
+
+    def test_reaches_the_game_as_refresh(self):
+        e = env({**FG, 'base_fps': 'match'}, fps_limit='60')
+        self.assertEqual((e['GOW3_FPS_LIMIT'], e['GOW3_VBLANK_HZ']), ('refresh', '0'))
+        e = env({'base_fps': 'match'}, fps_limit='60')  # no frame generation: the plain refresh limit
+        self.assertEqual(e['GOW3_FPS_LIMIT'], 'refresh')
+
+    def test_numbers_include_the_games_margin(self):
+        # 144 Hz, 2x: refresh / 2 = 72, but the game keeps frame generation under (144 - 144^2/3600) / 2 = 69.
+        p = fps.plan({**FG, 'base_fps': 'match'}, graphics(), 144)
+        self.assertEqual((p['game'], p['shown'], p['screen_cap']), (69, 138, True))
+        self.assertEqual(fps.plan({**FG, 'base_fps': 'match'}, graphics(), 75)['game'], 36)
+        self.assertIn('The game runs at 69 FPS, you see up to 138: OWL keeps frame generation a little under your '
+                      '144 Hz screen', fps.sentence('en', {**FG, 'base_fps': 'match'}, graphics(), 144))
+        self.assertEqual(fps.sentence('en', {**FG, 'base_fps': 'match'}, graphics(), 60),
+                         'The game runs at 30 FPS, you see up to 60.')
+        self.assertEqual(fps.sentence('en', {'base_fps': 'match'}, graphics(), 144), 'The game runs at up to 144 FPS.')
+
+    def test_fixed_multiplier_note(self):
+        note = fps.fixed_note('en', {'frame_gen': 'fsr3'}, graphics(), fg_max=4)
+        self.assertIn('fixed 2x here (3x and 4x need a GeForce RTX 50)', note)
+        self.assertIn('when the game dips, what you see dips with it', note)
+        self.assertIn('fixed 2x here', fps.fixed_note('en', FG, graphics(), fg_max=2))
+        note = fps.fixed_note('en', {**FG, 'frame_gen_multiplier': '3'}, graphics(), fg_max=4)
+        self.assertIn('fixed 3x:', note)
+        self.assertIsNone(fps.fixed_note('en', {}, graphics()))
+        self.assertIsNone(fps.fixed_note('en', FG, graphics(render_resolution='720p')))
+
+
 class RefreshTests(unittest.TestCase):
     def setUp(self):
         self.root = Path(tempfile.mkdtemp())
@@ -177,6 +208,9 @@ class PageAndUndoTests(unittest.TestCase):
         api = kzsf_web.Api(core)
         self.assertEqual(api.get_state()['fps']['hz'], 144)
         api.set('frame_gen', 'dlss')
+        self.assertIn('fixed 2x here', api.get_state()['fps']['note'])
+        base = next(i for i in self.items(api, 'graphics') if i.get('key') == 'base_fps')
+        self.assertEqual(base['options'][1], ['match', 'Match my monitor'])
         r = api.set('base_fps', '45')
         self.assertEqual(r['values']['base_fps'], '45')
         self.assertEqual(r['fps']['text'], 'The game runs at 45 FPS, you see 90 (frame generation 2x).')

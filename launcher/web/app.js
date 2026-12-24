@@ -320,7 +320,8 @@ function row(item) {
 function fpsExplain() {
   const f = S.fps;
   if (!f) return null;
-  return h('div.row-help.fps-explain', { role: 'note' }, h('div.fps-text', f.text), f.refresh ? h('div.fps-screen', f.refresh) : null);
+  return h('div.row-help.fps-explain', { role: 'note' }, h('div.fps-text', f.text),
+    f.note ? h('div.fps-screen', f.note) : null, f.refresh ? h('div.fps-screen', f.refresh) : null);
 }
 
 function card(section) {

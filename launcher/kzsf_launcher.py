@@ -1940,7 +1940,7 @@ def game_env(settings, graphics, needs_update):
     base_limit = kzsf_fps.shown_limit(settings, graphics)
     if base_limit is not None and not (base_limit in kzsf_fps.VBLANK_PACED and base_limit == graphics['fps_limit']):
         env['GOW3_VBLANK_HZ'] = '0'
-        env['GOW3_FPS_LIMIT'] = base_limit
+        env['GOW3_FPS_LIMIT'] = FPS_LIMIT_WORDS.get(base_limit, base_limit)
     elif graphics['fps_limit'] in EXPERIMENTAL_FPS:
         env['GOW3_VBLANK_HZ'] = '0'
         env['GOW3_FPS_LIMIT'] = FPS_LIMIT_WORDS.get(graphics['fps_limit'], graphics['fps_limit'])

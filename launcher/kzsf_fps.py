@@ -19,8 +19,9 @@ EnumDisplaySettings, which SDL_GetCurrentDisplayMode reports too); the last game
 import ctypes
 import re
 
-# The launcher.json key, its choices ('limit' = the Frame rate limit of Display; '0' = unlimited).
-BASE_FPS = ('limit', '30', '35', '40', '45', '50', '60', '0')
+# The launcher.json key, its choices ('limit' = the Frame rate limit of Display; 'match' = the screen's refresh
+# rate divided by the frames shown per game frame; '0' = unlimited).
+BASE_FPS = ('limit', 'match', '30', '35', '40', '45', '50', '60', '0')
 BASE_DEFAULT = 'limit'
 # Options whose change changes the sentence (kzsf_web.Api.set sends it again).
 KEYS = {'base_fps', 'fps_limit', 'frame_gen', 'frame_gen_multiplier', 'render_resolution', 'graphics_preset'}
@@ -35,15 +36,23 @@ TEXTS = {
     'en': {
         'base_fps': 'Base frame rate',
         'base_fps_limit': 'Follow the frame rate limit (Display)',
+        'base_fps_match': 'Match my monitor',
         'base_fps_unlimited': 'Unlimited',
         'base_fps_help': 'The frame rate the game itself runs at. With frame generation on, you see two, three '
                          'or four times as many frames, so OWL sets the limit for you. A steady lower base (35 or '
-                         '40) often feels smoother than a base that jumps around.',
+                         '40) often feels smoother than a base that jumps around. "Match my monitor" fills your screen: its refresh '
+                         'rate divided by the frames generated (144 Hz with 2x: the game at up to 72).',
         'base_fps_display_note': 'Base frame rate (Graphics → Frame generation) sets the limit now. This list '
                                  'counts again when Base frame rate is "Follow the frame rate limit".',
         'fps_fg': 'The game runs at {game} FPS, you see {shown} (frame generation {k}x).',
         'fps_fg_screen': 'The game runs at about {game} FPS, you see {shown} (frame generation {k}x): frame '
                          'generation keeps the frames under what your {hz} Hz screen can show.',
+        'fps_match': 'The game runs at {game} FPS, you see up to {shown}.',
+        'fps_match_screen': 'The game runs at {game} FPS, you see up to {shown}: OWL keeps frame generation a little '
+                            'under your {hz} Hz screen, so no frames are dropped unevenly.',
+        'fps_fixed': 'Frame generation makes a fixed {k}x{why}: you see the game\'s frame rate times {k}, so when '
+                     'the game dips, what you see dips with it. OWL does not change the multiplier on the fly.',
+        'fps_fixed_why': ' here (3x and 4x need a GeForce RTX 50)',
         'fps_plain': 'The game runs at up to {game} FPS.',
         'fps_unlimited': 'No limit: the game runs as fast as your PC allows.',
         'fps_over_screen': ' Your screen cannot show more than {hz}.',
@@ -83,8 +92,10 @@ def shown_limit(settings, graphics):
     base = base_fps(settings)
     if base == BASE_DEFAULT:
         return None
-    if base == '0':
-        return '0'
+    if base in ('0', 'match'):
+        # Match my monitor: the screen's refresh rate as the limit of frames shown; the game divides it by the
+        # frames per game frame itself (driver.cpp current_limit: refresh / N, rounded down).
+        return '0' if base == '0' else '-1'
     return str(int(base) * shown_per_game_frame(settings, graphics))
 
 
@@ -122,6 +133,9 @@ def plan(settings, graphics, hz):
 
 def sentence(lang, settings, graphics, hz):
     p = plan(settings, graphics, hz)
+    if p['k'] > 1 and base_fps(settings) == 'match':
+        key = 'fps_match_screen' if p['screen_cap'] and hz else 'fps_match'
+        return tr(lang, key, game=p['game'], shown=p['shown'], hz=hz)
     if p['k'] > 1:
         key = 'fps_fg_screen' if p['screen_cap'] and hz else 'fps_fg'
         return tr(lang, key, game=p['game'], shown=p['shown'], k=p['k'], hz=hz)
@@ -176,8 +190,19 @@ def refresh_hz(core, fresh=False):
     return _cached[0]
 
 
-def view(core, settings, graphics):
-    """What the pages show: the sentence and the screen line (None when the rate is not known)."""
+def fixed_note(lang, settings, graphics, fg_max=2):
+    """The honest line under frame generation: the multiplier is fixed (FSR 3.1 and DLSS on RTX 40 only make 2x),
+    so the frames shown follow the game's frame rate. None without frame generation."""
+    k = shown_per_game_frame(settings, graphics)
+    if k == 1:
+        return None
+    why = tr(lang, 'fps_fixed_why') if k == 2 and (settings.get('frame_gen') == 'fsr3' or fg_max <= 2) else ''
+    return tr(lang, 'fps_fixed', k=k, why=why)
+
+
+def view(core, settings, graphics, fg_max=2):
+    """What the pages show: the sentence, the frame generation note and the screen line (None when unknown)."""
     hz = refresh_hz(core)
     return {'text': sentence(core.LANG, settings, graphics, hz), 'hz': hz,
+            'note': fixed_note(core.LANG, settings, graphics, fg_max),
             'refresh': tr(core.LANG, 'fps_refresh', hz=hz) if hz else None}

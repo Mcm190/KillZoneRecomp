@@ -703,7 +703,8 @@ class Api:
                        disabled=c.frame_gen_max(self._card()) <= 2),
                 # The frame rate the game runs at; the limit (frames shown) follows from it (kzsf_fps).
                 select('base_fps', 'base_fps', kzsf_fps.BASE_FPS,
-                       [kzsf_fps.tr(c.LANG, 'base_fps_limit')] + [f'{v} FPS' for v in kzsf_fps.BASE_FPS[1:-1]]
+                       [kzsf_fps.tr(c.LANG, 'base_fps_limit'), kzsf_fps.tr(c.LANG, 'base_fps_match')]
+                       + [f'{v} FPS' for v in kzsf_fps.BASE_FPS[2:-1]]
                        + [kzsf_fps.tr(c.LANG, 'base_fps_unlimited')], help_text=kzsf_fps.tr(c.LANG, 'base_fps_help')),
                 {'type': 'fps_explain'},
                 select('reflex', 'reflex', ['0', '1', '2'], t('reflex_labels'), 'reflex_help'),
@@ -1060,7 +1061,7 @@ class Api:
         return {**(result if isinstance(result, dict) else {}), 'values': self._values(), 'fps': self._fps_view()}
 
     def _fps_view(self):
-        return kzsf_fps.view(self._core, self._settings, self._graphics)
+        return kzsf_fps.view(self._core, self._settings, self._graphics, self._core.frame_gen_max(self._card()))
 
     def _set(self, key, value):
         c = self._core
