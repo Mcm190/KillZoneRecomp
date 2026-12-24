@@ -28,6 +28,7 @@ REALESRGAN = ('https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0
               'abc02804e17982a3be33675e4d471e91ea374e65b70167abc09e31acb412802d')
 
 PRESETS = ('quick', 'balanced', 'best')
+EXTRACT_MARK = 'ok patches'
 PACK_NAMES = {'quick': 'OWL AI pack - Quick', 'balanced': 'OWL AI pack - Balanced', 'best': 'OWL AI pack - Best'}
 NO_WINDOW = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
 
@@ -133,8 +134,11 @@ def build(core, game_dir, preset, progress, stop):
         raise OSError('the game folder has no localcachepink\\lumps')
     download_tools(port, lambda key, d, t: progress(key, d, t, None), stop)
 
+    # The marker names what the extraction read. 'patches' (1.4): the update's .core.patch lumps too.
+    # An older source folder ('ok') is extracted again; keys already there are skipped, so only the
+    # textures the update changed are added.
     done_marker = source / 'complete'
-    if not done_marker.exists():
+    if not done_marker.exists() or done_marker.read_text(encoding='utf-8', errors='replace') != EXTRACT_MARK:
         pattern = re.compile(r'progress (\d+)/(\d+) files')
 
         def extract_line(line):
@@ -145,7 +149,7 @@ def build(core, game_dir, preset, progress, stop):
         if preset != 'best':
             args.append('--colour-only')
         _run(args, extract_line, stop)
-        done_marker.write_text('ok', encoding='utf-8')
+        done_marker.write_text(EXTRACT_MARK, encoding='utf-8')
 
     pack = Path(core.USER_DIR) / 'texpack' / PACK_NAMES[preset]
     pattern = re.compile(r'progress (\d+)/(\d+) eta (\d+)')
