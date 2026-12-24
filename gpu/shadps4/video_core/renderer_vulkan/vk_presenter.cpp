@@ -439,6 +439,10 @@ Presenter::~Presenter() {
         vmaDestroyImage(instance.GetAllocator(), hudless_frame.image, hudless_frame.allocation);
         device.destroyImageView(hudless_frame.image_view);
     }
+    if (sdr_frame.image) {
+        vmaDestroyImage(instance.GetAllocator(), sdr_frame.image, sdr_frame.allocation);
+        device.destroyImageView(sdr_frame.image_view);
+    }
 }
 
 void Presenter::DestroyGenerated(Frame* frame) {
@@ -452,10 +456,20 @@ void Presenter::DestroyGenerated(Frame* frame) {
         }
         generated = {};
     }
+    for (auto& generated : frame->generated_hdr) {
+        if (generated.view) {
+            device.destroyImageView(generated.view);
+        }
+        if (generated.image) {
+            vmaDestroyImage(instance.GetAllocator(), generated.image, generated.allocation);
+        }
+        generated = {};
+    }
+    frame->generated_expanded = false;
     frame->generated_count = 0;
 }
 
-void Presenter::EnsureGenerated(Frame* frame, u32 count) {
+void Presenter::EnsureGenerated(Frame* frame, u32 count, bool hdr_out) {
     const vk::Device device = instance.GetDevice();
     for (u32 i = 0; i < std::min<u32>(count, u32(frame->generated.size())); ++i) {
         auto& generated = frame->generated[i];
@@ -491,13 +505,48 @@ void Presenter::EnsureGenerated(Frame* frame, u32 count) {
             .subresourceRange = {vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1},
         }));
     }
+    // gow3: with HDR output the generated frames are expanded into 10-bit images (hdr 3 pass).
+    for (u32 i = 0; hdr_out && i < std::min<u32>(count, u32(frame->generated_hdr.size())); ++i) {
+        auto& generated = frame->generated_hdr[i];
+        if (generated.image) {
+            continue;
+        }
+        const VkImageCreateInfo image_info = static_cast<VkImageCreateInfo>(vk::ImageCreateInfo{
+            .imageType = vk::ImageType::e2D,
+            .format = vk::Format::eA2B10G10R10UnormPack32,
+            .extent = {frame->width, frame->height, 1},
+            .mipLevels = 1,
+            .arrayLayers = 1,
+            .samples = vk::SampleCountFlagBits::e1,
+            .usage = vk::ImageUsageFlagBits::eColorAttachment | vk::ImageUsageFlagBits::eSampled |
+                     vk::ImageUsageFlagBits::eTransferSrc | vk::ImageUsageFlagBits::eTransferDst,
+        });
+        const VmaAllocationCreateInfo alloc_info = {
+            .usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE,
+        };
+        VkImage image{};
+        if (vmaCreateImage(instance.GetAllocator(), &image_info, &alloc_info, &image,
+                           &generated.allocation, nullptr) != VK_SUCCESS) {
+            LOG_ERROR(Render_Vulkan, "Frame generation: no memory for the HDR generated frames");
+            DestroyGenerated(frame);
+            return;
+        }
+        generated.image = vk::Image{image};
+        SetObjectName(device, generated.image, "Generated HDR frame #{}.{}", frame->id, i);
+        generated.view = Check<"create generated HDR frame view">(device.createImageView({
+            .image = generated.image,
+            .viewType = vk::ImageViewType::e2D,
+            .format = vk::Format::eA2B10G10R10UnormPack32,
+            .subresourceRange = {vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1},
+        }));
+    }
 }
 
 bool Presenter::IsVideoOutSurface(const AmdGpu::ColorBuffer& color_buffer) const {
     return std::ranges::find(vo_buffers_addr, color_buffer.Address()) != vo_buffers_addr.cend();
 }
 
-void Presenter::RecreateFrame(Frame* frame, u32 width, u32 height) {
+void Presenter::RecreateFrame(Frame* frame, u32 width, u32 height, bool force_sdr) {
     const vk::Device device = instance.GetDevice();
     if (frame->image_view) {
         device.destroyImageView(frame->image_view);
@@ -509,8 +558,9 @@ void Presenter::RecreateFrame(Frame* frame, u32 width, u32 height) {
 
     // gow3: HDR frames are 10-bit like the swapchain: PQ in RGBA8 showed banding. Frame
     // generation (RGBA8 only) is off in HDR.
-    const vk::Format format = swapchain.GetHDR() ? vk::Format::eA2B10G10R10UnormPack32
-                                                 : FrameGenerator::ColorFormat;
+    const vk::Format format = swapchain.GetHDR() && !force_sdr
+                                  ? vk::Format::eA2B10G10R10UnormPack32
+                                  : FrameGenerator::ColorFormat;
     const vk::ImageCreateInfo image_info = {
         .flags = vk::ImageCreateFlagBits::eMutableFormat,
         .imageType = vk::ImageType::e2D,
@@ -562,7 +612,7 @@ void Presenter::RecreateFrame(Frame* frame, u32 width, u32 height) {
     frame->width = width;
     frame->height = height;
 
-    frame->is_hdr = swapchain.GetHDR();
+    frame->is_hdr = swapchain.GetHDR() && !force_sdr;
     frame->format = format;
 }
 
@@ -898,32 +948,64 @@ Frame* Presenter::PrepareFrame(const Libraries::VideoOut::BufferAttributeGroup& 
                         not_upscaled);
         }
     }
-    pp_pass.Render(cmdbuf, image_view, image_size, *frame, pp_settings, hudless_for_hdr);
+    // gow3: frame generation together with HDR output: generation runs on the SDR picture (RGBA8);
+    // the HDR expansion (hdr 3) runs afterwards on the game's frame and on each generated frame.
+    // Above about 165 FPS (6 ms) the game is faster than displays show generated frames:
+    // generating would only take GPU time from it.
+    const bool fast_game = game_frame_ms.load(std::memory_order_relaxed) < 6.0;
+    const bool fg_hdr = frame_generator->Wanted() && pp_settings.hdr == 2 && !fast_game;
+    HostPasses::PostProcessingPass::Settings sdr_settings = pp_settings;
+    sdr_settings.hdr = 0;
+    sdr_settings.hud_split = 0;
+    if (fg_hdr) {
+        if (sdr_frame.width != frame->width || sdr_frame.height != frame->height ||
+            !sdr_frame.image) {
+            RecreateFrame(&sdr_frame, frame->width, frame->height, true);
+        }
+        const vk::ImageMemoryBarrier2 to_target{
+            .srcStageMask = vk::PipelineStageFlagBits2::eAllCommands,
+            .srcAccessMask = vk::AccessFlagBits2::eShaderRead,
+            .dstStageMask = vk::PipelineStageFlagBits2::eColorAttachmentOutput,
+            .dstAccessMask = vk::AccessFlagBits2::eColorAttachmentWrite,
+            .oldLayout = vk::ImageLayout::eUndefined,
+            .newLayout = vk::ImageLayout::eColorAttachmentOptimal,
+            .image = sdr_frame.image,
+            .subresourceRange = {vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1},
+        };
+        cmdbuf.pipelineBarrier2({.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &to_target});
+        pp_pass.Render(cmdbuf, image_view, image_size, sdr_frame, sdr_settings);
+    } else {
+        pp_pass.Render(cmdbuf, image_view, image_size, *frame, pp_settings, hudless_for_hdr);
+    }
 
     // gow3: frame generation: the frame between the previous frame and this one. Killzone's
     // scene frames come through the port's display buffer (upscaled), unlike uncharted_pc.
     frame->generated_count = 0;
-    // Above about 165 FPS (6 ms) the game is faster than displays show generated frames:
-    // generating would only take GPU time from it.
-    const bool fast_game = game_frame_ms.load(std::memory_order_relaxed) < 6.0;
+    frame->generated_expanded = false;
     static bool reported_fast = false;
     if (fast_game && frame_generator->Wanted() && !reported_fast) {
         reported_fast = true;
         std::printf("Frame generation: paused while the game runs above 165 FPS\n");
     }
     static bool reported_hdr_frames = false;
-    if (frame_generator->Wanted() && frame->is_hdr && !reported_hdr_frames) {
+    if (frame_generator->Wanted() && frame->is_hdr && !fg_hdr && pp_settings.hdr == 1 &&
+        !reported_hdr_frames) {
         reported_hdr_frames = true;
         std::printf("Frame generation: no generated frames while the game's own HDR picture is on\n");
     }
-    if (frame_generator->Wanted() && !frame->is_hdr && !fast_game) {
+    if (frame_generator->Wanted() && (!frame->is_hdr || fg_hdr) && !fast_game) {
+        static bool reported_fg_hdr = false;
+        if (fg_hdr && !reported_fg_hdr) {
+            reported_fg_hdr = true;
+            std::printf("Frame generation + HDR: on (expand after)\n");
+        }
         // The capture (depth, motion, picture without UI) of the frame in this display buffer.
         frame_generator->Select(upscaled ? cpu_address : 0);
         auto* fg_timer = FgTimer::Get(instance);
         if (fg_timer) {
             fg_timer->Stamp(cmdbuf, 0);
         }
-        EnsureGenerated(frame, frame_generator->GeneratedCount());
+        EnsureGenerated(frame, frame_generator->GeneratedCount(), fg_hdr);
         // The picture before the UI, composed like the frame (equal outside the UI).
         vk::Image hudless{};
         vk::ImageView hudless_view{};
@@ -931,8 +1013,9 @@ Frame* Presenter::PrepareFrame(const Libraries::VideoOut::BufferAttributeGroup& 
         if (const auto source = frame_generator->Hudless(view_info.format, hudless_size);
             source && hudless_size == image_size) {
             if (hudless_frame.width != frame->width || hudless_frame.height != frame->height ||
-                !hudless_frame.image) {
-                RecreateFrame(&hudless_frame, frame->width, frame->height);
+                !hudless_frame.image ||
+                (hudless_frame.format == FrameGenerator::ColorFormat) != (fg_hdr || !swapchain.GetHDR())) {
+                RecreateFrame(&hudless_frame, frame->width, frame->height, fg_hdr);
             }
             const vk::ImageMemoryBarrier2 to_target{
                 .srcStageMask = vk::PipelineStageFlagBits2::eAllCommands,
@@ -947,10 +1030,25 @@ Frame* Presenter::PrepareFrame(const Libraries::VideoOut::BufferAttributeGroup& 
             cmdbuf.pipelineBarrier2({.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &to_target});
             const auto scaled = fsr_pass.Render(cmdbuf, source, hudless_size,
                                                 {frame->width, frame->height}, fsr_settings,
-                                                frame->is_hdr);
-            pp_pass.Render(cmdbuf, scaled, hudless_size, hudless_frame, pp_settings);
+                                                frame->is_hdr && !fg_hdr);
+            pp_pass.Render(cmdbuf, scaled, hudless_size, hudless_frame,
+                           fg_hdr ? sdr_settings : pp_settings);
             hudless = hudless_frame.image;
             hudless_view = hudless_frame.image_view;
+        }
+        // The game's frame expanded to HDR10 (the same pass as the generated frames get).
+        HostPasses::PostProcessingPass::Settings expand_settings = pp_settings;
+        expand_settings.hdr = 3;
+        expand_settings.hud_split = hudless_view ? 1u : 0u;
+        if (fg_hdr) {
+            static bool reported_split = false;
+            if (!hudless_view && !reported_split) {
+                reported_split = true;
+                std::printf("Frame generation + HDR: no picture before the UI this frame, the "
+                            "highlight boost reaches the HUD too\n");
+            }
+            pp_pass.Render(cmdbuf, sdr_frame.image_view, image_size, *frame, expand_settings,
+                           hudless_view, sdr_frame.image_view, true);
         }
         if (fg_timer) {
             fg_timer->Stamp(cmdbuf, 1);
@@ -965,6 +1063,45 @@ Frame* Presenter::PrepareFrame(const Libraries::VideoOut::BufferAttributeGroup& 
                 vk::ImageUsageFlagBits::eColorAttachment | vk::ImageUsageFlagBits::eTransferDst |
                     vk::ImageUsageFlagBits::eTransferSrc | vk::ImageUsageFlagBits::eSampled,
                 hudless, hudless_view, frame->width, frame->height, outputs);
+            if (fg_hdr && frame->generated_count && frame->generated_hdr[0].image) {
+                for (u32 i = 0; i < frame->generated_count; ++i) {
+                    const auto& source = frame->generated[i];
+                    auto& target = frame->generated_hdr[i];
+                    const std::array barriers{
+                        vk::ImageMemoryBarrier2{
+                            .srcStageMask = vk::PipelineStageFlagBits2::eAllCommands,
+                            .srcAccessMask = vk::AccessFlagBits2::eMemoryWrite,
+                            .dstStageMask = vk::PipelineStageFlagBits2::eFragmentShader,
+                            .dstAccessMask = vk::AccessFlagBits2::eShaderRead,
+                            .oldLayout = vk::ImageLayout::eGeneral,
+                            .newLayout = vk::ImageLayout::eGeneral,
+                            .image = source.image,
+                            .subresourceRange = {vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1},
+                        },
+                        vk::ImageMemoryBarrier2{
+                            .srcStageMask = vk::PipelineStageFlagBits2::eAllCommands,
+                            .srcAccessMask = vk::AccessFlagBits2::eNone,
+                            .dstStageMask = vk::PipelineStageFlagBits2::eColorAttachmentOutput,
+                            .dstAccessMask = vk::AccessFlagBits2::eColorAttachmentWrite,
+                            .oldLayout = vk::ImageLayout::eUndefined,
+                            .newLayout = vk::ImageLayout::eColorAttachmentOptimal,
+                            .image = target.image,
+                            .subresourceRange = {vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1},
+                        },
+                    };
+                    cmdbuf.pipelineBarrier2({.imageMemoryBarrierCount = barriers.size(),
+                                             .pImageMemoryBarriers = barriers.data()});
+                    Frame output{};
+                    output.width = frame->width;
+                    output.height = frame->height;
+                    output.image = target.image;
+                    output.image_view = target.view;
+                    output.format = vk::Format::eA2B10G10R10UnormPack32;
+                    pp_pass.Render(cmdbuf, source.view, image_size, output, expand_settings,
+                                   hudless_view, sdr_frame.image_view, true);
+                }
+                frame->generated_expanded = true;
+            }
         }
         if (fg_timer) {
             fg_timer->Stamp(cmdbuf, 2);
@@ -1262,7 +1399,10 @@ void Presenter::Present(Frame* frame, bool is_reusing_frame, bool is_game_frame)
             }
             wait_until(start + step * shown);
         }
-        if (!PresentImage(frame, frame->generated[shown].image, false)) {
+        const vk::Image generated_image = frame->generated_expanded
+                                              ? frame->generated_hdr[shown].image
+                                              : frame->generated[shown].image;
+        if (!PresentImage(frame, generated_image, false)) {
             break;
         }
         count_present();
@@ -1537,13 +1677,18 @@ void Presenter::SetHDR(bool enable) {
     // Before 1.3 HDR won and frame generation silently did nothing (player report 209545).
     const bool frame_gen = frame_generator && frame_generator->Wanted();
     const bool hdr_wanted = !guest && s.hdr_output && swapchain.SurfaceHasHDR();
-    const bool expand = hdr_wanted && !frame_gen;
+    // GOW3_FG_HDR=0 brings the 1.3 behaviour back (HDR output off while frame generation is on).
+    static const bool fg_hdr_allowed = [] {
+        const char* env = std::getenv("GOW3_FG_HDR");
+        return !(env && env[0] == '0');
+    }();
+    const bool expand = hdr_wanted && (!frame_gen || fg_hdr_allowed);
     static int reported_hdr = -1;
     if (hdr_wanted && int(frame_gen) != reported_hdr) {
         reported_hdr = int(frame_gen);
-        if (frame_gen) {
+        if (frame_gen && !expand) {
             std::printf("Frame generation: HDR output is off while frame generation is on "
-                        "(the generated frames are SDR)\n");
+                        "(GOW3_FG_HDR=0)\n");
         } else {
             std::printf("HDR output: on\n");
         }

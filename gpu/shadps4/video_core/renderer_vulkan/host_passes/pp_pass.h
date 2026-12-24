@@ -16,7 +16,7 @@ class PostProcessingPass {
 public:
     struct Settings {
         float gamma = 1.0f;
-        u32 hdr = 0; ///< 0 SDR, 1 guest HDR (passed through), 2 gow3: SDR expanded to HDR10
+        u32 hdr = 0; ///< 0 SDR, 1 guest HDR (passed through), 2 gow3: SDR expanded to HDR10, 3 the same from an encoded picture
         u32 srgb_input = 0;
         float paper_white = 200.0f; ///< gow3 (hdr 2): nits of SDR white
         float peak = 1000.0f;       ///< gow3 (hdr 2): nits the brightest values reach
@@ -26,7 +26,8 @@ public:
     void Create(vk::Device device, vk::Format surface_format);
 
     void Render(vk::CommandBuffer cmdbuf, vk::ImageView input, vk::Extent2D input_size,
-                Frame& output, Settings settings, vk::ImageView hudless = {});
+                Frame& output, Settings settings, vk::ImageView hudless = {},
+                vk::ImageView real = {}, bool input_general = false);
 
 private:
     vk::UniquePipeline pipeline{};

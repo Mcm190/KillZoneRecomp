@@ -169,8 +169,8 @@ WEB_TEXTS = {
         'frame_gen_help': 'Agrega un frame inventado entre cada par de frames reales: casi el doble de FPS en '
                           'pantalla, un poco más de retraso. Ideal desde 60 FPS reales. DLSS necesita una '
                           'GeForce RTX 40 o 50. El límite de FPS cuenta los frames que se ven, los inventados '
-                          'incluidos: con 2x, un límite de 60 hace que el juego corra a 30. Con la generación '
-                          'de frames activada, la salida HDR queda desactivada.',
+                          'incluidos: con 2x, un límite de 60 hace que el juego corra a 30. Funciona junto con '
+                          'la salida HDR.',
         'frame_gen_multiplier': 'Frames generados',
         'frame_gen_multiplier_help': 'Cuántos frames se ven por cada frame del juego: 2x inventa uno, 3x dos y '
                                      '4x tres (generación múltiple de frames de DLSS, GeForce RTX 50). Más es más '
@@ -373,7 +373,7 @@ WEB_TEXTS = {
         'frame_gen_help': 'Adds a made-up frame between each pair of real ones: about twice the FPS on screen, '
                           'a little more input delay. Best from 60 real FPS up. DLSS needs a GeForce RTX 40 or 50. '
                           'The FPS limit counts the frames you see, made-up ones included: with 2x, a limit of 60 '
-                          'makes the game run at 30. HDR output is off while frame generation is on.',
+                          'makes the game run at 30. Works together with HDR output.',
         'frame_gen_multiplier': 'Frames generated',
         'frame_gen_multiplier_help': 'How many frames you see per game frame: 2x makes one, 3x two and 4x three '
                                      '(DLSS multi frame generation, GeForce RTX 50). More is smoother and adds a '

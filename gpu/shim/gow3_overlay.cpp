@@ -862,9 +862,9 @@ void UpscalingSection() {
     ChoiceRow("Frame generation", s.frame_gen, fg_labels, fg_values, dlssg ? 3 : 2,
               s.startup_frame_gen == Gow3Settings::FrameGenOff
                   ? "Turning it on needs a restart. Doubles the frames shown; best above 60 FPS. "
-                    "The frame rate limit counts the frames shown. HDR output is off with it."
+                    "The frame rate limit counts the frames shown. HDR output stays on."
                   : "Switches at once. Doubles the frames shown; best above 60 FPS. The frame rate "
-                    "limit counts the frames shown. HDR output is off with it.");
+                    "limit counts the frames shown. HDR output stays on.");
     if (s.frame_gen != before) {
         s.upscaling_from_menu = true;
     }
@@ -942,7 +942,7 @@ void ImageTab() {
             CheckRow("HDR output", s.hdr_output,
                      "Sends the game's picture to an HDR display (HDR10): white at the paper white "
                      "level below, deeper blacks than Windows' own SDR-in-HDR. Turn HDR on in "
-                     "Windows display settings first. While frame generation is on, HDR output is off.");
+                     "Windows display settings first. Works together with frame generation.");
             ImGui::BeginDisabled(!s.hdr_output);
             SliderRow("HDR paper white", s.hdr_paper_white, 80, 500, "%d nits",
                       "Brightness of white text and the sky's ordinary brightness: raise it in a bright room.");
@@ -2310,8 +2310,8 @@ std::vector<OwlRow> OwlSettingsRows(int page, const OwlIni& ini) {
                    : s.startup_frame_gen == Gow3Settings::FrameGenOff
                        ? T("This launch started without it: turning it on applies next launch. Best above 60 FPS.",
                            "Esta sesi\xc3\xb3n arranc\xc3\xb3 sin ella: activarla se aplica al reiniciar. Mejor por encima de 60 FPS.")
-                       : T("Switches at once. Doubles the frames shown; HDR output is off with it.",
-                           "Cambia al momento. Duplica los fotogramas mostrados; sin salida HDR."));
+                       : T("Switches at once. Doubles the frames shown; HDR output stays on.",
+                           "Cambia al momento. Duplica los fotogramas mostrados; la salida HDR sigue activa."));
         }
         {
             std::vector<OwlOption> options = {{"2", "2x"}};
