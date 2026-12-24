@@ -15,6 +15,7 @@
 #include "pad_gyro.h"
 #include "pad_family.h"
 #include "runtime_pad_ds5.h"
+#include "runtime_give_weapon.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -1322,6 +1323,7 @@ static ABI int32_t pad_close(int32_t handle) {
 static ABI int32_t pad_read_state(int32_t handle, PadData *data) {
     if (handle!=PAD_HANDLE || !opened) return ERR_INVALID_HANDLE;
     if (!data) return ERR_INVALID_ARG;
+    runtime_give_poll(); /* OWL 1.4 GOW3_GIVE_WEAPON: the game thread, outside the pad lock */
     pthread_mutex_lock(&lock);
     sample(data); ++reads;
     runtime_ds5_note_r2((data->buttons & BTN_R2)!=0); /* R2 as the game sees it (pad, mouse, pad file) */
