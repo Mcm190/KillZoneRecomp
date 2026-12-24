@@ -74,6 +74,7 @@ private:
     };
 
     static constexpr size_t NUM_TYPES = 3;
+    u64 device_prewarm_bytes{}; ///< the device ring's prewarm size (see vk_staging_prewarm.h)
 
     StagingBufferRef RequestFromRing(Ring& ring, u64 size, u64 alignment,
                                      VideoCore::MemoryType type);

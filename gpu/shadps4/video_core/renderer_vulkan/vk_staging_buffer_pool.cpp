@@ -12,6 +12,7 @@
 #include "common/alignment.h"
 #include "common/assert.h"
 #include "common/types.h"
+#include "video_core/renderer_vulkan/vk_staging_prewarm.h"
 #include "core/devtools/widget/gpu_memory.h"
 #include "video_core/renderer_vulkan/vk_host_memory.h"
 #include "video_core/renderer_vulkan/vk_instance.h"
@@ -77,6 +78,17 @@ StagingBufferPool::StagingBufferPool(const Instance& instance_, Scheduler& sched
     prewarm_blocks = (prewarm_env ? std::strtoull(prewarm_env, nullptr, 10) : 2048) * 1_MB / BLOCK_SIZE;
     if (instance.GetUserVramBudget() != 0) {
         prewarm_blocks = 0; // low-VRAM mode (GOW3_VRAM_BUDGET_MB): the rings stay as they were
+    }
+    // gow3 (issue #18): the device ring's share depends on the card (see vk_staging_prewarm.h).
+    device_prewarm_bytes =
+        StagingPrewarm::DeviceMb(prewarm_blocks * BLOCK_SIZE >> 20,
+                                 instance.CanReportMemoryUsage() ? instance.GetTotalMemoryBudget() >> 20 : 0,
+                                 std::getenv("GOW3_STAGING_DEVICE_PREWARM_MB")) *
+        1_MB;
+    if (prewarm_blocks != 0 && device_prewarm_bytes < prewarm_blocks * BLOCK_SIZE) {
+        std::printf("Staging: device ring filled to %llu MiB only (card budget %llu MiB)\n",
+                    (unsigned long long)(device_prewarm_bytes >> 20),
+                    (unsigned long long)(instance.GetTotalMemoryBudget() >> 20));
     }
     const char* prewarm_block_env = std::getenv("GOW3_STAGING_PREWARM_BLOCK_MB");
     const u64 prewarm_block_mb =
@@ -362,14 +374,16 @@ void StagingBufferPool::Prewarm() {
         return;
     }
     const u64 target = prewarm_blocks * BLOCK_SIZE;
+    const u64 device_target = std::min(target, device_prewarm_bytes);
     Ring& host = rings[u32(MemoryType::HostUncached)];
     const u64 host_bytes = RingBytes(host);
     const bool host_wants = !host_low && host_roomy && host_bytes < target;
     Ring& device = rings[u32(MemoryType::DeviceLocal)];
     const u64 device_bytes = RingBytes(device);
-    const u64 device_size = std::min(prewarm_block_size, target > device_bytes ? target - device_bytes : 0);
+    const u64 device_size =
+        std::min(prewarm_block_size, device_target > device_bytes ? device_target - device_bytes : 0);
     const bool device_wants =
-        device_bytes < target && instance.CanReportMemoryUsage() &&
+        device_bytes < device_target && instance.CanReportMemoryUsage() &&
         instance.GetDeviceMemoryUsage() + device_size < instance.GetTotalMemoryBudget() / 2;
     // Big blocks: one per flip, host and device in turn (a 64 MiB host and a 64 MiB device
     // block in one flip held the GPU thread ~47 ms of a loading-screen frame). Timed as staging
