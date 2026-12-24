@@ -27,6 +27,35 @@ to build.
   -2 (half) and -3 (just under), `GOW3_FPS_LIMIT` takes the words `refresh`, `half`, `under`. No separate cutscene
   cap yet.
 
+- Game: **no more compile stutter on the first camera turn of a level** (GitHub issue #22). About 250 pipelines
+  that write motion vectors for DLSS / FSR (and frame generation) were never preloaded: their shaders hold the
+  addresses of two buffers, and those can change between sessions, so the warm-up skipped them and the game built
+  them the first time the camera turned (110-150 compile waits, 0.5-4 s in one window, at any FOV). The warm-up
+  now loads them and points the three address constants at this session's buffers: the shader is the one an
+  in-game build would have made (checked on a cache: 73 of 83 copies written by another session became
+  byte-identical to this session's after the change; the other 10 had no copy to compare with). Measured on the
+  RTX 4090 test PC, 4K DLSS Performance, limit 60, same camera sweep, preload off / on:
+
+  | where | first-turn window mean / p99 / max (ms) | compile waits (time) |
+  |---|---|---|
+  | chapter 2 (2:2), FOV 100 | 21.08 / 61.2 / 97.1 -> 16.71 / 16.9 / 25.2 | 115 (1261 ms) -> 49 (162 ms) |
+  | chapter 2 (2:2), FOV 150 | 19.24 / 55.8 / 95.6 -> 17.27 / 34.0 / 48.8 | 122 (534 ms) -> 55 (48 ms) |
+  | chapter 4 (4:1), FOV 150 | 21.83 / 154.6 / 161.7 -> 16.67 / 17.1 / 18.3 | 148 (2039 ms) -> 24 (10 ms) |
+  | chapter 2, FOV 150, DLSS frame generation (game at 30) | 36.45 / 161.6 / 194.8 -> 33.40 / 34.1 / 42.5 | 142 (3977 ms) -> 59 (65 ms) |
+
+  Warm-up time is about the same (2.8-4.3 s); peak memory during the warm-up is 0.6-1.0 GiB higher (more
+  pipelines kept). What is left on the first turn (76 waits, 70 ms in all, worst 10 ms) are new permutations of
+  shaders that are already loaded. Without an upscaler (native, object motion off) nothing changes.
+  `GOW3_MOTION_PRELOAD=0` brings back the old behaviour. Not tested: the "load in the background" warm-up mode
+  (it still skips these pipelines), any GPU other than the RTX 4090, an identical-frame dump comparison.
+- Logs: **`GPU busy:` lines in game.log** every 5 s: how many ms per frame the GPU really works (and the share of
+  the time), next to the `Pacing:` lines. Close to the frame time means the graphics card is the limit; well below
+  it, the CPU. Two timestamps per command buffer, read back without waiting; on by default, `GOW3_GPU_BUSY=0`
+  turns it off. On the test PC (4K DLSS Performance, chapter 2) the GPU works about 7-10 ms of each 16.7 ms frame
+  at FOV 100 and 150, so wide FOV is not GPU-bound there.
+- Logs: `GOW3_COMPILE_WAIT_LOG=1` prints one `Compile wait:` line per compile wait (shader or pipeline, hashes, ms,
+  whether it is a motion-vector variant; first 400). Off by default; for finding what still compiles in play.
+
 ## OWL 1.3.0 (2026-12-22)
 
 Not tested (nobody has run these on real hardware): a PC where the launcher window really stays black, a real

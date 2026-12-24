@@ -453,6 +453,12 @@ KiB spread over up to 57 MiB of destination): synchronizing only the copied part
 small sources: 108.7 vs 114.3 FPS, sources only 105.7 vs 111.9), so it was dropped. Frame rate
 unchanged with the multi-copy shader (CPU-bound here); it helps where the GPU limits.
 
+### GPU busy, compile waits, motion-vector preload (OWL 1.4)
+
+- `GOW3_GPU_BUSY=0` turns off the `GPU busy:` lines (`gow3_gpu_busy.h`; on by default): GPU ms per game frame and the share of time, from a timestamp pair per command buffer, every 5 s.
+- `GOW3_COMPILE_WAIT_LOG=1` prints a `Compile wait:` line per wait for a compile (shader or pipeline, hashes, ms, motion-vector variant or not; first 400).
+- `GOW3_MOTION_PRELOAD=0` makes the warm-up skip the motion-vector pipelines again (`gow3_motion_preload.h`; default: loaded, their buffer addresses moved to this session's).
+
 ### Render state memo (toggle 1 << 44)
 
 ~90% of draws continue the render pass the previous draw opened, yet `BeginRendering` redid
