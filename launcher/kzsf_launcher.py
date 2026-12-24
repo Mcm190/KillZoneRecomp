@@ -260,10 +260,10 @@ TEXTS = {
         'menu_combos': ['R3 + L2', 'L3 + R3', 'Share + Options', 'Ninguno (solo Insert)'],
         'pad_swipes': 'Deslizar del touchpad sin touchpad (órdenes del OWL)',
         'pad_swipes_modes': ['No', 'L1 + cruceta', 'R1 + cruceta', 'L3 + cruceta'],
-        'pad_swipes_help': 'Para mandos sin touchpad (Xbox, Switch Pro, genéricos) y para el teclado: mantené el botón elegido '
-                           'y apretá una dirección de la cruceta para deslizar hacia ese lado (con L1 abrís las órdenes del OWL; '
-                           'en el teclado: 1 + flechas). Los mandos DualShock / DualSense no cambian. Si asignás tus propios '
-                           'deslizamientos más arriba, se usan esos.',
+        'pad_swipes_help': 'Para mandos sin touchpad (Xbox, Switch Pro y otros) y para el teclado: mantené el botón elegido '
+                           'y apretá una dirección de la cruceta para deslizar hacia ese lado, como en el touchpad (las órdenes '
+                           'del OWL). Teclado: 1 + flechas. Los mandos DualSense y DualShock 4 no cambian. Si asignás tus '
+                           'propios deslizamientos más arriba, se usan esos.',
         'quick_menu_help': 'Mantenerlo apretado ~1 segundo abre Continuar / Ajustes / Salir del juego desde el '
                            'mando; un toque corto sigue funcionando como siempre (touchpad). Consejos: al empezar, '
                            'un aviso breve de cómo usar el dron OWL con teclado (Supr + mouse) y del menú rápido.',
@@ -594,12 +594,12 @@ TEXTS = {
         'trophy_popups': 'Trophy pop-ups',
         'menu_combo': 'Buttons that open the port menu',
         'menu_combos': ['R3 + L2', 'L3 + R3', 'Share + Options', 'None (Insert only)'],
-        'pad_swipes': 'Touchpad swipes without a touchpad (OWL commands)',
+        'pad_swipes': 'Swipes for pads without a touchpad (OWL commands)',
         'pad_swipes_modes': ['Off', 'L1 + D-pad', 'R1 + D-pad', 'L3 + D-pad'],
-        'pad_swipes_help': 'For pads without a touchpad (Xbox, Switch Pro, generic) and for the keyboard: hold the chosen '
-                           'button and press a D-pad direction to swipe that way (L1 opens the OWL commands; on the keyboard: '
-                           '1 + arrow keys). DualShock / DualSense pads do not change. If you bind your own swipes above, '
-                           'those are used instead.',
+        'pad_swipes_help': 'For Xbox, Switch Pro and other pads without a touchpad, and for the keyboard: hold the chosen '
+                           'button and press a D-pad direction to swipe that way, as on the touchpad (the OWL\'s commands). '
+                           'Keyboard: 1 + arrow keys. DualSense and DualShock 4 do not change. If you set your own swipe '
+                           'buttons above, those are used instead.',
         'quick_menu_help': 'Holding it about a second opens Resume / Settings / Exit game from the controller; '
                            'a short press still works as usual (touchpad). Tips: a short note at startup on '
                            'using the OWL drone with the keyboard (Delete + mouse) and the quick menu.',
