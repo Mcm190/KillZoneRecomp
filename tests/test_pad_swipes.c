@@ -88,10 +88,12 @@ int main(void) {
     CHECK(s.touch_count==1);
     CHECK(s.touches[0].y>600 && s.touches[0].x>=950 && s.touches[0].x<=970); /* starts low, through the centre */
     const uint16_t first_y=s.touches[0].y;
-    usleep(15000); /* Windows sleeps coarsely: only judge the swipe while it can still be running */
+    const uint8_t first_id=s.touches[0].id;
+    usleep(200000); /* past the rest where it lands; Windows sleeps coarsely: judge only while it slides */
     sample(&s);
-    if (s.timestamp-swipe.start<180000) CHECK(s.touch_count==1 && s.touches[0].y<first_y); /* still moving up */
-    usleep(260000);
+    if (s.timestamp-swipe.start<SWIPE_REST_US+SWIPE_MOVE_US)
+        CHECK(s.touch_count==1 && s.touches[0].y<first_y && s.touches[0].id==first_id); /* moving up, same finger */
+    usleep(SWIPE_US+50000);
     sample(&s); /* swipe over; held keys do not repeat it */
     CHECK(s.touch_count==0 && (s.buttons & BTN_L1) && !(s.buttons & BTN_UP));
     /* Released and pressed again: a new swipe, now a swipe right with R1 chosen. */
@@ -104,6 +106,8 @@ int main(void) {
     usleep(30000);
     sample(&s);
     CHECK(s.touch_count==1 && s.touches[0].x>=960-450 && s.touches[0].x<960 && (s.buttons & BTN_R1) && !(s.buttons & BTN_RIGHT));
+    CHECK(s.touches[0].id!=first_id); /* a new swipe is a new finger */
+    usleep(SWIPE_US);
     /* Off: the D-pad reaches the game as before and nothing swipes. */
     usleep(300000);
     test_swipes_mode=0;

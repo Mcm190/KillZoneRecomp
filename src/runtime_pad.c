@@ -116,10 +116,12 @@ static void play_click(PadData *d) {
     if (now>=down && now<up) d->buttons|=BTN_TOUCHPAD;
 }
 
-/* A swipe source pressed plays one swipe across the touchpad, SWIPE_US long; holding it does not
- * repeat it. */
-enum { SWIPE_US=200000 };
-static struct { int dir; uint64_t start; uint32_t held; } swipe={-1,0,0};
+/* A swipe source pressed plays one swipe across the touchpad, like a finger: it rests SWIPE_REST_US
+ * where it lands, slides for SWIPE_MOVE_US, rests SWIPE_REST_US at the end, then lifts. Each swipe
+ * is a new touch id, as each press of Delete + mouse is (the path players confirmed in game).
+ * Holding the source does not repeat it. */
+enum { SWIPE_REST_US=60000, SWIPE_MOVE_US=300000, SWIPE_US=2*SWIPE_REST_US+SWIPE_MOVE_US };
+static struct { int dir; uint64_t start; uint32_t held; uint8_t id; } swipe={-1,0,0,0x40};
 static void play_swipe(PadData *d) {
     const uint32_t sources=d->buttons & SWIPE_MASK;
     d->buttons&=~SWIPE_MASK;
@@ -128,15 +130,17 @@ static void play_swipe(PadData *d) {
     if (pressed && swipe.dir<0) {
         swipe.dir=(pressed & SWIPE_UP) ? 0 : (pressed & SWIPE_DOWN) ? 1 : (pressed & SWIPE_LEFT) ? 2 : 3;
         swipe.start=d->timestamp;
+        swipe.id=(uint8_t)(0x40+((swipe.id-0x40+1)&0x3f)); /* 0x40..0x7f */
     }
     if (swipe.dir<0) return;
     const uint64_t t=d->timestamp-swipe.start;
     if (t>=SWIPE_US) { swipe.dir=-1; return; }
     if (d->touch_count>=2) return;
     static const int dx[4]={0,0,-1,1}, dy[4]={-1,1,0,0};
-    const float f=(float)t/SWIPE_US-0.5f;
+    const uint64_t slid=t<SWIPE_REST_US ? 0 : t-SWIPE_REST_US;
+    const float f=(float)(slid<SWIPE_MOVE_US ? slid : SWIPE_MOVE_US)/SWIPE_MOVE_US-0.5f;
     d->touches[d->touch_count]=(PadTouch){.x=(uint16_t)(960+dx[swipe.dir]*f*900.0f),
-        .y=(uint16_t)(471+dy[swipe.dir]*f*600.0f),.id=(uint8_t)(0x60+d->touch_count)};
+        .y=(uint16_t)(471+dy[swipe.dir]*f*600.0f),.id=swipe.id};
     ++d->touch_count;
 }
 
