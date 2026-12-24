@@ -161,7 +161,7 @@ int main() {
     WriteBytes(lumps / "a.core.patch", patch);
     const auto other = Pack(MakeUnpacked(3));
     WriteBytes(lumps / "b.core", other);
-    WriteBytes(lumps / "c.core.patch", whole);  // add-on lump that is not installed
+    WriteBytes(lumps / "c.core.patch", whole);  // add-on lump: its .core is in another folder
     WriteBytes(lumps / "d.core", Pack(MakeUnpacked(4)));
     WriteBytes(lumps / "d.core.patch", std::vector<u8>(16, 0xAB));
     const u64 key_other = Key0Of(other), key_d = Key0Of(Pack(MakeUnpacked(4)));

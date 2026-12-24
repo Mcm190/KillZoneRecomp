@@ -271,8 +271,8 @@ struct Counts {
     u64 patched = 0, patch_failed = 0, patch_only = 0;
 };
 
-// The lumps of one folder, sorted; .core.patch files with no .core (lumps of add-ons that are not
-// installed: the game cannot read them either) are only counted.
+// The lumps of one folder, sorted; .core.patch files with no .core here are only counted: their
+// .core is in an add-on folder (the DLC and co-op content packages), which is not read yet.
 void ListLumps(const fs::path& dir, bool patches, std::vector<Lump>& out, Counts& c) {
     std::vector<Lump> found;
     std::error_code ec;
@@ -412,7 +412,7 @@ int Run(int argc, char** argv) {
     std::printf("done: %llu written, %llu seen, %llu flat, %llu small, %llu data skipped, %llu unreadable\n",
                 (unsigned long long)c.written, (unsigned long long)c.seen, (unsigned long long)c.flat,
                 (unsigned long long)c.small, (unsigned long long)c.skipped_data, (unsigned long long)c.failed);
-    std::printf("patches: %llu applied, %llu did not apply, %llu without a .core (not read)\n",
+    std::printf("patches: %llu applied, %llu did not apply, %llu for add-on lumps (not read)\n",
                 (unsigned long long)c.patched, (unsigned long long)c.patch_failed, (unsigned long long)c.patch_only);
     return 0;
 }
