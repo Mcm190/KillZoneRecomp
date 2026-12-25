@@ -115,6 +115,8 @@ WEB_TEXTS = {
         'online_saves': 'Dos botones de jugar, dos partidas guardadas',
         'online_saves_help': 'JUGAR (abajo) abre la campaña con tu partida de siempre. JUGAR EN LA SALA abre el multijugador con una partida guardada aparte: el juego arranca en el menú principal sin tu progreso de campaña. Es normal: tu partida de la campaña no se borró ni se tocó, la vas a ver de nuevo con JUGAR. En multijugador el rango, las armas y los desafíos vienen todos desbloqueados. El perfil nuevo toma el idioma de Avanzado → Juego → Idioma del juego. En multijugador el juego se ve a resolución completa: DLSS / FSR siguen activos como anti-aliasing, pero los modos que bajan la resolución (Calidad, Equilibrado, Rendimiento) son solo para la campaña por ahora.',
         'bench_session_numbers': 'Números de la última partida',
+        'reshade_guide': 'Guía de ReShade', 'reshade_guide_button': 'Leer la guía (inglés)',
+        'reshade_guide_help': 'Ajustes seguros, efectos de profundidad, por qué apagar la generación de frames y cómo desactivarlo.',
         'more': 'Ver más', 'less': 'Ver menos', 'cancel': 'Cancelar', 'ok': 'Aceptar', 'yes': 'Sí',
         'open_logs_q': 'Abrir logs', 'close': 'Cerrar', 'game_status': 'Estado',
         'home_sub': 'Port nativo para Windows', 'quick_links': 'Accesos rápidos',
@@ -175,7 +177,7 @@ WEB_TEXTS = {
                                 'escena más grande daba fallos de luz). Ultra rendimiento baja más (720p en 4K). El '
                                 'HUD y los menús quedan nítidos en todos los modos.',
         'frame_gen_help': 'Agrega un frame inventado entre cada par de frames reales: casi el doble de FPS en '
-                          'pantalla, un poco más de retraso. Ideal desde 60 FPS reales. DLSS necesita una '
+                          'pantalla, un poco más de retraso. Ideal desde 60 FPS reales; por debajo de 40 responde lento. DLSS necesita una '
                           'GeForce RTX 40 o 50. El límite de FPS cuenta los frames que se ven, los inventados '
                           'incluidos: con 2x, un límite de 60 hace que el juego corra a 30. Funciona junto con '
                           'la salida HDR.',
@@ -326,6 +328,8 @@ WEB_TEXTS = {
         'online_saves': 'Two play buttons, two saves',
         'online_saves_help': 'PLAY (at the bottom) opens the campaign with your usual save. PLAY IN THE ROOM opens multiplayer with a save of its own: the game starts at the main menu without your campaign progress. That is expected: your campaign save was not deleted or touched, PLAY shows it again. In multiplayer the rank, weapons and challenges are all unlocked. The new profile takes the language from Advanced → Game → Game language. In multiplayer the game renders at full resolution: DLSS / FSR stay on as anti-aliasing, but the modes that lower the resolution (Quality, Balanced, Performance) are campaign-only for now.',
         'bench_session_numbers': 'Last session numbers',
+        'reshade_guide': 'ReShade guide', 'reshade_guide_button': 'Read the guide',
+        'reshade_guide_help': 'Safe starting values, what to expect from depth effects, why to turn frame generation off with it, and how to switch it off.',
         'more': 'More', 'less': 'Less', 'cancel': 'Cancel', 'ok': 'OK', 'yes': 'Yes',
         'open_logs_q': 'Open logs', 'close': 'Close', 'game_status': 'Status',
         'home_sub': 'Native Windows port', 'quick_links': 'Shortcuts',
@@ -384,7 +388,8 @@ WEB_TEXTS = {
                                 'glitches). Ultra performance goes lower (720p at 4K). HUD and menus stay sharp in '
                                 'every mode.',
         'frame_gen_help': 'Adds a made-up frame between each pair of real ones: about twice the FPS on screen, '
-                          'a little more input delay. Best from 60 real FPS up. DLSS needs a GeForce RTX 40 or 50. '
+                          'a little more input delay. Best from 60 real FPS (AMD\'s advice); under 40 the game answers '
+                          'slowly (Intel\'s floor). DLSS needs a GeForce RTX 40 or 50. '
                           'The FPS limit counts the frames you see, made-up ones included: with 2x, a limit of 60 '
                           'makes the game run at 30. Works together with HDR output.',
         'frame_gen_multiplier': 'Frames generated',
@@ -558,6 +563,10 @@ def available():
         UNAVAILABLE_REASON = f'pywebview chose the renderer "{renderer or "none"}", not Edge WebView2 [{_windows_details()}]'
         return False
     return True
+
+
+# docs/RESHADE.md (STUNNING-PLAN.md section 5): links only, no effect files. Works once the doc is on GitHub main.
+RESHADE_GUIDE_URL = 'https://github.com/buser2/killzone-shadowfall-owl/blob/main/docs/RESHADE.md'
 
 
 class Api:
@@ -841,6 +850,8 @@ class Api:
                  'help': t('reshade_help') + ' ' + t('reshade_found' if any(
                      (c.PORT_DIR / 'bin' / n).is_file() for n in ('ReShade.ini', 'ReShade64.dll', 'dxgi.dll'))
                      else 'reshade_missing')},
+                {'type': 'button', 'label': t('reshade_guide'), 'id': 'reshade_guide', 'button': t('reshade_guide_button'),
+                 'icon': 'info', 'help': t('reshade_guide_help')},
                 # RecompLauncher has its own shortcuts; this one would start OWL without it.
                 *([] if c.RECOMPLAUNCHER else [
                     {'type': 'button', 'label': t('shortcut'), 'help': t('shortcut_help'),
@@ -968,7 +979,7 @@ class Api:
                 'warmup': kzsf_health.warmup_note(c),
                 'online': self.online_info(), 'health': self._health, 'shader': self._shader_view(),
                 'paths': self.paths_view(), 'recommend': self._recommend(), 'look_env': look_env(),
-                'last_session': kzsf_session.summary(c), 'fps': self._fps_view()}
+                'last_session': kzsf_session.summary(c), 'fps': self._fps_view(), 'bench_offer': self._bench_offer()}
 
     def _recommend(self):
         """What Auto would pick for this PC (kzsf_launcher.auto_preset: the card's name and video memory, or the
@@ -1432,11 +1443,13 @@ class Api:
         view = kzsf_bench.view(self._core)
         view['running'] = self._bench_thread is not None and self._bench_thread.is_alive()
         view['plan'] = self.bench_plan()
+        view['can_undo'] = kzsf_undo.has_copy(self._core, 'bench')
         return view
 
     def bench_plan(self):
         """What a run would try: {'setups': [labels], 'skipped': [lines], 'minutes'}."""
-        setups, skipped = kzsf_bench.setups(self._core, self._card(), self._settings, self._bench_mb())
+        setups, skipped = kzsf_bench.setups(self._core, self._card(), self._settings, self._bench_mb(),
+                                            hz=kzsf_fps.refresh_hz(self._core))
         return {'setups': [kzsf_bench.tr(self._core, 'setup_' + s['id']) for s in setups], 'skipped': skipped,
                 'minutes': kzsf_bench.minutes(len(setups))}
 
@@ -1449,7 +1462,8 @@ class Api:
             return {'error': 'The benchmark run is not available in this version yet.'}
         if self._process is not None or (self._bench_thread is not None and self._bench_thread.is_alive()):
             return {'error': kzsf_rollback.tr(c, 'busy_game')}
-        setups, skipped = kzsf_bench.setups(c, self._card(), self._settings, self._bench_mb())
+        setups, skipped = kzsf_bench.setups(c, self._card(), self._settings, self._bench_mb(),
+                                            hz=kzsf_fps.refresh_hz(c))
         self._bench_stop = threading.Event()
         driver = kzsf_bench.GameDriver(c, self._bench_stop)
 
@@ -1482,6 +1496,12 @@ class Api:
         apply = last[0].get('apply') if last else None
         if not apply:
             return {'error': kzsf_bench.tr(c, 'pick_none')}
+        if self._process is not None:
+            return {'error': c.tr('busy_running')}
+        # Both files as they are now (a first start may have neither yet), then the copy "Undo" puts back.
+        c.save_launcher(self._settings)
+        c.save_graphics(dict(self._graphics))
+        undo = kzsf_undo.keep_before(c, 'bench')
         self._settings.update(apply.get('settings') or {})
         self._settings['graphics_preset'] = 'custom'
         c.save_launcher(self._settings)
@@ -1489,8 +1509,43 @@ class Api:
         if graphics:
             self._graphics.update(graphics)
             c.save_graphics(graphics)
-        return {'values': self._values(), 'pages': self._pages(), 'fps': self._fps_view(),
-                'text': kzsf_bench.tr(c, 'applied')}
+        return {'values': self._values(), 'pages': self._pages(), 'fps': self._fps_view(), 'undo': undo,
+                'text': kzsf_bench.tr(c, 'applied' if undo else 'applied_plain')}
+
+    def bench_undo(self):
+        """Puts back the options from before "Apply recommended settings" (kzsf_undo undo/bench)."""
+        c = self._core
+        if self._process is not None:
+            return {'error': c.tr('busy_running')}
+        if not kzsf_undo.has_copy(c, 'bench'):
+            return {'error': kzsf_bench.tr(c, 'undo_none')}
+        done = kzsf_undo.restore(c, 'bench')
+        if done:
+            kzsf_undo.drop(c, 'bench')
+        self._settings = c.load_launcher()
+        self._graphics = c.load_graphics()
+        return {'state': self.get_state(), 'ok': done,
+                'text': kzsf_bench.tr(c, 'undone' if done else 'undo_failed')}
+
+    def _bench_offer(self):
+        """The first-run question "Run a quick benchmark?": only where a run is possible (KZSF_BENCH for now),
+        with the game ready, never asked twice, and never after a run. It only asks: nothing starts on its own."""
+        c = self._core
+        if not os.environ.get('KZSF_BENCH') or self._settings.get('bench_offered') or kzsf_bench.history(c):
+            return None
+        ok, _, _ = c.check_game(self._settings['game_dir'], self._settings['update_dir'])
+        if not ok:
+            return None
+        plan = self.bench_plan()
+        return {'title': kzsf_bench.tr(c, 'offer_title'), 'later': kzsf_bench.tr(c, 'offer_later'),
+                'text': kzsf_bench.tr(c, 'offer_text', n=len(plan['setups']), minutes=plan['minutes']),
+                'no': kzsf_bench.tr(c, 'offer_no'), 'yes': kzsf_bench.tr(c, 'offer_yes')}
+
+    def bench_offer_answer(self, run=False):
+        """The first-run question was answered (either way): it is not asked again."""
+        self._settings['bench_offered'] = True
+        self._core.save_launcher(self._settings)
+        return {'ok': True, 'run': bool(run)}
 
     def bench_export(self, index=0):
         c = self._core
@@ -1517,7 +1572,8 @@ class Api:
     def open_url(self, name):
         c = self._core
         url = {'donate': c.DONATE_URL, 'radmin': 'https://www.radmin-vpn.com/', 'issues': c.kzsf_report.ISSUES_URL,
-               'notes': (self._update or {}).get('page'), 'trophy_key': c.kzsf_trophy.KEY_HELP_URL}.get(name)
+               'notes': (self._update or {}).get('page'), 'trophy_key': c.kzsf_trophy.KEY_HELP_URL,
+               'reshade_guide': RESHADE_GUIDE_URL}.get(name)
         if url:
             webbrowser.open(url)
 

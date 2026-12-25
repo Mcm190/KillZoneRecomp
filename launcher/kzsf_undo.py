@@ -21,7 +21,8 @@ SHOWN = 6  # changed options listed in the question
 KEPT_INI = {'menu_tab', 'show_fps', 'upscaling_from_menu', 'restart_unconfirmed'}
 KEPT_INI_PREFIXES = ('overlay_', 'cheat_')
 KEPT_LAUNCHER = {'language', 'launcher_theme', 'launcher_gpu', 'launcher_gpu_off_pending', 'check_updates',
-                 'online_nickname', 'health_seen', 'shader_share', 'launcher_browser', 'launcher_quick_closes'}
+                 'online_nickname', 'health_seen', 'shader_share', 'launcher_browser', 'launcher_quick_closes',
+                 'bench_offered'}
 # Written by the game from what the launcher passed it (environment): launcher.json says the same.
 DERIVED_INI = {'upscaler', 'frame_gen', 'frame_gen_multiplier', 'output_res', 'live_resolution', 'jitter'}
 # settings.ini keys a copy from an earlier version lacks: what their absence means.
@@ -215,11 +216,32 @@ def offer(core, code, run_dir):
     return '\n\n'.join(text for text in (tr(core, 'ended', code=code), hint, ask) if text)
 
 
-def restore(core):
-    """Puts the good copy back; the KEPT keys stay as they are now, and a game or update folder that
-    no longer exists does not come back. True when done. Reload the settings afterwards."""
+def keep_before(core, name):
+    """A copy of the options as they are now in undo/<name>, before a change the player can take back with
+    restore(core, name) (the benchmark's "Apply recommended settings": name 'bench'). True when kept."""
+    try:
+        _copy(core.USER_DIR, _folder(core, name))
+    except OSError as error:
+        print(f'Undo: the options before this change could not be kept: {error}', flush=True)
+        return False
+    return True
+
+
+def has_copy(core, name):
+    """True when undo/<name> holds options to put back."""
+    return any((_folder(core, name) / n).is_file() for n in FILES)
+
+
+def drop(core, name):
+    """Forgets undo/<name> (after it was put back)."""
+    shutil.rmtree(_folder(core, name), ignore_errors=True)
+
+
+def restore(core, name='good'):
+    """Puts the good copy (or undo/<name>) back; the KEPT keys stay as they are now, and a game or update
+    folder that no longer exists does not come back. True when done. Reload the settings afterwards."""
     from graphics_options import read_ini, write_keys
-    good = _folder(core, 'good')
+    good = _folder(core, name)
     try:
         old = _read_json(good / 'launcher.json')
         if old is not None:
@@ -239,5 +261,6 @@ def restore(core):
     except OSError as error:
         print(f'Undo: restore failed: {error}', flush=True)
         return False
-    print('Undo: restored the options of the last start that worked', flush=True)
+    print('Undo: restored the options of the last start that worked' if name == 'good'
+          else f'Undo: restored the options kept before the change ({name})', flush=True)
     return True

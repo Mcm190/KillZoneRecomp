@@ -554,3 +554,4 @@ input.text:focus-visible { border-color: var(--accent); }
 .bench-skipped { margin: 4px 0 0 18px; font-size: 13px; }
 .modal:has(.bench-page) { max-width: 860px; width: min(860px, 92vw); }
 .modal:has(.bench-page) .buttons { flex-wrap: wrap; }
+.fps-explain .fps-warn { margin-top: 4px; color: var(--warn, #e0a030); font-weight: 600; }

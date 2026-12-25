@@ -107,6 +107,19 @@ class SetupTests(Base):
         self.assertIn('With frame generation: needs 10 GB', skipped[-1])
 
 
+class SixtyHzTests(Base):
+    def test_no_frame_generation_on_60_hz(self):
+        found, skipped = kb.setups(core, RTX4060, core.load_launcher(), mb=8188, hz=60)
+        self.assertEqual([s['id'] for s in found], ['recommended', 'lighter'])
+        self.assertIn('60 Hz screen', skipped[-1])
+        found, _ = kb.setups(core, RTX4060, core.load_launcher(), mb=8188, hz=144)
+        self.assertEqual(len(found), 3)
+
+    def test_frame_generation_needs_a_40_base(self):
+        fg = result('framegen', 45, 38, settings={'frame_gen': 'dlss', 'frame_gen_multiplier': '2', 'base_fps': '0'})
+        pick = kb.choose(core, [result('recommended', 40, 30), result('lighter', 50, 36), fg], 144)
+        self.assertEqual(pick['id'], 'lighter')
+
 class MeasureTests(unittest.TestCase):
     def test_numbers_of_a_window(self):
         lines = [pacing(16.67, 16.9), 'GPU busy: 4.19 ms per frame (39% of 5.1 s, 479 frames, 990 submissions)',
@@ -369,6 +382,81 @@ class PageTests(Base):
         self.assertEqual(r['values']['upscale_quality'], 'quality')
         self.assertEqual(json.loads(core.LAUNCHER_FILE.read_text(encoding='utf-8'))['graphics_preset'], 'custom')
         self.assertEqual(read_ini(core.SETTINGS_FILE)['render_resolution'], 'native')
+
+    def test_apply_then_undo(self):
+        write_keys(core.SETTINGS_FILE, {'render_resolution': '720p'})
+        core.write_launcher_file({'language': 'en', 'res_method': 'dlss', 'upscale_quality': 'performance', 'fov': 110,
+                                   'graphics_preset': 'high'})
+        HistoryTests.entry(self)
+        api = kzsf_web.Api(core)
+        self.assertFalse(api.bench_view()['can_undo'])
+        self.assertIn('error', api.bench_undo())  # nothing to undo yet
+        r = api.bench_apply()
+        self.assertTrue(r['undo'])
+        self.assertIn('Undo', r['text'])
+        self.assertEqual(read_ini(core.SETTINGS_FILE)['render_resolution'], 'native')
+        view = api.bench_view()
+        self.assertTrue(view['can_undo'])
+        self.assertEqual(view['texts']['apply'], 'Apply recommended settings')
+        api.bench_offer_answer(False)  # a launcher-only key (kzsf_undo.KEPT_LAUNCHER) stays as it is now
+        r = api.bench_undo()
+        self.assertTrue(r['ok'])
+        saved = json.loads(core.LAUNCHER_FILE.read_text(encoding='utf-8'))
+        self.assertEqual(saved['upscale_quality'], 'performance')
+        self.assertEqual(saved.get('graphics_preset'), 'high')
+        self.assertTrue(saved['bench_offered'])
+        self.assertEqual(read_ini(core.SETTINGS_FILE)['render_resolution'], '720p')
+        self.assertEqual(r['state']['values']['upscale_quality'], 'performance')
+        self.assertFalse(api.bench_view()['can_undo'])
+        self.assertEqual(r['text'], 'Your settings from before are back.')
+
+    def test_apply_and_undo_wait_for_the_game(self):
+        HistoryTests.entry(self)
+        api = kzsf_web.Api(core)
+        api._process = mock.Mock()
+        self.assertEqual(api.bench_apply(), {'error': 'Close the game first.'})
+        self.assertEqual(self.json_before, core.LAUNCHER_FILE.read_bytes())
+
+    def test_first_run_offer(self):
+        ready = mock.patch.object(core, 'check_game', lambda *a: (True, '', False))
+        with ready:
+            api = kzsf_web.Api(core)
+            self.assertIsNone(api.get_state()['bench_offer'])  # gated: no run, no question
+            os.environ['KZSF_BENCH'] = '1'
+            offer = api.get_state()['bench_offer']
+            self.assertEqual(offer['title'], 'Run a quick benchmark?')
+            self.assertIn('3 setups', offer['text'])
+            self.assertEqual((offer['no'], offer['yes']), ('Not now', 'Run the benchmark'))
+            self.assertEqual(api.bench_offer_answer(False), {'ok': True, 'run': False})
+            self.assertIsNone(api._bench_thread)  # answering never starts a run
+            self.assertIsNone(api.get_state()['bench_offer'])  # never asked twice
+            self.assertTrue(kzsf_web.Api(core).get_state()['bench_offer'] is None)
+        with mock.patch.object(core, 'check_game', lambda *a: (False, 'no game', False)):
+            core.write_launcher_file({'language': 'en'})
+            self.assertIsNone(kzsf_web.Api(core).get_state()['bench_offer'])  # no game folder yet
+        with ready:
+            HistoryTests.entry(self)
+            self.assertIsNone(kzsf_web.Api(core).get_state()['bench_offer'])  # already ran once
+
+    def test_offer_and_undo_in_the_page(self):
+        bench_js = (ROOT / 'launcher' / 'web' / 'bench.js').read_text(encoding='utf-8')
+        self.assertIn('async function owlBenchOffer', bench_js)
+        self.assertIn("case 'undo':", bench_js)
+        self.assertIn("if (S.bench_offer) owlBenchOffer();",
+                      (ROOT / 'launcher' / 'web' / 'app.js').read_text(encoding='utf-8'))
+        self.assertIn('function owlBenchOffer', kzsf_web.page_html())
+
+    def test_export_button_writes_a_scrubbed_text_file(self):
+        HistoryTests.entry(self)
+        api = kzsf_web.Api(core)
+        with mock.patch.object(core, 'open_folder') as opened:
+            r = api.bench_export(0)
+        self.assertTrue(r['text'].startswith('Saved: '))
+        opened.assert_called_once()
+        name = r['text'][len('Saved: '):]
+        text = (opened.call_args[0][0] / name).read_text(encoding='utf-8')
+        self.assertIn('RTX 4060', text)
+        self.assertNotIn(str(self.root), text)
 
     def test_launcher_start_removes_a_left_sandbox(self):
         (kb.sandbox(core) / 'ps4').mkdir(parents=True)

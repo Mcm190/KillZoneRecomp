@@ -27,6 +27,10 @@ BASE_DEFAULT = 'limit'
 KEYS = {'base_fps', 'fps_limit', 'frame_gen', 'frame_gen_multiplier', 'render_resolution', 'graphics_preset'}
 # Shown limits the game paces on the display's vblank at the launcher's 30 / 60 (kzsf_launcher.EXPERIMENTAL_FPS).
 VBLANK_PACED = ('30', '60')
+# Frame generation and the game's own frame rate (owl-tools/research/OLDER-GPU-UPSCALE-FG.md 2.1): AMD advises 60
+# before frame generation, Intel 40 at the least. Input delay follows the game's rate, not the frames shown.
+FG_ADVISED = 60
+FG_FLOOR = 40
 REFRESH_LINE = re.compile(r'vblank follows the display refresh rate, (\d+) Hz')
 
 TEXTS = {
@@ -39,8 +43,9 @@ TEXTS = {
         'base_fps_match': 'Match my monitor',
         'base_fps_unlimited': 'Unlimited',
         'base_fps_help': 'The frame rate the game itself runs at. With frame generation on, you see two, three '
-                         'or four times as many frames, so OWL sets the limit for you. A steady lower base (35 or '
-                         '40) often feels smoother than a base that jumps around. "Match my monitor" fills your screen: its refresh '
+                         'or four times as many frames, so OWL sets the limit for you. A steady lower base (40 or '
+                         '45) often feels smoother than a base that jumps around. 60 is best for frame generation; under 40 the game '
+                         'answers slowly. "Match my monitor" fills your screen: its refresh '
                          'rate divided by the frames generated (144 Hz with 2x: the game at up to 72).',
         'base_fps_display_note': 'Base frame rate (Graphics → Frame generation) sets the limit now. This list '
                                  'counts again when Base frame rate is "Follow the frame rate limit".',
@@ -57,6 +62,14 @@ TEXTS = {
         'fps_unlimited': 'No limit: the game runs as fast as your PC allows.',
         'fps_over_screen': ' Your screen cannot show more than {hz}.',
         'fps_refresh': 'Your screen shows up to {hz} frames per second; frames above that are not seen.',
+        'fps_low_base': 'Under 40 FPS for the game itself: the picture looks smooth, but the game answers slowly '
+                        '(input delay follows the game\'s own frame rate, not the frames you see). AMD advises 60, '
+                        'Intel 40 at the least: pick a lighter setup, or turn frame generation off.',
+        'fps_60hz': 'On a 60 Hz screen without G-Sync / FreeSync, frame generation means the game runs at 30: you are '
+                    'usually better off without it.',
+        'fps_vrr': 'Smoothest with a G-Sync / FreeSync (VRR) screen: turn VRR on and keep the frames you see under the '
+                   'refresh rate ("Match my monitor" does that). VSync on when the frame rate is steady, off when it '
+                   'jumps around.',
     },
 }
 
@@ -200,9 +213,59 @@ def fixed_note(lang, settings, graphics, fg_max=2):
     return tr(lang, 'fps_fixed', k=k, why=why)
 
 
+def warning(lang, settings, graphics, hz):
+    """The warning under frame generation, or None: a 60 Hz screen (the game at 30), or a game frame rate under
+    FG_FLOOR that the options ask for."""
+    p = plan(settings, graphics, hz)
+    if p['k'] == 1:
+        return None
+    if hz and hz <= 61:
+        return tr(lang, 'fps_60hz')
+    if p['game'] and p['game'] < FG_FLOOR:
+        return tr(lang, 'fps_low_base')
+    return None
+
+
 def view(core, settings, graphics, fg_max=2):
-    """What the pages show: the sentence, the frame generation note and the screen line (None when unknown)."""
+    """What the pages show: the sentence, the frame generation note, warning and VRR advice, and the screen line
+    (None when not shown)."""
     hz = refresh_hz(core)
+    fg = shown_per_game_frame(settings, graphics) > 1
     return {'text': sentence(core.LANG, settings, graphics, hz), 'hz': hz,
             'note': fixed_note(core.LANG, settings, graphics, fg_max),
+            'warn': warning(core.LANG, settings, graphics, hz),
+            'vrr': tr(core.LANG, 'fps_vrr') if fg and not (hz and hz <= 61) else None,
             'refresh': tr(core.LANG, 'fps_refresh', hz=hz) if hz else None}
+
+
+METHOD_NAMES = {'upscale': 'FSR 3.1', 'fsr4': 'FSR 4', 'dlss': 'DLSS', 'xess': 'XeSS'}
+LATENCY = {'0': 'off', '1': 'Reflex on', '2': 'Reflex on + boost'}
+
+
+def start_line(settings, graphics, hz):
+    """One game.log line the launcher writes before the game starts (OLDER-GPU-UPSCALE-FG.md item 7): what it asked
+    for. The game's own lines (Upscaler:, Frame generation:, Reflex:, Swapchain:) say what it then got."""
+    render = graphics.get('render_resolution', 'native')
+    quality = settings.get('upscale_quality', 'native')
+    k = shown_per_game_frame(settings, graphics)
+    method = METHOD_NAMES.get(settings.get('res_method'), str(settings.get('res_method')))
+    if render == '720p':
+        upscaler = 'none (the game\'s 720p)'
+    elif render == 'native' and quality == 'native' and k == 1:
+        upscaler = 'none (native 1080p)'
+    else:
+        upscaler = f'{method} {quality}' + ('' if render == 'native' else f' to {render}')
+    fg = 'off' if k == 1 else f"{settings.get('frame_gen', '').upper().replace('FSR3', 'FSR 3.1')} {k}x"
+    value = shown_limit(settings, graphics)
+    source = 'Display limit' if value is None else f'base {base_fps(settings)}'
+    value = graphics.get('fps_limit', '60') if value is None else value
+    p = plan(settings, graphics, hz)
+    shown = 'unlimited' if not p['shown'] else str(p['shown'])
+    game = 'unlimited' if not p['game'] else str(p['game'])
+    latency = LATENCY.get(str(graphics.get('reflex', '0')), 'off')
+    if str(graphics.get('anti_lag', '0')) == '1':
+        latency = 'Anti-Lag 2 on' if latency == 'off' else latency + ', Anti-Lag 2 on'
+    vsync = 'on' if str(graphics.get('vsync', '1')) == '1' else 'off'
+    return (f'Launcher: start settings: upscaler {upscaler}; frame generation {fg}; shown limit {shown} '
+            f'({source}, value {value}); game frame rate {game}; vsync {vsync}, present mode '
+            f'{graphics.get("present_mode", "auto")}; latency {latency}; screen {hz or "unknown"} Hz')

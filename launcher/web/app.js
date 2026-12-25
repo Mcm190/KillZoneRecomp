@@ -321,7 +321,8 @@ function fpsExplain() {
   const f = S.fps;
   if (!f) return null;
   return h('div.row-help.fps-explain', { role: 'note' }, h('div.fps-text', f.text),
-    f.note ? h('div.fps-screen', f.note) : null, f.refresh ? h('div.fps-screen', f.refresh) : null);
+    f.warn ? h('div.fps-warn', f.warn) : null, f.note ? h('div.fps-screen', f.note) : null,
+    f.vrr ? h('div.fps-screen', f.vrr) : null, f.refresh ? h('div.fps-screen', f.refresh) : null);
 }
 
 function card(section) {
@@ -1089,6 +1090,8 @@ async function action(id) {
       return renderPage();
     case 'check_updates_now':
       return api().check_updates(false);
+    case 'reshade_guide':
+      return api().open_url('reshade_guide');  // docs/RESHADE.md
     case 'open_bin':
       return api().open_bin();
     case 'create_shortcut': {
@@ -1212,6 +1215,7 @@ async function start() {
   document.documentElement.lang = S.lang;
   render();
   api().ready();
+  if (S.bench_offer) owlBenchOffer();  // web/bench.js
 }
 
 if (window.KZ_PREVIEW) start();
