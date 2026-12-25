@@ -8,6 +8,10 @@ uintptr_t runtime_lookup(const RuntimeExport *table,size_t n,const char *name) {
     for (size_t i=0;i<n;++i) if (!strcmp(table[i].name,name)) return (uintptr_t)table[i].function;
     return 0;
 }
+/* OWL 1.4 menu pages and Botzone autostart (src/runtime_owl_menu.c): nothing redirected here. */
+int runtime_owl_menu_redirect(const char *guest, char *host, size_t size) { (void)guest; (void)host; (void)size; return 0; }
+void runtime_owl_menu_opened(const char *guest) { (void)guest; }
+void runtime_botzone_auto_level(const char *guest) { (void)guest; }
 int main(void) {
     char root[]="out/gow3-mod-files-XXXXXX";
     assert(mkdtemp(root));
