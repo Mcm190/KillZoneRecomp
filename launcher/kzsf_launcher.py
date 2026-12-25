@@ -30,6 +30,7 @@ import time
 import kzsf_dlc
 import kzsf_fps
 import kzsf_fsr4
+import kzsf_genpad
 import kzsf_health
 import kzsf_paths
 import kzsf_previous
@@ -1905,6 +1906,8 @@ def game_env(settings, graphics, needs_update):
         'GOW3_KEY_MAP': map_spec(settings['key_map'], 0),
         'GOW3_PAD_MAP': map_spec(settings['pad_map'], 1),
         'PYTHONIOENCODING': 'utf-8',
+        # Pads SDL has no mapping for, set up by the player (kzsf_genpad.py): SDL reads this file at start.
+        **({'SDL_GAMECONTROLLERCONFIG_FILE': pad_file} if (pad_file := kzsf_genpad.sdl_config_file(sys.modules[__name__])) else {}),
         'KZSF_OWL_VERSION': OWL_VERSION,   # run.py writes it at the top of game.log
         # Sensitivity, fast turns, invert Y, FOV, dead zone, controller speaker and the quick
         # menu: the game reads them from gow3.ini (SHARED_SETTINGS), live.

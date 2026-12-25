@@ -271,6 +271,11 @@ class Templates(unittest.TestCase):
         for word in sorted(words):
             self.assertIn(word, shipped, word)
 
+    def test_shipped_files_are_what_the_code_makes(self):
+        for name, kind in st.TEMPLATES.items():
+            shipped = (ROOT / 'docs' / 'steam-input' / name).read_text(encoding='utf-8')
+            self.assertEqual(shipped, st.template_text(kind), name)
+
     def test_install_and_write(self):
         tmp = Path(tempfile.mkdtemp(prefix='owlsteam-'))
         self.addCleanup(shutil.rmtree, tmp, True)

@@ -140,6 +140,26 @@ static void play_swipe(PadData *d) {
     ++d->touch_count;
 }
 
+/* A controller SDL has no mapping for (a generic DirectInput pad, a console-pad adapter) is not a gamepad to the
+ * game: named once in the log, with the numbers the launcher's "Set up a controller" page matches it by. */
+static void report_unmapped(void) {
+    static char seen[8][40]; static int seen_count;
+    int count=0;
+    SDL_JoystickID *ids=SDL_GetJoysticks(&count);
+    for (int i=0;i<count;++i) {
+        if (SDL_IsGamepad(ids[i])) continue;
+        char guid[40]="";
+        SDL_GUIDToString(SDL_GetJoystickGUIDForID(ids[i]),guid,sizeof(guid));
+        int known=0;
+        for (int k=0;k<seen_count;++k) known|=!strcmp(seen[k],guid);
+        if (known || seen_count==8) continue;
+        snprintf(seen[seen_count++],sizeof(seen[0]),"%s",guid);
+        const char *name=SDL_GetJoystickNameForID(ids[i]);
+        printf("Runtime: pad not recognised: name=%s vid=%04x pid=%04x guid=%s (set it up in the launcher: Controller > Set up a controller)\n",
+               name ? name : "unknown",SDL_GetJoystickVendorForID(ids[i]),SDL_GetJoystickProductForID(ids[i]),guid);
+    }
+    SDL_free(ids);
+}
 /* Opens the first gamepad SDL knows about; called under lock. */
 static SDL_Gamepad *current_gamepad(void) {
     if (!sdl_ready) sdl_ready = SDL_WasInit(SDL_INIT_GAMEPAD) ? 1 : SDL_InitSubSystem(SDL_INIT_GAMEPAD) ? 1 : -1;
@@ -153,6 +173,7 @@ static SDL_Gamepad *current_gamepad(void) {
             if (gamepad) { ++connected_count; printf("Runtime: gamepad connected: %s\n",SDL_GetGamepadName(gamepad)); }
         }
         SDL_free(ids);
+        if (!gamepad) report_unmapped();
     }
     return gamepad;
 }
@@ -1508,4 +1529,104 @@ int runtime_pad_describe(void) {
     }
     if (ready) SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
     return g!=NULL;
+}
+
+/* probe --gamepad-learn: the launcher's "Set up a controller" page asks SDL itself what a pad's controls are called
+ * (its raw button / axis / hat numbers are what a mapping needs; a browser numbers them differently). One JSON object per
+ * line on `out`: {"event":"pad",...} when a joystick shows up, then "button", "hat" and "axis" when a control is
+ * pressed (an axis only after it moved half its range away from where it rested), {"event":"gone",...}. */
+enum { LEARN_PADS=8, LEARN_AXES=32 };
+typedef struct { SDL_JoystickID id; SDL_Joystick *js; int axes; int16_t rest[LEARN_AXES]; uint8_t out[LEARN_AXES]; } LearnPad;
+static LearnPad learn_pads[LEARN_PADS];
+static void learn_json_string(FILE *out, const char *text) {
+    fputc('"',out);
+    for (const unsigned char *c=(const unsigned char *)(text ? text : "");*c;++c) {
+        if (*c=='"' || *c=='\\') fprintf(out,"\\%c",*c);
+        else if (*c<0x20) fputc(' ',out);
+        else fputc(*c,out);
+    }
+    fputc('"',out);
+}
+static LearnPad *learn_find(SDL_JoystickID id) {
+    for (int i=0;i<LEARN_PADS;++i) if (learn_pads[i].js && learn_pads[i].id==id) return &learn_pads[i];
+    return NULL;
+}
+static void learn_added(FILE *out, SDL_JoystickID id) {
+    if (learn_find(id)) return;
+    LearnPad *p=NULL;
+    for (int i=0;i<LEARN_PADS && !p;++i) if (!learn_pads[i].js) p=&learn_pads[i];
+    SDL_Joystick *js=p ? SDL_OpenJoystick(id) : NULL;
+    if (!js) return;
+    memset(p,0,sizeof(*p));
+    p->id=id; p->js=js;
+    p->axes=SDL_GetNumJoystickAxes(js);
+    if (p->axes>LEARN_AXES) p->axes=LEARN_AXES;
+    for (int a=0;a<p->axes;++a) p->rest[a]=SDL_GetJoystickAxis(js,a);
+    char guid[40]="";
+    SDL_GUIDToString(SDL_GetJoystickGUID(js),guid,sizeof(guid));
+    fprintf(out,"{\"event\":\"pad\",\"id\":%u,\"name\":",(unsigned)id);
+    learn_json_string(out,SDL_GetJoystickName(js));
+    fprintf(out,",\"guid\":\"%s\",\"vid\":%u,\"pid\":%u,\"axes\":%d,\"buttons\":%d,\"hats\":%d,\"mapped\":%s}\n",guid,
+            SDL_GetJoystickVendor(js),SDL_GetJoystickProduct(js),SDL_GetNumJoystickAxes(js),SDL_GetNumJoystickButtons(js),
+            SDL_GetNumJoystickHats(js),SDL_IsGamepad(id) ? "true" : "false");
+}
+/* Handles one SDL event; 1 when it was a joystick event of interest. */
+static int learn_event(FILE *out, const SDL_Event *e) {
+    switch (e->type) {
+    case SDL_EVENT_JOYSTICK_ADDED: learn_added(out,e->jdevice.which); return 1;
+    case SDL_EVENT_JOYSTICK_REMOVED: {
+        LearnPad *p=learn_find(e->jdevice.which);
+        if (p) { SDL_CloseJoystick(p->js); p->js=NULL; }
+        fprintf(out,"{\"event\":\"gone\",\"id\":%u}\n",(unsigned)e->jdevice.which);
+        return 1;
+    }
+    case SDL_EVENT_JOYSTICK_BUTTON_DOWN:
+        fprintf(out,"{\"event\":\"button\",\"id\":%u,\"index\":%d}\n",(unsigned)e->jbutton.which,e->jbutton.button);
+        return 1;
+    case SDL_EVENT_JOYSTICK_HAT_MOTION:
+        if (!e->jhat.value) return 0;
+        fprintf(out,"{\"event\":\"hat\",\"id\":%u,\"index\":%d,\"value\":%d}\n",(unsigned)e->jhat.which,e->jhat.hat,e->jhat.value);
+        return 1;
+    case SDL_EVENT_JOYSTICK_AXIS_MOTION: {
+        LearnPad *p=learn_find(e->jaxis.which);
+        const int a=e->jaxis.axis;
+        if (!p || a>=p->axes) return 0;
+        const int moved=e->jaxis.value-p->rest[a];
+        if (!p->out[a] && (moved>16384 || moved<-16384)) {
+            p->out[a]=1;
+            fprintf(out,"{\"event\":\"axis\",\"id\":%u,\"index\":%d,\"value\":%.3f,\"rest\":%.3f}\n",(unsigned)e->jaxis.which,a,
+                    e->jaxis.value/32767.0,p->rest[a]/32767.0);
+            return 1;
+        }
+        if (p->out[a] && moved<8192 && moved>-8192) p->out[a]=0;   /* back near rest: the next push counts again */
+        return 0;
+    }
+    default: return 0;
+    }
+}
+/* Reads the events waiting (up to wait_ms for the first); returns how many were written. */
+int runtime_pad_learn_step(FILE *out, int wait_ms) {
+    SDL_Event e;
+    int written=0;
+    if (wait_ms>0 ? SDL_WaitEventTimeout(&e,wait_ms) : SDL_PollEvent(&e)) {
+        do written+=learn_event(out,&e); while (SDL_PollEvent(&e));
+    }
+    fflush(out);
+    return written;
+}
+int runtime_pad_learn_start(void) {
+    SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS,"1");   /* no window here: events must come anyway */
+    return SDL_InitSubSystem(SDL_INIT_JOYSTICK | SDL_INIT_EVENTS) ? 1 : 0;
+}
+void runtime_pad_learn_stop(void) {
+    for (int i=0;i<LEARN_PADS;++i) if (learn_pads[i].js) { SDL_CloseJoystick(learn_pads[i].js); learn_pads[i].js=NULL; }
+    SDL_QuitSubSystem(SDL_INIT_JOYSTICK);
+}
+int runtime_pad_learn(void) {
+    if (!runtime_pad_learn_start()) { puts("{\"event\":\"error\",\"text\":\"SDL could not start\"}"); return 1; }
+    /* The launcher stops it; a forgotten one ends by itself after ten minutes. */
+    const uint64_t end=now_us()+600ull*1000000ull;
+    while (now_us()<end) runtime_pad_learn_step(stdout,200);
+    runtime_pad_learn_stop();
+    return 0;
 }

@@ -94,6 +94,7 @@ int main(void) {
     PadData d; memset(&d,0,sizeof(d));
     d.left_x=d.left_y=d.right_x=d.right_y=128;
     record_auto(&d);
+    SDL_Delay(30);                                /* a later time stamp for the next line */
     d.buttons=BTN_TRIANGLE; d.left_x=250;
     record_auto(&d);
     d.timestamp=12345; /* nothing but the input is read */
@@ -109,6 +110,19 @@ int main(void) {
         for (const char *c=p;*c;++c) CHECK((*c>='0' && *c<='9') || *c==' ' || *c=='\r');
     }
     CHECK(lines==2);
+    /* GOW3_PAD_REPLAY: the recording just written plays back in time and ends by itself. */
+    setenv("GOW3_PAD_REPLAY",auto_path,1);
+    replay_armed=1; replay_start=0;
+    PadData played; memset(&played,0,sizeof(played));
+    replay_sample(&played);                       /* time 0: the first line (all buttons "pressed" by the 0xff marker) */
+    CHECK(replay_count==2 && played.left_x==128);
+    SDL_Delay(60);
+    replay_sample(&played);                       /* the last line: triangle, stick at 250 */
+    CHECK(played.buttons==BTN_TRIANGLE && played.left_x==250);
+    SDL_Delay(600);
+    played.buttons=0;
+    replay_sample(&played);                       /* over: the player's own input again */
+    CHECK(replay_armed==2 && played.buttons==0);
     remove(path); remove(auto_path);
     puts("PASS: pad input recording");
     return 0;

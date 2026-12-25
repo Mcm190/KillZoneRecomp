@@ -275,6 +275,12 @@ if (WIN32)
     target_compile_options(pad-record-test PRIVATE -UNDEBUG -Wall -Wextra -Werror)
     target_include_directories(pad-record-test PRIVATE .. ../src)
     target_link_libraries(pad-record-test PRIVATE PkgConfig::SDL3 bcrypt -pthread)
+    # Controller setup for pads SDL has no mapping for (probe --gamepad-learn, ninja -C out/gpu pad-learn-test).
+    add_executable(pad-learn-test EXCLUDE_FROM_ALL ../tests/test_pad_learn.c ../src/compat_win.c)
+    set_target_properties(pad-learn-test PROPERTIES C_STANDARD 11 C_EXTENSIONS OFF)
+    target_compile_options(pad-learn-test PRIVATE -UNDEBUG -Wall -Wextra -Werror)
+    target_include_directories(pad-learn-test PRIVATE .. ../src)
+    target_link_libraries(pad-learn-test PRIVATE PkgConfig::SDL3 bcrypt -pthread)
     add_executable(audio-downmix-test EXCLUDE_FROM_ALL ../tests/test_audio_downmix.c ../src/compat_win.c
         ../src/runtime_audio_spatial.c)
     set_target_properties(audio-downmix-test PROPERTIES C_STANDARD 11 C_EXTENSIONS OFF)

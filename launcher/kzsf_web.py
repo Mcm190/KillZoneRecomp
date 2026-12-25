@@ -28,6 +28,7 @@ import kzsf_paths
 import kzsf_pads
 
 import kzsf_shaders
+import kzsf_genpad
 import kzsf_steam
 import kzsf_support
 import kzsf_rollback
@@ -619,6 +620,7 @@ class Api:
         self._shader_sent = None  # the P lines of the last send, for "I sent it"
         self._shader_sent_rl = False
         self._support = kzsf_support.Session(core)  # Create support file (kzsf_support.py)
+        self._genpad = kzsf_genpad.Session(core)    # Set up a controller SDL has no mapping for (kzsf_genpad.py)
         self._support_busy = False
         self._rollback = None  # going back to OWL 1.2.0 (kzsf_rollback.py): cancel / done / finished
         self._ready_at = None  # when the page drew itself (time.monotonic)
@@ -792,6 +794,9 @@ class Api:
             {'id': 'pad', 'title': t('sub_pad'), 'sections': [
                 {'type': 'pads', 'help': t('controller_help'), 'groups': groups,
                  'options': [list(p) for p in c.PAD_BUTTONS]},
+                {'title': kzsf_genpad.tr(c, 'label'), 'items': [
+                    {'type': 'button', 'label': kzsf_genpad.tr(c, 'label'), 'help': kzsf_genpad.tr(c, 'help'),
+                     'button': kzsf_genpad.tr(c, 'button'), 'id': 'genpad_open', 'icon': 'file'}]},
                 {'title': t('sec_pad_extra'), 'items': [
                     slider('vibration', 'vibration', 0, 100, 5, '%', default=100),
                     slider('pad_dead_zone', 'dead_zone', 0, 30, 1, '%', default=0),
@@ -919,6 +924,7 @@ class Api:
         texts.update(kzsf_trophy_page.texts(self._core))
         texts.update(kzsf_shaders.texts(self._core))
         texts.update(kzsf_support.texts(self._core))
+        texts.update(kzsf_genpad.texts(self._core))
         texts.update(kzsf_rollback.texts(self._core))
         texts.update(WEB_TEXTS.get(self._core.LANG, WEB_TEXTS['en']))
         return texts
@@ -1608,6 +1614,53 @@ class Api:
         except (OSError, subprocess.SubprocessError) as error:
             return {'error': c.tr('shortcut_failed', error=error)}
         return {'text': c.tr('shortcut_done')}
+
+    # -- set up a controller (kzsf_genpad.py, web/genpad.js) ----------------------------------------
+
+    def genpad_state(self):
+        """The pads the game could not use (from the latest logs) and the ones the player already set up."""
+        c = self._core
+        pads = kzsf_genpad.unmapped(c)
+        known = {p['guid'] for p in pads}
+        for line in kzsf_genpad.read_lines(kzsf_genpad.mappings_path(c)):
+            guid = kzsf_genpad.guid_of(line)
+            if guid not in known:
+                pads.append({'guid': guid, 'name': line.split(',')[1] if line.count(',') > 1 else guid, 'saved': True})
+        return {'pads': pads}
+
+    def _genpad_state(self):
+        return {'state': self._genpad.poll()}
+
+    def genpad_start(self, guid=''):
+        c = self._core
+        try:
+            self._genpad.start(str(guid or ''))
+        except (OSError, ValueError) as error:
+            return {'error': kzsf_genpad.tr(c, 'failed', error=str(error))}
+        return self._genpad_state()
+
+    def genpad_poll(self):
+        return self._genpad_state()
+
+    def genpad_skip(self):
+        return {'state': self._genpad.skip()}
+
+    def genpad_back(self):
+        return {'state': self._genpad.back()}
+
+    def genpad_save(self):
+        c = self._core
+        try:
+            return {'text': self._genpad.save()}
+        except (OSError, ValueError) as error:
+            return {'error': kzsf_genpad.tr(c, 'failed', error=str(error))}
+
+    def genpad_forget(self, guid):
+        return {'text': self._genpad.forget(str(guid))}
+
+    def genpad_cancel(self):
+        self._genpad.stop()
+        return {}
 
     def steam_add(self):
         """Add to Steam (kzsf_steam.py): the shortcut and its pictures, in every Steam account."""
@@ -2391,7 +2444,7 @@ def page_html(state=None, shim=''):
     html = (WEB_DIR / 'index.html').read_text(encoding='utf-8')
     style = (WEB_DIR / 'style.css').read_text(encoding='utf-8')
     style2 = (WEB_DIR / 'style2.css').read_text(encoding='utf-8')
-    script = '\n'.join((WEB_DIR / name).read_text(encoding='utf-8') for name in ('layout.js', 'app.js', 'app2.js', 'rollback.js', 'session.js', 'bench.js'))
+    script = '\n'.join((WEB_DIR / name).read_text(encoding='utf-8') for name in ('layout.js', 'app.js', 'app2.js', 'rollback.js', 'session.js', 'bench.js', 'genpad.js'))
     if state is not None:
         script = f'window.KZ_PREVIEW = {json.dumps(state)};\n' + script
     script = kzsf_pads.page_script(WEB_DIR) + script  # the controller pictures (web/pads.js)

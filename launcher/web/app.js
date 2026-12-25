@@ -74,6 +74,7 @@ function previewApi() {
     support_pad: (on) => ({ support: Object.assign({}, s.support.support, { pad: Object.assign({}, s.support.support.pad, { on: !!on }) }) }),
     support_create: () => ({ text: s.texts.sf_done.replace('{name}', s.support.support.name_hint).replace('{where}', s.support.support.where) }),
     support_cancel: () => ({}),
+    genpad_state: () => ({ pads: [] }),
     steam_add: () => ({ text: 'Added to Steam (preview).' }),
     steam_templates: () => ({ text: 'Templates installed (preview).' }),
     health_run: () => { setTimeout(() => window.kz.event('health', s.health), 50); },
@@ -1110,6 +1111,8 @@ async function action(id) {
       if (r && r.error) message(r.error); else if (r) toast(r.text);
       return;
     }
+    case 'genpad_open':
+      return owlGenpad();   // web/genpad.js
     case 'steam_add':
     case 'steam_templates': {
       const r = await api()[id]();
