@@ -421,6 +421,26 @@ class HealthTests(unittest.TestCase):
             self.assertEqual(core.auto_preset((name, 8192))[1], method, name)
             self.assertEqual(core.is_radeon_rdna12(name), method == 'native', name)
 
+    def test_linux_radv_names_of_rdna_1_and_2_stay_native(self):
+        # Linux reports Vulkan's names: RADV names the chip (the Steam Deck is VANGOGH).
+        for name, method in (('AMD Custom GPU 0405 (RADV VANGOGH)', 'native'), ('AMD Custom GPU 0932 (RADV VANGOGH)', 'native'),
+                             ('AMD Radeon Graphics (RADV REMBRANDT)', 'native'), ('AMD Radeon RX 6800 XT (RADV NAVI21)', 'native'),
+                             ('AMD Radeon RX 5700 XT (RADV NAVI10)', 'native'), ('AMD Radeon Graphics (RADV GFX1036)', 'native'),
+                             ('AMD Radeon RX 7900 XTX (RADV NAVI31)', 'upscale'), ('AMD Radeon 780M (RADV GFX1103_R1)', 'upscale'),
+                             ('AMD Radeon RX 9070 XT (RADV GFX1201)', 'fsr4'), ('AMD Custom GPU 0405', 'upscale')):
+            self.assertEqual(core.auto_preset((name, 4096))[1], method, name)
+
+    def test_linux_graphics_card_asks_vulkan_once(self):
+        probe = {'error': '', 'devices': [
+            {'name': 'llvmpipe (LLVM 19, 256 bits)', 'type': 4, 'api': 4210688, 'vram_mb': 32000},
+            {'name': 'AMD Custom GPU 0405 (RADV VANGOGH)', 'type': 1, 'api': 4210688, 'vram_mb': 1024}]}
+        with mock.patch.object(core, 'WINDOWS', False), mock.patch.object(core, '_LINUX_CARD', None), \
+                mock.patch.object(core.kzsf_health, 'run_probe', return_value=probe) as run_probe:
+            self.assertEqual(core.linux_graphics_card(), ('AMD Custom GPU 0405 (RADV VANGOGH)', 1024))
+            self.assertEqual(core.linux_graphics_card(), ('AMD Custom GPU 0405 (RADV VANGOGH)', 1024))
+            self.assertEqual(run_probe.call_count, 1)
+            self.assertEqual(core.auto_preset(core.linux_graphics_card())[1], 'native')
+
     def test_native_auto_keeps_the_memory_preset_and_turns_fsr_off(self):
         settings = {'upscale_quality': 'ultra', 'frame_gen': 'fsr3', 'res_method': 'upscale'}
         values, method = core.apply_preset('auto', settings, ('AMD Radeon RX 6600', 8192))

@@ -1316,15 +1316,35 @@ def graphics_card():
                     continue
     except (OSError, ImportError):
         pass
+    if not WINDOWS and not best[0]:
+        best = linux_graphics_card()
     return best
+
+
+_LINUX_CARD = None
+
+
+def linux_graphics_card():
+    """Linux and the Steam Deck: neither nvidia-smi (on a Radeon) nor the registry answers there, which left
+    Auto on FSR 3.1 for every card (the RDNA 2 device-loss path on a Deck). Vulkan names the card the game
+    picks, asked once per launcher in a process of its own as Check my setup does."""
+    global _LINUX_CARD
+    if _LINUX_CARD is None:
+        device = kzsf_health.game_gpu([d for d in kzsf_health.run_probe(sys.modules[__name__]).get('devices') or []
+                                       if d.get('type') != 4])
+        _LINUX_CARD = (str(device.get('name', '')), int(device.get('vram_mb', 0) or 0)) if device else ('', 0)
+    return _LINUX_CARD
 
 
 def is_radeon_rdna12(name):
     """Radeon RX 5000/6000 (RDNA 1 and 2). Lesca's v0.8.1 still loses the graphics card there
     ("device lost", code 23) with FSR 3.1 upscaling or FSR frame generation (his issues #102, #107, #41,
-    #68, #73, #80), so Auto and Check my setup keep those cards on native rendering."""
+    #68, #73, #80), so Auto and Check my setup keep those cards on native rendering. On Linux the Vulkan
+    name is RADV's: the chip (NAVI1x/2x, VANGOGH = Steam Deck, REMBRANDT, MENDOCINO or GFX101x/103x)."""
     import re
-    return bool(re.search(r'\bRX\s*[56]\d{3}', str(name).upper()))
+    upper = str(name).upper()
+    return bool(re.search(r'\bRX\s*[56]\d{3}', upper) or
+                re.search(r'\bRADV (NAVI[12]\d|VANGOGH|REMBRANDT|RAPHAEL_MENDOCINO|MENDOCINO|GFX10[13]\d)\b', upper))
 
 
 def fsr3_in_use(settings, graphics):
