@@ -48,7 +48,7 @@ static unsigned fnv(const uint32_t *p, size_t n) {
 }
 /* gow3_prompt_art of the keyboard and Xbox icons before the Nintendo/DualSense icons were added
  * (rect, label, drawn, FNV-1a of a 256x128 page; K = key cap of kind 1, M2/M3 = mouse). */
-static const struct { unsigned rect; const char *label; int ok; unsigned hash; } baseline[]={
+static const struct { unsigned rect; const char *label; int ok; unsigned hash; } baseline[] __attribute__((unused))={
     {0,"A",1,0x620c3acbu},
     {0,"B",1,0x9e19603au},
     {0,"X",1,0x3af8e381u},
