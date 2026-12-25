@@ -2172,6 +2172,7 @@ int main(int argc, char **argv) {
         runtime_pad_describe();
         return 0;
     }
+    if (argc == 2 && !strcmp(argv[1], "--gamepad-learn")) return runtime_pad_learn();   /* the launcher's controller setup */
 #ifdef _WIN32
     /* The PS4 user range must stay free of host allocations (GPU driver, heaps), and the guest
      * TCB needs one of the 64 TEB TLS slots before DLLs (Vulkan drivers) take them. */

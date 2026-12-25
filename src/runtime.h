@@ -103,6 +103,8 @@ uintptr_t runtime_pad_resolve(const char *name);
 void runtime_pad_report(void);
 /* probe --gamepad: prints one "Gamepad:" line for the first pad found (returns 1) or none (0). */
 int runtime_pad_describe(void);
+/* probe --gamepad-learn: raw joystick events as JSON lines on stdout for the launcher's controller setup. */
+int runtime_pad_learn(void);
 /* Button prompts (src/prompt_hook.h): the icon set wanted now (0 keyboard/mouse, 1 Xbox,
  * 2 Nintendo, 3 DualSense, -1 PS4); key, Xbox or Nintendo button bound to a prompt icon, and the
  * DualSense set's own icons. */

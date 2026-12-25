@@ -15,6 +15,8 @@ What goes in (every file is listed in MANIFEST.txt, with what it is):
   settings.ini, launcher.json    the options (secrets and nicknames removed)
   launcher.log                   what the launcher itself wrote
   logs/<run>/game.log, errors.log   the latest run and the one before it, the last 5 MB of each
+  pad-input.txt                  ONLY if the player adds it in the dialog (off by itself): the controller
+                                 recording of the latest run, buttons and sticks as numbers (crash replay)
 
 What never goes in: saves, screenshots, game files, the trophy key, anything outside the OWL folder
 (only system facts are asked of Windows), anything under the player's documents. Every text goes through
@@ -54,6 +56,7 @@ OUT_ENV = 'KZSF_SUPPORT_DIR'          # tests: where the zip goes instead of the
 NO_OPEN_ENV = 'KZSF_SUPPORT_NO_OPEN'   # tests: do not open Explorer
 PREPARED_SECONDS = 600          # a preview older than this is built again before the file is made
 LOG_NAMES = ('game.log', 'errors.log')
+PAD_NAME = 'pad-input.txt'      # the pad recording of a run (the game writes it, kzsf_launcher.launch_game names it)
 ZIP_PREFIX = 'OWL-support-'
 WARMUP_LINE = re.compile(r'(?i)(pipeline warm-up|shader warm-up|warm-up:|pipeline startup|warm-up progress)')
 WARMUP_DONE = re.compile(r'Pipeline warm-up: (\d+) of (\d+) pipelines')
@@ -92,6 +95,10 @@ TEXTS = {
                 '3. Espera a que aparezca como subido y pulsa «Comment».\n\nOWL no lo envió a ningún lado.',
         'failed': 'No se pudo crear el archivo: {error}',
         'size': '{n} archivos, {size}',
+        'pad_add': 'Agregar mi última grabación del mando',
+        'pad_remove': 'Quitar la grabación del mando',
+        'pad_help': 'Opcional: la grabación de los botones y sticks de tu última partida (solo números, sin '
+                    'nombres ni carpetas). Sirve para repetir tu ruta y encontrar el cierre del juego.',
         'too_big_note': 'Los registros se recortaron más para que el zip quepa en GitHub.',
         'readme_es': 'EN ESPAÑOL: este archivo lo creó OWL en tu PC para que quien te ayuda vea qué pasa. No '
                      'lleva partidas, capturas ni archivos del juego, y tu nombre de usuario de Windows está '
@@ -126,6 +133,10 @@ TEXTS = {
                 '3. Wait until it shows as uploaded, then click "Comment".\n\nOWL did not send it anywhere.',
         'failed': 'The file could not be created: {error}',
         'size': '{n} files, {size}',
+        'pad_add': 'Add my last controller recording',
+        'pad_remove': 'Remove the controller recording',
+        'pad_help': 'Optional: the recording of the buttons and sticks of your last session (numbers only, no '
+                    'names or folders). It lets a helper replay your route to find the crash.',
         'too_big_note': 'The logs were cut shorter so the zip fits on GitHub.',
         'readme_es': '',
     },
@@ -420,6 +431,28 @@ class Bundle:
         return sum(len(e.text.encode('utf-8')) for e in self.entries)
 
 
+def pad_recording(core):
+    """(path, run name) of the newest run's controller recording, or None."""
+    for run in sessions(core):
+        path = run / PAD_NAME
+        try:
+            if path.is_file() and path.stat().st_size > 0:
+                return path, run.name
+        except OSError:
+            continue
+    return None
+
+
+def collect_pad(core):
+    """The Entry for the controller recording (input only: buttons and sticks as numbers); None if there is none."""
+    found = pad_recording(core)
+    if not found:
+        return None
+    path, run = found
+    return collect_file(path, PAD_NAME, f'your controller recording of the run {run}: buttons and sticks as '
+                        f'numbers, nothing else (GOW3_PAD_REPLAY plays it back)', TEXT_CAP)
+
+
 def collect(core, settings, graphics, health=None, cap=LOG_CAP):
     """The Bundle. Every part is separate: one that fails is named in the manifest and the rest goes on.
     health(core, settings, graphics) -> text defaults to the Check my setup report."""
@@ -647,7 +680,16 @@ def view(core, bundle):
     return {'files': rows, 'missing': [f'{n}: {w}' for n, w in bundle.missing],
             'size': tr(core, 'size', n=len(rows), size=human(total)),
             'where': tr(core, 'desktop' if target_folder(core)[1] == 'desktop' else 'owl_folder'),
-            'name_hint': zip_name(bundle.when), 'shortened': bundle.shortened}
+            'name_hint': zip_name(bundle.when), 'shortened': bundle.shortened,
+            'pad': pad_view(core, bundle)}
+
+
+def pad_view(core, bundle):
+    """The dialog's optional controller recording: whether there is one, whether it is in, and the words."""
+    found = pad_recording(core)
+    on = any(e.name == PAD_NAME for e in bundle.entries)
+    return {'available': bool(found), 'on': on, 'run': found[1] if found else '',
+            'label': tr(core, 'pad_remove' if on else 'pad_add'), 'help': tr(core, 'pad_help')}
 
 
 class Session:
@@ -656,11 +698,27 @@ class Session:
     def __init__(self, core, health=None):
         self.core, self.health = core, health
         self.bundle = None
+        self.pad_on = False   # the player's choice for the controller recording (kept when the file is rebuilt)
         self.lock = threading.Lock()
 
     def prepare(self, settings, graphics):
         with self.lock:
+            self.pad_on = False
             self.bundle = build(self.core, dict(settings), dict(graphics), self.health)
+            write_preview(self.core, self.bundle)
+            return view(self.core, self.bundle)
+
+    def set_pad(self, on, settings, graphics):
+        """The optional controller recording in or out of the prepared file (it is never in by itself); the
+        preview folder is written again so "See what's sent" shows it."""
+        with self.lock:
+            if self.bundle is None:
+                self.bundle = build(self.core, dict(settings), dict(graphics), self.health)
+            self.pad_on = bool(on)
+            self.bundle.entries = [e for e in self.bundle.entries if e.name != PAD_NAME]
+            if on:
+                _roots[:] = kzsf_report.folder_roots(self.core, dict(settings))
+                self.bundle.add(collect_pad(self.core))
             write_preview(self.core, self.bundle)
             return view(self.core, self.bundle)
 
@@ -672,6 +730,8 @@ class Session:
         with self.lock:
             if self.bundle is None or time.time() - self.bundle.built > PREPARED_SECONDS:
                 self.bundle = build(self.core, dict(settings), dict(graphics), self.health)
+                if self.pad_on:
+                    self.bundle.add(collect_pad(self.core))
                 write_preview(self.core, self.bundle)
             result = write_zip(self.core, self.bundle, folder)
             return result
