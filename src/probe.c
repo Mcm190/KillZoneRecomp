@@ -1494,8 +1494,8 @@ static const Gow3PromptBinding prompt_bindings[GOW3_PROMPT_SETS] = {
     runtime_pad_prompt_dualsense_binding};
 static const char *const prompt_set_names[GOW3_PROMPT_SETS] = {"keyboard and mouse", "Xbox", "Nintendo",
                                                                "DualSense"};
-_Static_assert(GOW3_PROMPT_SET_XBOX == OWL_PROMPTS_XBOX && GOW3_PROMPT_SET_NINTENDO == OWL_PROMPTS_NINTENDO &&
-               GOW3_PROMPT_SET_DUALSENSE == OWL_PROMPTS_DUALSENSE && GOW3_PROMPT_SET_KEYBOARD == OWL_PROMPTS_KEYBOARD,
+_Static_assert((int)GOW3_PROMPT_SET_XBOX == OWL_PROMPTS_XBOX && (int)GOW3_PROMPT_SET_NINTENDO == OWL_PROMPTS_NINTENDO &&
+               (int)GOW3_PROMPT_SET_DUALSENSE == OWL_PROMPTS_DUALSENSE && (int)GOW3_PROMPT_SET_KEYBOARD == OWL_PROMPTS_KEYBOARD,
                "prompt sets of src/pad_family.h and src/prompt_hook.h");
 _Static_assert((int)GOW3_PROMPT_ICON_UPDOWN == OWL_ICON_UPDOWN && (int)GOW3_PROMPT_ICON_LEFTRIGHT == OWL_ICON_LEFTRIGHT &&
                (int)GOW3_PROMPT_ICON_DPAD == OWL_ICON_DPAD && (int)GOW3_PROMPT_ICON_LSTICK == OWL_ICON_LSTICK &&
