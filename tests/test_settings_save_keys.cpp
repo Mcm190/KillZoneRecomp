@@ -7,6 +7,10 @@
 #include <sstream>
 #include <string>
 #include "gow3_settings.h"
+#ifndef _WIN32 // Windows' _putenv_s; there an empty value removes the variable
+static int owl_putenv(const char* name, const char* value) { return *value ? setenv(name, value, 1) : unsetenv(name); }
+#define _putenv_s owl_putenv
+#endif
 /* No assert() here: on Windows a failed one can raise a modal dialog. */
 #define CHECK(x) do { if (!(x)) { fprintf(stderr,"FAIL %s:%d: %s\n",__FILE__,__LINE__,#x); exit(1); } } while (0)
 
