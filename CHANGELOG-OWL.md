@@ -34,6 +34,9 @@ to build.
   they are cached under their own name, nothing else in the shader cache is invalidated, and the setting applies 
   when the game starts. Not yet compared on screen. Details: `owl-tools/research/SHADOW-FILTER-14.md`.
 
+- Game: **Softer shadow edges** now covers the far cascades too (same switch, still off by default): cascades 1 and 4
+  go from 3x3 to 5x5 samples and cascades 2 and 3 from one bilinear compare to 3x3 (the blocky, stair-stepped sun
+  shadows on walls at a distance, issue #26, are these cascades). Cost not measured on a slow card.
 - Game: **shipped shader list +386 variants and +555 pipelines** (now 9,819 variants and 12,711 pipelines) from the list @Admiralbison sent on GitHub (issue #21, OWL 1.3.0). Almost all of the new recipes belong to multiplayer / Botzone maps. Same list format, recipes only; the shipped `ship-locations.tsv` grew by the rows they need.
 
 - Game: **Intel compatibility** for Intel Arc and Core Ultra graphics (GitHub issue #14: black picture on a
