@@ -27,6 +27,7 @@ param(
     [string]$Fly = '',
     [int]$LoadSeconds = 100,
     [double]$MapMinutes = 2,
+    [double]$StopAfterMinutes = 0,  # no new chapter or map after this many minutes (screen blocks)
     [string]$Out = '',
     [string]$Python = 'C:\Users\buser\AppData\Local\Programs\Python\Python311\python.exe'
 )
@@ -63,8 +64,16 @@ New-Item -ItemType Directory -Force $aside | Out-Null
 foreach ($n in $names) { if (Test-Path "$cacheDir\$n") { Move-Item "$cacheDir\$n" "$aside\$n" } }
 Say "copy cache ($keysBefore keys) moved to $aside; list under test: $GameDir\warmup"
 $folders = @()
+$gateFrom = Get-Date
+function Time-Up($what) {
+    if ($StopAfterMinutes -gt 0 -and ((Get-Date) - $gateFrom).TotalMinutes -ge $StopAfterMinutes) {
+        Say "time is up ($StopAfterMinutes min): $what and later not run"; return $true
+    }
+    return $false
+}
 try {
     foreach ($c in $Chapters) {
+        if (Time-Up "chapter $c") { break }
         Clear-GateCache
         $o = "$Out\ch$($c.Replace(':', '-'))"
         Say "== chapter $c (empty cache) -> $o"
@@ -74,6 +83,7 @@ try {
         Say "chapter $c done: $((Get-Content "$o\summary.txt" -ErrorAction SilentlyContinue | Select-Object -Last 3) -join ' | ')"
     }
     foreach ($t in $Tiles) {
+        if (Time-Up "tile $t") { break }
         Clear-GateCache
         $o = "$Out\tile$t"
         Say "== tile $t (empty cache) -> $o"
