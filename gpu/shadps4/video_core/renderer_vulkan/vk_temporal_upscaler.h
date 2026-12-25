@@ -23,6 +23,7 @@
 #include "video_core/renderer_vulkan/vk_common.h"
 #include "video_core/renderer_vulkan/vk_dlss.h"
 #include "video_core/renderer_vulkan/vk_fsr4.h"
+#include "video_core/renderer_vulkan/vk_fsr41_sdk.h"
 #include "video_core/renderer_vulkan/vk_xess.h"
 #include "video_core/texture_cache/image.h"
 
@@ -194,9 +195,12 @@ private:
     /// Records XeSS into output_image (General); on failure FSR 3.1 takes over next frame.
     bool RecordXess(vk::CommandBuffer cmdbuf, const Xess::Resource& color, const Xess::Resource& depth,
                     u32 w, u32 h, u32 ow, u32 oh, bool hdr);
-    /// Records FSR 4 into output_image; on a permanent failure FSR 3 takes over.
+    /// Records FSR 4 into output_image; on a permanent failure FSR 3 takes over. With FSR 4.1.2
+    /// (AMD SDK) chosen it runs AMD's DLLs; when they cannot run, today's path (FSR 4 v07, else
+    /// FSR 3.1) takes over. `hdr`: linear scene color input (native AA).
     bool RecordFsr4(vk::CommandBuffer cmdbuf, Fsr4Upscaler::Image color, Fsr4Upscaler::Image depth,
-                    u32 w, u32 h, u32 ow, u32 oh, float frame_ms);
+                    vk::Format color_format, vk::Format depth_format, u32 w, u32 h, u32 ow, u32 oh,
+                    float frame_ms, bool hdr);
     /// Records the scaled-path FSR 3 into output_image (RGBA16F, any UI image format after it).
     bool RecordFsr3Scaled(vk::CommandBuffer cmdbuf, vk::Image color_image, vk::Format color_format,
                           vk::ImageUsageFlags color_usage, vk::Image depth_image,
@@ -290,6 +294,8 @@ private:
     bool resources_taa = false;
     std::unique_ptr<Fsr4Upscaler> fsr4;
     bool fsr4_failed = false;
+    std::unique_ptr<Fsr41Sdk> fsr412; ///< OWL: FSR 4.1.2 through AMD's SDK DLLs, made on first use
+    bool fsr412_failed = false;       ///< for this session: missing DLLs do not come back
     bool dlss_failed = false;
     bool xess_failed = false;
     VideoCore::UniqueImage motion_image;

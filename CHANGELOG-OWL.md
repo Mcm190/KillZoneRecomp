@@ -37,6 +37,18 @@ to build.
   settings.ini or `GOW3_ANTI_LAG=1`. Nothing changes on GeForce or Intel cards. With frame generation only the
   game's own frames are reported to the driver. game.log shows `Anti-Lag 2:` lines (available, on, and every
   30 s how long the driver held the game). Not tested on a Radeon yet.
+- Upscaler: **FSR 4.1.2 through AMD's FidelityFX SDK 2.4.0 — UNTESTED ON HARDWARE, experimental.** Written
+  without an AMD card; nobody has run it yet, so it may not work. A new launcher choice, *AMD FSR 4.1.2 through
+  AMD's SDK (experimental, untested)*, at the end of the upscaler list; **off by default** (Auto never picks it).
+  Its *Download* button fetches AMD's own signed `amd_fidelityfx_loader_vk.dll` and `amd_fidelityfx_upscaler_vk.dll`
+  (about 36 MB) unchanged from AMD's FidelityFX-SDK repository at the v2.4.0 tag (pinned to its commit), checks
+  each file's SHA-256 and saves AMD's licence text beside them as `ffx_sdk\LICENSE-AMD-FidelityFX-SDK.md`. The
+  DLLs are not in git or in the release zip. If the files are missing or damaged, fail to load, AMD's SDK offers
+  no FSR 4 build for the card or driver, or creating the upscaler fails, the game says why in plain words in
+  game.log (`Upscaler: FSR 4.1.2 (AMD SDK) unavailable: ...` and `... off for this session (...); using ...`) and
+  uses today's path: FSR 4 (v07) where the card runs it, else FSR 3.1. AMD's DLLs are Windows DLLs: on Linux it
+  needs the Windows build under Proton. Unit tests: `tests/test_ffx_sdk.py` (download, hashes, environment) and
+  `ffx-sdk-loader-test` (loader and fallback, against fake DLLs). AMD's MIT headers: `gpu/third_party/ffx-sdk`.
 
 - Game: **HDR output together with frame generation.** Until now HDR output was switched off while frame
   generation was on. Now the game and the generated frames are made in SDR (the only format the DLSS and FSR 3.1
