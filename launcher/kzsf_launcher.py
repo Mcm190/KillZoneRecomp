@@ -262,7 +262,7 @@ TEXTS = {
         'pad_swipes_modes': ['No', 'L1 + cruceta', 'R1 + cruceta', 'L3 + cruceta'],
         'pad_swipes_help': 'Para mandos sin touchpad (Xbox, Switch Pro y otros) y para el teclado: mantené el botón elegido '
                            'y apretá una dirección de la cruceta para deslizar hacia ese lado, como en el touchpad (las órdenes '
-                           'del OWL). Teclado: 1 + flechas. Los mandos DualSense y DualShock 4 no cambian. Si asignás tus '
+                           'del OWL). Teclado: Shift izquierdo + flechas. Por defecto es L3 (clic de la palanca izquierda): L1 hace volver al OWL cuando está afuera, así que no sirve para dar órdenes. Los mandos DualSense y DualShock 4 no cambian. Si asignás tus '
                            'propios deslizamientos más arriba, se usan esos.',
         'quick_menu_help': 'Mantenerlo apretado ~1 segundo abre Continuar / Ajustes / Salir del juego desde el '
                            'mando; un toque corto sigue funcionando como siempre (touchpad). Consejos: al empezar, '
@@ -598,7 +598,7 @@ TEXTS = {
         'pad_swipes_modes': ['Off', 'L1 + D-pad', 'R1 + D-pad', 'L3 + D-pad'],
         'pad_swipes_help': 'For Xbox, Switch Pro and other pads without a touchpad, and for the keyboard: hold the chosen '
                            'button and press a D-pad direction to swipe that way, as on the touchpad (the OWL\'s commands). '
-                           'Keyboard: 1 + arrow keys. DualSense and DualShock 4 do not change. If you set your own swipe '
+                           'Keyboard: Left Shift + arrow keys. The default is L3 (left stick click): L1 recalls the OWL when it is out, so it does not work for commands. DualSense and DualShock 4 do not change. If you set your own swipe '
                            'buttons above, those are used instead.',
         'quick_menu_help': 'Holding it about a second opens Resume / Settings / Exit game from the controller; '
                            'a short press still works as usual (touchpad). Tips: a short note at startup on '
@@ -1186,7 +1186,7 @@ LAUNCHER_DEFAULTS = {'game_dir': '', 'update_dir': '', 'dlc_dirs': [], 'language
                      'pad_look_ramp': True, 'pad_aim_assist': True, 'pad_ads': 100, 'pad_sprint_turn': 100,
                      'light_strip': 'game', 'light_strip_color': '200,30,20',
                      'pad_speaker': 100, 'music_volume': 100, 'sound_output': 'auto', 'fov': 100, 'quick_menu': True, 'quick_menu_hint': True,
-                     'owl_menu': True, 'third_person': False, 'trophy_popups': True, 'menu_combo': 0, 'pad_swipes': 1, 'prompt_style': 0, 'upscale_quality': 'native', 'game_language': 'auto',
+                     'owl_menu': True, 'third_person': False, 'trophy_popups': True, 'menu_combo': 0, 'pad_swipes': 3, 'prompt_style': 0, 'upscale_quality': 'native', 'game_language': 'auto',
                      'graphics_preset': 'custom', 'overlays_off': False, 'launcher_browser': False,
                      'frame_gen_multiplier': '2',
                      'cache_dir': '', 'save_dir': '',  # kzsf_paths: where the shader cache / the saves live ('' = default)

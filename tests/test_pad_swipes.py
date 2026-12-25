@@ -24,8 +24,8 @@ class PadSwipesTests(unittest.TestCase):
             self.addCleanup(patcher.stop)
 
     def test_on_by_default(self):
-        self.assertEqual(core.LAUNCHER_DEFAULTS['pad_swipes'], 1)
-        self.assertEqual(core.load_launcher()['pad_swipes'], 1)
+        self.assertEqual(core.LAUNCHER_DEFAULTS['pad_swipes'], 3)
+        self.assertEqual(core.load_launcher()['pad_swipes'], 3)
 
     def test_value_reaches_the_game_ini_and_is_clamped(self):
         settings = core.load_launcher()

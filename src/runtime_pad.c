@@ -328,7 +328,7 @@ static float mouse_vx, mouse_vy;
 static uint64_t mouse_last_us, wheel_until_us[2];
 /* The live controls, refreshed at every pad sample. */
 static Gow3InputSettings input={.mouse_sens=1.0f,.mouse_turn_boost=6.0f,.quick_menu=1,.mouse_ads=1.0f,
-    .mouse_sprint_turn=100,.pad_look_ramp=1,.pad_aim_assist=1,.pad_ads=1.0f,.pad_sprint_turn=100,.pad_swipes=1};
+    .mouse_sprint_turn=100,.pad_look_ramp=1,.pad_aim_assist=1,.pad_ads=1.0f,.pad_sprint_turn=100,.pad_swipes=3};
 static int free_camera; /* runtime_pad_free_camera */
 static float env_float(const char *name, float fallback) {
     const char *v=getenv(name);
