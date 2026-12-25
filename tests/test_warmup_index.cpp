@@ -60,6 +60,10 @@ static void MemoryRules() {
     Check(KeepPipeline(30000, 9000, KeepRamReserveMiB(31860)), "9 GB free on 32 GB: keep");
     Check(KeepPipeline(30000, 3000, 1000) && !KeepPipeline(30000, 2400, 1000),
           "the 1.3 floor still holds under a smaller reserve");
+    // Which limit stopped the keep (measured 2026-12-25 on a 32679 MiB PC, reserve 8169).
+    Check(CommitStoppedKeep(13662, 16414, KeepRamReserveMiB(32679)), "commit 13.7 GB, RAM 16.4 GB: the page file note");
+    Check(!CommitStoppedKeep(16228, 7808, KeepRamReserveMiB(32679)), "RAM at its reserve: the RAM note");
+    Check(!CommitStoppedKeep(13662, 8500, KeepRamReserveMiB(32679)), "both short: the RAM note");
     // The texture pack's free-RAM gate, with its two thresholds.
     Check(PackMayLoad(4000, true) && PackMayLoad(4000, false), "plenty of RAM: load");
     Check(!PackMayLoad(2000, true) && !PackMayLoad(2000, false), "little RAM: no new loads");

@@ -264,6 +264,12 @@ bool KeepPipeline(u64 free_commit_mib, u64 free_ram_mib, u64 ram_reserve_mib) {
     return free_commit_mib > KeepCommitMiB && free_ram_mib > std::max(ram_reserve_mib, KeepRamMiB);
 }
 
+bool CommitStoppedKeep(u64 free_commit_mib, u64 free_ram_mib, u64 ram_reserve_mib) {
+    constexpr u64 Margin = 1024; // the counters move a little between the stop and the note
+    return free_commit_mib <= KeepCommitMiB + Margin &&
+           free_ram_mib > std::max(ram_reserve_mib, KeepRamMiB) + Margin;
+}
+
 u32 ThreadsForRam(u64 free_ram_mib, u32 wanted) {
     return free_ram_mib < 6000 ? 1u : free_ram_mib < 10000 ? std::min(wanted, 2u) : wanted;
 }

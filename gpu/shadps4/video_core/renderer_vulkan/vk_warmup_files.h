@@ -102,6 +102,10 @@ bool IsLowCommit(u64 free_commit_mib);
 /// pipelines down to the old 2500 MiB floor (2 MiB each there) and played with 2.4 GB free.
 u64 KeepRamReserveMiB(u64 total_ram_mib);
 bool KeepPipeline(u64 free_commit_mib, u64 free_ram_mib, u64 ram_reserve_mib = KeepRamMiB);
+/// After a preload that stopped keeping: whether Windows' commit limit (RAM + page file), not the free
+/// RAM, stopped it (free commit near KeepCommitMiB while the RAM is well above its reserve), so the
+/// player's note names the page file instead of telling them RAM is tight with 16 GB free.
+bool CommitStoppedKeep(u64 free_commit_mib, u64 free_ram_mib, u64 ram_reserve_mib);
 /// Warm-up threads for the free RAM: each building pipeline holds driver memory.
 u32 ThreadsForRam(u64 free_ram_mib, u32 wanted);
 /// Whether the texture pack may read and upload more images with this much free RAM (MiB): each load

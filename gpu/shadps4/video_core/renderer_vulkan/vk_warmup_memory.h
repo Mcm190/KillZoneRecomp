@@ -186,9 +186,22 @@ inline void AppendUses(const std::filesystem::path& folder, const std::vector<st
 }
 
 /// The plain-language line for the player when the preload stopped keeping pipelines for memory.
-/// Prefix "OWL note: RAM is tight" (the launcher looks for it).
+/// Prefix "OWL note: RAM is tight" (the launcher looks for it); when the commit limit, not the RAM,
+/// stopped the keep, "OWL note: Windows' memory limit is tight" (the page file advice) instead.
 inline void LogTightMemory(u32 kept, u32 total, u32 driver_only) {
     const MemoryUse m = CurrentMemoryUse();
+    if (CommitStoppedKeep(m.free_commit_mib, m.free_ram_mib, RamReserveMiB())) {
+        std::printf("OWL note: Windows' memory limit is tight: only %llu MB of it (RAM + page file) is "
+                    "free after the shader preload, though %llu MB of RAM is free. OWL kept %u of %u "
+                    "shaders ready (the ones you use most first) and builds the other %u when the game "
+                    "needs them (a few ms each). To help: close other programs before playing, or let "
+                    "Windows manage the page file size (Settings > System > About > Advanced system "
+                    "settings > Performance > Advanced > Virtual memory).\n",
+                    static_cast<unsigned long long>(m.free_commit_mib),
+                    static_cast<unsigned long long>(m.free_ram_mib), kept, total, driver_only);
+        std::fflush(stdout);
+        return;
+    }
     std::printf("OWL note: RAM is tight: %llu MB free of %llu MB after the shader preload. OWL kept "
                 "%u of %u shaders ready (the ones you use most first) and builds the other %u when the "
                 "game needs them (a few ms each); the texture pack waits while free RAM is under %llu "
