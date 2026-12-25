@@ -2130,7 +2130,7 @@ void runtime_restart(void) {
 }
 
 /* One startup line for bug reports: "CPU: <name>, <n> cores / <m> threads" (no behaviour change). The name is
- * the CPUID brand string, the counts come from Windows' processor core list. */
+ * the CPUID brand string, the counts come from Windows' processor core list or Linux's sysfs topology. */
 static void owl_log_cpu(void) {
     char name[49] = {0};
     unsigned regs[4];
@@ -2156,6 +2156,21 @@ static void owl_log_cpu(void) {
         }
     }
     free(info);
+#else
+    /* Online CPUs, and one core per sibling list (counted at its first CPU). */
+    long online = sysconf(_SC_NPROCESSORS_ONLN), configured = sysconf(_SC_NPROCESSORS_CONF);
+    threads = online > 0 ? (unsigned)online : 0;
+    for (long cpu = 0; cpu < configured; ++cpu) {
+        char path[96];
+        snprintf(path, sizeof path, "/sys/devices/system/cpu/cpu%ld/topology/thread_siblings_list", cpu);
+        FILE *f = fopen(path, "r");
+        long first = -1;
+        if (f) {
+            if (fscanf(f, "%ld", &first) != 1) first = -1;
+            fclose(f);
+        }
+        if (first == cpu) ++cores;
+    }
 #endif
     printf("CPU: %s, %u cores / %u threads\n", *start ? start : "unknown", cores, threads);
 }
