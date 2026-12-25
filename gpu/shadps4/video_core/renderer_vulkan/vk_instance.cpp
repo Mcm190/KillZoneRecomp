@@ -24,6 +24,7 @@
 #include "video_core/renderer_vulkan/vk_low_latency.h"
 #include "video_core/renderer_vulkan/vk_low_vram.h"
 #include "video_core/renderer_vulkan/vk_instance.h"
+#include "video_core/renderer_vulkan/vk_vma_blocks.h"
 #include "video_core/renderer_vulkan/vk_platform.h"
 #include "video_core/renderer_vulkan/vk_stream_out.h"
 
@@ -1037,10 +1038,18 @@ void Instance::CreateAllocator() {
         .vkGetDeviceProcAddr = VULKAN_HPP_DEFAULT_DISPATCHER.vkGetDeviceProcAddr,
     };
 
+    // gow3 (issue #18 follow-up): smaller VMA blocks on cards with a budget under 12 GB.
+    const u64 block_mb = VmaBlocks::PreferredMb(CanReportMemoryUsage() ? total_memory_budget >> 20 : 0,
+                                                IsIntegrated(), std::getenv("GOW3_VMA_BLOCK_MB"));
+    if (block_mb != 0) {
+        std::printf("GPU: VMA blocks of %llu MiB (budget %llu MiB)\n", (unsigned long long)block_mb,
+                    (unsigned long long)(total_memory_budget >> 20));
+    }
     const VmaAllocatorCreateInfo allocator_info = {
         .flags = VMA_ALLOCATOR_CREATE_BUFFER_DEVICE_ADDRESS_BIT,
         .physicalDevice = physical_device,
         .device = *device,
+        .preferredLargeHeapBlockSize = block_mb << 20,
         .pVulkanFunctions = &functions,
         .instance = *instance,
         .vulkanApiVersion = TargetVulkanApiVersion,
