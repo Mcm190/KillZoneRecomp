@@ -18,6 +18,7 @@
 #include <psapi.h>
 #endif
 #include "shader_recompiler/recompiler_toggles.h"
+#include "shader_recompiler/ir/passes/shadow_filter_taps.h"
 #include "shader_recompiler/device_fallbacks.h"
 #include "common/serdes.h"
 #include "common/scope_exit.h"
@@ -674,14 +675,22 @@ void RegisterShaderMeta(const Shader::Info& info,
                                        fmt::format("{:#018x}", perm_hash), ar.TakeOff());
 }
 
+bool SoftShadowVariant(u64 pgm_hash) {
+    return Shader::Toggles::SoftShadowEdges() &&
+           Shader::Optimization::ShadowFilter::IsSoftShadowShader(pgm_hash);
+}
+
+std::string ShaderBinaryName(u64 pgm_hash, size_t perm_idx) {
+    return fmt::format("{:#018x}_{}{}", pgm_hash, perm_idx, SoftShadowVariant(pgm_hash) ? "s" : "");
+}
+
 void RegisterShaderBinary(std::vector<u32>&& spv, u64 pgm_hash, size_t perm_idx) {
     if (!Storage::DataBase::Instance().IsOpened()) {
         return;
     }
 
     Storage::DataBase::Instance().Save(Storage::BlobType::ShaderBinary,
-                                       fmt::format("{:#018x}_{}", pgm_hash, perm_idx),
-                                       std::move(spv));
+                                       ShaderBinaryName(pgm_hash, perm_idx), std::move(spv));
 }
 
 bool LoadShaderMeta(Serialization::Archive& ar, Shader::Info& info,
@@ -925,8 +934,7 @@ bool PipelineCache::LoadPipelineStage(Serialization::Archive& ar, size_t stage) 
 
     std::vector<u32> spv{};
     Storage::DataBase::Instance().Load(Storage::BlobType::ShaderBinary,
-                                       fmt::format("{:#018x}_{}", program->info.pgm_hash, perm_idx),
-                                       spv);
+                                       ShaderBinaryName(program->info.pgm_hash, perm_idx), spv);
     if (spv.empty()) {
         return false;
     }
@@ -1380,9 +1388,7 @@ void PipelineCache::ReadWarmEntry(BackgroundWarmup& warm, std::vector<u8>&& data
                                    stage->perm_idx)) {
                     std::vector<u32> spv;
                     db.Load(Storage::BlobType::ShaderBinary,
-                            fmt::format("{:#018x}_{}", stage->program->info.pgm_hash,
-                                        stage->perm_idx),
-                            spv);
+                            ShaderBinaryName(stage->program->info.pgm_hash, stage->perm_idx), spv);
                     if (!spv.empty()) {
                         const auto module_started = std::chrono::steady_clock::now();
                         stage->module = CompileSPV(spv, stage->device);

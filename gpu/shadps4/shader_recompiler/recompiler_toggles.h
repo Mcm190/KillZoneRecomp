@@ -147,12 +147,21 @@ inline std::uint32_t LoopBudgetSalt() {
     return h == 0 ? 1u : h;
 }
 
+/// "Softer shadow edges": the sun shadow resolve (ps 566b9758, 14caf2b6) filters cascade 0 with a
+/// 7x7 PCF instead of 5x5 (shadow_filter_pass.cpp). GOW3_SOFT_SHADOWS=0/1; default off. The
+/// launcher / Options setting soft_shadows reaches it through this variable.
+inline bool SoftShadowEdges() {
+    static const bool enabled = Detail::EnvFlag("GOW3_SOFT_SHADOWS", [] { return false; });
+    return enabled;
+}
+
 /// Bits for the shader binary cache version: shaders recompiled under other switches must not
 /// be reused (the cache key only hashes the recompiler sources).
 inline std::uint32_t ShaderBinarySalt() {
     return (SmallGroupLdsBarriers() ? 1u : 0u) | (MultiWaveLdsBarriers() ? 2u : 0u) |
            (LdsUniformReadLane() ? 4u : 0u) | (WholeQuadMode() ? 0u : 8u) |
-           (LaneDivergence() ? 16u : 0u) | (ReadFirstLaneAll() ? 32u : 0u);
+           (LaneDivergence() ? 16u : 0u) | (ReadFirstLaneAll() ? 32u : 0u) |
+           (SoftShadowEdges() ? 64u : 0u);
 }
 
 /// One line per switch with its state (shown once, when the GPU starts). Takes the logger as a
@@ -167,6 +176,7 @@ inline void LogStates(Log&& log) {
     log("GOW3_LANE_DIVERGENCE", LaneDivergence(),
         "mbcnt masks, lane ids and atomic results make a branch divergent");
     log("GOW3_RFL_ALL", ReadFirstLaneAll(), "wave64 ReadFirstLane lowered in every wide compute shader");
+    log("GOW3_SOFT_SHADOWS", SoftShadowEdges(), "7x7 PCF for cascade 0 of the sun shadow resolve");
 }
 
 } // namespace Shader::Toggles

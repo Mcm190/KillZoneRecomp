@@ -199,6 +199,10 @@ WEB_TEXTS = {
         'anti_lag_help': 'AMD Anti-Lag 2 reduce la latencia del sistema para que responda más rápido. Solo '
                          'Radeon (RX 5000 o más nueva); en otras no hace nada.',
         'anisotropy_help': 'Mantiene nítidos pisos y paredes en ángulo. 16x casi no cuesta nada.',
+        'soft_shadows': 'Bordes de sombra más suaves (experimental)',
+        'soft_shadows_help': 'Las sombras del sol cerca tuyo usan un filtro más ancho (7x7 en vez de 5x5 muestras): '
+                             'bordes más suaves, algo más de trabajo de GPU. Pruébalo con Calidad de sombras Alta o '
+                             'Ultra. Se aplica al reiniciar el juego; la primera vez se recompilan dos shaders.',
         'smaa': 'Suavizado de bordes SMAA',
         'smaa_help': 'Suaviza los bordes dentados cuando no hay escalador (resolución de salida 1080p). DLSS y '
                      'FSR ya los suavizan.',
@@ -414,6 +418,10 @@ WEB_TEXTS = {
         'anti_lag_help': 'AMD Anti-Lag 2 reduces system latency for improved responsiveness. Radeon only '
                          '(RX 5000 or newer); ignored elsewhere.',
         'anisotropy_help': 'Keeps floors and walls sharp at an angle. 16x costs almost nothing.',
+        'soft_shadows': 'Softer shadow edges (experimental)',
+        'soft_shadows_help': 'Sun shadows near you get a wider filter (7x7 instead of 5x5 samples): softer '
+                             'edges, a little more GPU work. Try it with Shadow quality High or Ultra. Applies '
+                             'when the game restarts; two shaders compile again the first time.',
         'smaa': 'SMAA edge smoothing',
         'smaa_help': 'Smooths jagged edges when no upscaler runs (output resolution 1080p). '
                      'DLSS and FSR already smooth edges.',
@@ -740,6 +748,7 @@ class Api:
                 vselect('shadow_quality', 'shadow_quality', 'shadow_quality', c.SHADOW_QUALITIES, t('shadow_labels'),
                         'shadow_quality_help'),
                 self._texpack_row(),
+                toggle('soft_shadows', 'soft_shadows', 'soft_shadows_help'),
                 toggle('smaa', 'smaa', 'smaa_help'),
                 toggle('fsr1', 'fsr1', 'fsr1_help'),
                 toggle('rcas', 'sharpen', 'sharpen_help', show_if={'key': 'fsr1', 'in': ['1']}),

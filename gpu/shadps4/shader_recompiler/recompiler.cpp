@@ -11,6 +11,7 @@
 #include "shader_recompiler/ir/program.h"
 #include "shader_recompiler/profile.h"
 #include "shader_recompiler/recompiler.h"
+#include "shader_recompiler/recompiler_toggles.h"
 
 namespace Shader {
 
@@ -142,6 +143,10 @@ IR::Program TranslateProgram(const std::span<const u32>& code, Pools& pools, Inf
     Shader::Optimization::SharedMemoryBarrierPass(program, runtime_info, profile);
     Shader::Optimization::DeadCodeEliminationPass(program);
     Shader::Optimization::LowerWave64BallotPass(program, runtime_info, profile);
+    if (info.sw_stage == SwStage::Fragment && Shader::Toggles::SoftShadowEdges() &&
+        Shader::Optimization::ShadowFilter::IsSoftShadowShader(info.pgm_hash)) {
+        Shader::Optimization::ShadowFilterPass(program, Shader::Optimization::ShadowFilter::Wide());
+    }
     Shader::Optimization::ConstantPropagationPass(program.post_order_blocks);
     Shader::Optimization::DeadCodeEliminationPass(program);
     if (info.sw_stage == SwStage::Fragment && profile.needs_integer_interpolation_fix) {

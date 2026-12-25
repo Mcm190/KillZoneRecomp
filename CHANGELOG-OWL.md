@@ -6,6 +6,13 @@ to build.
 
 ## OWL 1.4 (in progress)
 
+- Game: **Softer shadow edges** (experimental, off by default; Graphics tab, in-game OWL page, `soft_shadows=1`, or 
+  `GOW3_SOFT_SHADOWS=1`). The sun shadow resolve filters the cascade nearest you with a 5x5 PCF; this makes it 7x7 
+  (sixteen depth-compare gathers instead of nine, same bilinear weights, 1/49), so edges soften instead of only 
+  getting narrower when Shadow quality is raised. Only the two resolve shaders change (`566b9758`, `14caf2b6`); 
+  they are cached under their own name, nothing else in the shader cache is invalidated, and the setting applies 
+  when the game starts. Not yet compared on screen. Details: `owl-tools/research/SHADOW-FILTER-14.md`.
+
 - Game: **shipped shader list +386 variants and +555 pipelines** (now 9,819 variants and 12,711 pipelines) from the list @Admiralbison sent on GitHub (issue #21, OWL 1.3.0). Almost all of the new recipes belong to multiplayer / Botzone maps. Same list format, recipes only; the shipped `ship-locations.tsv` grew by the rows they need.
 
 - Game: **Intel compatibility** for Intel Arc and Core Ultra graphics (GitHub issue #14: black picture on a
