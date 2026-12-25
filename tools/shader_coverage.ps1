@@ -14,7 +14,12 @@
 #   4. waits -LoadSeconds for the level and its opening cutscene, then either stays -Seconds in the level
 #      (chapter run) or, with -Fly, lets the game fly the route (GOW3_FLY_ROUTE; the game logs
 #      "Fly route: finished" when it is done) and waits for that line;
-#   5. copies game.log to the output folder, counts the new shader keys and stops the game.
+#   4b. with -Combat N, then fights for N s (tools\combat_pad.ps1: fire, aim, turn, move, grenade, swap,
+#      reload, OWL, melee); with -Give, the game also gives those guns one by one (GOW3_GIVE_WEAPON, a comma
+#      list or "all"; GOW3_GIVE_EVERY = -GiveEvery s apart, each two seconds after a shot);
+#   5. copies game.log to the output folder, counts the new shader keys and stops the game. runs.tsv gets one
+#      line per run with the cache's key count at each phase (start, level reached, after the wait, after
+#      the stay/flight, after the fight), so a phase's new pipelines per minute can be compared.
 # At the end scripts\shader_cache_export.py writes the recipes the copy's cache gained to recorded.gz;
 # merge it with scripts\shader_list_import.py (see docs\shader-coverage.md).
 #
@@ -29,6 +34,9 @@ param(
     [string]$Out = '',
     [string]$Python = 'C:\Users\buser\AppData\Local\Programs\Python\Python311\python.exe',
     [int]$Retries = 2,
+    [int]$Combat = 0,          # seconds of scripted fighting after the stay or flight (0: none)
+    [string]$Give = '',        # GOW3_GIVE_WEAPON for the runs: a campaign weapon name, a comma list, or all
+    [int]$GiveEvery = 12,
     [switch]$KeepRunning,
     [string]$MenuProbe = '',   # tokens (up,down,dup,ddown,cross..) sent on the campaign page, a screenshot after each, then the run ends
     [switch]$MenuShots   # a screenshot of the primary screen after each menu step, into -Out (to see where the menu walk goes wrong)
@@ -56,6 +64,11 @@ public class OwlWin { [DllImport("user32.dll")] public static extern bool SetFor
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r); }
 "@
 $pad = Join-Path $GameDir 'coverage-pad.txt'
+. (Join-Path $PSScriptRoot 'combat_pad.ps1')
+$runsFile = Join-Path $Out 'runs.tsv'
+if (-not (Test-Path $runsFile)) {
+    "tag`tlevel`tkeys_start`tkeys_level`tkeys_after_wait`tkeys_after_stay`tstay_s`tkeys_after_combat`tcombat_s`tcombat_steps`tseeded`talive" | Set-Content -Encoding ascii $runsFile
+}
 function Shot($name) {
     if (-not $MenuShots) { return }
     Add-Type -AssemblyName System.Windows.Forms, System.Drawing
@@ -175,6 +188,7 @@ try {
         $env:GOW3_PAD_FILE = $pad
         $env:GOW3_FPS_LOG = '1'
         if ($Fly) { $env:GOW3_FLY_ROUTE = $Fly; $env:GOW3_FLY_DELAY = "$FlyDelay" } else { Remove-Item Env:GOW3_FLY_ROUTE, Env:GOW3_FLY_DELAY -ErrorAction SilentlyContinue }
+        if ($Give) { $env:GOW3_GIVE_WEAPON = $Give; $env:GOW3_GIVE_EVERY = "$GiveEvery" } else { Remove-Item Env:GOW3_GIVE_WEAPON, Env:GOW3_GIVE_EVERY -ErrorAction SilentlyContinue }
         $before = Newest-Log
         $keysBefore = Cache-Count
         Start-Process -FilePath "$GameDir\Killzone Shadow Fall OWL.exe" -ArgumentList '--play' -WorkingDirectory $GameDir
@@ -212,8 +226,11 @@ try {
             Say "$tag : the game loaded the prologue, not chapter $chapter (menu steps missed)"
             $inLevel = $false
         }
+        $keysLevel = Cache-Count
+        $keysWait = $keysLevel; $keysStay = $keysLevel; $keysCombat = $keysLevel; $stayS = 0; $combatS = 0; $combatSteps = 0
         if (-not $inLevel) { Say "$tag : the level never loaded (menu steps missed or the game ended)" }
-        else { Start-Sleep $LoadSeconds }
+        else { Start-Sleep $LoadSeconds; $keysWait = Cache-Count }
+        $stayFrom = Get-Date
         if (-not $inLevel) { }
         elseif ($Fly) {
             if (-not (Wait-Log $log 'Fly route: started' 240)) { Say "$tag : the route never started" }
@@ -221,12 +238,25 @@ try {
         } else {
             for ($t = 0; $t -lt $Seconds; $t += 10) { Focus-Game | Out-Null; Start-Sleep 10 }
         }
+        if ($inLevel) { $stayS = [int]((Get-Date) - $stayFrom).TotalSeconds; $keysStay = Cache-Count }
+        if ($inLevel -and $Combat -gt 0 -and (Game-Processes)) {
+            $fightFrom = Get-Date
+            $combatSteps = Invoke-CombatLoop $pad $Combat { Focus-Game } { [bool](Game-Processes) }
+            $combatS = [int]((Get-Date) - $fightFrom).TotalSeconds
+            $keysCombat = Cache-Count
+            Say "$tag : fought $combatS s ($combatSteps steps): $($keysCombat - $keysStay) new shader keys"
+        } else { $keysCombat = $keysStay }
         $alive = [bool](Game-Processes) -and $inLevel
         Copy-Item "$log\game.log" "$Out\$tag.game.log" -Force
         if (Test-Path "$log\errors.log") { Copy-Item "$log\errors.log" "$Out\$tag.errors.log" -Force }
         $fps = (Select-String -Path "$log\game.log" -Pattern 'FPS log: ([\d.]+) FPS' | Select-Object -Last 1)
         $waits = (Select-String -Path "$log\game.log" -Pattern '^Shaders: .*waits for a compile' | Select-Object -Last 1)
         $keysNow = Cache-Count
+        $seedLine = Select-String -Path "$log\game.log" -Pattern 'Shader warm-up seed: wrote .* and (\d+) of \d+ pipelines' | Select-Object -Last 1
+        $seeded = if ($seedLine) { [int]$seedLine.Matches[0].Groups[1].Value } else { 0 }
+        $levelLine = Select-String -Path "$log\game.log" -Pattern 'levels\.single_player\.([a-z0-9_]+)\.' | Select-Object -First 1
+        $levelName = if ($levelLine) { $levelLine.Matches[0].Groups[1].Value } else { '?' }
+        "$tag`t$levelName`t$keysBefore`t$keysLevel`t$keysWait`t$keysStay`t$stayS`t$keysCombat`t$combatS`t$combatSteps`t$seeded`t$alive" | Add-Content -Encoding ascii $runsFile
         Say ("$tag : game alive at the end: $alive; new shader keys this run: {0}; last {1}; {2}" -f ($keysNow - $keysBefore),
              $(if ($fps) { $fps.Line } else { 'no FPS line' }), $(if ($waits) { $waits.Line.Substring(0, [Math]::Min(150, $waits.Line.Length)) } else { 'no shader line' }))
         if (-not $KeepRunning) { Stop-Game }
@@ -241,6 +271,7 @@ finally {
     if (Test-Path $backup) { Copy-Item $backup $save -Recurse -Force }
     Copy-Item $iniBackup $ini -Force
     Remove-Item $pad -ErrorAction SilentlyContinue
+    Remove-Item Env:GOW3_GIVE_WEAPON, Env:GOW3_GIVE_EVERY -ErrorAction SilentlyContinue
     Say 'saves and settings.ini put back'
 }
 Say "presses sent while the game window could not be brought forward: $focusMisses"

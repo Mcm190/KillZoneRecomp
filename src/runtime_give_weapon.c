@@ -19,6 +19,13 @@
 
 static uintptr_t image_base;
 static char wanted[64];
+/* GOW3_GIVE_WEAPON may name several guns (owl_give_parse_list): one at a time, the next at least
+ * GOW3_GIVE_EVERY seconds (default 12, 3-600) after the last and two seconds after a shot. */
+static const char *wanted_list[OWL_GIVE_NAME_COUNT];
+static unsigned wanted_count;
+static unsigned wanted_next;        /* only the thread holding hook_claimed changes it */
+static uint64_t give_every_us = 12000000;
+static volatile uint64_t last_give_us; /* atomic */
 static int state; /* 0 unknown, 1 on, -1 off */
 static OwlGiveSchedule schedule;
 static volatile uint32_t shot_thread; /* atomic */
@@ -178,10 +185,16 @@ int runtime_give_set_image(uintptr_t base, uint64_t size) {
     image_base = base; /* also for GOW3_GIVE_COUNT's return addresses */
     state = -1;
     if (!e || !e[0]) return 0;
-    const char *name = owl_give_known(e);
-    if (!name) {
-        printf("Give weapon: '%s' is not a campaign weapon name; off\n", e);
+    wanted_count = owl_give_parse_list(e, wanted_list, OWL_GIVE_NAME_COUNT);
+    if (!wanted_count) {
+        printf("Give weapon: '%s' is not a campaign weapon name (or a comma list of them, or all); off\n", e);
         return 0;
+    }
+    const char *name = wanted_list[0];
+    const char *every = getenv("GOW3_GIVE_EVERY");
+    if (every && every[0]) {
+        const long v = strtol(every, NULL, 10);
+        give_every_us = (uint64_t)(v < 3 ? 3 : v > 600 ? 600 : v) * 1000000u;
     }
     if (!owl_give_code_matches((const unsigned char *)base, size)) {
         printf("Give weapon: unavailable (the game code differs from 01.81); off\n");
@@ -193,8 +206,11 @@ int runtime_give_set_image(uintptr_t base, uint64_t size) {
     }
     snprintf(wanted, sizeof(wanted), "%s", name);
     state = 1;
-    printf("Give weapon: %s, once, two seconds after a shot of the player, inside %s",
-           wanted, hook_symbol);
+    if (wanted_count == 1)
+        printf("Give weapon: %s, once, two seconds after a shot of the player, inside %s", wanted, hook_symbol);
+    else
+        printf("Give weapon: %u guns (%s first), one every %llu s, each two seconds after a shot of the player, inside %s",
+               wanted_count, wanted, (unsigned long long)(give_every_us / 1000000u), hook_symbol);
     if (hook_site) printf(" from image+0x%llx", (unsigned long long)hook_site);
     printf(" (%u thunk%s)\n", hook_count, hook_count == 1 ? "" : "s");
     return 1;
@@ -256,9 +272,12 @@ static ABI void give_hook(uintptr_t ret) {
     const uint64_t when = __atomic_load_n(&shot_us, __ATOMIC_ACQUIRE);
     const uint32_t me = thread_id();
     if (!when || now_us() < when || now_us() - when < 2000000) return; /* two seconds after the last shot */
+    const uint64_t last = __atomic_load_n(&last_give_us, __ATOMIC_ACQUIRE);
+    if (last && now_us() - last < give_every_us) return; /* the list: one gun at a time */
     if (__atomic_exchange_n(&hook_claimed, 1, __ATOMIC_ACQ_REL)) return;
     hook_arm(0);
-    schedule.done = 1;
+    if (wanted_next >= wanted_count) return; /* all given: stays claimed */
+    snprintf(wanted, sizeof(wanted), "%s", wanted_list[wanted_next]);
     const OwlGiveApi api = {guest_read, image_base, NULL, game_string_make, game_string_free, game_find,
                             game_method, game_owned, game_add};
     printf("Give weapon: %s on thread %u, inside %s from image+0x%llx\n", wanted, (unsigned)me, hook_symbol,
@@ -267,6 +286,13 @@ static ABI void give_hook(uintptr_t ret) {
     const OwlGiveResult r = owl_give_weapon(&api, wanted);
     printf("Give weapon: %s: %s\n", wanted, owl_give_result_text(r));
     fflush(stdout);
+    if (++wanted_next >= wanted_count) {
+        schedule.done = 1;
+        if (wanted_count > 1) { printf("Give weapon: the list is done (%u guns)\n", wanted_count); fflush(stdout); }
+        return; /* hook_claimed stays 1: nothing more is given */
+    }
+    __atomic_store_n(&last_give_us, now_us(), __ATOMIC_RELEASE);
+    __atomic_store_n(&hook_claimed, 0, __ATOMIC_RELEASE); /* the next shot arms the call point again */
 }
 static uintptr_t give_hook_wrap(const char *name, uintptr_t function) {
 #ifdef _WIN32
