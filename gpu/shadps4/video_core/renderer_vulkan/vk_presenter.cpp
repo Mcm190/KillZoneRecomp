@@ -15,7 +15,7 @@
 #include "video_core/renderer_vulkan/vk_platform.h"
 #include "gow3_overlay.h"
 #include "gow3_pacing.h"
-#include "gow3_fg_spacing.h"
+#include "gow3_present_choice.h"
 #include "gow3_settings.h"
 #include "gow3_frame_gen_live.h"
 #include "common/thread.h"
@@ -36,7 +36,6 @@
 #include <chrono>
 #include <cmath>
 #include <csetjmp>
-#include <cstdlib>
 #include <cstring>
 #include <ctime>
 #include <filesystem>
@@ -45,7 +44,6 @@
 #include <limits>
 #include <memory>
 #include <span>
-#include <string_view>
 #include <sstream>
 #include <system_error>
 #include <thread>
@@ -1405,29 +1403,9 @@ void Presenter::Present(Frame* frame, bool is_reusing_frame, bool is_game_frame)
     if (generated && behind()) {
         generated = 0;
     }
-    // gow3: no spacing wait while a newer game frame is queued for this thread: the wait is part of
-    // the interval it is computed from, so a slow present made the game run at half its rate
-    // (gow3_fg_spacing.h). GOW3_FG_SPACING=always: the old behaviour.
-    static const bool spacing_always = [] {
-        const char* v = std::getenv("GOW3_FG_SPACING");
-        return v && std::string_view{v} == "always";
-    }();
+    // gow3: GOW3_PRESENT_TIMING=1: where this thread's time goes per game frame (gow3_present_choice.h).
     static const bool timing = EmulatorSettingsImpl::Flag("GOW3_PRESENT_TIMING", false);
-    u32 waits_skipped = 0;
     double wait_ms = 0.0;
-    const auto spaced = [&] {
-        if (Gow3FgSpacing::ShouldWait(
-                Gow3FgSpacing::swap_backlog.load(std::memory_order_relaxed), spacing_always)) {
-            return true;
-        }
-        if (!spacing_skip_reported) {
-            spacing_skip_reported = true;
-            std::printf("Frame generation: a newer game frame waits for the presenter: the frames "
-                        "go out without spacing while it does\n");
-        }
-        ++waits_skipped;
-        return false;
-    };
     const auto wait_until_raw = [](std::chrono::steady_clock::time_point at) {
         if (Gow3Settings::Get().frame_pacer) {
             Common::PreciseSleepUntil(at); // the high-resolution timer: even generated frames
@@ -1456,9 +1434,7 @@ void Presenter::Present(Frame* frame, bool is_reusing_frame, bool is_game_frame)
             if (behind()) {
                 break;
             }
-            if (spaced()) {
-                wait_until(start + step * shown);
-            }
+            wait_until(start + step * shown);
         }
         const vk::Image generated_image = frame->generated_expanded
                                               ? frame->generated_hdr[shown].image
@@ -1468,7 +1444,7 @@ void Presenter::Present(Frame* frame, bool is_reusing_frame, bool is_game_frame)
         }
         count_present();
     }
-    if (shown && !behind() && spaced()) {
+    if (shown && !behind()) {
         wait_until(start + step * shown);
     }
     if (!PresentImage(frame, frame->image, true)) {
@@ -1482,7 +1458,7 @@ void Presenter::Present(Frame* frame, bool is_reusing_frame, bool is_game_frame)
             timing_window = now;
         }
         if (present_timing_total.Add(present_timing.acquire_ms, present_timing.submit_ms,
-                                     present_timing.present_ms, wait_ms, shown + 1, waits_skipped,
+                                     present_timing.present_ms, wait_ms, shown + 1,
                                      std::chrono::duration<double>(now - timing_window).count())) {
             timing_window = now;
         }

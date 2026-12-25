@@ -19,7 +19,6 @@
 #include "video_core/renderer_vulkan/vk_anti_lag.h"
 #include "video_core/renderer_vulkan/vk_low_latency.h"
 #include "gow3_pacing.h"
-#include "gow3_fg_spacing.h"
 #include "gow3_settings.h"
 #include "gow3_frame_gen_live.h"
 #include "gow3_graphics.h"
@@ -99,7 +98,6 @@ void VideoOutDriver::RunPresenter(std::function<void()> work, bool if_idle) {
             return; // a redraw of the last frame is pointless while frames are queued
         }
         swap_queue.push_back(std::move(work));
-        Gow3FgSpacing::swap_backlog.fetch_add(1, std::memory_order_relaxed);
     }
     swap_cv.notify_one();
 }
@@ -116,7 +114,6 @@ void VideoOutDriver::SwapThread(std::stop_token token) {
             }
             work = std::move(swap_queue.front());
             swap_queue.pop_front();
-            Gow3FgSpacing::swap_backlog.fetch_sub(1, std::memory_order_relaxed);
             swap_busy = true;
         }
         work();

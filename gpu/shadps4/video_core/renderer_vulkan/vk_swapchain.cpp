@@ -3,12 +3,15 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <limits>
 #include <string>
+#include <string_view>
 #include "common/assert.h"
 #include "common/logging/log.h"
 #include "core/emulator_settings.h"
 #include "gow3_overlay.h"
+#include "gow3_present_choice.h"
 #include "gow3_settings.h"
 #include "imgui/renderer/imgui_core.h"
 #include "sdl_window.h"
@@ -305,19 +308,25 @@ void Swapchain::FindPresentMode() {
     }
 
     // gow3: Auto. VSync on is Fifo (no tearing, waits for the display); off is Mailbox when the
-    // driver has it, else Immediate (tearing allowed), else Fifo. With frame generation, off is
-    // Immediate first: Mailbox replaces a queued frame with the next one, so the generated
-    // frame, presented half a game frame before the game's own, was often never shown, and it
-    // keeps G-Sync / FreeSync from pacing the frames (issue #106).
-    const auto first = frame_gen ? vk::PresentModeKHR::eImmediate : vk::PresentModeKHR::eMailbox;
-    const auto second = frame_gen ? vk::PresentModeKHR::eMailbox : vk::PresentModeKHR::eImmediate;
-    present_mode = vsync ? vk::PresentModeKHR::eFifo
-                   : has(first) ? first
-                   : has(second) ? second
-                                 : vk::PresentModeKHR::eFifo;
+    // driver has it, else Immediate (tearing allowed), else Fifo. With frame generation it is Fifo
+    // either way: Mailbox replaces a queued frame with the next one, so the generated frame was
+    // often never shown (issue #106), and Immediate halved the game rate at native 4K (each
+    // present blocked ~13 ms; gow3_present_choice.h). GOW3_FG_PRESENT=immediate: the old choice.
+    static const bool fg_immediate = [] {
+        const char* v = std::getenv("GOW3_FG_PRESENT");
+        return v && std::string_view{v} == "immediate";
+    }();
+    const auto chosen = Gow3PresentChoice::Auto(vsync, frame_gen, has(vk::PresentModeKHR::eMailbox),
+                                                has(vk::PresentModeKHR::eImmediate), fg_immediate);
+    present_mode = chosen == Gow3PresentChoice::Mode::Mailbox     ? vk::PresentModeKHR::eMailbox
+                   : chosen == Gow3PresentChoice::Mode::Immediate ? vk::PresentModeKHR::eImmediate
+                                                                  : vk::PresentModeKHR::eFifo;
     if (requested_mode == Gow3Settings::PresentAuto) {
-        std::printf("Swapchain: VSync %s%s (%s)\n", vsync ? "on" : "off",
-                    frame_gen ? ", frame generation" : "", vk::to_string(present_mode).c_str());
+        std::printf("Swapchain: VSync %s%s (%s)%s\n", vsync ? "on" : "off",
+                    frame_gen ? ", frame generation" : "", vk::to_string(present_mode).c_str(),
+                    frame_gen && !vsync && present_mode == vk::PresentModeKHR::eFifo
+                        ? ": Fifo with frame generation (Immediate could halve the game rate)"
+                        : "");
     } else {
         // OWL: a chosen present mode, VSync ignored. One the surface lacks gives way to the
         // nearest that keeps its point: Mailbox (no tearing) to Fifo, which every surface has;
@@ -343,6 +352,10 @@ void Swapchain::FindPresentMode() {
         if (frame_gen && present_mode == vk::PresentModeKHR::eMailbox) {
             std::printf("Swapchain: Mailbox with frame generation can drop generated frames "
                         "(Auto avoids it)\n");
+        }
+        if (frame_gen && present_mode == vk::PresentModeKHR::eImmediate) {
+            std::printf("Swapchain: Immediate with frame generation can halve the game rate when "
+                        "the GPU is busy (Auto uses Fifo)\n");
         }
     }
     std::printf("Swapchain: offered present modes: %s\n", offered.c_str());

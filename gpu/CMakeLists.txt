@@ -424,10 +424,10 @@ target_include_directories(low-vram-test PRIVATE shadps4)
 add_executable(frame-gen-live-test EXCLUDE_FROM_ALL ../tests/test_frame_gen_live.cpp)
 target_compile_options(frame-gen-live-test PRIVATE -UNDEBUG -Wall -Wextra -Werror)
 target_include_directories(frame-gen-live-test PRIVATE shim)
-# gow3 (OWL 1.4): the frame-generation spacing wait on the swap thread (gow3_fg_spacing.h), a model.
-add_executable(fg-spacing-test EXCLUDE_FROM_ALL ../tests/test_fg_spacing.cpp)
-target_compile_options(fg-spacing-test PRIVATE -UNDEBUG -Wall -Wextra -Werror)
-target_include_directories(fg-spacing-test PRIVATE shim)
+# gow3 (OWL 1.4): the Auto present mode with frame generation and the present timing (gow3_present_choice.h).
+add_executable(present-choice-test EXCLUDE_FROM_ALL ../tests/test_present_choice.cpp)
+target_compile_options(present-choice-test PRIVATE -UNDEBUG -Wall -Wextra -Werror)
+target_include_directories(present-choice-test PRIVATE shim)
 # gow3 (OWL 1.4): AMD Anti-Lag 2 call order (gow3_anti_lag.h) with a mock vkAntiLagUpdateAMD.
 add_executable(anti-lag-test EXCLUDE_FROM_ALL ../tests/test_anti_lag.cpp)
 target_compile_options(anti-lag-test PRIVATE -UNDEBUG -Wall -Wextra -Werror)

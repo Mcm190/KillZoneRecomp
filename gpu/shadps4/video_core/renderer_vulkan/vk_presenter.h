@@ -3,7 +3,7 @@
 
 #pragma once
 
-#include "gow3_fg_spacing.h"
+#include "gow3_present_choice.h"
 #include <array>
 #include <atomic>
 #include <chrono>
@@ -169,10 +169,9 @@ private:
     Frame sdr_frame{}; ///< the game's frame composed SDR (RGBA8) for frame generation with HDR output
     std::atomic<double> game_frame_ms{16.6}; ///< smoothed interval of the game's frames
     std::chrono::steady_clock::time_point last_game_present{};
-    // gow3: spacing waits skipped while a newer frame waits, and GOW3_PRESENT_TIMING (gow3_fg_spacing.h).
-    bool spacing_skip_reported = false;
-    Gow3FgSpacing::Timing present_timing{};       ///< this game frame's presents (swap thread)
-    Gow3FgSpacing::Timing present_timing_total{}; ///< summed until the next print
+    // gow3: GOW3_PRESENT_TIMING (gow3_present_choice.h).
+    Gow3PresentChoice::Timing present_timing{};       ///< this game frame's presents (swap thread)
+    Gow3PresentChoice::Timing present_timing_total{}; ///< summed until the next print
     std::chrono::steady_clock::time_point timing_window{};
 };
 
