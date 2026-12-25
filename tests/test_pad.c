@@ -24,6 +24,12 @@ int gow3gpu_mouse_sample(float *dx, float *dy, uint32_t *buttons, int *wheel) {
     return 0;
 }
 int gow3gpu_adaptive_triggers(void) { return 0; }
+/* OWL 1.4 hooks the pad code calls: the overlay's Back tap and pad-file report, adaptive triggers, Give weapon. */
+int gow3gpu_owl_back_tap(void) { return 0; }
+void gow3gpu_owl_pad_file(int bits) { (void)bits; }
+void runtime_ds5_update(void *gamepad, int level, uint64_t now_us) { (void)gamepad; (void)level; (void)now_us; }
+void runtime_ds5_note_r2(int held) { (void)held; }
+void runtime_give_poll(void) {}
 static int quick_menu_opened;
 void gow3gpu_quick_menu_open(void) { ++quick_menu_opened; }
 static const char *menu_keys=""; /* the keyboard bindings the menu hands over */
