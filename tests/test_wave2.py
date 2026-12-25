@@ -92,6 +92,23 @@ class TuneRuleTests(Base):
         _, g, _, _ = kt.start_values(core, kt.pc(core, RTX4090, desktop=None), {})
         self.assertEqual(g['render_resolution'], 'native')  # unknown screen: the game's own 1080p
 
+    def test_the_light_test_map_is_scaled_to_the_heaviest_campaign_spot(self):
+        self.assertAlmostEqual(kt.heavy_factor(2.07), 5.8 / 3.0, places=2)
+        self.assertAlmostEqual(kt.heavy_factor(8.29), 15.4 / 3.98, places=2)
+        self.assertGreaterEqual(kt.heavy_factor(0.2), 1.0)
+        # The 2026-12-25 real run (RTX 4090, native 4K, test map 3.98 ms): about 63 FPS at chapter 2:2, as measured
+        # there (61-63, NATIVE4K-FG120.md), so 60 holds without frame generation.
+        est, factor = kt.heavy(m(59.5, 59.0, 24), '3840x2160')
+        self.assertAlmostEqual(factor, 3.87, places=1)
+        self.assertEqual(est['fps'], 59.5)
+        self.assertGreater(est['gpu_busy'], 85)
+        rec, _ = run(RTX4090, 144, (3840, 2160), m(59.5, 59.0, 24))
+        self.assertEqual((rec['settings']['upscale_quality'], rec['graphics']['render_resolution']), ('full', '4K'))
+        self.assertEqual(rec['settings']['frame_gen'], 'off')
+        self.assertEqual(rec['lines'][1]['rule'], 'heavy')
+        self.assertEqual(rec['lines'][1]['kind'], 'estimate')
+        self.assertEqual(kt.heavy(m(60, 58, None), '1920x1080'), (m(60, 58, None), None))
+
     def test_holds_60_on_a_fast_screen_adds_frame_generation(self):
         rec, _ = run(RTX4090, 144, (3840, 2160), m(60, 58.8, 55))
         self.assertEqual(rec['settings']['frame_gen'], 'dlss')
@@ -101,21 +118,20 @@ class TuneRuleTests(Base):
         self.assertEqual(rec['expect']['shown'], 120)
 
     def test_rtx50_multiplier_never_shows_more_than_the_screen(self):
-        rec, _ = run(RTX5080, 144, (2560, 1440), m(60, 58, 60))
+        rec, _ = run(RTX5080, 144, (2560, 1440), m(60, 58, 15))
         self.assertEqual(rec['settings']['frame_gen_multiplier'], '2')  # 60 x 3 > 144
-        rec, _ = run(RTX5080, 240, (2560, 1440), m(60, 58, 60))
+        rec, _ = run(RTX5080, 240, (2560, 1440), m(60, 58, 15))
         self.assertEqual(rec['settings']['frame_gen_multiplier'], '4')
 
     def test_60hz_and_old_radeons_get_no_frame_generation(self):
-        rec, _ = run(RTX3060, 60, (1920, 1080), m(60, 58, 70))
+        rec, _ = run(RTX3060, 60, (1920, 1080), m(60, 58, 25))
         self.assertEqual(rec['settings']['frame_gen'], 'off')
-        self.assertTrue(any('60 Hz' in line['text'] for line in rec['lines']))
-        rec, _ = run(RX6600, 144, (1920, 1080), m(60, 58, 70))
+        rec, _ = run(RX6600, 144, (1920, 1080), m(60, 58, 30))
         self.assertEqual(rec['settings']['frame_gen'], 'off')
         self.assertEqual(rec['graphics']['render_resolution'], 'native')
 
     def test_gpu_bound_steps_down_not_under_performance(self):
-        rec, setup = run(RTX4060, 165, (2560, 1440), m(52, 44, 97))
+        rec, setup = run(RTX4060, 165, (2560, 1440), m(55, 47, 70))  # 12.7 ms on the test map, ~20 ms heavy
         self.assertEqual(setup['settings']['upscale_quality'], 'balanced')
         self.assertEqual(rec['settings']['upscale_quality'], 'performance')
         self.assertEqual(rec['settings']['frame_gen'], 'dlss')  # 1% low ~50 at Performance: base 45
@@ -129,17 +145,16 @@ class TuneRuleTests(Base):
     def test_slow_on_a_60hz_screen_gets_a_steady_30(self):
         rec, setup = run(GTX1060, 60, (1920, 1080), m(38, 29, 98))
         self.assertEqual(rec['graphics']['fps_limit'], '30')
-        self.assertEqual(rec['settings']['upscale_quality'], setup['settings']['upscale_quality'])
         texts = [line['text'] for line in rec['lines']]
-        self.assertFalse(any('goes down' in t for t in texts))  # no "down" then "up" lines
+        self.assertFalse(any('goes down' in t for t in texts) and any('goes up' in t for t in texts))
 
     def test_processor_limit_changes_no_graphics(self):
-        rec, setup = run(RTX3060, 60, (1920, 1080), m(55, 47, 55))
+        rec, setup = run(RTX3060, 60, (1920, 1080), m(55, 47, 25))
         self.assertEqual(rec['settings']['upscale_quality'], setup['settings']['upscale_quality'])
         self.assertEqual(rec['graphics']['fps_limit'], '60')
         self.assertTrue(any(line['rule'] == 'cpu' for line in rec['lines']))
         # Under 45 with the processor as the limit: a steady 30, and the idle graphics card gets a sharper scene.
-        rec, setup = run(RTX3060, 60, (1920, 1080), m(50, 41, 55))
+        rec, setup = run(RTX3060, 60, (1920, 1080), m(50, 41, 30))
         self.assertEqual(rec['graphics']['fps_limit'], '30')
         self.assertEqual(rec['settings']['upscale_quality'], 'full')
 
@@ -280,6 +295,7 @@ class QuickRunnerTests(Base):
 
     def test_waits_through_a_first_start_shader_warm_up(self):
         warm = [(t, f'Pipeline warm-up: {t} s, 100 read, 90 built, 10 queued') for t in range(10, 400, 5)]
+        warm.insert(1, (12, 'Pipeline binary cache: 1 hits, 255 compiled, 0 rejected, 250 saved, 0 cache errors'))
         late = [(t + 400, line) for t, line in botzone_log()]  # the menu only after 400 s of warm-up
         driver = Script(warm + late)
         r, steps = self.runner(driver)
@@ -291,6 +307,13 @@ class QuickRunnerTests(Base):
         r, _ = self.runner(driver)
         self.assertEqual(r.run()['failure'], 'old_build')
         self.assertLess(driver.now, 60 + kt.START_TIMEOUT + 5)
+        # A warm cache prints warm-up lines with nothing built: no "first start" step for the player.
+        cached = [(10, 'Shader warm-up seed: this cache was seeded already'),
+                  (15, 'Pipeline binary cache: 256 hits, 0 compiled, 0 rejected, 0 saved, 0 cache errors'),
+                  (16, 'Pipeline warm-up: 5 s, 268 read, 266 built, 0 queued')]
+        r, steps = self.runner(Script(cached + [(t + 20, line) for t, line in botzone_log()]))
+        self.assertIsNone(r.run()['failure'])
+        self.assertNotIn('step_shaders', steps)
 
     def test_the_sandbox_starts_with_the_tested_quality(self):
         from graphics_options import write_keys

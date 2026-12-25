@@ -34,6 +34,10 @@ START_TIMEOUT = 120       # "Botzone auto: on" (printed when the main menu page 
                           # shader warm-up line: the warm-up of a first start runs before the menu (5+ minutes
                           # with an empty cache, 2026-12-25 run on owl-test-14wave2l)
 WARMUP_MARKS = ('Pipeline warm-up:', 'Shader warm-up', 'Pipeline binary cache:')
+# Lines that mean shaders are really being built (a first start, or after a driver update). A warm cache prints
+# warm-up lines too ("0 compiled", "seeded already", 2026-12-25 runs 2-3): the wait still follows them, but the
+# player is told about it only when this matches.
+BUILDING = re.compile(r'Shader warm-up seed: list|Pipeline binary cache: \d+ hits, [1-9]\d* compiled')
 WARMUP_CAP = 20 * 60      # a first start on a slow PC: never wait longer than this for the menu
 MAP_TIMEOUT = 600         # the shader warm-up of a first start can be long, then the menu timer and the map
 SPAWN_TIMEOUT = 240
@@ -57,7 +61,17 @@ TEXPACK_NAMES = {'OWL AI pack - Quick': 'quick', 'OWL AI pack - Balanced': 'bala
 PACK_ORDER = ('quick', 'balanced', 'best')
 
 # The rules and where each comes from (shown under "Why" on the results page, and in the text export).
+# The test plays Offline Botzone (mp_03's spawn area), much lighter on the graphics card than the campaign's
+# heaviest spots. GPU busy per game frame on the RTX 4090, same build: (scene megapixels, Botzone ms, campaign
+# chapter 2:2 ms). Botzone: the 2026-12-25 real runs (owl-tools/wave2l-14/run2: 1080p scene 3.0 ms; run3: native
+# 4K 3.98 ms). Campaign: NATIVE4K-FG120.md (1080p native 5.8 ms, native 4K 15.4 ms). The ratio is a property of
+# the content, not of the card; other cards are assumed to share it (one card measured).
+HEAVY_POINTS = ((2.07, 3.0, 5.8), (8.29, 3.98, 15.4))
+
 RULES = {
+    'heavy': 'The test map is light: its graphics work is scaled to the campaign\'s heaviest spot (chapter 2:2) by '
+             'scene size, from the RTX 4090 (Botzone 3.0 / 3.98 ms vs campaign 5.8 / 15.4 ms per frame at a 1080p / '
+             'native 4K scene; NATIVE4K-FG120.md and the 2026-12-25 runs). One card measured.',
     'upscaler': 'DLSS on GeForce RTX, FSR 4 on Radeon RX 9000, the game\'s own 1080p on Radeon RX 5000/6000 '
                 '(no FSR 3.1 there), FSR 3.1 elsewhere: kzsf_launcher.auto_preset, issue #14 and the RDNA 1/2 reports.',
     'preset': 'The graphics preset from the video memory: launcher/data/vram_tiers.json (graphics_preset).',
@@ -103,6 +117,9 @@ TEXTS = {
         'measured_at': 'con {setup}',
         'not_measured': 'Sin medición: estos ajustes salen solo de la tarjeta gráfica y su memoria.',
         'pick_holds': 'Este PC mantiene {target} FPS con estos ajustes.',
+        'heavy': 'El mapa de la prueba es ligero: las zonas más pesadas de la campaña piden unas {k} veces su trabajo '
+                 'gráfico con esta escena, así que OWL cuenta con unos {fps} FPS allí ({low} en los momentos más '
+                 'cargados).',
         'pick_up': 'Hay margen: la escena sube a {quality} (estimación: unos {fps} FPS de media).',
         'pick_down': 'Para llegar a {target} FPS la escena baja a {quality} (estimación: unos {fps} FPS de media).',
         'pick_fg': 'Generación de cuadros: el juego hace {base} FPS y ves unos {shown} en tu pantalla de {hz} Hz.',
@@ -140,6 +157,8 @@ TEXTS = {
         'measured_at': 'with {setup}',
         'not_measured': 'Not measured: these settings come from the graphics card and its memory only.',
         'pick_holds': 'This PC holds {target} FPS with these settings.',
+        'heavy': 'The test map is light: the heaviest campaign spots need about {k}x its graphics work at this scene, '
+                 'so OWL plans with about {fps} FPS there ({low} in the busiest moments).',
         'pick_up': 'There is room to spare: the scene goes up to {quality} (estimate: about {fps} FPS on average).',
         'pick_down': 'To reach {target} FPS the scene goes down to {quality} (estimate: about {fps} FPS on average).',
         'pick_fg': 'Frame generation: the game makes {base} FPS and you see about {shown} on your {hz} Hz screen.',
@@ -265,6 +284,29 @@ def gpu_ms(measured):
     return measured['gpu_busy'] / 100 * 1000 / measured['fps']
 
 
+def heavy_factor(scene_mpix):
+    """How many times the test map's GPU work the campaign's heaviest spot needs at this scene size (>= 1)."""
+    (m1, b1, c1), (m2, b2, c2) = HEAVY_POINTS
+    botzone = b1 + (b2 - b1) / (m2 - m1) * (scene_mpix - m1)
+    campaign = c1 + (c2 - c1) / (m2 - m1) * (scene_mpix - m1)
+    return max(1.0, campaign / max(botzone, 0.5))
+
+
+def heavy(measured, scene):
+    """(the test's numbers as an estimate for the campaign's heaviest spot, factor) or (measured, None) without a
+    GPU busy number. The frame rate falls only where that GPU time no longer fits the measured frame."""
+    ms = gpu_ms(measured)
+    if ms is None:
+        return measured, None
+    factor = heavy_factor(mpix(scene))
+    heavy_ms = ms * factor
+    fps0 = measured['fps']
+    fps = min(fps0, 1000 / heavy_ms)
+    ratio = (measured['low1'] or fps0) / fps0
+    return {**measured, 'fps': round(fps, 1), 'low1': round(fps * ratio, 1),
+            'gpu_busy': min(99, round(heavy_ms * fps / 10))}, factor
+
+
 def scale_of(from_size, to_size):
     return (FIXED_MPIX + mpix(to_size)) / (FIXED_MPIX + mpix(from_size))
 
@@ -373,6 +415,10 @@ def recommend(core, the_pc, settings, measured=None, packs=(), active_pack='0', 
         busy = m.get('gpu_busy')
         say('measured', 'measured', '', fps=f"{m['fps']:.0f}", low=f"{m['low1']:.0f}",
             busy=f'{busy}%' if busy is not None else '?')
+        m, factor = heavy(m, steps[measured_at][1])
+        if factor:
+            busy = m['gpu_busy']
+            say('heavy', 'estimate', 'heavy', k=f'{factor:.1f}', fps=f"{m['fps']:.0f}", low=f"{m['low1']:.0f}")
         if m.get('vram'):
             lower = {'ultra': 'high', 'high': 'medium', 'medium': 'low'}.get(preset, 'low')
             lowered, _ = core.apply_preset(lower, dict(values), (the_pc['name'], mb or 0))
@@ -396,7 +442,7 @@ def recommend(core, the_pc, settings, measured=None, packs=(), active_pack='0', 
                     fps=f'{min(fps, target):.0f}')
                 at, moved = best, True
             else:
-                say('pick_holds', 'measured', '', target=target)
+                say('pick_holds', 'estimate' if factor else 'measured', 'heavy' if factor else '', target=target)
         elif cpu_bound:
             say('pick_cpu', 'measured', 'cpu', busy=busy)
         elif at > 0:
@@ -557,7 +603,7 @@ class QuickRunner:
             count = sum(1 for line in lines if line.startswith(WARMUP_MARKS))
             if count > seen:
                 seen, quiet = count, self.clock() + START_TIMEOUT
-                if not told:
+                if not told and any(BUILDING.match(line) for line in lines):
                     told = True
                     self.progress('step_shaders')
             self.sleep(1)
