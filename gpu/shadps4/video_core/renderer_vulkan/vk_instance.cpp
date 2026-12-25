@@ -12,6 +12,7 @@
 #include "common/debug.h"
 #include "common/types.h"
 #include "imgui/renderer/imgui_core.h"
+#include "shader_recompiler/device_fallbacks.h"
 #include "sdl_window.h"
 #include "video_core/amdgpu/gow3_msaa.h"
 #include "video_core/amdgpu/gow3_msaa_default.h"
@@ -386,7 +387,51 @@ bool Instance::CreateDevice() {
     custom_border_color = add_extension(VK_EXT_CUSTOM_BORDER_COLOR_EXTENSION_NAME);
     depth_clip_control = add_extension(VK_EXT_DEPTH_CLIP_CONTROL_EXTENSION_NAME);
     depth_clip_enable = add_extension(VK_EXT_DEPTH_CLIP_ENABLE_EXTENSION_NAME);
-    vertex_input_dynamic_state = add_extension(VK_EXT_VERTEX_INPUT_DYNAMIC_STATE_EXTENSION_NAME);
+    // gow3 (issue #14): Intel compatibility. GOW3_INTEL_COMPAT=auto (default) turns the switches
+    // on for Intel GPUs only; each can be forced on any GPU (vk_intel_compat.h).
+    intel_mode = IntelCompat::ParseMode(std::getenv("GOW3_INTEL_COMPAT"));
+    intel_compat = IntelCompat::Resolve(intel_mode, properties.vendorID,
+                                        IntelCompat::OverridesFromEnvironment());
+    IntelCompat::SetActive(intel_compat);
+    {
+        // The formats a plain colour image gets (texture_cache/image.cpp ImageUsageFlags and
+        // FormatFeatureFlags for a colour image that is not block-compressed).
+        constexpr auto color_image = vk::FormatFeatureFlagBits2::eTransferSrc |
+                                     vk::FormatFeatureFlagBits2::eTransferDst |
+                                     vk::FormatFeatureFlagBits2::eSampledImage |
+                                     vk::FormatFeatureFlagBits2::eColorAttachment;
+        const auto made_unorm = [&](vk::Format format) {
+            return GetSupportedFormat(format, color_image) != format;
+        };
+        vertex_b10g11r11_fallback =
+            intel_compat.vertex_b10g11r11 &&
+            !IsFormatSupported(vk::Format::eB10G11R11UfloatPack32,
+                               vk::FormatFeatureFlagBits2::eVertexBuffer);
+        Shader::SetDeviceFallbacks(Shader::DeviceFallbacks{
+            .srgb_r8 = intel_compat.srgb_decode && made_unorm(vk::Format::eR8Srgb),
+            .srgb_r8g8 = intel_compat.srgb_decode && made_unorm(vk::Format::eR8G8Srgb),
+            .vertex_b10g11r11 = vertex_b10g11r11_fallback,
+        });
+        const auto& fallbacks = Shader::ActiveDeviceFallbacks();
+        std::printf("%s\n",
+                    IntelCompat::Marker(intel_mode, properties.vendorID, intel_compat).c_str());
+        if (intel_compat.Any()) {
+            std::printf("Intel compatibility: vertex input %s, rectangles by %s, sRGB in shader "
+                        "R8 %s / R8G8 %s, B10G11R11 vertex unpack %s\n",
+                        intel_compat.vertex_input_static ? "static (dynamic state off)"
+                                                         : "dynamic state",
+                        intel_compat.rectlist_gs
+                            ? (features.geometryShader ? "geometry shader"
+                                                       : "tessellation (no geometry shaders)")
+                            : "tessellation",
+                        fallbacks.srgb_r8 ? "yes" : "not needed",
+                        fallbacks.srgb_r8g8 ? "yes" : "not needed",
+                        fallbacks.vertex_b10g11r11 ? "yes" : "not needed");
+        }
+    }
+    vertex_input_dynamic_state =
+        !intel_compat.vertex_input_static &&
+        add_extension(VK_EXT_VERTEX_INPUT_DYNAMIC_STATE_EXTENSION_NAME);
     list_restart = add_extension(VK_EXT_PRIMITIVE_TOPOLOGY_LIST_RESTART_EXTENSION_NAME);
     if (list_restart) {
         list_restart_features =

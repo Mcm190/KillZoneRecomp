@@ -4,6 +4,7 @@
 #include "common/io_file.h"
 #include "common/path_util.h"
 #include "core/emulator_settings.h"
+#include "shader_recompiler/device_fallbacks.h"
 #include "shader_recompiler/frontend/fetch_shader.h"
 #include "shader_recompiler/frontend/translate/translate.h"
 #include "shader_recompiler/info.h"
@@ -1181,9 +1182,14 @@ void Translator::EmitFetch(const GcnInst& inst) {
 
         // Read the V# of the attribute to figure out component number and type.
         const auto buffer = attrib.GetSharp(info);
+        // gow3 (issue #14, Intel compatibility): a B10G11R11 attribute the GPU cannot fetch is
+        // bound as R32_UINT (vk_graphics_pipeline.cpp GetVertexInputs): unpack the word here.
         const auto values =
-            ir.CompositeConstruct(ir.GetAttribute(attr, 0), ir.GetAttribute(attr, 1),
-                                  ir.GetAttribute(attr, 2), ir.GetAttribute(attr, 3));
+            IsB10G11R11VertexFallback(ActiveDeviceFallbacks(), buffer.GetDataFmt(),
+                                      buffer.GetNumberFmt())
+                ? IR::UnpackB10G11R11(ir, ir.BitCast<IR::U32>(ir.GetAttribute(attr, 0)))
+                : ir.CompositeConstruct(ir.GetAttribute(attr, 0), ir.GetAttribute(attr, 1),
+                                        ir.GetAttribute(attr, 2), ir.GetAttribute(attr, 3));
         const auto converted =
             IR::ApplyReadNumberConversionVec4(ir, values, buffer.GetNumberConversion());
         const auto swizzled = ApplySwizzle(ir, converted, buffer.DstSelect());

@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "shader_recompiler/device_fallbacks.h"
 #include "gow3_threads.h"
 #include "gow3_toggles.h"
 #include "common/thread.h"
@@ -145,10 +146,14 @@ void PrepareVertexInputs(const Shader::Info& vs, const Shader::Gcn::FetchShaderD
             out.valid = false;
             return;
         }
+        // gow3 (issue #14): as GraphicsPipeline::GetVertexInputs, a B10G11R11 attribute the GPU
+        // cannot fetch is one 32-bit word the vertex shader unpacks.
+        const bool b10g11r11_as_word = Shader::IsB10G11R11VertexFallback(
+            Shader::ActiveDeviceFallbacks(), buffer.GetDataFmt(), buffer.GetNumberFmt());
         attributes.push_back({
             .location = attrib.semantic,
             .binding = attrib.semantic,
-            .format = format,
+            .format = b10g11r11_as_word ? vk::Format::eR32Uint : format,
             .offset = 0,
         });
         bindings.push_back({

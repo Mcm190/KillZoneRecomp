@@ -16,6 +16,7 @@ enum class AuxShaderType : u32 {
     RectListTCS,
     QuadListTCS,
     PassthroughTES,
+    RectListGS, ///< gow3 (issue #14): RectList as a geometry shader (Intel compatibility)
 };
 
 [[nodiscard]] std::vector<u32> EmitAuxilaryTessShader(AuxShaderType type,

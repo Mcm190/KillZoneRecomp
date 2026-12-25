@@ -4288,7 +4288,13 @@ void Rasterizer::UpdatePrimitiveState(const bool is_indexed) const {
     const auto& regs = Regs();
     auto& dynamic_state = scheduler.GetDynamicState();
 
-    const auto is_list_topology = [](const AmdGpu::PrimitiveType type) {
+    // gow3 (issue #14): with the Intel RectList switch, rectangles are a triangle list drawn
+    // through a geometry shader (vk_graphics_pipeline.cpp), not a patch list.
+    const bool rect_list_gs = instance.IsRectListGeometryShader();
+    const auto is_list_topology = [rect_list_gs](const AmdGpu::PrimitiveType type) {
+        if (rect_list_gs && type == AmdGpu::PrimitiveType::RectList) {
+            return true;
+        }
         const auto topology = LiverpoolToVK::PrimitiveType(type);
         return topology == vk::PrimitiveTopology::ePointList ||
                topology == vk::PrimitiveTopology::eLineList ||
@@ -4296,10 +4302,11 @@ void Rasterizer::UpdatePrimitiveState(const bool is_indexed) const {
                topology == vk::PrimitiveTopology::eLineListWithAdjacency ||
                topology == vk::PrimitiveTopology::eTriangleListWithAdjacency;
     };
-    const auto is_patch_list_topology = [](const AmdGpu::PrimitiveType type) {
+    const auto is_patch_list_topology = [rect_list_gs](const AmdGpu::PrimitiveType type) {
         // Quad and rect lists are emulated using tessellation.
         return type == AmdGpu::PrimitiveType::PatchPrimitive ||
-               type == AmdGpu::PrimitiveType::QuadList || type == AmdGpu::PrimitiveType::RectList;
+               type == AmdGpu::PrimitiveType::QuadList ||
+               (type == AmdGpu::PrimitiveType::RectList && !rect_list_gs);
     };
 
     const auto prim_restart =

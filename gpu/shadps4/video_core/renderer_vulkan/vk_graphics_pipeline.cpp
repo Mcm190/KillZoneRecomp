@@ -10,6 +10,7 @@
 #include "common/assert.h"
 #include "shader_recompiler/backend/spirv/emit_spirv_discard_frag.h"
 #include "shader_recompiler/backend/spirv/emit_spirv_quad_rect.h"
+#include "shader_recompiler/device_fallbacks.h"
 #include "video_core/renderer_vulkan/liverpool_to_vk.h"
 #include "video_core/renderer_vulkan/vk_blend_rewrite.h"
 #include "video_core/renderer_vulkan/vk_graphics_pipeline.h"
@@ -99,13 +100,19 @@ GraphicsPipeline::GraphicsPipeline(
         .pVertexAttributeDescriptions = sdata.vertex_attributes.data(),
     };
 
-    const auto topology = LiverpoolToVK::PrimitiveType(key.prim_type);
+    const bool is_rect_list = key.prim_type == AmdGpu::PrimitiveType::RectList;
+    const bool is_quad_list = key.prim_type == AmdGpu::PrimitiveType::QuadList;
+    // gow3 (issue #14, Intel compatibility): rectangles through a geometry shader that adds the
+    // 4th corner, drawn as triangles; only when the game brings no geometry or hull stage itself.
+    const bool rect_list_gs = is_rect_list && instance.IsRectListGeometryShader() &&
+                              !infos[u32(Shader::SwStage::Geometry)] &&
+                              !infos[u32(Shader::SwStage::TessellationControl)];
+    const auto topology = rect_list_gs ? vk::PrimitiveTopology::eTriangleList
+                                       : LiverpoolToVK::PrimitiveType(key.prim_type);
     const vk::PipelineInputAssemblyStateCreateInfo input_assembly = {
         .topology = topology,
     };
 
-    const bool is_rect_list = key.prim_type == AmdGpu::PrimitiveType::RectList;
-    const bool is_quad_list = key.prim_type == AmdGpu::PrimitiveType::QuadList;
     const vk::PipelineTessellationStateCreateInfo tessellation_state = {
         .patchControlPoints = is_rect_list ? 3U : (is_quad_list ? 4U : key.patch_control_points),
     };
@@ -202,6 +209,20 @@ GraphicsPipeline::GraphicsPipeline(
             .module = modules[stage],
             .pName = "main",
         });
+    } else if (rect_list_gs) {
+        // The geometry shader's SPIR-V is kept where the tessellation one would be (sdata.tcs):
+        // stored pipeline records of this mode have their own version (vk_pipeline_serialization).
+        if (!preloading) {
+            const auto& fs_info = runtime_infos[u32(Shader::SwStage::Fragment)].hw.fs;
+            sdata.tcs = Shader::Backend::SPIRV::EmitAuxilaryTessShader(AuxShaderType::RectListGS,
+                                                                       fs_info);
+            sdata.tes.clear();
+        }
+        shader_stages.emplace_back(vk::PipelineShaderStageCreateInfo{
+            .stage = vk::ShaderStageFlagBits::eGeometry,
+            .module = CompileSPV(sdata.tcs, instance.GetDevice()),
+            .pName = "main",
+        });
     }
     stage = u32(Shader::SwStage::TessellationControl);
     if (infos[stage]) {
@@ -210,7 +231,7 @@ GraphicsPipeline::GraphicsPipeline(
             .module = modules[stage],
             .pName = "main",
         });
-    } else if (is_rect_list || is_quad_list) {
+    } else if ((is_rect_list && !rect_list_gs) || is_quad_list) {
         const auto type = is_quad_list ? AuxShaderType::QuadListTCS : AuxShaderType::RectListTCS;
         if (!preloading) {
             const auto& fs_info = runtime_infos[u32(Shader::SwStage::Fragment)].hw.fs;
@@ -229,7 +250,7 @@ GraphicsPipeline::GraphicsPipeline(
             .module = modules[stage],
             .pName = "main",
         });
-    } else if (is_rect_list || is_quad_list) {
+    } else if ((is_rect_list && !rect_list_gs) || is_quad_list) {
         if (!preloading) {
             const auto& fs_info = runtime_infos[u32(Shader::SwStage::Fragment)].hw.fs;
             sdata.tes = Shader::Backend::SPIRV::EmitAuxilaryTessShader(
@@ -475,10 +496,16 @@ void GraphicsPipeline::GetVertexInputs(
     for (const auto& attrib : fetch_shader->attributes) {
         const auto step_rate = attrib.GetStepRate();
         const auto buffer = attrib.GetSharp(vs_info);
+        // gow3 (issue #14, Intel compatibility): a B10G11R11 attribute the GPU cannot fetch is
+        // read as one 32-bit word; the vertex shader unpacks it (translate.cpp EmitFetch).
+        const bool b10g11r11_as_word = Shader::IsB10G11R11VertexFallback(
+            Shader::ActiveDeviceFallbacks(), buffer.GetDataFmt(), buffer.GetNumberFmt());
         attributes.push_back(Attribute{
             .location = attrib.semantic,
             .binding = attrib.semantic,
-            .format = LiverpoolToVK::SurfaceFormat(buffer.GetDataFmt(), buffer.GetNumberFmt()),
+            .format = b10g11r11_as_word
+                          ? vk::Format::eR32Uint
+                          : LiverpoolToVK::SurfaceFormat(buffer.GetDataFmt(), buffer.GetNumberFmt()),
             .offset = 0,
         });
         bindings.push_back(Binding{

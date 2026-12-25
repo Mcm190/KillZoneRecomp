@@ -1177,6 +1177,7 @@ LAUNCHER_DEFAULTS = {'game_dir': '', 'update_dir': '', 'dlc_dirs': [], 'language
                      'pad_speaker': 100, 'music_volume': 100, 'sound_output': 'auto', 'fov': 100, 'quick_menu': True, 'quick_menu_hint': True,
                      'owl_menu': True, 'third_person': False, 'trophy_popups': True, 'menu_combo': 0, 'prompt_style': 0, 'upscale_quality': 'native', 'game_language': 'auto',
                      'graphics_preset': 'custom', 'overlays_off': False, 'launcher_browser': False,
+                     'intel_compat': 'auto',  # Graphics > Compatibility (issue #14): GOW3_INTEL_COMPAT
                      'frame_gen_multiplier': '2',
                      'base_fps': 'limit',  # Graphics → Base frame rate (kzsf_fps): 'limit' = Display's limit
                      'gpu_index': 'auto',  # the card the game uses (GOW3_GPU_ID): 'auto' or its Vulkan index
@@ -1191,6 +1192,14 @@ DISCORD_DETAILS = 'OWL by Buser'
 # and zoomed videos above 1080p; quality mode 'full' gives the same true-resolution scene through
 # the port. A saved 'patch' becomes 'dlss' (DLSS falls back to FSR 3.1 by itself without an RTX card).
 RES_METHODS = ('upscale', 'fsr4', 'dlss', 'xess')
+# Intel compatibility (issue #14, gpu/.../vk_intel_compat.h): 'auto' turns the Intel switches on for
+# Intel graphics only, 'on' on any card, 'off' never. The game reads GOW3_INTEL_COMPAT.
+INTEL_COMPAT = ('auto', 'on', 'off')
+
+
+def intel_compat(settings):
+    value = settings.get('intel_compat', 'auto')
+    return value if value in INTEL_COMPAT else 'auto'
 # Sound output (src/runtime_audio.c): '7.1' is for Windows spatial sound on headphones.
 SOUND_OUTPUTS = ('auto', 'stereo', '7.1')
 
@@ -1845,6 +1854,10 @@ def game_env(settings, graphics, needs_update):
         # "Turn off overlays" (Graphics): the Vulkan loader skips every implicit layer for the game only
         # (ReShade, RivaTuner and recorder hooks), e.g. the black screen on Intel Arc with a ReShade layer.
         **({'VK_LOADER_LAYERS_DISABLE': '~implicit~'} if settings.get('overlays_off') else {}),
+        # Intel compatibility (issue #14): auto = on for Intel graphics only. A variable set before the
+        # launcher starts wins (test builds: GOW3_INTEL_VERTEX_STATIC and the other single switches
+        # pass through untouched).
+        'GOW3_INTEL_COMPAT': os.environ.get('GOW3_INTEL_COMPAT', intel_compat(settings)),
 
         # Precompile: every cached pipeline built before the game, on all but two cores.
         'GOW3_PRECOMPILE': os.environ.get(
@@ -1956,7 +1969,39 @@ def game_env(settings, graphics, needs_update):
     else:
         env.pop('GOW3_PATCH_DIR', None)
     kzsf_dlc.environment(settings, env)
+    # One line near the top of game.log (run.py prints it): the choices behind this start, so a
+    # report says which upscaler, frame generation, anti-aliasing and HDR ran.
+    env['KZSF_SETTINGS_LINE'] = settings_line(settings, graphics, env)
     return env
+
+
+def settings_line(settings, graphics, env):
+    """'Settings: upscaler fsr3, quality native, ...': what this start asks of the game, from the
+    environment game_env made (the game logs what it could actually start below it)."""
+    upscaler = env.get('GOW3_UPSCALER') or 'none'
+    if env.get('GOW3_NATIVE_AA') == '1':
+        upscaler += ' (as anti-aliasing at 1080p)'
+    frame_gen = env.get('GOW3_FRAME_GEN', 'off')
+    if frame_gen != 'off':
+        frame_gen += f" {env.get('GOW3_FRAME_GEN_MULTIPLIER', '2')}x"
+    on_off = lambda key: 'on' if str(graphics.get(key, '0')) == '1' else 'off'
+    parts = [
+        f'upscaler {upscaler}',
+        f"quality {env.get('GOW3_UPSCALE_QUALITY', 'native')}",
+        f"output {env.get('GOW3_OUTPUT_RES', '1920x1080')}",
+        f'frame generation {frame_gen}',
+        f"SMAA {on_off('smaa')}",
+        f"FSR 1 {on_off('fsr1')}",
+        f"sharpening {on_off('rcas')}",
+        f"HDR {on_off('hdr_output')}",
+        f"FPS limit {graphics.get('fps_limit', '60')}",
+        f"vsync {on_off('vsync')}",
+        f"Reflex {graphics.get('reflex', '0')}",
+        f"Anti-Lag {on_off('anti_lag')}",
+        f"overlays {'off' if settings.get('overlays_off') else 'on'}",
+        f"Intel compatibility {env.get('GOW3_INTEL_COMPAT', 'auto')}",
+    ]
+    return 'Settings: ' + ', '.join(parts)
 
 
 def online_module():

@@ -399,6 +399,15 @@ target_include_directories(lighting-test-knob-test PRIVATE shadps4)
 add_executable(amd-paths-test EXCLUDE_FROM_ALL ../tests/test_amd_paths.cpp)
 target_compile_options(amd-paths-test PRIVATE -UNDEBUG -Wall -Wextra -Werror)
 target_include_directories(amd-paths-test PRIVATE shadps4)
+# gow3 (issue #14): Intel compatibility switches, cache bits and reference maths (header only),
+# and the SPIR-V of the new paths for spirv-val (tests/check_intel_spirv.sh runs both).
+add_executable(intel-compat-test EXCLUDE_FROM_ALL ../tests/test_intel_compat.cpp)
+target_compile_options(intel-compat-test PRIVATE -UNDEBUG -Wall -Wextra -Werror)
+target_include_directories(intel-compat-test PRIVATE shim shadps4 third_party/gcn/include)
+target_link_libraries(intel-compat-test PRIVATE fmt::fmt Boost::headers magic_enum::magic_enum)
+add_executable(intel-spirv-test EXCLUDE_FROM_ALL ../tests/test_intel_spirv.cpp ../tests/test_gpu_runtime_stubs.cpp)
+target_include_directories(intel-spirv-test PRIVATE shim shadps4 third_party/gcn/include)
+target_link_libraries(intel-spirv-test PRIVATE gow3gpu)
 add_executable(host-memory-test EXCLUDE_FROM_ALL ../tests/test_host_memory.cpp
     shadps4/video_core/renderer_vulkan/vk_host_memory.cpp)
 target_compile_options(host-memory-test PRIVATE -UNDEBUG -Wall -Wextra -Werror)
