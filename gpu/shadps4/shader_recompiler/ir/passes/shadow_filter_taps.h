@@ -66,6 +66,16 @@ constexpr Kernel WideNear() {
     return Original();
 }
 
+/// Cascades 2 and 3: one gather (2 x 2 texels, no scale constant: the weights sum to 1).
+constexpr Kernel OriginalFar() {
+    return Kernel{{0, 0, 0, 0}, 1, 1.0f};
+}
+
+/// Softer shadow edges for cascades 2 and 3: the 3 x 3 kernel cascades 1 and 4 have in the game.
+constexpr Kernel WideFar() {
+    return OriginalNear();
+}
+
 /// Softer shadow edges: 4 x 4 gathers, 7 x 7 texels, 1/49, centred on the same sample position.
 constexpr Kernel Wide() {
     return Kernel{{-3, -1, 1, 3}, 4, 1.0f / 49.0f};
