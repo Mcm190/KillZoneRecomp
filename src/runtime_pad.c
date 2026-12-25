@@ -116,12 +116,42 @@ static void play_click(PadData *d) {
     if (now>=down && now<up) d->buttons|=BTN_TOUCHPAD;
 }
 
-/* A swipe source pressed plays one swipe across the touchpad, like a finger: it rests SWIPE_REST_US
- * where it lands, slides for SWIPE_MOVE_US, rests SWIPE_REST_US at the end, then lifts. Each swipe
- * is a new touch id, as each press of Delete + mouse is (the path players confirmed in game).
- * Holding the source does not repeat it. */
-enum { SWIPE_REST_US=60000, SWIPE_MOVE_US=300000, SWIPE_US=2*SWIPE_REST_US+SWIPE_MOVE_US };
+/* A swipe source pressed plays one swipe across the touchpad, as a quick flick of a finger: it
+ * touches down where it starts for SWIPE_REST_US, slides for SWIPE_MOVE_US over most of the pad
+ * and lifts while still moving. Each swipe is a new touch id, as each press of Delete + mouse is
+ * (the path players confirmed in game). Holding the source does not repeat it.
+ * Why a flick (static analysis of the game's touchpad code, research\SWIPES-NOTES.md): the swipe
+ * detector (guest 0x8ece50) looks at the finger's step from one frame to the next, needs it to
+ * exceed a per-axis distance threshold, divides it by the time since the finger touched down and
+ * forgets everything the frame the finger lifts. A slow 300 ms slide with a rest at both ends
+ * moves ~50 px per frame and ends on zero-length steps; a flick moves ~250 px per frame.
+ * GOW3_SWIPE_PROFILE=old plays the previous slow swipe (60 ms rest, 300 ms slide, 60 ms rest,
+ * 900 x 600 px) for A/B checks. */
+enum { SWIPE_REST_US=20000, SWIPE_MOVE_US=100000, SWIPE_US=SWIPE_REST_US+SWIPE_MOVE_US,
+       SWIPE_SPAN_X=1600, SWIPE_SPAN_Y=820 };
+typedef struct { uint64_t rest, move, tail; float span_x, span_y; } SwipeShape;
+static const SwipeShape swipe_flick={SWIPE_REST_US,SWIPE_MOVE_US,0,SWIPE_SPAN_X,SWIPE_SPAN_Y};
+static const SwipeShape swipe_old={60000,300000,60000,900,600};
 static struct { int dir; uint64_t start; uint32_t held; uint8_t id; } swipe={-1,0,0,0x40};
+static const SwipeShape *swipe_shape(void) {
+    static const SwipeShape *shape;
+    if (!shape) {
+        const char *e=getenv("GOW3_SWIPE_PROFILE");
+        shape=e && !strcmp(e,"old") ? &swipe_old : &swipe_flick;
+    }
+    return shape;
+}
+/* Where the finger of swipe direction dir (0 up, 1 down, 2 left, 3 right) is t microseconds after
+ * the swipe began, in pad units; 0 when the finger is up. */
+static int swipe_finger(const SwipeShape *s, int dir, uint64_t t, uint16_t *x, uint16_t *y) {
+    if (t>=s->rest+s->move+s->tail) return 0;
+    static const int dx[4]={0,0,-1,1}, dy[4]={-1,1,0,0};
+    const uint64_t slid=t<s->rest ? 0 : t-s->rest;
+    const float f=(float)(slid<s->move ? slid : s->move)/s->move-0.5f;
+    *x=(uint16_t)(960+dx[dir]*f*s->span_x);
+    *y=(uint16_t)(471+dy[dir]*f*s->span_y);
+    return 1;
+}
 static void play_swipe(PadData *d) {
     const uint32_t sources=d->buttons & SWIPE_MASK;
     d->buttons&=~SWIPE_MASK;
@@ -133,14 +163,10 @@ static void play_swipe(PadData *d) {
         swipe.id=(uint8_t)(0x40+((swipe.id-0x40+1)&0x3f)); /* 0x40..0x7f */
     }
     if (swipe.dir<0) return;
-    const uint64_t t=d->timestamp-swipe.start;
-    if (t>=SWIPE_US) { swipe.dir=-1; return; }
+    uint16_t x,y;
+    if (!swipe_finger(swipe_shape(),swipe.dir,d->timestamp-swipe.start,&x,&y)) { swipe.dir=-1; return; }
     if (d->touch_count>=2) return;
-    static const int dx[4]={0,0,-1,1}, dy[4]={-1,1,0,0};
-    const uint64_t slid=t<SWIPE_REST_US ? 0 : t-SWIPE_REST_US;
-    const float f=(float)(slid<SWIPE_MOVE_US ? slid : SWIPE_MOVE_US)/SWIPE_MOVE_US-0.5f;
-    d->touches[d->touch_count]=(PadTouch){.x=(uint16_t)(960+dx[swipe.dir]*f*900.0f),
-        .y=(uint16_t)(471+dy[swipe.dir]*f*600.0f),.id=swipe.id};
+    d->touches[d->touch_count]=(PadTouch){.x=x,.y=y,.id=swipe.id};
     ++d->touch_count;
 }
 
