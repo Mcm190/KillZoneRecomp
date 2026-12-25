@@ -51,6 +51,41 @@ static void MemoryRules() {
     Check(KeepPipeline(38000, 19000), "plenty of memory: keep");
     Check(!KeepPipeline(38000, 2000), "RAM short: do not keep");
     Check(!KeepPipeline(13000, 40000), "commit short: do not keep");
+    // The RAM left for the game (issue: 32 GB PC with an RTX 5090 kept pipelines down to 2.4 GB free).
+    Check(KeepRamReserveMiB(31860) == 7965, "32 GB PC: a quarter of its RAM stays free");
+    Check(KeepRamReserveMiB(16000) == 4000 && KeepRamReserveMiB(8000) == KeepRamMiB &&
+              KeepRamReserveMiB(65000) == 8192,
+          "reserve between 2500 and 8192 MiB");
+    Check(!KeepPipeline(30000, 2442, KeepRamReserveMiB(31860)), "the player's 2.4 GB free: stop keeping");
+    Check(KeepPipeline(30000, 9000, KeepRamReserveMiB(31860)), "9 GB free on 32 GB: keep");
+    Check(KeepPipeline(30000, 3000, 1000) && !KeepPipeline(30000, 2400, 1000),
+          "the 1.3 floor still holds under a smaller reserve");
+    // The texture pack's free-RAM gate, with its two thresholds.
+    Check(PackMayLoad(4000, true) && PackMayLoad(4000, false), "plenty of RAM: load");
+    Check(!PackMayLoad(2000, true) && !PackMayLoad(2000, false), "little RAM: no new loads");
+    Check(PackMayLoad(3000, true) && !PackMayLoad(3000, false), "between the thresholds: keep the state");
+    // The pipeline use file: names with session counts, most used first, junk dropped.
+    {
+        const auto uses = ParseUses("g_0x00000000000000aa\r\n"
+                                    "c_0x00000000000000bb 3\n"
+                                    "g_0x00000000000000aa\n"
+                                    "g_0x00000000000000cc 2\n"
+                                    "x_0x00000000000000dd\n"
+                                    "g_0x00000000000000ee 0\n"
+                                    "g_0x00000000000000ff 1x\n"
+                                    "g_0x0000000000000AB0\n"
+                                    "g_0x12\n"
+                                    "\n");
+        Check(uses.size() == 3, "use file: three valid names");
+        Check(uses.size() == 3 && uses[0] == std::make_pair(std::string("c_0x00000000000000bb"), 3u) &&
+                  uses[1] == std::make_pair(std::string("g_0x00000000000000aa"), 2u) &&
+                  uses[2] == std::make_pair(std::string("g_0x00000000000000cc"), 2u),
+              "use file: counts summed, most used first, ties by name");
+        const std::string text = FormatUses(uses, 2);
+        Check(text == "c_0x00000000000000bb 3\ng_0x00000000000000aa 2\n", "use file: compacted and capped");
+        Check(ParseUses(text) == PipelineUses(uses.begin(), uses.begin() + 2), "use file: round trip");
+        Check(ParseUses("").empty() && FormatUses({}, 10).empty(), "use file: empty");
+    }
     Check(ThreadsForRam(30000, 6) == 6 && ThreadsForRam(8000, 6) == 2 && ThreadsForRam(8000, 1) == 1 &&
               ThreadsForRam(3000, 6) == 1,
           "threads follow the free RAM");

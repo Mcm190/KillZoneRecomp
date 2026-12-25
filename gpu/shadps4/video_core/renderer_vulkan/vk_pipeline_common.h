@@ -64,6 +64,9 @@ public:
         return is_compute;
     }
 
+    /// gow3: drawn with in this session already (GPU thread only; PipelineCache::NoteUse).
+    mutable bool owl_use_noted = false;
+
     using DescriptorWrites = std::vector<vk::WriteDescriptorSet>;
     /// gow3: `count` of `set_writes` are this draw's writes; the vector may hold more (the pool
     /// in vk_rasterizer.cpp keeps its storage between draws, SetWritePool).

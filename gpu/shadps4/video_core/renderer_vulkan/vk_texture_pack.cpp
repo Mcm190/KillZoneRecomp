@@ -18,9 +18,14 @@
 #include "video_core/renderer_vulkan/vk_scheduler.h"
 #include "video_core/renderer_vulkan/vk_staging_buffer_pool.h"
 #include "video_core/renderer_vulkan/vk_texture_pack.h"
+#include "video_core/renderer_vulkan/vk_warmup_files.h"
 #include "video_core/texture_cache/image_view.h"
 
 #include <vk_mem_alloc.h>
+
+#ifdef _WIN32
+#include <windows.h>
+#endif
 
 namespace Vulkan {
 
@@ -32,7 +37,11 @@ constexpr u64 Budget = 16ull << 30; ///< most video memory pack images ever take
 // images above ShedShare.
 constexpr u64 LoadShare = 65, ShedShare = 70;
 constexpr u32 RetrySeconds = 5;
-constexpr u64 UploadPerFrame = 256ull << 20;
+// gow3: at most this many file bytes are copied to staging memory in one frame (the copy runs on the
+// render thread: 256 MiB took tens of ms on a 32 GB PC) and read ahead of the uploads (each read
+// file sits in RAM until its upload).
+constexpr u64 UploadPerFrame = 64ull << 20;
+constexpr u64 ReadAhead = 128ull << 20;
 constexpr u32 MaxLevels = 14;
 constexpr u32 EvictSeconds = 30;
 constexpr u32 DumpMinSize = 128; ///< textures smaller than this on both sides are not dumped
@@ -205,6 +214,7 @@ void TexturePack::Switch(int pack) {
         std::scoped_lock lock{mutex};
         queue.clear();
         done.clear();
+        done_bytes = 0;
     }
     resident_bytes = 0;
     hits = misses = refused = no_room = shed = 0;
@@ -242,6 +252,48 @@ void TexturePack::Switch(int pack) {
 }
 
 void TexturePack::UpdateRoom() {
+    UpdateVideoRoom();
+    if (!RamAllowsLoading()) {
+        room = 0; // nothing new is read or uploaded; what is resident stays
+    }
+}
+
+bool TexturePack::RamAllowsLoading() {
+    // GOW3_TEXPACK_FREE_RAM_MB=N (tests): as if N MB of RAM were free.
+    static const char* forced = std::getenv("GOW3_TEXPACK_FREE_RAM_MB");
+    u64 free_mib = 0;
+    if (forced && *forced) {
+        free_mib = std::strtoull(forced, nullptr, 10);
+    } else {
+#ifdef _WIN32
+        MEMORYSTATUSEX status{.dwLength = sizeof(status)};
+        if (!GlobalMemoryStatusEx(&status)) {
+            return true;
+        }
+        free_mib = status.ullAvailPhys >> 20;
+#else
+        return true;
+#endif
+    }
+    const bool ok = Warmup::PackMayLoad(free_mib, ram_ok);
+    if (ok != ram_ok) {
+        ram_ok = ok;
+        if (ok) {
+            std::printf("Texture pack: %llu MB of RAM free again: pack textures load again\n",
+                        (unsigned long long)free_mib);
+        } else {
+            std::printf("OWL note: RAM is tight: only %llu MB free, so the texture pack loads no new "
+                        "textures until more than %llu MB is free (the game's own textures are "
+                        "used meanwhile). Closing other programs helps.\n",
+                        (unsigned long long)free_mib,
+                        (unsigned long long)Warmup::PackResumeRamMiB);
+        }
+        std::fflush(stdout);
+    }
+    return ok;
+}
+
+void TexturePack::UpdateVideoRoom() {
     if (!instance.CanReportMemoryUsage()) {
         const u64 limit = std::min(Budget, instance.GetTotalMemoryBudget() / 3);
         room = limit > resident_bytes ? limit - resident_bytes : 0;
@@ -288,8 +340,8 @@ void TexturePack::Worker(std::stop_token stop) {
         std::shared_ptr<Entry> entry;
         {
             std::unique_lock lock{mutex};
-            wake.wait(lock, stop, [this] { return !queue.empty(); });
-            if (queue.empty()) {
+            wake.wait(lock, stop, [this] { return !queue.empty() && done_bytes < ReadAhead; });
+            if (queue.empty() || done_bytes >= ReadAhead) {
                 continue;
             }
             entry = std::move(queue.front());
@@ -302,6 +354,7 @@ void TexturePack::Worker(std::stop_token stop) {
             file.read(reinterpret_cast<char*>(entry->file.data()), entry->file.size());
         }
         std::scoped_lock lock{mutex};
+        done_bytes += entry->file.size();
         done.push_back(std::move(entry));
     }
 }
@@ -327,12 +380,16 @@ void TexturePack::Tick() {
         std::scoped_lock lock{mutex};
         u64 bytes = 0;
         while (!done.empty() && bytes < UploadPerFrame) {
+            done_bytes -= std::min(done_bytes, u64(done.front()->file.size()));
             if (done.front()->pack == active) {
                 bytes += done.front()->file.size();
                 ready.push_back(std::move(done.front()));
             }
             done.pop_front();
         }
+    }
+    if (!ready.empty()) {
+        wake.notify_one(); // read-ahead room again
     }
     for (auto& entry : ready) {
         Upload(*entry);

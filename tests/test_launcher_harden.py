@@ -472,8 +472,10 @@ class WarmupPrediction(unittest.TestCase):
         self.assertEqual(self.state(14500), ('skip', 14.2))       # in the game: 11200 free, under 12000
         self.assertEqual(self.state(12000 + start), ('light', round((12000 + start) / 1024, 1)))
         self.assertEqual(self.state(14001 + start)[0], 'keep')
-        self.assertEqual(self.state(40000, 2500 + start)[0], 'light')  # the game's start-up takes RAM too
-        self.assertEqual(self.state(40000, 2501 + start)[0], 'keep')
+        # The game's start-up takes RAM too, and on this 32000 MB PC the warm-up leaves 8000 MB free for the game.
+        self.assertEqual(health.warmup_ram_reserve(32000), 8000)
+        self.assertEqual(self.state(40000, 8000 + start)[0], 'light')
+        self.assertEqual(self.state(40000, 8001 + start)[0], 'keep')
         self.assertEqual(self.state(1000)[0], 'skip')
 
     def test_rule_of_the_game_itself_unchanged(self):

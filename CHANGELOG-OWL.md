@@ -6,6 +6,8 @@ to build.
 
 ## OWL 1.4 (in progress)
 
+- Game: **less stutter on 32 GB PCs with a big shader cache** (a player's RTX 5090 PC kept shaders until only 2.4 GB of RAM was free). The startup shader preload now leaves a quarter of the RAM free for the game (2.5 to 8 GB), and keeps the shaders you use most first: the game notes which pipelines it draws with (`owl-pipeline-use.txt` in the shader cache) and the next start preloads those first. The texture pack copies at most 64 MB per frame (was 256 MB), reads at most 128 MB ahead, and loads no new textures while less than 2.5 GB of RAM is free. When memory is tight the log says so in plain words ("OWL note: RAM is tight ..."), with what helps, and the launcher shows it near Play after that run.
+
 - Game: **fewer frame drops when turning at a wide field of view** (GitHub issue #22: FOV 150, chapter 2 woods).
   The stream-out captures the game reads back (Killzone's GS keeps the triangles near a point; decals use them)
   made the GPU thread stop and wait for the GPU about once a frame: each capture after the first in a command

@@ -15,6 +15,7 @@ import gzip
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -316,6 +317,10 @@ TEXTS = {
                         'funcione. Cerrar otros programas ayuda. (Es una instantánea: el juego vuelve a comprobarlo al iniciar, '
                         'después de usar unos 3 GB para arrancar.)',
         'warmup_fix': 'Cierra otros programas (navegador, otros juegos) antes de jugar.',
+        'warmup_tight_last': 'La última vez la RAM quedó justa mientras jugabas ({free} GB libres): OWL dejó menos '
+                             'shaders listos y el pack de texturas esperó, lo que puede dar tirones. Ayuda cerrar '
+                             'otros programas (navegador, Discord, otros launchers y sus overlays) o elegir el pack '
+                             'de texturas Equilibrado.',
         'memory_title': 'Memoria virtual de Windows',
         'memory_ok': 'Hay {free} GB libres de memoria virtual (RAM + archivo de paginación): suficiente.',
         'memory_low': 'Solo hay {free} GB libres de memoria virtual de Windows (RAM + archivo de paginación) y el '
@@ -594,6 +599,9 @@ TEXTS = {
                         'Closing other programs helps. (A snapshot: the game checks again when it starts, after it has used '
                         'about 3 GB to start up.)',
         'warmup_fix': 'Close other programs (browser, other games) before playing.',
+        'warmup_tight_last': 'Last time RAM was tight while you played ({free} GB free): OWL kept fewer shaders ready '
+                             'and the texture pack waited, which can stutter. Closing other programs (browser, Discord, '
+                             'other launchers and their overlays) or choosing the Balanced texture pack helps.',
         'memory_title': 'Windows virtual memory',
         'memory_ok': '{free} GB of virtual memory (RAM + page file) free: enough.',
         'memory_low': 'Only {free} GB of Windows virtual memory (RAM + page file) is free and the game needs about '
@@ -1184,22 +1192,31 @@ def check_disk(ctx):
 
 
 # The shader warm-up's rule in the game (gpu/shadps4 .../vk_warmup_files.h LowCommitMiB / KeepCommitMiB /
-# KeepRamMiB), read once at game start from the whole system's free commit (RAM + page file - what is committed):
-# under 12000 MiB no warm-up, 12000..14000 the warm-up fills the driver cache but keeps nothing alive, above
-# 14000 (and more than 2500 MiB of free RAM) the old behaviour. Keep these numbers in step with the game.
+# KeepRamMiB / KeepRamReserveMiB), read once at game start from the whole system's free commit (RAM + page file -
+# what is committed): under 12000 MiB no warm-up, 12000..14000 the warm-up fills the driver cache but keeps nothing
+# alive, above 14000 it keeps pipelines while more free RAM than the reserve is left (a quarter of the RAM, 2500 to
+# 8192 MiB; 2500 when the RAM is not known). Keep these numbers in step with the game.
 WARMUP_SKIP_MB, WARMUP_KEEP_MB, WARMUP_KEEP_RAM_MB = 12000, 14000, 2500
+WARMUP_KEEP_RAM_MAX_MB = 8192
+
+
+def warmup_ram_reserve(ram_total=None):
+    """The free RAM (MiB) the game's warm-up leaves for the game on a PC with this much RAM."""
+    if not ram_total:
+        return WARMUP_KEEP_RAM_MB
+    return min(max(ram_total // 4, WARMUP_KEEP_RAM_MB), WARMUP_KEEP_RAM_MAX_MB)
 # The game decides after its own start-up, when it has already taken about 3.2 GB of private memory (game.log
 # "Warm-up memory at the start: private 3192 MiB" on the RTX 4090 PC): the launcher's snapshot, taken before
 # the game runs, is that much too optimistic (owl-tools/research/AUDIT-1.3.md, E2).
 GAME_START_PRIVATE_MB = 3300
 
 
-def warmup_mode(commit_free, ram_free=None):
+def warmup_mode(commit_free, ram_free=None, ram_total=None):
     """'skip' | 'light' | 'keep': what the game's shader warm-up will do with this much free commit (MiB).
     ram_free None (not known): only the commit counts."""
     if commit_free < WARMUP_SKIP_MB:
         return 'skip'
-    if commit_free > WARMUP_KEEP_MB and (ram_free is None or ram_free > WARMUP_KEEP_RAM_MB):
+    if commit_free > WARMUP_KEEP_MB and (ram_free is None or ram_free > warmup_ram_reserve(ram_total)):
         return 'keep'
     return 'light'
 
@@ -1216,15 +1233,38 @@ def warmup_state(core):
     at_warmup = max(status['commit_free'] - GAME_START_PRIVATE_MB, 0)
     if ram_free is not None:
         ram_free = max(ram_free - GAME_START_PRIVATE_MB, 0)
-    return warmup_mode(at_warmup, ram_free), round(status['commit_free'] / 1024, 1)
+    return warmup_mode(at_warmup, ram_free, status.get('ram')), round(status['commit_free'] / 1024, 1)
+
+
+TIGHT_LINE = re.compile(r'OWL note: RAM is tight: (?:only )?(\d+) MB free')
+
+
+def last_run_tight_ram(logs_dir):
+    """The free RAM in GB the newest run's game.log reported with its "OWL note: RAM is tight" line, else None."""
+    try:
+        runs = sorted((p for p in Path(logs_dir).iterdir() if p.is_dir()), key=lambda p: p.name, reverse=True)
+    except OSError:
+        return None
+    for run in runs[:1]:
+        try:
+            text = (run / 'game.log').read_text(encoding='utf-8', errors='replace')
+        except OSError:
+            return None
+        found = [int(m.group(1)) for m in TIGHT_LINE.finditer(text)]
+        if found:
+            return round(min(found) / 1024, 1)
+    return None
 
 
 def warmup_note(core):
-    """The text for the launcher page near Play: '' when the memory is fine or unknown."""
+    """The text for the launcher page near Play: '' when the memory is fine or unknown. A low-memory snapshot
+    comes first; else the last run's "RAM is tight" line, if it had one."""
     state = warmup_state(core)
-    if not state or state[0] == 'keep':
-        return ''
-    return tr(core, 'warmup_' + state[0], free=state[1])
+    if state and state[0] != 'keep':
+        return tr(core, 'warmup_' + state[0], free=state[1])
+    logs = getattr(core, 'LOGS_DIR', None)
+    free = last_run_tight_ram(logs) if logs else None
+    return tr(core, 'warmup_tight_last', free=free) if free is not None else ''
 
 
 def check_warmup(ctx):
