@@ -37,8 +37,9 @@ not changed): the main menu opens Botzone after 20 s, the Botzone page turns on 
 (`Create()`, as the Start button), the spawn page readies the player. game.log: `Botzone auto: on ...`,
 `... served with its timer`, `Botzone auto: map levels.multi_player.mp_06`; with `GOW3_GUM_TRACE=1` (the script
 sets it) every menu page the game opens. The script writes `tiles.tsv` (tile -> map, new shader keys), each
-`game.log`, and `recorded.gz` at the end. Unset, nothing changes for players. Not yet run on screen: see
-`owl-tools/research/BOTZONE-REACH.md` for what is verified and what the first block must confirm.
+`game.log`, and `recorded.gz` at the end. Unset, nothing changes for players. Run on screen 24-25 Dec 2026 (RTX 4090): with the copy's DLC folders
+cleared, tile n is mp_n; all 10 base maps started, spawned and played 4 minutes each with no inactivity kick
+(about 5.5 min per map, 56 min in all). Details: `owl-tools/research/BOTZONE-REACH.md`.
 
 ## What the runs do not cover
 Combat effects and enemy-specific shaders (god mode keeps the player alive, but nobody fights), later
