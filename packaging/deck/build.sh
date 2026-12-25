@@ -22,6 +22,8 @@ cp -r scripts patches "$root/"
 cp -r launcher/. "$root/launcher/"
 install -m755 packaging/deck/kzsf.sh packaging/deck/kzsf-pgo.sh "$root/"
 install -m644 packaging/deck/README-Deck.md "$root/"
+install -m644 packaging/deck/deck-profile.ini packaging/deck/deck-launcher.json "$root/"
+install -m755 packaging/deck/apply-profile.py "$root/"
 find "$root" -name __pycache__ -prune -exec rm -r {} +
 
 # Libraries the system provides: bundling them breaks drivers, the display or sound, or (libstdc++)
