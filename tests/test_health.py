@@ -2,6 +2,7 @@ from paths import ROOT  # noqa: F401  (puts scripts/ on the path)
 import gzip
 import hashlib
 import json
+import os
 import shutil
 import sys
 import tempfile
@@ -297,6 +298,56 @@ class HealthTests(unittest.TestCase):
             self.assertIn('NTFS', hint)
             self.assertNotIn('hint_view_links', hint)
 
+    def test_a_view_that_cannot_be_made_has_the_same_hint(self):
+        run = self.root / 'run'
+        write(run / 'errors.log', b'The game and its update cannot be combined: Windows could not make the link x (y)')
+        self.assertIn('NTFS', core.crash_hint(run))
+
+    def test_a_missing_data_file_of_another_copy_names_the_file_and_the_version(self):
+        # The EU support case: the runtime and probe.c name the file and say the copy is not the US one.
+        run = self.root / 'run'
+        write(run / 'errors.log', b'Game fatal error: could not load the data file cache:lumps/english/a.core\n'
+                                  b'  game file: E:\\KZ\\localcachepink\\lumps\\english\\a.core (not there)\n'
+                                  b'Game version: this build is for the US 01.81 version (CUSA00190); the EU version '
+                                  b'CUSA00002 is not confirmed (this copy: CUSA00002, eboot.bin 1234abcd)\n')
+        for lang, words in (('en', 'not confirmed'), ('es', 'no está confirmada')):
+            with mock.patch.object(core, 'LANG', lang):
+                hint = core.crash_hint(run)
+            self.assertIn('cache:lumps/english/a.core', hint)
+            self.assertIn('E:\\KZ\\localcachepink\\lumps\\english\\a.core (not there)', hint)
+            self.assertIn('CUSA00190', hint)
+            self.assertIn('CUSA00002, eboot.bin 1234abcd', hint)
+            self.assertIn(words, hint)
+            self.assertNotIn('hint_', hint)
+
+    def test_the_runtime_version_line_alone_still_gives_the_version_hint(self):
+        run = self.root / 'run'
+        write(run / 'errors.log', b'Fault: exception 0xc0000005\n')
+        write(run / 'game.log', b'Runtime: open(/app0/x.core) -> not found: E:\\KZ\\x.core\n'
+                                b'Runtime: game version: this build is for the US 01.81 version (CUSA00190); the EU '
+                                b'version CUSA00002 is not confirmed (this copy: CUSA00002, eboot.bin 1234abcd)\n')
+        self.assertIn('CUSA00002, eboot.bin 1234abcd', core.crash_hint(run))
+        write(run / 'game.log', b'Runtime: open(/app0/x.core) -> not found: E:\\KZ\\x.core\n')
+        self.assertEqual(core.crash_hint(run), '')  # the US copy: no version sentence
+
+    def test_language_folders_are_read_past_260_characters(self):
+        if os.name != 'nt':
+            self.skipTest('Windows paths')
+        deep = self.root / ('g' * 120) / ('h' * 60)
+        folder = '\\\\?\\' + str(deep / 'localcachepink/lumps/spanish')
+        os.makedirs(folder)
+        with open(folder + '\\' + core.LANGUAGE_MARKERS[0], 'w') as f:
+            f.write('x')
+        real_stat = os.stat
+
+        def legacy_stat(path, *args, **kwargs):  # LongPathsEnabled off: long plain paths read as missing
+            text = os.fspath(path)
+            if isinstance(text, str) and not text.startswith('\\\\') and len(os.path.abspath(text)) >= 260:
+                raise FileNotFoundError(2, 'not found', text)
+            return real_stat(path, *args, **kwargs)
+        with mock.patch('os.stat', legacy_stat):
+            self.assertEqual(core.language_folders(str(deep)), {'spanish': True})
+
     def test_dlcldr_stop_in_game_log_has_a_plain_hint(self):
         # Issues #5/#19/#129: the runtime stops with error 20 at an import of dlcldr.prx.
         run = self.root / 'run2'
@@ -348,6 +399,10 @@ class HealthTests(unittest.TestCase):
         title = mock.patch('patches.game_title_id', return_value='CUSA00190')
         title.start()
         self.addCleanup(title.stop)
+        import game_update  # the folder a view moves to when OWL's cannot hold it: the test's own
+        spare = mock.patch.object(game_update, 'spare_folder', return_value=self.root / 'spare')
+        spare.start()
+        self.addCleanup(spare.stop)
         return update
 
     def test_update_view_only_with_an_update_folder(self):
@@ -385,6 +440,23 @@ class HealthTests(unittest.TestCase):
             result = self.run_one(health.check_update_view, update_dir=str(update))
         self.assertEqual(result.status, 'warn')
         self.assertIn('Access is denied', result.detail)
+
+    def test_an_owl_folder_that_cannot_hold_links_moves_the_view(self):
+        # exFAT: no link can be made in OWL's folder; the view is made in the spare folder instead.
+        import game_update
+        update = self.with_update()
+        real = game_update.create_view
+
+        def create(base, upd, out, copy=False):
+            if Path(out) != self.root / 'spare':
+                raise OSError(1, 'Incorrect function', str(Path(out) / 'gu-x' / 'sce_module'))
+            return real(base, upd, out, copy=copy)
+        with mock.patch.object(game_update, 'create_view', create):
+            result = self.run_one(health.check_update_view, update_dir=str(update))
+        self.assertEqual(result.status, 'warn')
+        self.assertIn('exFAT', result.detail)
+        self.assertIn('temporary folder', result.detail)
+        self.assertEqual(list((self.root / 'spare').iterdir()), [])  # the scratch view is gone again
 
     def test_update_view_texts_in_both_languages(self):
         update = self.with_update()

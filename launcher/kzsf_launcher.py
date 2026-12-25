@@ -406,6 +406,10 @@ TEXTS = {
                           'Avanzado → Idioma del juego.',
         'hint_gpu_assert': 'Falló una comprobación del renderizador. Si se repite en el mismo lugar, '
                            'reportalo en GitHub con los dos archivos de log.',
+        'hint_game_file': 'Archivo en el disco: {file}',
+        'hint_version': 'Esta versión de OWL es para la versión de EE. UU. 01.81 (CUSA00190); la versión europea '
+                        'CUSA00002 no está confirmada (tu copia: {copy}). Mandá el archivo de soporte (botón '
+                        'Logs): dice qué archivo del juego es distinto.',
         'hint_dlcldr': 'El eboot.bin de esta carpeta no es el 01.81 para el que se hizo OWL (es de los que dejan '
                        'algunos extractores de PKG y piden dlcldr.prx), y el juego se cerró con el error 20. Usa el '
                        'eboot.bin 01.81 de tu propio volcado (clic derecho > Propiedades: 30.105.638 bytes). Si '
@@ -746,6 +750,10 @@ TEXTS = {
                           'copy is from another region, choose its language in Advanced → Game language.',
         'hint_gpu_assert': 'A renderer check failed. If it happens again at the same place, report it '
                            'on GitHub with both log files.',
+        'hint_game_file': 'File on disk: {file}',
+        'hint_version': 'This OWL build is for the US 01.81 version (CUSA00190); the EU version CUSA00002 is not '
+                        'confirmed (your copy: {copy}). Please send the support file (Logs button): it names the '
+                        'game file that differs.',
         'hint_dlcldr': 'The eboot.bin in this folder is not the 01.81 one OWL was made for (it is the kind some PKG '
                        'extractors leave, which asks for dlcldr.prx), and the game closed with error 20. Use the '
                        '01.81 eboot.bin from your own dump (right-click > Properties: 30,105,638 bytes). If it still '
@@ -789,20 +797,26 @@ def crash_hint(run_dir):
         text = (Path(run_dir) / 'errors.log').read_text(encoding='utf-8', errors='replace')[-200000:]
     except OSError:
         return ''
+    # Which copy of the game this is, when it is not the US 01.81 one (probe.c and the runtime print it).
+    version = version_hint(text)
     # The game's own fatal error message (probe.c prints it from Killzone's error handler).
-    for line in text.splitlines():
+    lines = text.splitlines()
+    for index, line in enumerate(lines):
         if line.startswith('Game fatal error: '):
             message = line[len('Game fatal error: '):].strip()[:300]
             hint = tr('hint_game_fatal', message=message)
+            following = lines[index + 1] if index + 1 < len(lines) else ''
+            if following.startswith('  game file: '):
+                hint += '\n' + tr('hint_game_file', file=following[len('  game file: '):].strip()[:400])
             if 'cache:lumps' in message or 'data file' in message:
                 hint += '\n\n' + tr('hint_data_file')
-            return hint
+            return hint + (f'\n\n{version}' if version else '')
     checks = (
         ('hint_memory', ('of guest memory', 'page file large enough')),
         ('hint_vram', ('ErrorOutOfDeviceMemory', 'OutOfDeviceMemory', 'out of video memory')),
         ('hint_device_lost', ('ErrorDeviceLost', 'DeviceLost', 'Device lost')),
         ('hint_gpu_assert', ('GPU library assertion failed',)),
-        ('hint_view_links', ('cannot be read through links',)),
+        ('hint_view_links', ('cannot be read through links', 'cannot be combined: Windows could not make the link')),
     )
     for key, needles in checks:
         if any(needle in text for needle in needles):
@@ -814,6 +828,17 @@ def crash_hint(run_dir):
         log = ''
     if 'first unsupported PS4 import' in log and '#dlcldr' in log:
         return tr('hint_dlcldr')
+    return version or version_hint(log)
+
+
+def version_hint(text):
+    """tr('hint_version') when a log says the copy is not the US 01.81 one ("Game version: ..." from
+    probe.c, "Runtime: game version: ..." from the runtime), else ''."""
+    for line in text.splitlines():
+        for prefix in ('Game version: ', 'Runtime: game version: '):
+            if line.startswith(prefix) and '(this copy: ' in line:
+                copy = line.split('(this copy: ', 1)[1].rstrip(')').strip()[:80]
+                return tr('hint_version', copy=copy)
     return ''
 
 
@@ -995,7 +1020,12 @@ def language_folders(game_dir, update_dir=''):
     found = {}
     for folder in (game_dir, update_dir and update_folder_root(update_dir)):
         try:
-            for d in (Path(folder) / 'localcachepink' / 'lumps').iterdir() if folder else ():
+            # \\?\ form: an update folder in a deep place passes 260 characters with the lump names,
+            # which read as missing while Windows' LongPathsEnabled is off (issue #24).
+            lumps = Path(folder) / 'localcachepink' / 'lumps' if folder else None
+            if lumps is not None and os.name == 'nt' and not str(lumps).startswith('\\\\'):
+                lumps = Path('\\\\?\\' + os.path.abspath(str(lumps)))
+            for d in lumps.iterdir() if lumps is not None else ():
                 if d.is_dir():
                     key = d.name.casefold()
                     found[key] = found.get(key, False) or any((d / name).is_file() for name in LANGUAGE_MARKERS)

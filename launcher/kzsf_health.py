@@ -200,6 +200,9 @@ TEXTS = {
         'view_copied': 'Los enlaces de juego + actualización no se pueden leer en este disco; OWL copia las carpetas '
                        'chicas (unos 200 MB) en cada inicio y así funciona, pero tarda más. Juego: {game}. '
                        'Actualización: {update}. Carpeta de OWL: {owl}.',
+        'view_moved': 'La carpeta de OWL no puede guardar los enlaces de juego + actualización (pasa en discos exFAT o '
+                      'FAT32); OWL los arma en la carpeta temporal de Windows en cada inicio y así funciona. Juego: '
+                      '{game}. Actualización: {update}. Carpeta de OWL: {owl}.',
         'view_fail': 'El juego no se puede leer a través de la vista de juego + actualización ({error}). El juego no '
                      'va a arrancar así. Juego: {game}. Actualización: {update}. Carpeta de OWL: {owl}.',
         'view_fix': 'Una de dos: 1) Une la actualización con el juego: abre la carpeta de la actualización, '
@@ -483,6 +486,9 @@ TEXTS = {
         'view_copied': 'The game + update links cannot be read on this drive; OWL copies the small folders (about '
                        '200 MB) at every start, which works but takes longer. Game: {game}. Update: {update}. '
                        'OWL folder: {owl}.',
+        'view_moved': 'The OWL folder cannot hold the game + update links (exFAT and FAT32 drives cannot); OWL makes them '
+                      'in Windows\' temporary folder at every start instead, which works. Game: {game}. Update: {update}. '
+                      'OWL folder: {owl}.',
         'view_fail': 'The game cannot be read through the game + update view ({error}). The game will not start like '
                      'this. Game: {game}. Update: {update}. OWL folder: {owl}.',
         'view_fix': 'Either: 1) Merge the update into the game: open the update folder, select everything (the ⋯ menu → '
@@ -1040,6 +1046,9 @@ def check_update_view(ctx):
             scratch.rmdir()
         except OSError:
             pass
+    if notes and view is not None and Path(view).parent != Path(scratch):
+        # OWL's folder could not hold the view (exFAT): each start makes it in Windows' temporary folder
+        return ctx.check('view', WARN, ctx.t('view_moved', **places), fix)
     if notes:  # the links failed, the copies worked: each start copies the small folders again
         return ctx.check('view', WARN, ctx.t('view_copied', **places), fix)
     return ctx.check('view', OK, ctx.t('view_ok', **places))

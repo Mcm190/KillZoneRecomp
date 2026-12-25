@@ -139,6 +139,8 @@ if [[ ${1:-} == --test ]]; then
     out/runtime-test
     "$CC" -std=c11 -O2 -g -Wall -Wextra -Werror -pthread -Isrc tests/test_file_mods.c -o out/file-mods-test
     out/file-mods-test
+    "$CC" -std=c11 -O2 -g -Wall -Wextra -Werror -pthread -Isrc tests/test_file_long_paths.c -o out/file-long-paths-test
+    out/file-long-paths-test
     # Botzone autostart pages for test runs (GOW3_BOTZONE_AUTO); its served copies go under out/owl-ui.
     "$CC" -std=c11 -O2 -g -Wall -Wextra -Werror -pthread -Isrc tests/test_botzone_auto.c -o out/botzone-auto-test
     (cd out && ./botzone-auto-test)

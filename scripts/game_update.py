@@ -10,7 +10,7 @@ from pathlib import Path
 import shutil
 import tempfile
 
-from mods import is_link, remove_link
+from mods import is_link, remove_link, windows_long
 from mods import make_link as link_to
 
 
@@ -40,18 +40,20 @@ def tree_size(path, limit):
 
 
 def make_link(link, target):
-    """mods.make_link with the target in its plain form: the view's own paths may carry the
-    \\\\?\\ prefix (long_path), which a junction's target cannot. With copy_limit set a small
-    target is copied instead."""
+    """mods.make_link, which takes the view's \\\\?\\ paths (long_path) for any length (issue #24:
+    a junction made from such a path by _winapi.CreateJunction cannot be read, and a folder past
+    260 characters read as missing got a file link). A symlink keeps the plain form of a short
+    target, as before. With copy_limit set a small target is copied instead."""
     text = str(target)
-    plain = Path(text[4:]) if text.startswith('\\\\?\\') else target
-    if copy_limit and tree_size(target, copy_limit) <= copy_limit:
-        if Path(target).is_dir():
-            shutil.copytree(target, link, symlinks=False)
+    plain = text[4:] if text.startswith('\\\\?\\') and not text.startswith('\\\\?\\UNC\\') else text
+    if copy_limit and tree_size(windows_long(target), copy_limit) <= copy_limit:
+        source = windows_long(target)
+        if Path(source).is_dir():
+            shutil.copytree(source, windows_long(link), symlinks=False)
         else:
-            shutil.copy2(target, link)
+            shutil.copy2(source, windows_long(link))
         return
-    link_to(link, plain)
+    link_to(link, Path(plain if len(plain) < 240 else text))
 
 
 def overlay(source, dest):
@@ -209,23 +211,86 @@ def volumes(*paths):
     return ', '.join(found)
 
 
-def create_checked_view(base, update, out, log=print):
-    """create_view plus a check that its files can be read. When the links do not work, the view is
-    made again with its small files and folders copied; when that fails too, ValueError names what
-    could not be read and where everything is."""
-    view = create_view(base, update, out)
-    problems = view_problems(view)
-    if not problems:
-        return view
-    first = problems[0]
-    log(f'Game and update: {first[0]} cannot be read through its link ({first[1]}); copying the small '
-        f'folders into the view ({volumes(base, update, out)})')
-    remove_view(view)
-    view = create_view(base, update, out, copy=True)
-    problems = view_problems(view)
-    if not problems:
-        return view
-    remove_view(view)
-    raise ValueError('The game and its update cannot be read through links in the OWL folder: '
-                     f'{problems[0][0]} ({problems[0][1]}). Game, update and OWL folder: '
-                     f'{volumes(base, update, out)}; path lengths {len(str(base))}/{len(str(update))}/{len(str(out))}.')
+def spare_folder():
+    """Where a view goes when OWL's own folder cannot hold one (an exFAT or FAT32 drive keeps no links,
+    and some network or cloud folders refuse them): a short folder in Windows' temporary folder,
+    normally on C: (NTFS). None elsewhere."""
+    if os.name != 'nt':
+        return None
+    return Path(tempfile.gettempdir()) / 'owl-views'
+
+
+def remove_stale_views(folder, age=12 * 3600):
+    """Views a run left behind in folder (the game was killed before run.py could remove its view):
+    the ones older than age seconds. Only links and copies are removed, never the dumps."""
+    import time
+    try:
+        entries = [entry for entry in long_path(folder).iterdir() if entry.name.startswith('gu-')]
+    except OSError:
+        return
+    for entry in entries:
+        try:
+            if time.time() - entry.lstat().st_mtime > age:
+                remove(entry)
+        except OSError:
+            pass
+
+
+def explain(path, error):
+    """One line for a file of the view that failed: the path and the reason in words."""
+    text = getattr(error, 'strerror', None) or str(error)
+    code = getattr(error, 'winerror', None) or getattr(error, 'errno', None)
+    return f'{path} ({text}{f", error {code}" if code else ""})'
+
+
+def create_checked_view(base, update, out, log=print, spare=None):
+    """create_view plus a check that its files can be read. In order, until one works:
+    links in out; out with its small files and folders copied (COPY_LIMIT); then the same in spare
+    (default spare_folder(): Windows' temporary folder, used when out is on a drive that cannot hold
+    links, such as exFAT, or when reading through them fails). When none works, ValueError names
+    the exact file that could not be made or read, the reason, the drives and the path lengths."""
+    spare = spare_folder() if spare is None else (Path(spare) if spare else None)
+    places = [out]
+    if spare is not None and os.path.abspath(str(spare)).casefold() != os.path.abspath(str(out)).casefold():
+        places.append(spare)
+    failures = []
+    for place in places:
+        if place is spare:
+            remove_stale_views(place)
+        for copy in (False, True):
+            try:
+                view = create_view(base, update, place, copy=copy)
+            except ValueError:
+                raise  # not the same title, no eboot.bin: no other place helps
+            except OSError as error:
+                where = error.filename or place
+                failures.append(('make', explain(where, error)))
+                log(f'Game and update: the link {where} could not be made in {place} ({error}; '
+                    f'{volumes(place)})')
+                break  # links cannot be made here at all: copies would need them too (the big folders)
+            problems = view_problems(view)
+            if not problems:
+                if place is not out:
+                    log(f'Game and update: combined in {view} instead of the OWL folder'
+                        + (', with the small folders copied' if copy else ''))
+                return view
+            failures.append(('read', explain(*problems[0])))
+            log(f'Game and update: {problems[0][0]} cannot be read through its link ({problems[0][1]})'
+                + ('' if copy else '; copying the small folders into the view')
+                + f' ({volumes(base, update, place)})')
+            remove_view(view)
+    # The last attempt left the fewest links, so its file is the one to name; a link the OWL folder
+    # could not hold at all is named too (exFAT).
+    kind, first = failures[-1]
+    made = next((text for what, text in failures if what == 'make'), None)
+    drives = volumes(base, update, out)
+    lengths = f'path lengths {len(str(base))}/{len(str(update))}/{len(str(out))}'
+    note = ''
+    if any(name in drives for name in ('exFAT', 'FAT32', 'FAT')):
+        note = ' exFAT and FAT32 drives cannot hold links: put the OWL folder on an NTFS drive.'
+    if kind == 'make':
+        raise ValueError(f'The game and its update cannot be combined: Windows could not make the link {first}. '
+                         f'Game, update and OWL folder: {drives}; {lengths}.{note}')
+    also = f' In the OWL folder Windows could not make the link {made}.' if made else ''
+    raise ValueError(f'The game and its update cannot be read through links in the OWL folder: {first}.{also} '
+                     f'Game, update and OWL folder: {drives}; {lengths}.{note}')

@@ -131,6 +131,7 @@ static void configure_save_dir(void) {
 }
 void runtime_file_configure(const char *app0,const char *user) {
     char path[600];
+    (void)runtime_game_version_note(); /* made now: the fault handler reads it without a lock */
     snprintf(user_root,sizeof(user_root),"%s",user);
     configure_save_dir();
     runtime_file_mount("/app0",app0);
@@ -191,13 +192,48 @@ static int host_flags(int flags) {
     return r|O_CLOEXEC;
 }
 static void free_listing(Listing *l) { if (l) { free(l->names); free(l->offsets); free(l->types); free(l); } }
+#ifdef _WIN32
+/* A folder past MAX_PATH (issue #24: a deep port folder or the combined game + update view):
+ * MinGW's opendir takes narrow paths only, so the names come from FindFirstFileW on the \\?\
+ * form, in the order and with the "." and ".." entries readdir gives. */
+typedef struct { HANDLE find; WIN32_FIND_DATAW data; int first; struct dirent entry; } LongDir;
+static LongDir *long_opendir(const char *path) {
+    wchar_t wide[2100];
+    if (!long_wide_path(path,wide,2090)) return NULL;
+    wcscat(wide,L"\\*");
+    LongDir *d=calloc(1,sizeof(*d));
+    if (!d) return NULL;
+    d->find=FindFirstFileW(wide,&d->data);
+    if (d->find==INVALID_HANDLE_VALUE) { free(d); return NULL; }
+    d->first=1;
+    return d;
+}
+static struct dirent *long_readdir(LongDir *d) {
+    if (!d->first && !FindNextFileW(d->find,&d->data)) return NULL;
+    d->first=0;
+    if (!WideCharToMultiByte(CP_ACP,0,d->data.cFileName,-1,d->entry.d_name,sizeof(d->entry.d_name),NULL,NULL))
+        snprintf(d->entry.d_name,sizeof(d->entry.d_name),"?");
+    return &d->entry;
+}
+static void long_closedir(LongDir *d) { FindClose(d->find); free(d); }
+#endif
 static Listing *list_directory(const char *path) {
+#ifdef _WIN32
+    LongDir *wide_dir=strlen(path)>=240 ? long_opendir(path) : NULL;
+    DIR *d=wide_dir ? NULL : opendir(path);
+    if (!d && !wide_dir) return NULL;
+#else
     DIR *d=opendir(path);
     if (!d) return NULL;
+#endif
     Listing *l=calloc(1,sizeof(*l));
     size_t capacity=0,bytes=0,cap_names=0;
     struct dirent *e;
+#ifdef _WIN32
+    while (l && (e=wide_dir ? long_readdir(wide_dir) : readdir(d))) {
+#else
     while (l && (e=readdir(d))) {
+#endif
         size_t n=strlen(e->d_name)+1;
         if (l->count==capacity) {
             capacity=capacity ? capacity*2 : 64;
@@ -224,7 +260,12 @@ static Listing *list_directory(const char *path) {
 #endif
         ++l->count; bytes+=n;
     }
+#ifdef _WIN32
+    if (wide_dir) long_closedir(wide_dir);
+    else closedir(d);
+#else
     closedir(d);
+#endif
     return l;
 }
 static void convert_stat(const HostStat *s,GuestStat *g) {
@@ -282,10 +323,60 @@ static int game_path(const char *p) {
     return (!strncmp(p,"/app0",5) && (!p[5] || p[5]=='/')) ||
            (!strncmp(p,"/hostapp",8) && (!p[8] || p[8]=='/'));
 }
+/* OWL: which copy of the game this is, for the messages about game files that are missing or cannot
+ * be read. OWL's patches and its file lists were made with the US release 01.81 (CUSA00190, eboot.bin
+ * SHA-256 434e9ac1...); the European disc (CUSA00002) is not confirmed. run.py passes the title id
+ * from param.sfo and the eboot.bin hash; "" for the US copy or when neither is known. */
+#define OWL_US_EBOOT_SHA256 "434e9ac17a2b31fd2e62e7b1f8e2df03b56ee49ca95c5685b0b74431290b2e9f"
+const char *runtime_game_version_note(void) {
+    static char note[300];
+    static int made;
+    if (__atomic_load_n(&made,__ATOMIC_ACQUIRE)) return note;
+    const char *title=getenv("GOW3_GAME_TITLE_ID"), *hash=getenv("GOW3_GAME_EBOOT_SHA256");
+    char text[300]="";
+    int known=(title && *title) || (hash && *hash);
+    int us=(!title || !*title || !strcasecmp(title,"CUSA00190")) &&
+           (!hash || !*hash || !strncasecmp(hash,OWL_US_EBOOT_SHA256,strlen(hash)<64 ? strlen(hash) : 64));
+    if (known && !us)
+        snprintf(text,sizeof(text),"this build is for the US 01.81 version (CUSA00190); the EU version CUSA00002 "
+                 "is not confirmed (this copy: %s, eboot.bin %.8s)",title && *title ? title : "title unknown",
+                 hash && *hash ? hash : "hash unknown");
+    pthread_mutex_lock(&lock);
+    if (!made) { snprintf(note,sizeof(note),"%s",text); __atomic_store_n(&made,1,__ATOMIC_RELEASE); }
+    pthread_mutex_unlock(&lock);
+    return note;
+}
+static void report_version_once(void) {
+    static int told;
+    const char *note=runtime_game_version_note();
+    if (*note && !__atomic_exchange_n(&told,1,__ATOMIC_ACQ_REL)) printf("Runtime: game version: %s\n",note);
+}
+/* A game file that cannot be opened for another reason than "not there" (issue #24: a link of the
+ * combined game + update folder that Windows refuses, "[Errno 22]"): once per file, with the file on
+ * disk, the reason and the Windows error. */
+static void report_unreadable(const char *guest,const char *host,int error,unsigned long win32) {
+    static uint64_t seen[256];
+    static pthread_mutex_t seen_lock=PTHREAD_MUTEX_INITIALIZER;
+    uint64_t h=1469598103934665603ull;
+    for (const char *c=guest; *c; ++c) h=(h^(unsigned char)*c)*1099511628211ull;
+    if (!h) h=1;
+    int fresh=0;
+    pthread_mutex_lock(&seen_lock);
+    for (size_t i=h%256, n=0; n<256; i=(i+1)%256, ++n) {
+        if (seen[i]==h) break;
+        if (!seen[i]) { seen[i]=h; fresh=1; break; }
+    }
+    pthread_mutex_unlock(&seen_lock);
+    if (!fresh) return;
+    if (win32) printf("Runtime: open(%s) -> cannot be read: %s (%s, Windows error %lu)\n",guest,host,strerror(error),win32);
+    else printf("Runtime: open(%s) -> cannot be read: %s (%s)\n",guest,host,strerror(error));
+    report_version_once();
+}
 /* A game file that is not there. Killzone retries missing stream files without end (an incomplete
  * dump: issue #1 logged 518,000 failed opens of 34 files in one session), so each path is logged
- * once, with a count every 10,000 failed opens. */
-static void report_missing(const char *guest) {
+ * once, with a count every 10,000 failed opens. The line names the file on disk that was looked
+ * for, and the first one says which copy of the game this is when it is not the US 01.81 one. */
+static void report_missing(const char *guest,const char *host) {
     static uint64_t seen[4096];
     static pthread_mutex_t seen_lock=PTHREAD_MUTEX_INITIALIZER;
     uint64_t h=1469598103934665603ull;
@@ -299,7 +390,10 @@ static void report_missing(const char *guest) {
         if (!seen[i]) { seen[i]=h; fresh=1; break; }
     }
     pthread_mutex_unlock(&seen_lock);
-    if (fresh) printf("Runtime: open(%s) -> not found\n",guest);
+    if (fresh) {
+        printf("Runtime: open(%s) -> not found: %s\n",guest,host);
+        if (game_path(guest)) report_version_once();
+    }
     if (total%10000==0)
         printf("Runtime: %zu opens of missing game files so far (each file logged once). If these are "
                "streams/ files, the game dump is incomplete: copy the game again.\n",total);
@@ -321,13 +415,15 @@ static int64_t do_open(const char *guest,int flags,int mode) {
         if (!(dir=list_directory(path))) return -EACCES;
     } else if (flags&0x20000) {
         e=errno==ENOENT ? ENOENT : ENOTDIR;
-        if (e==ENOENT) report_missing(guest);
+        if (e==ENOENT) report_missing(guest,path);
         return -e;
     } else {
         host=host_open(path,host_flags(flags)&~O_DIRECTORY,_S_IREAD|_S_IWRITE);
         if (host<0) {
+            unsigned long win32=GetLastError();
             e=errno;
-            if (e==ENOENT) report_missing(guest);
+            if (e==ENOENT) report_missing(guest,path);
+            else if (game_path(guest)) report_unreadable(guest,path,e,win32);
             return -e;
         }
         if (host_fstat(host,&s)) memset(&s,0,sizeof(s));
@@ -336,7 +432,8 @@ static int64_t do_open(const char *guest,int flags,int mode) {
     int host=open(path,host_flags(flags),mode ? mode : 0644);
     if (host<0) {
         e=errno;
-        if (e==ENOENT) report_missing(guest);
+        if (e==ENOENT) report_missing(guest,path);
+        else if (game_path(guest)) report_unreadable(guest,path,e,0);
         return -e;
     }
     struct stat s;
@@ -645,6 +742,13 @@ int64_t runtime_file_open(const char *p,int f,int m) { return do_open(p,f,m); }
 int64_t runtime_file_close(int fd) { return do_close(fd); }
 int64_t runtime_file_read(int fd,void *b,uint64_t n) { return do_read(fd,b,n); }
 int runtime_file_translate(const char *guest,char *out,size_t size) { return translate(guest,out,size); }
+/* A host file's size (any path length); -1 when it is not there. */
+int runtime_file_host_size(const char *host,int64_t *size) {
+    HostStat s;
+    if (host_stat(host,&s) || S_ISDIR(s.st_mode)) return -1;
+    *size=(int64_t)s.st_size;
+    return 0;
+}
 /* The GPU side's loading screen detector (gpu/shim/gow3_pacing.h). */
 uint64_t runtime_file_bytes_read(void) { return __atomic_load_n(&bytes_read,__ATOMIC_RELAXED); }
 void runtime_file_report(void) {
