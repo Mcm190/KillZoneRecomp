@@ -15,6 +15,7 @@
 #include "video_core/renderer_vulkan/vk_platform.h"
 #include "gow3_overlay.h"
 #include "gow3_pacing.h"
+#include "gow3_fg_spacing.h"
 #include "gow3_settings.h"
 #include "gow3_frame_gen_live.h"
 #include "common/thread.h"
@@ -35,6 +36,7 @@
 #include <chrono>
 #include <cmath>
 #include <csetjmp>
+#include <cstdlib>
 #include <cstring>
 #include <ctime>
 #include <filesystem>
@@ -43,6 +45,7 @@
 #include <limits>
 #include <memory>
 #include <span>
+#include <string_view>
 #include <sstream>
 #include <system_error>
 #include <thread>
@@ -1402,7 +1405,30 @@ void Presenter::Present(Frame* frame, bool is_reusing_frame, bool is_game_frame)
     if (generated && behind()) {
         generated = 0;
     }
-    const auto wait_until = [](std::chrono::steady_clock::time_point at) {
+    // gow3: no spacing wait while a newer game frame is queued for this thread: the wait is part of
+    // the interval it is computed from, so a slow present made the game run at half its rate
+    // (gow3_fg_spacing.h). GOW3_FG_SPACING=always: the old behaviour.
+    static const bool spacing_always = [] {
+        const char* v = std::getenv("GOW3_FG_SPACING");
+        return v && std::string_view{v} == "always";
+    }();
+    static const bool timing = EmulatorSettingsImpl::Flag("GOW3_PRESENT_TIMING", false);
+    u32 waits_skipped = 0;
+    double wait_ms = 0.0;
+    const auto spaced = [&] {
+        if (Gow3FgSpacing::ShouldWait(
+                Gow3FgSpacing::swap_backlog.load(std::memory_order_relaxed), spacing_always)) {
+            return true;
+        }
+        if (!spacing_skip_reported) {
+            spacing_skip_reported = true;
+            std::printf("Frame generation: a newer game frame waits for the presenter: the frames "
+                        "go out without spacing while it does\n");
+        }
+        ++waits_skipped;
+        return false;
+    };
+    const auto wait_until_raw = [](std::chrono::steady_clock::time_point at) {
         if (Gow3Settings::Get().frame_pacer) {
             Common::PreciseSleepUntil(at); // the high-resolution timer: even generated frames
             return;
@@ -1417,13 +1443,22 @@ void Presenter::Present(Frame* frame, bool is_reusing_frame, bool is_game_frame)
             std::this_thread::yield();
         }
     };
+    const auto wait_until = [&](std::chrono::steady_clock::time_point at) {
+        const auto before = std::chrono::steady_clock::now();
+        wait_until_raw(at);
+        wait_ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - before)
+                       .count();
+    };
+    present_timing = {};
     u32 shown = 0;
     for (; shown < generated; ++shown) {
         if (shown > 0) {
             if (behind()) {
                 break;
             }
-            wait_until(start + step * shown);
+            if (spaced()) {
+                wait_until(start + step * shown);
+            }
         }
         const vk::Image generated_image = frame->generated_expanded
                                               ? frame->generated_hdr[shown].image
@@ -1433,7 +1468,7 @@ void Presenter::Present(Frame* frame, bool is_reusing_frame, bool is_game_frame)
         }
         count_present();
     }
-    if (shown && !behind()) {
+    if (shown && !behind() && spaced()) {
         wait_until(start + step * shown);
     }
     if (!PresentImage(frame, frame->image, true)) {
@@ -1441,6 +1476,17 @@ void Presenter::Present(Frame* frame, bool is_reusing_frame, bool is_game_frame)
         return;
     }
     count_present();
+    if (timing && !is_reusing_frame && is_game_frame) {
+        const auto now = std::chrono::steady_clock::now();
+        if (timing_window == std::chrono::steady_clock::time_point{}) {
+            timing_window = now;
+        }
+        if (present_timing_total.Add(present_timing.acquire_ms, present_timing.submit_ms,
+                                     present_timing.present_ms, wait_ms, shown + 1, waits_skipped,
+                                     std::chrono::duration<double>(now - timing_window).count())) {
+            timing_window = now;
+        }
+    }
 
     free_frame();
     if (!is_reusing_frame && is_game_frame) {
@@ -1449,7 +1495,14 @@ void Presenter::Present(Frame* frame, bool is_reusing_frame, bool is_game_frame)
 }
 
 bool Presenter::PresentImage(Frame* frame, vk::Image image, bool last) {
-    if (!swapchain.AcquireNextImage()) {
+    using TimingClock = std::chrono::steady_clock;
+    const auto ms_since = [](TimingClock::time_point t) {
+        return std::chrono::duration<double, std::milli>(TimingClock::now() - t).count();
+    };
+    const auto acquire_start = TimingClock::now();
+    const bool acquired = swapchain.AcquireNextImage();
+    present_timing.acquire_ms += ms_since(acquire_start);
+    if (!acquired) {
         if (!window.IsMinimized() && window.GetWidth() > 0 && window.GetHeight() > 0) {
             swapchain.Recreate(window.GetWidth(), window.GetHeight());
         }
@@ -1607,7 +1660,9 @@ bool Presenter::PresentImage(Frame* frame, vk::Image image, bool last) {
         // Also covers the generated frame's submission before it on this queue.
         info.AddSignal(frame->present_done);
     }
+    const auto submit_start = TimingClock::now();
     scheduler.Flush(info);
+    present_timing.submit_ms += ms_since(submit_start);
 
     // gow3: AMD Anti-Lag 2 (vk_anti_lag): the PRESENT marker of the game's own frame, never of a
     // generated one (they come first and carry no new input). Nothing without the extension.
@@ -1618,9 +1673,11 @@ bool Presenter::PresentImage(Frame* frame, vk::Image image, bool last) {
     // Present to swapchain.
     bool recreate = false;
     {
+        const auto present_start = TimingClock::now();
         std::scoped_lock submit_lock{Scheduler::submit_mutex};
         recreate = !swapchain.Present() && !window.IsMinimized() && window.GetWidth() > 0 &&
                    window.GetHeight() > 0;
+        present_timing.present_ms += ms_since(present_start);
     }
     if (recreate) {
         // gow3 (ps4_core): out of date: rebuilt outside the present lock (Create takes the
