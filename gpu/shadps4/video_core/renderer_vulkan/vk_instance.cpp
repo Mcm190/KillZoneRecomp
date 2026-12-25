@@ -1038,12 +1038,20 @@ void Instance::CreateAllocator() {
         .vkGetDeviceProcAddr = VULKAN_HPP_DEFAULT_DISPATCHER.vkGetDeviceProcAddr,
     };
 
-    // gow3 (issue #18 follow-up): smaller VMA blocks on cards with a budget under 12 GB.
-    const u64 block_mb = VmaBlocks::PreferredMb(CanReportMemoryUsage() ? total_memory_budget >> 20 : 0,
-                                                IsIntegrated(), std::getenv("GOW3_VMA_BLOCK_MB"));
+    // gow3 (issue #18 follow-up): smaller VMA blocks on cards under 12 GB. The allocator is made
+    // before the budget is known (CollectPhysicalMemoryInfo comes after CreateDevice), so the
+    // card's own device-local heap decides; GOW3_VMA_BLOCK_MB forces a size (tests on a big card).
+    u64 local_heap_mb = 0;
+    for (u32 i = 0; i < memory_properties.memoryHeapCount; ++i) {
+        if (memory_properties.memoryHeaps[i].flags & vk::MemoryHeapFlagBits::eDeviceLocal) {
+            local_heap_mb = std::max<u64>(local_heap_mb, memory_properties.memoryHeaps[i].size >> 20);
+        }
+    }
+    const u64 block_mb =
+        VmaBlocks::PreferredMb(local_heap_mb, IsIntegrated(), std::getenv("GOW3_VMA_BLOCK_MB"));
     if (block_mb != 0) {
-        std::printf("GPU: VMA blocks of %llu MiB (budget %llu MiB)\n", (unsigned long long)block_mb,
-                    (unsigned long long)(total_memory_budget >> 20));
+        std::printf("GPU: VMA blocks of %llu MiB (device memory %llu MiB)\n",
+                    (unsigned long long)block_mb, (unsigned long long)local_heap_mb);
     }
     const VmaAllocatorCreateInfo allocator_info = {
         .flags = VMA_ALLOCATOR_CREATE_BUFFER_DEVICE_ADDRESS_BIT,
