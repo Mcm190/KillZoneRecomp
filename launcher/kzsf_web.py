@@ -588,6 +588,9 @@ def available():
 RESHADE_GUIDE_URL = 'https://github.com/buser2/killzone-shadowfall-owl/blob/main/docs/RESHADE.md'
 
 
+# Options that change the 3D scene size or FSR 4's memory: the greyed choices follow them (kzsf_vram, issue #18).
+SCENE_KEYS = ('render_resolution', 'upscale_quality', 'res_method', 'ultrawide')
+
 class Api(kzsf_wave2_api.Wave2Api):
     """The calls of the page (window.pywebview.api.<name>); names starting with _ stay hidden."""
 
@@ -657,6 +660,26 @@ class Api(kzsf_wave2_api.Wave2Api):
                 item['vram_note'] = kzsf_vram.note(item['options'], vram['mb'], c.LANG, vram['override'])
             return item
 
+        def scene_marks(item, axis):
+            """Greys the choices of the output size (axis 'res') or the upscaling quality (axis 'quality') whose 3D
+            scene, with the other one as it is now, does not fit the video memory (issue #18: a native 4K scene
+            crashed an 8 GB card). The current choice gets the scene's state too, so its reason shows."""
+            if vram['mb'] is None:
+                return item
+            res = self._graphics.get('render_resolution', 'native')
+            quality = self._settings.get('upscale_quality', 'native')
+            options = []
+            for entry in item['options']:
+                value, label, state = entry[0], entry[1], (entry[2] if len(entry) > 2 else {}) or {}
+                size = self._scene(value if axis == 'res' else res, quality if axis == 'res' else value)
+                merged = kzsf_vram.worse(state, kzsf_vram.scene_state(size, vram['mb'], vram['source'], c.LANG,
+                                                                      vram['override']))
+                options.append([value, label, merged if (merged.get('off') or merged.get('warn')) else {}])
+            item['options'] = options
+            # The current choice carries the scene's state, so the page prints its plain reason under the control.
+            item['vram_note'] = kzsf_vram.note(options, vram['mb'], c.LANG, vram['override'])
+            return item
+
         def toggle(key, label, help_key=None, **extra):
             return {'type': 'toggle', 'key': key, 'label': t(label), 'help': t(help_key) if help_key else '', **extra}
 
@@ -671,9 +694,9 @@ class Api(kzsf_wave2_api.Wave2Api):
                        [t('mode_windowed'), t('mode_borderless'), t('mode_fullscreen')]),
                 select('window_size', 'window_size', c.WINDOW_SIZES, [s.replace('x', ' × ') for s in c.WINDOW_SIZES],
                        'window_size_help', show_if={'key': 'display_mode', 'in': ['windowed']}),
-                vselect('render_resolution', 'render_resolution', 'render_res', c.RENDER_RESOLUTIONS,
+                scene_marks(vselect('render_resolution', 'render_resolution', 'render_res', c.RENDER_RESOLUTIONS,
                        [t('res_720p'), t('res_native'), '1440p (2560 × 1440)', '1800p (3200 × 1800)', '4K (3840 × 2160)'],
-                       'render_res_help'),
+                       'render_res_help'), 'res'),
                 select('ultrawide', 'ultrawide', c.ULTRAWIDE,
                        [t('ultrawide_off')] + [f"{s.replace('x', ' × ')} · {aspects[s]}" for s in c.ULTRAWIDE[1:]],
                        'ultrawide_help'),
@@ -715,9 +738,9 @@ class Api(kzsf_wave2_api.Wave2Api):
                        help_text=t('res_method_help', pick=self._suggested_method()))),
                 {'type': 'fsr4', 'label': t('fsr4_files'), 'help': t('fsr4_help'),
                  'show_if': {'key': 'res_method', 'in': ['fsr4']}},
-                select('upscale_quality', 'upscale_quality', c.UPSCALE_QUALITIES,
+                scene_marks(select('upscale_quality', 'upscale_quality', c.UPSCALE_QUALITIES,
                        [t('uq_full'), t('uq_native'), t('uq_quality'), t('uq_balanced'), t('uq_performance'), t('uq_ultra')],
-                       'upscale_quality_help'),
+                       'upscale_quality_help'), 'quality'),
                 vselect('frame_gen', 'frame_gen', 'frame_gen', c.FRAME_GENS,
                        [t('frame_gen_off'), t('frame_gen_fsr3'), t('frame_gen_dlss')], 'frame_gen_help'),
                 # Only DLSS makes more than one frame; the card decides how many choices there are, and
@@ -1144,6 +1167,10 @@ class Api(kzsf_wave2_api.Wave2Api):
             value = ('1' if value else '0') if isinstance(value, bool) else str(value)
             self._graphics[key] = value
             c.save_graphics({key: value})
+            if key in SCENE_KEYS:  # the greyed scene sizes depend on it (issue #18): draw the pages again
+                if custom:
+                    c.save_launcher(self._settings)
+                return {'values': self._values(), 'pages': self._pages()}
             if custom:
                 c.save_launcher(self._settings)
                 return {'values': self._values()}
@@ -1163,6 +1190,8 @@ class Api(kzsf_wave2_api.Wave2Api):
             value = str(value)
         self._settings[key] = value
         c.save_launcher(self._settings)
+        if key in SCENE_KEYS:
+            return {'values': self._values(), 'pages': self._pages()}
         return {'values': self._values()} if custom else value
 
     def _probe_job(self):
@@ -1222,6 +1251,14 @@ class Api(kzsf_wave2_api.Wave2Api):
                      tier=info_line['tier'] or '-')
         return {'mb': mb, 'source': source, 'override': bool(self._settings.get('vram_override', False)),
                 'choices': choices, 'labels': labels, 'line': line, 'info': info, 'tier': info_line['tier']}
+
+    def _scene(self, render_resolution, quality):
+        """The 3D scene size a start would pass for this output size and upscaling quality (ultrawide included)."""
+        c = self._core
+        ultrawide = self._settings.get('ultrawide', 'off')
+        if ultrawide in c.ULTRAWIDE and ultrawide != 'off':
+            return c.ultrawide_scene(ultrawide, quality)
+        return kzsf_vram.scene_of(render_resolution, quality, c.PORT_OUTPUTS, c.UPSCALE_RENDER)
 
     def _vram_view(self):
         v = self._vram_context(0)

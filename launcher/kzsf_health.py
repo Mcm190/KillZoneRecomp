@@ -1551,6 +1551,13 @@ def check_vram(ctx):
     resolution = ctx.graphics.get('render_resolution')
     if resolution in ('1800p', '4K') and mb < BIG_OUTPUT_VRAM_MB and ctx.settings.get('ultrawide', 'off') == 'off':
         return ctx.check('vram', WARN, ctx.t('vram_resolution', gb=gb, res=resolution), ctx.t('vram_resolution_fix'))
+    # A 3D scene bigger than the memory takes (issue #18: native 4K on an 8 GB card crashed in a level load).
+    if ctx.settings.get('ultrawide', 'off') == 'off':
+        scene = kzsf_vram.scene_of(resolution, ctx.settings.get('upscale_quality', 'native'), core.PORT_OUTPUTS,
+                                   core.UPSCALE_RENDER)
+        state = kzsf_vram.scene_state(scene, mb, source, core.LANG)
+        if state['kind'] == 'need':
+            return ctx.check('vram', WARN, state['why'], ctx.t('vram_resolution_fix'))
     # The other greyed-out options (resolution below 1800p, upscaler, frame generation) the player kept.
     table = kzsf_vram.load_table()
     names = []

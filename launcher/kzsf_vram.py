@@ -200,6 +200,12 @@ def budget_mb(setting, info):
 TEXTS = {
     'en': {
         'need': 'Needs about {need} GB of video memory; you have {have}.',
+        'scene_need': 'A {scene} scene needs more than {have} GB of video memory: the game can crash while a level '
+                      'loads. Pick 1440p or lower, or keep this output with Quality, Balanced or Performance upscaling.',
+        'scene_need_chosen': 'A {scene} scene needs more than your {have} GB budget of video memory: the game can '
+                             'crash while a level loads. Pick 1440p or lower, or keep this output with Quality, '
+                             'Balanced or Performance upscaling.',
+        'scene_names': {'3840x2160': 'native 4K (3840 × 2160)', '3200x1800': 'native 1800p (3200 × 1800)'},
         'need_chosen': 'Needs about {need} GB of video memory; your budget is {have}.',
         'tight': 'Tight on {have} GB: {need} GB or more is comfortable.',
         'short_need': 'needs about {need} GB',
@@ -212,6 +218,13 @@ TEXTS = {
     },
     'es': {
         'need': 'Necesita unos {need} GB de memoria de video; tienes {have}.',
+        'scene_need': 'Una escena {scene} necesita más de {have} GB de memoria de video: el juego puede cerrarse al '
+                      'cargar un nivel. Elige 1440p o menos, o deja esta salida con escalado Calidad, Equilibrado o '
+                      'Rendimiento.',
+        'scene_need_chosen': 'Una escena {scene} necesita más de los {have} GB de tu presupuesto de memoria de video: '
+                             'el juego puede cerrarse al cargar un nivel. Elige 1440p o menos, o deja esta salida con '
+                             'escalado Calidad, Equilibrado o Rendimiento.',
+        'scene_names': {'3840x2160': '4K nativa (3840 × 2160)', '3200x1800': '1800p nativa (3200 × 1800)'},
         'need_chosen': 'Necesita unos {need} GB de memoria de video; tu presupuesto es {have}.',
         'tight': 'Justo con {have} GB: con {need} GB o más va con holgura.',
         'short_need': 'necesita unos {need} GB',
@@ -244,10 +257,67 @@ def option_state(group, value, mb, source, lang='en', override=False, table=None
     allowed but marked (tight, or unlocked by the override), 'kind': 'need' | 'tight' | '', 'why': one line,
     'short': label suffix}.
     mb None (integrated / unknown): everything is available, no text."""
-    plain = {'off': False, 'warn': False, 'kind': '', 'why': '', 'short': ''}
     if mb is None:
-        return plain
-    entry = limit(group, value, table)
+        return dict(PLAIN)
+    return _state(limit(group, value, table), mb, source, lang, override)
+
+
+PLAIN = {'off': False, 'warn': False, 'kind': '', 'why': '', 'short': ''}
+
+
+def scene_of(render_resolution, quality, port_outputs, upscale_render):
+    """'WxH' the 3D scene is drawn at, as a start passes it (kzsf_launcher.game_env, GOW3_RENDER_RES): the
+    output with Full resolution, else the upscaler's input for that output (the game's own 1080p for 'native')."""
+    if render_resolution == '720p':
+        return '1280x720'
+    output = port_outputs.get(render_resolution, '1920x1080')
+    if quality == 'full':
+        return output
+    return upscale_render.get(output, {}).get(quality, '1920x1080')
+
+
+def _pixels(size):
+    try:
+        width, height = (int(v) for v in str(size).lower().split('x'))
+    except ValueError:
+        return 0
+    return width * height
+
+
+def scene_limit(size, table=None):
+    """The table's 'scene' limit for a scene of this size: the largest listed scene with no more pixels."""
+    entries = (table or load_table())['options'].get('scene', {})
+    best, best_px, px = {}, -1, _pixels(size)
+    for key, entry in entries.items():
+        key_px = _pixels(key)
+        if best_px < key_px <= px and isinstance(entry, dict):
+            best, best_px = entry, key_px
+    return best
+
+
+def scene_state(size, mb, source, lang='en', override=False, table=None):
+    """option_state() for the scene size (issue #18: a native 4K scene on an 8 GB card crashes in a level
+    load). The reason names the scene and what to pick instead."""
+    if mb is None:
+        return dict(PLAIN)
+    state = _state(scene_limit(size, table), mb, source, lang, override)
+    if state['kind'] == 'need':
+        texts = TEXTS.get(lang, TEXTS['en'])
+        width, _, height = str(size).partition('x')
+        name = texts['scene_names'].get(size, f'{width} × {height}')
+        state['why'] = texts['scene_need_chosen' if source == 'chosen' else 'scene_need'].format(
+            scene=name, have=gb_text(mb))
+    return state
+
+
+def worse(a, b):
+    """The stricter of two option states (greyed > marked > nothing)."""
+    rank = lambda s: 2 if s.get('off') else 1 if s.get('warn') else 0  # noqa: E731
+    return a if rank(a) >= rank(b) else b
+
+
+def _state(entry, mb, source, lang, override):
+    plain = dict(PLAIN)
     texts = TEXTS.get(lang, TEXTS['en'])
     need, tight = int(entry.get('min_mb', 0) or 0), int(entry.get('warn_mb', 0) or 0)
     have = gb_text(mb)

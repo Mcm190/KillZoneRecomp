@@ -382,6 +382,82 @@ class TextTests(unittest.TestCase):
                                  (module.__name__, key))
 
 
+# -- issue #18: the 3D scene size against the video memory -------------------------------------------
+
+import kzsf_health  # noqa: E402
+import kzsf_vram  # noqa: E402
+
+EIGHT_GB = 8144  # an RX 9060 XT's device-local heap
+
+
+class SceneMemoryTests(Base):
+    def test_scene_of_matches_what_a_start_passes(self):
+        for method in core.RES_METHODS:
+            for res in core.RENDER_RESOLUTIONS:
+                for quality in core.UPSCALE_QUALITIES:
+                    env = core.game_env({**core.LAUNCHER_DEFAULTS, 'res_method': method, 'upscale_quality': quality},
+                                        {**core.GRAPHICS_DEFAULTS, 'render_resolution': res}, False)
+                    want = env.get('GOW3_RENDER_RES')
+                    if want and res not in ('native', '720p'):
+                        self.assertEqual(kzsf_vram.scene_of(res, quality, core.PORT_OUTPUTS, core.UPSCALE_RENDER), want,
+                                         (method, res, quality))
+
+    def test_native_4k_on_8_gb_is_greyed_with_a_plain_reason(self):
+        state = kzsf_vram.scene_state('3840x2160', EIGHT_GB, 'detected')
+        self.assertTrue(state['off'])
+        self.assertIn('native 4K (3840 × 2160) scene needs more than 8 GB', state['why'])
+        self.assertIn('Pick 1440p or lower', state['why'])
+        self.assertIn('presupuesto', kzsf_vram.scene_state('3840x2160', EIGHT_GB, 'chosen', 'es')['why'])
+        self.assertTrue(kzsf_vram.scene_state('3200x1800', EIGHT_GB, 'detected')['off'])
+        self.assertTrue(kzsf_vram.scene_state('3840x2160', EIGHT_GB, 'detected', override=True)['warn'])
+        for fits in ('2560x1440', '1920x1080', '3440x1440'):  # 1440p is the advice for 8 GB (ultrawide 1440p too)
+            self.assertFalse(kzsf_vram.scene_state(fits, EIGHT_GB, 'detected')['warn'], fits)
+        self.assertEqual(kzsf_vram.scene_state('3840x2160', 10240, 'detected')['kind'], 'tight')
+        self.assertFalse(kzsf_vram.scene_state('3840x2160', 16384, 'detected')['warn'])
+        self.assertFalse(kzsf_vram.scene_state('3840x2160', None, 'shared')['warn'])
+
+    def vram(self, mb):
+        return {'mb': mb, 'source': 'detected', 'override': False, 'choices': [2048, 4096, 8192],
+                'labels': ['Auto', '2', '4', '8'], 'line': '', 'info': {'kind': 'dedicated', 'mb': mb, 'name': 'x'},
+                'tier': ''}
+
+    def items(self, api):
+        found = {}
+        for page in api._pages():
+            for section in page.get('sections', []):
+                for item in section.get('items', []):
+                    if item.get('key') in ('render_resolution', 'upscale_quality'):
+                        found[item['key']] = item
+        return found
+
+    def test_the_pages_grey_the_pair_that_does_not_fit(self):
+        api = kzsf_web.Api(core)
+        api._graphics['render_resolution'] = '4K'
+        api._settings['upscale_quality'] = 'full'
+        api._settings['ultrawide'] = 'off'
+        with mock.patch.object(kzsf_web.Api, '_vram_context', lambda self, wait=3.0: SceneMemoryTests.vram(self, EIGHT_GB)):
+            items = self.items(api)
+            quality = {o[0]: o[2] for o in items['upscale_quality']['options']}
+            self.assertTrue(quality['full'].get('off'))
+            self.assertEqual(quality['quality'], {})  # 4K output with a 1080p scene: fine
+            self.assertIn('native 4K', quality['full']['why'])  # the page prints the current choice's reason
+            self.assertIn('greyed out', items['upscale_quality']['vram_note'])
+            res = {o[0]: o[2] for o in items['render_resolution']['options']}
+            self.assertTrue(res['4K'].get('off'))
+            self.assertFalse(res['1440p'].get('off'))
+            self.assertIn('needs more than 8 GB', res['4K']['why'])
+            # At Quality the 4K output is free again, and a change draws the pages again.
+            r = api.set('upscale_quality', 'quality')
+            self.assertIn('pages', r)
+            items = self.items(api)
+            self.assertFalse({o[0]: o[2] for o in items['render_resolution']['options']}['4K'].get('off'))
+            self.assertNotIn('native 4K', str(items['render_resolution']['options']))
+        with mock.patch.object(kzsf_web.Api, '_vram_context', lambda self, wait=3.0: SceneMemoryTests.vram(self, None)):
+            api._settings['upscale_quality'] = 'full'
+            items = self.items(api)
+            self.assertFalse(any(o[2:] and o[2] for o in items['upscale_quality']['options']))  # unknown memory: nothing
+
+
 # -- the previous version ---------------------------------------------------------------------------
 
 class KeepBase(Base):
