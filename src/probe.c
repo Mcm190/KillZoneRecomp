@@ -1497,11 +1497,11 @@ static const char *const prompt_set_names[GOW3_PROMPT_SETS] = {"keyboard and mou
 _Static_assert(GOW3_PROMPT_SET_XBOX == OWL_PROMPTS_XBOX && GOW3_PROMPT_SET_NINTENDO == OWL_PROMPTS_NINTENDO &&
                GOW3_PROMPT_SET_DUALSENSE == OWL_PROMPTS_DUALSENSE && GOW3_PROMPT_SET_KEYBOARD == OWL_PROMPTS_KEYBOARD,
                "prompt sets of src/pad_family.h and src/prompt_hook.h");
-_Static_assert(GOW3_PROMPT_ICON_UPDOWN == OWL_ICON_UPDOWN && GOW3_PROMPT_ICON_LEFTRIGHT == OWL_ICON_LEFTRIGHT &&
-               GOW3_PROMPT_ICON_DPAD == OWL_ICON_DPAD && GOW3_PROMPT_ICON_LSTICK == OWL_ICON_LSTICK &&
-               GOW3_PROMPT_ICON_RSTICK == OWL_ICON_RSTICK && GOW3_PROMPT_ICON_TOUCHPAD == OWL_ICON_TOUCHPAD &&
-               GOW3_PROMPT_ICON_AXIS == OWL_ICON_AXIS && GOW3_PROMPT_ICON_AXES == OWL_ICON_AXES &&
-               GOW3_PROMPT_ICON_LIMIT == OWL_ICONS, "prompt icons of src/pad_family.h and src/prompt_hook.h");
+_Static_assert((int)GOW3_PROMPT_ICON_UPDOWN == OWL_ICON_UPDOWN && (int)GOW3_PROMPT_ICON_LEFTRIGHT == OWL_ICON_LEFTRIGHT &&
+               (int)GOW3_PROMPT_ICON_DPAD == OWL_ICON_DPAD && (int)GOW3_PROMPT_ICON_LSTICK == OWL_ICON_LSTICK &&
+               (int)GOW3_PROMPT_ICON_RSTICK == OWL_ICON_RSTICK && (int)GOW3_PROMPT_ICON_TOUCHPAD == OWL_ICON_TOUCHPAD &&
+               (int)GOW3_PROMPT_ICON_AXIS == OWL_ICON_AXIS && (int)GOW3_PROMPT_ICON_AXES == OWL_ICON_AXES &&
+               (int)GOW3_PROMPT_ICON_LIMIT == OWL_ICONS, "prompt icons of src/pad_family.h and src/prompt_hook.h");
 /* Sets made only once wanted. */
 #define PROMPT_LAZY(set) ((set) >= GOW3_PROMPT_SET_LAZY)
 /* The bindings' generation each slot's art was drawn for (Lesca issue #112: a rebind in the
