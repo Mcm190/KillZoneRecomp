@@ -310,6 +310,97 @@ class HealthTests(unittest.TestCase):
         with mock.patch.object(core, 'PORT_DIR', self.port / ('x' * 160)):
             self.assertEqual(self.run_one(health.check_path_length).status, 'warn')
 
+    # -- issue #24: the game + update view before the first start ---------------------------
+
+    def with_update(self):
+        """An unmerged 01.00 game plus a separate 01.81 update folder (the case of issue #24)."""
+        self.make_game(version='01.00')
+        (self.game / PATCH_LUMP).unlink()
+        update = self.root / 'update'
+        write(update / 'sce_sys/param.sfo', json.dumps({'TITLE_ID': 'CUSA00190', 'APP_VER': '01.81'}).encode())
+        write(update / 'eboot.bin')
+        write(update / PATCH_LUMP)
+        title = mock.patch('patches.game_title_id', return_value='CUSA00190')
+        title.start()
+        self.addCleanup(title.stop)
+        return update
+
+    def test_update_view_only_with_an_update_folder(self):
+        self.assertIsNone(self.run_one(health.check_update_view))
+
+    def test_update_view_reads_through_the_links(self):
+        update = self.with_update()
+        result = self.run_one(health.check_update_view, update_dir=str(update))
+        self.assertEqual(result.status, 'ok', result.detail)
+        self.assertEqual(result.title, 'Game + update')
+        for text in (str(self.game), str(update), str(core.USER_DIR / 'out'), 'characters', 'eboot.bin'):
+            self.assertIn(text, result.detail)
+        self.assertFalse((core.USER_DIR / 'out' / 'health-view').exists())  # the scratch view is gone
+        self.assertTrue((update / 'eboot.bin').is_file() and (self.game / LUMP).is_file())  # dumps untouched
+
+    def test_update_view_links_that_cannot_be_read(self):
+        import game_update
+        update = self.with_update()
+        bad = [('view/sce_module/libc.prx', OSError(22, 'Invalid argument'))]
+        # The links fail, the copies work: it plays, but copies at every start.
+        with mock.patch.object(game_update, 'view_problems', side_effect=[bad, []]):
+            result = self.run_one(health.check_update_view, update_dir=str(update))
+        self.assertEqual(result.status, 'warn')
+        self.assertIn('copies the small folders', result.detail)
+        # Both fail: the start would stop.
+        with mock.patch.object(game_update, 'view_problems', return_value=bad):
+            result = self.run_one(health.check_update_view, update_dir=str(update))
+        self.assertEqual(result.status, 'warn')
+        self.assertIn('will not start', result.detail)
+        self.assertIn('libc.prx', result.detail)
+        for text in ('Replace the files', 'NTFS', 'C:\\Games\\KZ'):
+            self.assertIn(text, result.fix)
+        self.assertFalse((core.USER_DIR / 'out' / 'health-view').exists())
+        with mock.patch.object(game_update, 'create_view', side_effect=OSError(5, 'Access is denied')):
+            result = self.run_one(health.check_update_view, update_dir=str(update))
+        self.assertEqual(result.status, 'warn')
+        self.assertIn('Access is denied', result.detail)
+
+    def test_update_view_texts_in_both_languages(self):
+        update = self.with_update()
+        for lang in ('en', 'es'):
+            with mock.patch.object(core, 'LANG', lang):
+                results = health.run_checks(self.context(update_dir=str(update)),
+                                            (health.check_update_view, health.check_path_length))
+                with mock.patch.object(health, 'MAX_PATH', 20):
+                    results += health.run_checks(self.context(update_dir=str(update)), (health.check_path_length,))
+            self.assertEqual(sorted(r.id for r in results), ['pathlen', 'pathlen', 'view'])
+            for r in results:
+                for text in (r.title, r.detail, r.fix):
+                    self.assertNotRegex(text, r'\b(view|pathlen)_[a-z_]+\b', (lang, text))
+                    self.assertNotIn('{', text)
+        self.assertIn(health.check_update_view, health.CHECKS)
+
+    def test_path_length_counts_the_update_and_the_view(self):
+        update = self.with_update()
+        result = self.run_one(health.check_path_length, update_dir=str(update))
+        self.assertEqual(result.status, 'ok', result.detail)
+        self.assertIn('update folder', result.detail)
+        self.assertIn("OWL's combined view", result.detail)
+        longest = len(STREAM)  # the longest name of the fake dump (the manifest's)
+        view = len(str(core.USER_DIR / 'out')) + 1 + health.VIEW_NAME_LENGTH + 1 + longest
+        self.assertIn(f'combined view {view}', result.detail)
+        self.assertIn(f'game folder {len(str(self.game)) + 1 + longest}', result.detail)
+        # A long update folder: named as the longest.
+        deep = self.root / ('u' * 120) / ('v' * 100)
+        shutil.copytree(update, deep)
+        with mock.patch.object(health, 'MAX_PATH', 250):
+            result = self.run_one(health.check_path_length, update_dir=str(deep))
+        self.assertEqual(result.status, 'warn')
+        self.assertIn('in the update folder', result.detail)
+        self.assertIn('one drive', result.fix)
+        # A long OWL user folder: the view is the longest (the port folder itself stays under 150).
+        with mock.patch.object(core, 'USER_DIR', self.port / ('w' * 140) / ('x' * 100)), \
+                mock.patch.object(health, 'MAX_PATH', 300):
+            result = self.run_one(health.check_path_length, update_dir=str(update))
+        self.assertEqual(result.status, 'warn')
+        self.assertIn('view OWL builds in its folder', result.detail)
+
     def test_non_ascii_names(self):
         with mock.patch.object(core, 'PORT_DIR', self.root / 'Juegos Peña'):
             result = self.run_one(health.check_names)
