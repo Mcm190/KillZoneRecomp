@@ -217,7 +217,7 @@ TEXTS = {
         'adaptive_triggers': 'Gatillos adaptativos',
         'adaptive_trigger_levels': ['No', 'Suaves', 'Medios', 'Fuertes'],
         'adaptive_trigger_style': 'Sensación de los gatillos',
-        'adaptive_trigger_styles': ['Pareja (todas las armas)', 'Según el arma'],
+        'adaptive_trigger_styles': ['Pareja (todas las armas)', 'Según el arma', 'Según el modelo de arma'],
         'player_lights': 'Luces de jugador',
         'player_lights_modes': ['Número de jugador', 'Munición', 'Salud'],
         'dualsense_help': 'Para un DualSense, por cable o Bluetooth. Los gatillos adaptativos ponen resistencia en L2 y '
@@ -225,7 +225,9 @@ TEXTS = {
                           'igual con todas las armas; «Según el arma» hace que R2 se sienta como el arma que llevas (un '
                           'clic en armas de tiro a tiro, un tirón firme en escopetas y lanzacohetes, una vibración '
                           'mientras dispara una automática) y que L2 tire un poco al apuntar. Reconoce un arma nueva '
-                          'tras su primer disparo. Las luces de jugador (las lucecitas bajo el panel táctil) pueden '
+                          'tras su primer disparo. «Según el modelo de arma» va un paso más: cada arma tiene su propio '
+                          'ajuste (el revólver, la minigun, el disparo cargado del LSR44...), y puedes cambiarlo mientras '
+                          'juegas en user\\dualsense-triggers.ini. Las luces de jugador (las lucecitas bajo el panel táctil) pueden '
                           'mostrar tu cargador o tu salud: las cinco encendidas = lleno. Solo cambian cómo se siente y '
                           'se ilumina el mando, nunca el juego. También puedes cambiarlo jugando (Insert → Controller).',
         'vibration': 'Vibración',
@@ -553,14 +555,16 @@ TEXTS = {
         'adaptive_triggers': 'Adaptive triggers',
         'adaptive_trigger_levels': ['Off', 'Light', 'Medium', 'Strong'],
         'adaptive_trigger_style': 'Trigger feel',
-        'adaptive_trigger_styles': ['Even (every weapon)', 'Per weapon'],
+        'adaptive_trigger_styles': ['Even (every weapon)', 'Per weapon', 'Per weapon model'],
         'player_lights': 'Player lights',
         'player_lights_modes': ['Player number', 'Ammo', 'Health'],
         'dualsense_help': 'For a DualSense, wired or Bluetooth. Adaptive triggers add resistance to L2 and R2; they stay '
                           'off until you turn them on. Trigger feel: "Even" feels the same with every gun; "Per weapon" '
                           'makes R2 feel like the gun in your hands (a click for single shots, a firm pull for shotguns '
                           'and launchers, a buzz while an automatic fires) and gives L2 a light pull when you aim. It '
-                          'picks up a new gun after its first shot. Player lights (the little lights under the touchpad) '
+                          'picks up a new gun after its first shot. "Per weapon model" goes one step further: each gun '
+                          'gets its own setting (the revolver, the minigun, the LSR44\'s charged shot...), and you can '
+                          'change it while you play in user\\dualsense-triggers.ini. Player lights (the little lights under the touchpad) '
                           'can show your magazine or your health: all five lit = full. These only change how the '
                           'controller feels and lights up, never the game. You can also change them while playing '
                           '(Insert → Controller).',
@@ -1221,7 +1225,7 @@ LIGHT_STRIPS = ('game', 'custom', 'off')
 LIGHT_PRESETS = ('200,30,20', '0,90,255', '255,255,255')  # light_strip_presets' colours
 # DualSense (src/runtime_pad_ds5.c, gow3_settings.cpp): settings.ini values, in the order of their texts.
 ADAPTIVE_TRIGGER_LEVELS = ('0', '1', '2', '3')
-TRIGGER_STYLES = ('even', 'weapon')
+TRIGGER_STYLES = ('even', 'weapon', 'model')
 PLAYER_LIGHTS = ('player', 'ammo', 'health')
 
 

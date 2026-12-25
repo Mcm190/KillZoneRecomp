@@ -48,7 +48,7 @@ void StoreSpec(int pad, const std::string& spec) {
 }
 
 constexpr const char* LightStripNames[LightStripCount] = {"game", "custom", "off"};
-constexpr const char* TriggerStyleNames[TriggerStyleCount] = {"even", "weapon"};
+constexpr const char* TriggerStyleNames[TriggerStyleCount] = {"even", "weapon", "model"};
 constexpr const char* PlayerLightsNames[PlayerLightsCount] = {"player", "ammo", "health"};
 
 void Set(Values& v, const std::string& key, const std::string& value) {
@@ -247,7 +247,9 @@ void Set(Values& v, const std::string& key, const std::string& value) {
     } else if (key == "adaptive_triggers") {
         v.adaptive_triggers = std::clamp(i, 0, 3);
     } else if (key == "adaptive_trigger_style") {
-        v.adaptive_trigger_style = value == TriggerStyleNames[TriggerStyleWeapon] ? TriggerStyleWeapon : TriggerStyleEven;
+        v.adaptive_trigger_style = value == TriggerStyleNames[TriggerStyleModel]    ? TriggerStyleModel
+                                   : value == TriggerStyleNames[TriggerStyleWeapon] ? TriggerStyleWeapon
+                                                                                    : TriggerStyleEven;
     } else if (key == "player_lights") {
         v.player_lights = PlayerLightsPlayer;
         for (int m = 0; m < PlayerLightsCount; ++m) {

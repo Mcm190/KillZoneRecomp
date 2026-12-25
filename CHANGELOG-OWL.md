@@ -6,6 +6,14 @@ to build.
 
 ## OWL 1.4 (in progress)
 
+- DualSense: **adaptive triggers per weapon model** (optional; triggers stay off by default). *Trigger feel* has a
+  third choice, *Per weapon model* (`adaptive_trigger_style=model`): owl-1.4's class feel, refined per gun from a
+  table (the M6 revolver's long pull, the minigun's heavy wall and buzz, the LSR44's charged shot, the VC30's hard
+  break, the StA-14's crisp click...), and `user\dualsense-triggers.ini` can change any row while you play (read
+  again on save; bad lines skipped and logged by number). Guns without their own row feel exactly as with *Per
+  weapon* (tested byte for byte). The built-in rows are first guesses; the feel is not yet tuned on a pad.
+  `src/pad_trigger_table.h`, unit test `tests/test_pad_trigger_table.c`, details in `docs/dualsense_triggers.md`.
+
 - Game: **shipped shader list +257 variants and +457 pipelines** (now 10,076 variants and 13,168 pipelines) from the developer's Botzone runs: Offline Botzone on each of the 10 base multiplayer maps, 4 minutes each, started with no input by the test-only `GOW3_BOTZONE_AUTO` switch (`tools/botzone_sweep.ps1`). 315 of the new pipelines use a shader that only multiplayer maps have; the other 142 use shaders the campaign shares (weapons, characters). Same list format, recipes only; `ship-locations.tsv` grew by the rows they need.
 
 - Game: **Softer shadow edges** (experimental, off by default; Graphics tab, in-game OWL page, `soft_shadows=1`, or 
