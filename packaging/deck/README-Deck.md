@@ -64,7 +64,8 @@ curve), gyro *As Joystick* while L2 is held, back grips L4/R4 for melee and the 
 
 **gamescope:** Game Mode is gamescope already; its per-game scaling (Performance panel: FSR or NIS
 sharpening) works on top. In Desktop Mode the same picture comes from
-`gamescope -W 1280 -H 800 -w 1280 -h 720 -F fsr -f -- ./kzsf.sh --play`.
+`gamescope -W 1280 -H 800 -w 1280 -h 720 -F fsr -f -- ./kzsf.sh --play` with Window size 1280x720 in the
+launcher: the game opens its window at that size, not at gamescope's `-w/-h`.
 
 **Overlays and community tools:** MangoHud (`mangohud ./kzsf.sh --play`, or Steam's performance overlay)
 and vkBasalt work as Vulkan layers. **lsfg-vk (Lossless Scaling frame generation) needs your own Lossless
