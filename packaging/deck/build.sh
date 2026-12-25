@@ -10,7 +10,7 @@ set -euo pipefail
 cd -- "$(dirname -- "$0")/../.."
 [[ -f out/gow3-probe && -f out/gpu/libgow3gpu.so ]] || { echo 'Build first: GOW3_CPU=deck bash build.sh' >&2; exit 1; }
 command -v patchelf >/dev/null || { echo 'Need patchelf' >&2; exit 1; }
-version=$(sed -n "s/^VERSION = '\(.*\)'/\1/p" launcher/kzsf_launcher.py)-deck
+version=$(sed -n "s/^OWL_VERSION = '\([^']*\)'.*/\1/p" launcher/kzsf_launcher.py)-deck
 name=KillzoneShadowFall-Deck-$version
 root=out/deck-package/$name
 rm -rf out/deck-package && mkdir -p "$root/bin/gpu" "$root/lib" "$root/launcher"

@@ -13,8 +13,8 @@ cd -- "$(dirname -- "$0")/../.."
     exit 1
 }
 
-version=$(sed -n "s/^VERSION = '\\(.*\\)'/\\1/p" launcher/kzsf_launcher.py)
-[[ -n $version ]] || { echo 'Could not read VERSION from launcher/kzsf_launcher.py' >&2; exit 1; }
+version=$(sed -n "s/^OWL_VERSION = '\\([^']*\\)'.*/\\1/p" launcher/kzsf_launcher.py)
+[[ -n $version ]] || { echo 'Could not read OWL_VERSION from launcher/kzsf_launcher.py' >&2; exit 1; }
 name='Killzone Shadow Fall'
 appdir=out/kzsf-AppDir
 share=$appdir/usr/share/killzone-shadowfall
