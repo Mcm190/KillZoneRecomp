@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include "video_core/texture_cache/image_alloc_retry.h"
 #include "video_core/texture_cache/pressure_accounting.h"
 #include "video_core/texture_cache/readback_queue.h"
 #include "video_core/texture_cache/readback_sources.h"

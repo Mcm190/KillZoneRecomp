@@ -42,6 +42,20 @@ TextureCache::TextureCache(const Vulkan::Instance& instance_, Vulkan::Scheduler&
       tile_manager{instance, scheduler, runtime, buffer_cache.GetStreamBuffer()},
       readback_linear_images{EmulatorSettings.IsReadbackLinearImagesEnabled()} {
 
+    // gow3 (issue #18): when an image allocation is refused twice, give back idle staging blocks and
+    // idle images instead of ending the game (image_alloc_retry.h).
+    ImageAllocRetry::Rescue() = [this]() -> u64 {
+        static bool running = false;
+        if (running) {
+            return 0;
+        }
+        running = true;
+        const u64 staging = buffer_cache.ReclaimIdleStaging();
+        const u64 images = ReclaimMemory();
+        scheduler.Finish();
+        running = false;
+        return (staging + images) >> 20;
+    };
     std::printf("GPU: deferred image readback %s (64 copies, 64 MiB pending limit)%s\n",
                 deferred_readbacks ? "enabled" : "disabled",
                 stale_readbacks ? "; CPU reads use the previous frame's copy" : "");
@@ -102,6 +116,7 @@ TextureCache::TextureCache(const Vulkan::Instance& instance_, Vulkan::Scheduler&
 }
 
 TextureCache::~TextureCache() {
+    ImageAllocRetry::Rescue() = nullptr;
     if (deferred_readbacks) {
         scheduler.Finish();
         std::scoped_lock lock{readback_mutex};
