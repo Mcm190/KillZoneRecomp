@@ -15,6 +15,8 @@ int64_t runtime_file_close(int fd) { (void)fd; return 0; }
 static int choice_next=-1;
 int gow3gpu_choice_begin(const char *title, const char *const *items, const char *const *images, int count, int focus) { (void)title; (void)items; (void)images; (void)focus; return count>0; }
 int gow3gpu_choice_poll(void) { return choice_next; }
+static int safe_area_setting=100;
+int gow3gpu_safe_area_percent(void) { return safe_area_setting; }
 /* Trophies and file paths: neutral stubs, nothing is ever unlocked or found. */
 void gow3gpu_trophy_setup(const char *trp_path, const int64_t *unlocked_time, int count, const char *key_path, const char *commid_path, int language) { (void)trp_path; (void)unlocked_time; (void)count; (void)key_path; (void)commid_path; (void)language; }
 int gow3gpu_trophy_unlocked(int id, int64_t unix_time) { (void)id; (void)unix_time; return -1; }
@@ -96,6 +98,11 @@ int main(void) {
     assert(trophy_unlock_state(1,1,NULL,&count)==TROPHY_INVALID && trophy_release(0)==TROPHY_INVALID);
 
     float ratio=0; assert(safe_area(&ratio)==0 && ratio==1.0f && safe_area(NULL)==SYSTEM_PARAMETER);
+    /* OWL 1.4 (B37): the player's HUD screen area, 90..100 %; anything else is the whole screen. */
+    safe_area_setting=95; assert(safe_area(&ratio)==0 && ratio==0.95f);
+    safe_area_setting=90; assert(safe_area(&ratio)==0 && ratio==0.90f);
+    safe_area_setting=80; assert(safe_area(&ratio)==0 && ratio==1.0f);
+    safe_area_setting=100;
 
 #ifdef _WIN32 /* tmpfile() fails on Windows (it wants the drive root): a named file in the temp folder */
     char trace_path[MAX_PATH+64]="";

@@ -110,6 +110,23 @@ struct Values {
     std::atomic<int> texture_pack{0};
     std::atomic<bool> smaa_applied{false};
     std::atomic<int> rcas_strength{75};
+    /// OWL 1.4 (B25): which filter "Sharpening" uses: 0 RCAS (FSR 1's, needs the FSR 1 pass),
+    /// 1 CAS (in the post-process pass, at any output size). The strength is rcas_strength.
+    std::atomic<int> sharpen_filter{0};
+    /// OWL 1.4 (B25): picture adjustments, live (Gow3Graphics::MakePicture): brightness -50..50,
+    /// contrast, saturation and gamma in % (100 = unchanged). All at their defaults: the picture
+    /// is not touched (the pass skips the step).
+    std::atomic<int> picture_brightness{0};
+    std::atomic<int> picture_contrast{100};
+    std::atomic<int> picture_saturation{100};
+    std::atomic<int> picture_gamma{100};
+    /// OWL 1.4 (B62): colour-vision filter (daltonizing) of the whole picture: 0 off,
+    /// 1 protanopia, 2 deuteranopia, 3 tritanopia; strength 0..100 %.
+    std::atomic<int> colour_blind{0};
+    std::atomic<int> colour_blind_strength{100};
+    /// OWL 1.4 (B37): the screen area the game is told it may use (safe area), 90..100 %: below 100
+    /// the game keeps its HUD and subtitles that far in from the edges. Read when the game asks.
+    std::atomic<int> safe_area{100};
     /// Set by the presenter: sharpening ran on the last frame (it needs FSR 1 when the game's
     /// image is smaller than the window).
     std::atomic<bool> rcas_applied{false};

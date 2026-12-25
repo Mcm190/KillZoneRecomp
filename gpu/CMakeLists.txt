@@ -475,6 +475,14 @@ set_source_files_properties(../tests/test_taa_shader.cpp PROPERTIES
 target_link_libraries(taa-shader-test PRIVATE gow3gpu)
 add_dependencies(taa-shader-test host_shaders)
 
+# OWL 1.4 (B25, B62): the post-process shader on the GPU, off screen (tests/post_process_ab.sh gives it
+# the owl-1.4 shader for the default-picture A/B).
+add_executable(post-process-pixels-test EXCLUDE_FROM_ALL ../tests/test_post_process_pixels.cpp)
+target_include_directories(post-process-pixels-test PRIVATE shim ${SHADER_INCLUDE})
+target_compile_options(post-process-pixels-test PRIVATE -UNDEBUG)
+target_link_libraries(post-process-pixels-test PRIVATE Vulkan::Vulkan)
+add_dependencies(post-process-pixels-test host_shaders)
+
 add_executable(camera-motion-test EXCLUDE_FROM_ALL ../tests/test_camera_motion.cpp ../tests/test_gpu_runtime_stubs.cpp)
 target_include_directories(camera-motion-test PRIVATE shim shadps4 ${SHADER_INCLUDE} third_party/gcn/include)
 target_compile_options(camera-motion-test PRIVATE -UNDEBUG -fPIC)

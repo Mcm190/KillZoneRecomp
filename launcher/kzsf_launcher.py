@@ -193,7 +193,7 @@ TEXTS = {
                                'trabajo de GPU para las sombras. Experimental: si ves sombras corridas o que '
                                'faltan, volvé a Estándar. Con 4 GB o menos (o el modo de poca VRAM) queda en '
                                'Estándar; con 6 GB, como mucho Ultra. Se aplica al iniciar.',
-        'sharpen': 'Nitidez (RCAS)', 'show_fps': 'Mostrar FPS en pantalla',
+        'sharpen': 'Nitidez', 'show_fps': 'Mostrar FPS en pantalla',
         'fsr1': 'Escalado FSR 1',
         'fsr1_help': 'Para pantallas de más de 1080p (1440p, 4K): imagen más nítida que el estirado normal. '
                      'A 1080p no cambia nada.',
@@ -537,7 +537,7 @@ TEXTS = {
                                'Experimental: if shadows look shifted or go missing, go back to Standard. With '
                                '4 GB or less (or Low VRAM mode) it stays Standard; with 6 GB, Ultra at most. '
                                'Applied at start.',
-        'sharpen': 'Sharpening (RCAS)', 'show_fps': 'Show FPS on screen',
+        'sharpen': 'Sharpening', 'show_fps': 'Show FPS on screen',
         'fsr1': 'FSR 1 upscaling',
         'fsr1_help': 'For screens above 1080p (1440p, 4K): sharper than plain stretching. No change at 1080p.',
         'graphics_note': 'In game, Insert opens the port menu (on a controller: R3 + L2).',
@@ -1189,11 +1189,34 @@ GRAPHICS_DEFAULTS = {
     'hdr_output': '0', 'hdr_paper_white': '200', 'reflex': '0', 'smaa': '0',
     # OWL 1.4: AMD Anti-Lag 2 (VK_AMD_anti_lag), Radeon only; the game ignores it elsewhere.
     'anti_lag': '0',
+    # OWL 1.4 (B25, B62, B37): sharpening filter, picture adjustments, colour-blind filter and the HUD
+    # screen area (gow3_settings.cpp; live in the game except safe_area). The defaults change nothing.
+    'sharpen_filter': 'rcas', 'picture_brightness': '0', 'picture_contrast': '100', 'picture_saturation': '100',
+    'picture_gamma': '100', 'colour_blind': 'off', 'colour_blind_strength': '100', 'safe_area': '100',
     'frame_pacer': '1', 'fast_loading': '1', 'present_mode': 'auto',
     # Video memory budget: 'auto' or MB (2048 / 3072 / 4096 / 6144 / 8192). run.py passes a number to the
     # game as GOW3_VRAM_BUDGET_MB, which lowers the game's memory budget (staging ring cap, texture cache).
     'vram_budget': 'auto',
 }
+# OWL 1.4: the picture options' (low, high, step) as the in-game menu (Gow3Graphics::ParsePicture*).
+PICTURE_RANGES = {'picture_brightness': (-50, 50, 5), 'picture_contrast': (50, 150, 5),
+                  'picture_saturation': (0, 200, 10), 'picture_gamma': (50, 200, 5),
+                  'colour_blind_strength': (0, 100, 5), 'safe_area': (90, 100, 1)}
+SHARPEN_FILTERS = ('rcas', 'cas')
+COLOUR_BLIND_MODES = ('off', 'protanopia', 'deuteranopia', 'tritanopia')
+
+
+def picture_value(key, value):
+    """A PICTURE_RANGES option as the text settings.ini keeps: a whole number in range (the default if unreadable).
+    In-between values (the in-game menu writes any number) stay."""
+    low, high, _ = PICTURE_RANGES[key]
+    try:
+        number = round(float(value))
+    except (TypeError, ValueError):
+        return GRAPHICS_DEFAULTS[key]
+    return str(min(high, max(low, number)))
+
+
 # The swapchain's present mode (vk_swapchain.cpp); 'auto' follows vsync and frame generation.
 PRESENT_MODES = ('auto', 'fifo', 'mailbox', 'immediate')
 # Written as on/off in settings.ini (gow3_settings.cpp), '1'/'0' inside the launcher.
@@ -1742,6 +1765,13 @@ def load_graphics():
     if values['player_lights'] not in PLAYER_LIGHTS:
         values['player_lights'] = 'player'
     values['vram_budget'] = kzsf_vram.normalize_budget(values['vram_budget'])
+    if values['sharpen_filter'] not in SHARPEN_FILTERS:
+        values['sharpen_filter'] = 'cas' if values['sharpen_filter'] == '1' else 'rcas'
+    if values['colour_blind'] not in COLOUR_BLIND_MODES:
+        number = values['colour_blind']
+        values['colour_blind'] = COLOUR_BLIND_MODES[int(number)] if number in ('1', '2', '3') else 'off'
+    for key in PICTURE_RANGES:
+        values[key] = picture_value(key, values[key])
     try:  # the in-game menu's range, in the launcher slider's steps
         values['hdr_paper_white'] = str(min(500, max(80, round(int(values['hdr_paper_white']) / 10) * 10)))
     except ValueError:

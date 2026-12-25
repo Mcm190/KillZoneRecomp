@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <string_view>
 
 namespace Gow3Graphics {
@@ -111,6 +112,135 @@ inline bool FsrPassRuns(bool fsr1, bool rcas, int in_w, int in_h, int out_w, int
 inline constexpr int EngineFps = 60;
 inline int PresentLimit(int limit) {
     return limit == 0 ? 0 : (limit < EngineFps ? limit : EngineFps);
+}
+
+// OWL 1.4 (B25, B62): picture adjustments of the post-process pass (pp_pass, post_process.frag).
+// Brightness -50..50 (an offset of value/200 to the display-encoded picture), contrast 50..150 % and
+// saturation 0..200 % around mid-grey and the Rec. 709 luma, gamma 50..200 (x0.01: above 100
+// brightens the midtones), CAS sharpening 0..1 (the sharpening choice "cas"), and a colour-vision
+// filter: 0 off, 1 protanopia, 2 deuteranopia, 3 tritanopia, at strength 0..100 %. Every default
+// is "off": the pass then runs its old code and the picture is the same, pixel for pixel.
+inline constexpr std::array<std::string_view, 2> SharpenFilters = {"rcas", "cas"};
+inline constexpr std::array<std::string_view, 4> ColourBlindModes = {"off", "protanopia", "deuteranopia", "tritanopia"};
+inline int ParseSharpenFilter(std::string_view text) { return text == "cas" || text == "1" ? 1 : 0; }
+inline int ParseColourBlind(std::string_view text) {
+    for (int i = 0; i < int(ColourBlindModes.size()); ++i) {
+        if (text == ColourBlindModes[size_t(i)] || (text.size() == 1 && text[0] == char('0' + i))) return i;
+    }
+    return 0;
+}
+inline int ParsePictureBrightness(int value) { return std::clamp(value, -50, 50); }
+inline int ParsePictureContrast(int value) { return std::clamp(value, 50, 150); }
+inline int ParsePictureSaturation(int value) { return std::clamp(value, 0, 200); }
+inline int ParsePictureGamma(int value) { return std::clamp(value, 50, 200); }
+inline int ParsePercent(int value) { return std::clamp(value, 0, 100); }
+/// The screen edge margin the game is told (sceSystemServiceGetDisplaySafeAreaInfo, B37), in %:
+/// 90..100; 100 = the whole screen (the PS4 default and OWL's until 1.4).
+inline int ParseSafeArea(int value) { return std::clamp(value, 90, 100); }
+
+/// What the post-process pass gets (PostProcessingPass::Settings, the same order and layout).
+struct Picture {
+    unsigned adjust = 0;  ///< bit 0 colour (brightness ... gamma), bit 1 CAS, bit 2 colour vision
+    float brightness = 0.0f, contrast = 1.0f, saturation = 1.0f, gamma = 1.0f, cas = 0.0f;
+    float vision[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};  ///< GLSL mat3: 3 columns of vec4
+};
+inline constexpr unsigned PictureColour = 1, PictureCas = 2, PictureVision = 4;
+
+/// Colour-vision deficiency of full severity in linear RGB (Machado, Oliveira and Fernandes 2009),
+/// rows of the 3x3 matrix, for modes 1..3.
+inline constexpr float VisionSimulation[3][9] = {
+    {0.152286f, 1.052583f, -0.204868f, 0.114503f, 0.786281f, 0.099216f, -0.003882f, -0.048116f, 1.051998f},
+    {0.367322f, 0.860646f, -0.227968f, 0.280085f, 0.672501f, 0.047413f, -0.011820f, 0.042940f, 0.968881f},
+    {1.255528f, -0.076749f, -0.178779f, -0.078411f, 0.930809f, 0.147602f, 0.004733f, 0.691367f, 0.303900f},
+};
+/// Where the colour a viewer cannot tell apart goes (daltonizing, Fidaner et al.): the red-green
+/// difference into green and blue; for tritanopia the blue-yellow difference into red and green.
+inline constexpr float VisionShift[2][9] = {
+    {0.0f, 0.0f, 0.0f, 0.7f, 1.0f, 0.0f, 0.7f, 0.0f, 1.0f},
+    {1.0f, 0.0f, 0.7f, 0.0f, 1.0f, 0.7f, 0.0f, 0.0f, 0.0f},
+};
+
+/// The matrix (rows) that daltonizes linear RGB: I + strength * shift * (I - simulation).
+inline std::array<float, 9> VisionMatrix(int mode, int strength) {
+    std::array<float, 9> m{1, 0, 0, 0, 1, 0, 0, 0, 1};
+    if (mode < 1 || mode > 3 || strength <= 0) return m;
+    const float* sim = VisionSimulation[mode - 1];
+    const float* shift = VisionShift[mode == 3 ? 1 : 0];
+    const float k = float(ParsePercent(strength)) / 100.0f;
+    for (int r = 0; r < 3; ++r) {
+        for (int c = 0; c < 3; ++c) {
+            float sum = 0.0f;
+            for (int j = 0; j < 3; ++j) sum += shift[r * 3 + j] * ((j == c ? 1.0f : 0.0f) - sim[j * 3 + c]);
+            m[size_t(r * 3 + c)] += k * sum;
+        }
+    }
+    return m;
+}
+
+/// The pass's values for the settings (defaults: adjust 0, nothing changes).
+inline Picture MakePicture(int brightness, int contrast, int saturation, int gamma, float cas, int vision,
+                           int vision_strength) {
+    Picture p;
+    brightness = ParsePictureBrightness(brightness);
+    contrast = ParsePictureContrast(contrast);
+    saturation = ParsePictureSaturation(saturation);
+    gamma = ParsePictureGamma(gamma);
+    if (brightness != 0 || contrast != 100 || saturation != 100 || gamma != 100) p.adjust |= PictureColour;
+    p.brightness = float(brightness) / 200.0f;
+    p.contrast = float(contrast) / 100.0f;
+    p.saturation = float(saturation) / 100.0f;
+    p.gamma = float(gamma) / 100.0f;
+    if (cas > 0.0f) {
+        p.adjust |= PictureCas;
+        p.cas = std::min(cas, 1.0f);
+    }
+    if (vision >= 1 && vision <= 3 && vision_strength > 0) {
+        p.adjust |= PictureVision;
+        const auto m = VisionMatrix(vision, vision_strength);
+        for (int c = 0; c < 3; ++c) {
+            for (int r = 0; r < 3; ++r) p.vision[c * 4 + r] = m[size_t(r * 3 + c)];
+            p.vision[c * 4 + 3] = 0.0f;
+        }
+    }
+    return p;
+}
+
+/// The same steps as post_process.frag picture() on one display-encoded pixel (sRGB 0..1), without
+/// CAS (which needs the neighbours: CasPixel). For the tests; keep the two in step.
+inline float SrgbDecode(float e) {
+    return e < 0.04045f ? e / 12.92f : float(std::pow((std::max(e, 0.0f) + 0.055f) / 1.055f, 2.4f));
+}
+inline float SrgbEncode(float l) {
+    l = std::clamp(l, 0.0f, 1.0f);
+    return l < 0.0031308f ? l * 12.92f : 1.055f * float(std::pow(l, 1.0f / 2.4f)) - 0.055f;
+}
+inline std::array<float, 3> PicturePixel(const Picture& p, std::array<float, 3> e) {
+    if (p.adjust & PictureColour) {
+        for (auto& v : e) v = (v - 0.5f) * p.contrast + 0.5f + p.brightness;
+        const float y = 0.2126f * e[0] + 0.7152f * e[1] + 0.0722f * e[2];
+        for (auto& v : e) v = std::clamp(y + (v - y) * p.saturation, 0.0f, 1.0f);
+        for (auto& v : e) v = float(std::pow(v, 1.0f / p.gamma));
+    }
+    if (p.adjust & PictureVision) {
+        const std::array<float, 3> l{SrgbDecode(e[0]), SrgbDecode(e[1]), SrgbDecode(e[2])};
+        for (int r = 0; r < 3; ++r) {
+            float sum = 0.0f;
+            for (int c = 0; c < 3; ++c) sum += p.vision[c * 4 + r] * l[size_t(c)];
+            e[size_t(r)] = SrgbEncode(sum);
+        }
+    }
+    return e;
+}
+/// CAS (contrast adaptive sharpening, after AMD FidelityFX CAS) of one channel: the centre e and its
+/// 8 neighbours n (a b c / d . f / g h i, left to right, top to bottom).
+inline float CasPixel(float sharpness, float e, const std::array<float, 8>& n) {
+    const float a = n[0], b = n[1], c = n[2], d = n[3], f = n[4], g = n[5], h = n[6], i = n[7];
+    float mn = std::min({d, e, f, b, h}), mx = std::max({d, e, f, b, h});
+    mn += std::min({mn, a, c, g, i});
+    mx += std::max({mx, a, c, g, i});
+    const float amp = std::sqrt(std::clamp(std::min(mn, 2.0f - mx) / std::max(mx, 1e-5f), 0.0f, 1.0f));
+    const float w = amp * (-1.0f / (8.0f + (5.0f - 8.0f) * std::clamp(sharpness, 0.0f, 1.0f)));
+    return std::clamp((b * w + d * w + f * w + h * w + e) / (1.0f + 4.0f * w), 0.0f, 1.0f);
 }
 
 } // namespace Gow3Graphics

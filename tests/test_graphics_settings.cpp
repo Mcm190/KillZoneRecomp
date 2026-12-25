@@ -1,5 +1,7 @@
 // gow3.ini graphics keys (gow3_settings.cpp, gow3_graphics.h).
+#include <array>
 #include <cassert>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
@@ -112,6 +114,83 @@ int main() {
     gow3_cheat_status(GOW3_CHEAT_GOD);
     gow3_cheat_status(GOW3_CHEAT_COUNT);
     assert(v.cheats_supported == 1u << GOW3_CHEAT_GOD);
+    // OWL 1.4 (B25, B62, B37): picture options. Their defaults leave the post-process pass as it was.
+    {
+        const G::Picture p = G::MakePicture(0, 100, 100, 100, 0.0f, 0, 100);
+        assert(p.adjust == 0 && p.brightness == 0.0f && p.contrast == 1.0f && p.saturation == 1.0f && p.gamma == 1.0f);
+        assert(G::MakePicture(0, 100, 100, 100, 0.0f, 2, 0).adjust == 0);    // a filter at 0 % is off
+        assert(G::MakePicture(0, 100, 100, 100, 0.0f, 9, 100).adjust == 0);  // an unknown mode is off
+        assert(G::MakePicture(5, 100, 100, 100, 0.0f, 0, 100).adjust == G::PictureColour);
+        assert(G::MakePicture(0, 100, 100, 101, 0.0f, 0, 100).adjust == G::PictureColour);
+        assert(G::MakePicture(0, 100, 100, 100, 0.5f, 0, 100).adjust == G::PictureCas);
+        assert(G::MakePicture(0, 100, 100, 100, 0.0f, 3, 50).adjust == G::PictureVision);
+        assert(G::MakePicture(999, 999, -5, 10, 7.0f, 0, 100).brightness == 0.25f);  // clamped to +50 / 200
+        assert(G::MakePicture(999, 999, -5, 10, 7.0f, 0, 100).contrast == 1.5f);
+        assert(G::MakePicture(999, 999, -5, 10, 7.0f, 0, 100).saturation == 0.0f);
+        assert(G::MakePicture(999, 999, -5, 10, 7.0f, 0, 100).gamma == 0.5f);
+        assert(G::MakePicture(999, 999, -5, 10, 7.0f, 0, 100).cas == 1.0f);
+        // The steps leave a pixel alone at the defaults, and keep grey grey at any saturation.
+        const std::array<float, 3> px{0.2f, 0.5f, 0.9f};
+        assert(G::PicturePixel(p, px) == px);
+        const auto grey = G::PicturePixel(G::MakePicture(0, 100, 200, 100, 0.0f, 0, 100), {0.4f, 0.4f, 0.4f});
+        assert(std::abs(grey[0] - 0.4f) < 1e-5f && std::abs(grey[2] - 0.4f) < 1e-5f);
+        // Brightness +50 lifts by a quarter; contrast spreads around mid-grey; gamma keeps black and white.
+        assert(std::abs(G::PicturePixel(G::MakePicture(50, 100, 100, 100, 0.0f, 0, 100), px)[0] - 0.45f) < 1e-5f);
+        assert(std::abs(G::PicturePixel(G::MakePicture(0, 150, 100, 100, 0.0f, 0, 100), px)[0] - 0.05f) < 1e-5f);
+        const auto ends = G::PicturePixel(G::MakePicture(0, 100, 100, 160, 0.0f, 0, 100), {0.0f, 1.0f, 0.25f});
+        assert(ends[0] == 0.0f && ends[1] == 1.0f && ends[2] > 0.25f);
+        // Daltonizing: identity at 0 %, and grey (on the simulation's neutral axis) stays nearly grey.
+        for (int mode = 1; mode <= 3; ++mode) {
+            const auto id = G::VisionMatrix(mode, 0);
+            assert(id[0] == 1.0f && id[1] == 0.0f && id[4] == 1.0f && id[8] == 1.0f);
+            const auto m = G::VisionMatrix(mode, 100);
+            for (int r = 0; r < 3; ++r) {
+                const float row = m[size_t(r * 3)] + m[size_t(r * 3 + 1)] + m[size_t(r * 3 + 2)];
+                assert(std::abs(row - 1.0f) < 0.02f);  // white stays white
+            }
+            const auto grey_out = G::PicturePixel(G::MakePicture(0, 100, 100, 100, 0.0f, mode, 100), {0.5f, 0.5f, 0.5f});
+            for (float c : grey_out) assert(std::abs(c - 0.5f) < 0.01f);
+        }
+        // Red and green, the pair protanopia and deuteranopia confuse, end up further apart in blue.
+        const auto red = G::PicturePixel(G::MakePicture(0, 100, 100, 100, 0.0f, 1, 100), {0.8f, 0.2f, 0.1f});
+        const auto green = G::PicturePixel(G::MakePicture(0, 100, 100, 100, 0.0f, 1, 100), {0.2f, 0.6f, 0.1f});
+        assert(std::abs(red[2] - green[2]) > 0.2f);
+        // CAS: a flat area stays flat; an edge gets steeper.
+        assert(std::abs(G::CasPixel(1.0f, 0.5f, {0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f}) - 0.5f) < 1e-6f);
+        assert(G::CasPixel(1.0f, 0.6f, {0.4f, 0.4f, 0.4f, 0.6f, 0.6f, 0.6f, 0.6f, 0.6f}) > 0.6f);
+        assert(G::ParseSharpenFilter("cas") == 1 && G::ParseSharpenFilter("rcas") == 0 && G::ParseSharpenFilter("x") == 0);
+        assert(G::ParseColourBlind("deuteranopia") == 2 && G::ParseColourBlind("3") == 3 && G::ParseColourBlind("9") == 0);
+        assert(G::ParseSafeArea(80) == 90 && G::ParseSafeArea(95) == 95 && G::ParseSafeArea(120) == 100);
+    }
+    {
+        // A settings.ini with none of the keys: the defaults (nothing changed).
+        { std::ofstream out(path); out << "vsync=1\n"; }
+        Gow3Settings::Load();
+        assert(v.sharpen_filter == 0 && v.picture_brightness == 0 && v.picture_contrast == 100);
+        assert(v.picture_saturation == 100 && v.picture_gamma == 100 && v.colour_blind == 0);
+        assert(v.colour_blind_strength == 100 && v.safe_area == 100);
+        // Saved and read back, out-of-range values clamped, the environment wins.
+        {
+            std::ofstream out(path);
+            out << "sharpen_filter=cas\npicture_brightness=-80\npicture_contrast=120\npicture_saturation=300\n"
+                   "picture_gamma=40\ncolour_blind=tritanopia\ncolour_blind_strength=60\nsafe_area=85\n";
+        }
+        _putenv_s("GOW3_PICTURE_CONTRAST", "90");
+        Gow3Settings::Load();
+        _putenv_s("GOW3_PICTURE_CONTRAST", "");
+        assert(v.sharpen_filter == 1 && v.picture_brightness == -50 && v.picture_contrast == 90);
+        assert(v.picture_saturation == 200 && v.picture_gamma == 50 && v.colour_blind == 3);
+        assert(v.colour_blind_strength == 60 && v.safe_area == 90);
+        Gow3Settings::Save();
+        const std::string text = Read(path);
+        for (const char* line : {"sharpen_filter=cas\n", "picture_brightness=-50\n", "picture_contrast=90\n",
+                                 "picture_saturation=200\n", "picture_gamma=50\n", "colour_blind=tritanopia\n",
+                                 "colour_blind_strength=60\n", "safe_area=90\n"}) {
+            assert(text.find(line) != std::string::npos);
+        }
+        assert(Gow3Settings::SetText("colour_blind", "protanopia") && v.colour_blind == 1);
+        assert(Gow3Settings::SetText("sharpen_filter", "rcas") && v.sharpen_filter == 0);
+    }
     std::remove(path);
     std::puts("PASS: graphics settings");
 }

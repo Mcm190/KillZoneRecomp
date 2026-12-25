@@ -770,6 +770,48 @@ void CameraAndHudRows() {
                   "controller's buttons. Automatic follows the last device used: DualShock 4 shows PS4, "
                   "DualSense PS5, Nintendo controllers their letters (A right, B bottom), Xbox, Steam and "
                   "any other one Xbox. Sticks keep their PS4 icons.");
+        // OWL 1.4 (B37): the safe area the game is told (runtime_services.c safe_area).
+        SliderRow("HUD screen area", s.safe_area, 90, 100, "%d%%",
+                  "How much of the screen the game may use for its HUD and subtitles: below 100% "
+                  "they keep that far in from the edges (for TVs that cut the edges, or wide "
+                  "screens). They do not get bigger. Applied when the game next asks (restart).");
+        ImGui::EndTable();
+    }
+}
+
+// OWL 1.4 (B25, B62): colour adjustments and the colour-vision filter, live (post_process.frag).
+void PictureRows() {
+    auto& s = Gow3Settings::Get();
+    ImGui::SeparatorText("Picture");
+    if (BeginRows("##picture")) {
+        SliderRow("Brightness", s.picture_brightness, -50, 50, "%d",
+                  "Lifts or lowers the whole picture. 0 = as the game draws it.");
+        SliderRow("Contrast", s.picture_contrast, 50, 150, "%d%%", "Spread between dark and bright. 100% = unchanged.");
+        SliderRow("Saturation", s.picture_saturation, 0, 200, "%d%%",
+                  "Colour strength: 0% grey, 100% unchanged, 200% twice as colourful.");
+        SliderRow("Gamma", s.picture_gamma, 50, 200, "%d%%",
+                  "Midtones: above 100% brighter shadows and midtones, below darker; black and white stay.");
+        Row("Reset");
+        if (ImGui::Button("Default picture")) {
+            Store(s.picture_brightness, 0, true);
+            Store(s.picture_contrast, 100, true);
+            Store(s.picture_saturation, 100, true);
+            Store(s.picture_gamma, 100, true);
+        }
+        Help("Back to the game's own picture (all four at their defaults: nothing is changed).");
+        ImGui::PopID();
+        ImGui::EndTable();
+    }
+    ImGui::SeparatorText("Colour vision");
+    if (BeginRows("##vision")) {
+        static const char* const modes[] = {"Off", "Protanopia (red)", "Deuteranopia (green)", "Tritanopia (blue)"};
+        ChoiceRow("Colour-blind filter", s.colour_blind, modes, nullptr, 4,
+                  "Shifts colours that are hard to tell apart with this colour vision into ones that "
+                  "are easier (daltonizing), over the whole picture: the HUD, the team colours of "
+                  "friends and Helghast and the enemy highlights change with the scene.");
+        ImGui::BeginDisabled(s.colour_blind == 0);
+        SliderRow("Filter strength", s.colour_blind_strength, 0, 100, "%d%%", "How far colours are shifted.");
+        ImGui::EndDisabled();
         ImGui::EndTable();
     }
 }
@@ -990,6 +1032,7 @@ void ImageTab() {
         ImGui::EndTable();
     }
     CameraAndHudRows();
+    PictureRows();
     const int iw = s.image_width, ih = s.image_height, ww = s.window_width, wh = s.window_height;
     const bool downscaling = iw > ww || ih > wh;
     const bool rcas_blocked = s.rcas && !s.rcas_applied;
@@ -999,10 +1042,19 @@ void ImageTab() {
                  "AMD FSR 1 when the window is larger than the game's 1080p image (1440p, 4K): "
                  "sharper than plain stretching. No effect at 1080p.");
         ImGui::BeginDisabled(rcas_blocked);
-        CheckRow("Sharpening (RCAS)", s.rcas,
-                 rcas_blocked && downscaling ? "No effect: the game's image is larger than the window."
-                 : rcas_blocked              ? "No effect: the game's image is smaller than the window."
+        CheckRow("Sharpening", s.rcas,
+                 rcas_blocked && downscaling ? "No effect: the game's image is larger than the window (choose CAS)."
+                 : rcas_blocked              ? "No effect: the game's image is smaller than the window: turn on "
+                                               "FSR 1, or choose CAS."
                                              : "Sharpens the final image.");
+        ImGui::EndDisabled();
+        // OWL 1.4 (B25): RCAS (FSR 1's) or CAS (any output size, in the last pass).
+        static const char* const filters[] = {"RCAS (FSR 1)", "CAS"};
+        ImGui::BeginDisabled(!s.rcas);
+        ChoiceRow("Sharpening filter", s.sharpen_filter, filters, nullptr, 2,
+                  "RCAS: AMD FSR 1's sharpening, when the game's image and the window are the same size "
+                  "or FSR 1 scales it. CAS: AMD's contrast adaptive sharpening, at any size, gentler "
+                  "on edges.");
         ImGui::EndDisabled();
         ImGui::BeginDisabled(!s.rcas || rcas_blocked);
         SliderRow("Sharpening strength", s.rcas_strength, 0, 100, "%d%%", "How strong the sharpening is.");
@@ -2065,6 +2117,20 @@ std::vector<OwlRow> OwlSettingsRows(int page, const OwlIni& ini) {
                         : T("Unavailable: the game's FOV code was not found.",
                             "No disponible: no se encontr\xc3\xb3 el c\xc3\xb3""digo de FOV del juego."));
         }
+        {
+            // OWL 1.4 (B37): the safe area the game is told; it asks when it starts.
+            std::vector<std::string> labels;
+            for (int a = 100; a >= 90; --a) labels.push_back(a == 100 ? T("100% (full screen)", "100% (pantalla completa)") : Fmt("%d%%", a));
+            const int now = std::clamp(s.safe_area.load(), 90, 100);
+            const int at_start = std::clamp(std::atoi(text_of(startup, "safe_area", "100").c_str()), 90, 100);
+            choice(T("HUD screen area", "\xc3\x81rea del HUD"), labels, 100 - now,
+                   [&s](int i) { Store(s.safe_area, 100 - i, true); },
+                   now == at_start ? OwlStatus::NextLaunch : OwlStatus::Pending,
+                   T("Keeps the HUD and subtitles this far in from the screen edges (TVs that cut the edges, "
+                     "wide screens). They do not get bigger.",
+                     "Mantiene el HUD y los subt\xc3\xadtulos alejados de los bordes de la pantalla (televisores "
+                     "que recortan los bordes, pantallas anchas). No se agrandan."));
+        }
         header(T("FRAME RATE", "FOTOGRAMAS POR SEGUNDO"));
         {
             static const bool vblank_paced = [] {
@@ -2240,7 +2306,7 @@ std::vector<OwlRow> OwlSettingsRows(int page, const OwlIni& ini) {
                 }
             }
             const bool blocked = s.rcas && !s.rcas_applied;
-            choice(T("Sharpening (RCAS)", "Nitidez (RCAS)"), {T("Off", "No"), "25%", "50%", "75%", "100%"}, index,
+            choice(T("Sharpening", "Nitidez"), {T("Off", "No"), "25%", "50%", "75%", "100%"}, index,
                    [&s](int i) {
                        Store(s.rcas, i > 0, true);
                        if (i > 0) Store(s.rcas_strength, strengths[i], true);
@@ -2248,8 +2314,60 @@ std::vector<OwlRow> OwlSettingsRows(int page, const OwlIni& ini) {
                    blocked ? OwlStatus::Unavailable : OwlStatus::Live,
                    blocked ? T("No effect at this output size (the game's image and the window differ).",
                                "Sin efecto con este tama\xc3\xb1o de salida (la imagen del juego y la ventana no coinciden).")
-                           : T("RCAS sharpening of the final image and its strength.",
-                               "Nitidez RCAS de la imagen final y su intensidad."));
+                           : T("Sharpening of the final image (RCAS or CAS, below) and its strength.",
+                               "Nitidez de la imagen final (RCAS o CAS, abajo) y su intensidad."));
+        }
+        // OWL 1.4 (B25): RCAS or CAS for "Sharpening"; CAS works at any output size.
+        choice(T("Sharpening filter", "Filtro de nitidez"), {"RCAS (FSR 1)", "CAS"},
+               std::clamp(s.sharpen_filter.load(), 0, 1), [&s](int i) { Store(s.sharpen_filter, i, true); },
+               s.rcas ? OwlStatus::Live : OwlStatus::None,
+               T("RCAS: FSR 1's sharpening (same-size image or with FSR 1 scaling). CAS: AMD's contrast "
+                 "adaptive sharpening, at any output size.",
+                 "RCAS: la nitidez de FSR 1 (imagen del mismo tama\xc3\xb1o o con escalado FSR 1). CAS: la nitidez "
+                 "adaptativa al contraste de AMD, con cualquier tama\xc3\xb1o de salida."));
+        header(T("PICTURE", "IMAGEN: AJUSTES"));
+        {
+            // OWL 1.4 (B25): live colour adjustments; the defaults leave the picture untouched.
+            const auto steps = [](int lo, int hi, int step, const char* format, int neutral, const char* neutral_label) {
+                std::vector<std::string> labels;
+                for (int v = lo; v <= hi; v += step) labels.push_back(v == neutral ? neutral_label : Fmt(format, v));
+                return labels;
+            };
+            const char* const standard = T("Standard", "Est\xc3\xa1ndar");
+            choice(T("Brightness", "Brillo"), steps(-50, 50, 5, "%+d", 0, standard),
+                   (std::clamp(s.picture_brightness.load(), -50, 50) + 50 + 2) / 5,
+                   [&s](int i) { Store(s.picture_brightness, -50 + i * 5, true); }, OwlStatus::Live,
+                   T("Lifts or lowers the whole picture.", "Aclara u oscurece toda la imagen."));
+            choice(T("Contrast", "Contraste"), steps(50, 150, 5, "%d%%", 100, standard),
+                   (std::clamp(s.picture_contrast.load(), 50, 150) - 50 + 2) / 5,
+                   [&s](int i) { Store(s.picture_contrast, 50 + i * 5, true); }, OwlStatus::Live,
+                   T("Spread between dark and bright.", "Diferencia entre oscuros y claros."));
+            choice(T("Saturation", "Saturaci\xc3\xb3n"), steps(0, 200, 10, "%d%%", 100, standard),
+                   (std::clamp(s.picture_saturation.load(), 0, 200) + 5) / 10,
+                   [&s](int i) { Store(s.picture_saturation, i * 10, true); }, OwlStatus::Live,
+                   T("Colour strength: 0% grey.", "Intensidad del color: 0% gris."));
+            choice(T("Gamma", "Gamma"), steps(50, 200, 5, "%d%%", 100, standard),
+                   (std::clamp(s.picture_gamma.load(), 50, 200) - 50 + 2) / 5,
+                   [&s](int i) { Store(s.picture_gamma, 50 + i * 5, true); }, OwlStatus::Live,
+                   T("Midtones: above 100% brighter shadows and midtones; black and white stay.",
+                     "Tonos medios: por encima de 100% sombras y medios m\xc3\xa1s claros; el negro y el blanco no cambian."));
+        }
+        header(T("COLOUR VISION", "VISI\xc3\x93N DEL COLOR"));
+        {
+            // OWL 1.4 (B62): daltonizing over the whole picture (post_process.frag).
+            choice(T("Colour-blind filter", "Filtro para daltonismo"),
+                   {T("Off", "No"), T("Protanopia (red)", "Protanopia (rojo)"), T("Deuteranopia (green)", "Deuteranopia (verde)"),
+                    T("Tritanopia (blue)", "Tritanopia (azul)")},
+                   std::clamp(s.colour_blind.load(), 0, 3), [&s](int i) { Store(s.colour_blind, i, true); }, OwlStatus::Live,
+                   T("Moves colours that are hard to tell apart into ones that are easier, over the whole picture "
+                     "(HUD, team colours and enemy highlights change with the scene).",
+                     "Lleva los colores dif\xc3\xad""ciles de distinguir a otros m\xc3\xa1s f\xc3\xa1""ciles, en toda la imagen "
+                     "(el HUD, los colores de equipo y el resaltado de enemigos cambian con la escena)."));
+            choice(T("Filter strength", "Intensidad del filtro"), {"25%", "50%", "75%", "100%"},
+                   std::clamp((s.colour_blind_strength.load() + 12) / 25 - 1, 0, 3),
+                   [&s](int i) { Store(s.colour_blind_strength, (i + 1) * 25, true); },
+                   s.colour_blind ? OwlStatus::Live : OwlStatus::None,
+                   T("How far colours are shifted.", "Cu\xc3\xa1nto se desplazan los colores."));
         }
         header(T("EFFECTS", "EFECTOS"));
         on_off("motion_blur", "1", T("Motion blur", "Desenfoque de movimiento"), When::Restart,

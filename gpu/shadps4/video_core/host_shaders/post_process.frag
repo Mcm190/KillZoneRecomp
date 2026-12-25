@@ -20,6 +20,15 @@ layout (push_constant) uniform settings {
     float paper_white; // nits of SDR white (hdr 2)
     float peak;        // nits the brightest SDR values are stretched to (hdr 2)
     uint hud_split;    // gow3 (hdr 2): boost only where the picture equals the HUD-free one
+    // gow3 (OWL 1.4, B25/B62): 0 = the picture untouched. Bit 0 brightness, contrast, saturation
+    // and gamma; bit 1 CAS sharpening; bit 2 the colour-vision filter (daltonizing matrix).
+    uint adjust;
+    float brightness;
+    float contrast;
+    float saturation;
+    float picture_gamma;
+    float cas;
+    mat3 vision;
 } pp;
 
 const float cutoff = 0.0031308, a = 1.055, b = 0.055, d = 12.92;
@@ -62,6 +71,45 @@ vec3 expand_nits(vec3 lin, float peak) {
     }
     return lin * (nits / m);
 }
+// gow3 (OWL 1.4, B25/B62): adjustments of the display-encoded picture (0..1), the same steps as
+// Gow3Graphics::PicturePixel (gpu/shim/gow3_graphics.h, tested there): contrast around mid-grey and
+// brightness, saturation around the Rec. 709 luma, a gamma curve, then the colour-vision matrix in
+// linear light.
+vec3 srgb_encode(vec3 lin) {
+    lin = clamp(lin, 0.0, 1.0);
+    return mix(a * pow(lin, vec3(1.0 / 2.4)) - b, d * lin, lessThan(lin, vec3(cutoff)));
+}
+vec3 picture(vec3 e) {
+    if ((pp.adjust & 1u) != 0u) {
+        e = (e - 0.5) * pp.contrast + 0.5 + pp.brightness;
+        const float y = dot(e, vec3(0.2126, 0.7152, 0.0722));
+        e = clamp(y + (e - y) * pp.saturation, 0.0, 1.0);
+        e = pow(e, vec3(1.0 / pp.picture_gamma));
+    }
+    if ((pp.adjust & 4u) != 0u) {
+        e = srgb_encode(pp.vision * degamma(clamp(e, 0.0, 1.0)));
+    }
+    return e;
+}
+// CAS (contrast adaptive sharpening, after AMD FidelityFX CAS; Gow3Graphics::CasPixel) on the
+// game's picture in linear light: the centre and its 8 neighbours, one input pixel apart.
+vec3 cas_tap(vec2 offset) {
+    const vec3 c = texture(texSampler, uv + offset / vec2(textureSize(texSampler, 0))).rgb;
+    return pp.srgb_input ? degamma(c) : c;
+}
+vec3 sharpen_cas(vec3 e) {
+    const vec3 t00 = cas_tap(vec2(-1.0, -1.0)), t10 = cas_tap(vec2(0.0, -1.0)), t20 = cas_tap(vec2(1.0, -1.0));
+    const vec3 t01 = cas_tap(vec2(-1.0, 0.0)), t21 = cas_tap(vec2(1.0, 0.0));
+    const vec3 t02 = cas_tap(vec2(-1.0, 1.0)), t12 = cas_tap(vec2(0.0, 1.0)), t22 = cas_tap(vec2(1.0, 1.0));
+    vec3 mn = min(min(min(t01, e), min(t21, t10)), t12);
+    vec3 mx = max(max(max(t01, e), max(t21, t10)), t12);
+    mn += min(min(mn, t00), min(t20, min(t02, t22)));
+    mx += max(max(mx, t00), max(t20, max(t02, t22)));
+    const vec3 amp = sqrt(clamp(min(mn, 2.0 - mx) / max(mx, vec3(1e-5)), 0.0, 1.0));
+    const vec3 w = amp * (-1.0 / mix(8.0, 5.0, clamp(pp.cas, 0.0, 1.0)));
+    return clamp((t10 * w + t01 * w + t21 * w + t12 * w + e) / (1.0 + 4.0 * w), 0.0, 1.0);
+}
+
 vec3 pq_encode(vec3 nits) {
     const float m1 = 0.1593017578125, m2 = 78.84375;
     const float c1 = 0.8359375, c2 = 18.8515625, c3 = 18.6875;
@@ -95,9 +143,11 @@ void main() {
             peak = mix(pp.peak, pp.paper_white, hud);
         }
         if (pp.srgb_input) color_linear.rgb = degamma(color_linear.rgb);
+        if ((pp.adjust & 2u) != 0u) color_linear.rgb = sharpen_cas(color_linear.rgb);
         // Back to the encoded value (unit gamma), then the 2.2 power curve.
         const vec3 lin = clamp(color_linear.rgb, 0.0, 1.0);
-        const vec3 encoded = mix(a * pow(lin, vec3(1.0 / 2.4)) - b, d * lin, lessThan(lin, vec3(cutoff)));
+        vec3 encoded = mix(a * pow(lin, vec3(1.0 / 2.4)) - b, d * lin, lessThan(lin, vec3(cutoff)));
+        if ((pp.adjust & 5u) != 0u) encoded = picture(encoded);
         color_linear.rgb = pow(max(encoded, vec3(0.0)), vec3(2.2));
         const vec3 nits = bt709_to_bt2020 * expand_nits(max(color_linear.rgb, vec3(0.0)), peak);
         color = vec4(pq_encode(max(nits, vec3(0.0))), color_linear.a);
@@ -105,6 +155,8 @@ void main() {
         color = color_linear;
     } else {
         if (pp.srgb_input) color_linear.rgb = degamma(color_linear.rgb);
+        if ((pp.adjust & 2u) != 0u) color_linear.rgb = sharpen_cas(color_linear.rgb);
         color = vec4(gamma(color_linear.rgb), color_linear.a);
+        if ((pp.adjust & 5u) != 0u) color.rgb = picture(color.rgb);
     }
 }
