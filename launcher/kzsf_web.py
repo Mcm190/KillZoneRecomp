@@ -28,6 +28,7 @@ import kzsf_paths
 import kzsf_pads
 
 import kzsf_shaders
+import kzsf_steam
 import kzsf_support
 import kzsf_rollback
 import kzsf_session
@@ -878,6 +879,11 @@ class Api:
                 *([] if c.RECOMPLAUNCHER else [
                     {'type': 'button', 'label': t('shortcut'), 'help': t('shortcut_help'),
                      'button': t('shortcut_create'), 'id': 'create_shortcut', 'icon': 'home'}]),
+                # Steam (kzsf_steam.py): the game as a non-Steam shortcut with its picture, and the Steam Input templates.
+                {'type': 'button', 'label': kzsf_steam.tr(c, 'add_label'), 'help': kzsf_steam.tr(c, 'add_help'),
+                 'button': kzsf_steam.tr(c, 'add_button'), 'id': 'steam_add', 'icon': 'home'},
+                {'type': 'button', 'label': kzsf_steam.tr(c, 'tpl_label'), 'help': kzsf_steam.tr(c, 'tpl_help'),
+                 'button': kzsf_steam.tr(c, 'tpl_button'), 'id': 'steam_templates', 'icon': 'file'},
             ]},
             {'title': kzsf_paths.tr(c, 'sec_storage'), 'items': [
                 {'type': 'paths', 'kind': 'cache'}, {'type': 'paths', 'kind': 'save'}]},
@@ -1602,6 +1608,26 @@ class Api:
         except (OSError, subprocess.SubprocessError) as error:
             return {'error': c.tr('shortcut_failed', error=error)}
         return {'text': c.tr('shortcut_done')}
+
+    def steam_add(self):
+        """Add to Steam (kzsf_steam.py): the shortcut and its pictures, in every Steam account."""
+        c = self._core
+        try:
+            return {'text': kzsf_steam.add_to_steam(c, self._settings)}
+        except kzsf_steam.SteamError as error:
+            return {'error': str(error)}
+        except Exception as error:  # noqa: BLE001  (an unreadable shortcuts file and the like)
+            return {'error': kzsf_steam.tr(c, 'steam_failed', error=f'{type(error).__name__}: {error}')}
+
+    def steam_templates(self):
+        """The Steam Input templates copied into Steam's controller_base/templates."""
+        c = self._core
+        try:
+            return {'text': kzsf_steam.install_templates(c)}
+        except kzsf_steam.SteamError as error:
+            return {'error': str(error)}
+        except Exception as error:  # noqa: BLE001
+            return {'error': kzsf_steam.tr(c, 'steam_failed', error=f'{type(error).__name__}: {error}')}
 
     def open_url(self, name):
         c = self._core

@@ -74,6 +74,8 @@ function previewApi() {
     support_pad: (on) => ({ support: Object.assign({}, s.support.support, { pad: Object.assign({}, s.support.support.pad, { on: !!on }) }) }),
     support_create: () => ({ text: s.texts.sf_done.replace('{name}', s.support.support.name_hint).replace('{where}', s.support.support.where) }),
     support_cancel: () => ({}),
+    steam_add: () => ({ text: 'Added to Steam (preview).' }),
+    steam_templates: () => ({ text: 'Templates installed (preview).' }),
     health_run: () => { setTimeout(() => window.kz.event('health', s.health), 50); },
     cache_confirm_text: () => s.texts.clear_confirm,
     clear_cache: () => ({ ok: true }),
@@ -1106,6 +1108,12 @@ async function action(id) {
     case 'create_shortcut': {
       const r = await api().create_shortcut();
       if (r && r.error) message(r.error); else if (r) toast(r.text);
+      return;
+    }
+    case 'steam_add':
+    case 'steam_templates': {
+      const r = await api()[id]();
+      if (r && r.error) message(r.error); else if (r) message(r.text);
       return;
     }
     case 'rollback':
