@@ -99,7 +99,7 @@ uintptr_t runtime_give_count_wrap(uint64_t index, const char *name, uintptr_t fu
     memcpy(&target, t + OWL_COUNT_TARGET, 8);
     return target == function ? (uintptr_t)t : function;
 #else
-    (void)index; (void)name;
+    (void)index; (void)name; (void)give_hook_wrap; /* Linux: no hooks yet (LINUX-PORT-PLAN step 3) */
     return function;
 #endif
 }
@@ -124,6 +124,8 @@ static void thread_label(uint32_t id, char *out, size_t size) {
         LocalFree(w);
     }
     CloseHandle(h);
+#else
+    (void)id;
 #endif
 }
 static int count_order(const void *a, const void *b) {
@@ -295,7 +297,7 @@ static uintptr_t give_hook_wrap(const char *name, uintptr_t function) {
     ++hook_count;
     return (uintptr_t)t;
 #else
-    (void)name;
+    (void)name; (void)give_hook;
     return function;
 #endif
 }

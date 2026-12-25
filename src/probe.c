@@ -3,6 +3,9 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <cpuid.h>
+#ifndef _WIN32
+#include "runtime_give_weapon.h" /* Windows includes it with the weapon trap below */
+#endif
 #include <stdlib.h>
 #include <string.h>
 #include <inttypes.h>

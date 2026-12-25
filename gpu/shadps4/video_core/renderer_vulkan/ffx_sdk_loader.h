@@ -13,7 +13,18 @@
 #include <string_view>
 #include <vector>
 
+// AMD's header marks its functions __declspec(dllexport) on every platform. Elsewhere (Linux builds,
+// where these DLLs never load) that attribute is spelled away for this include only; the file stays
+// AMD's, byte for byte. The include guard keeps later ffx headers from seeing it again.
+#if !defined(_WIN32) && !defined(__declspec)
+#define __declspec(x)
+#define OWL_FFX_NO_DECLSPEC
+#endif
 #include "../../../third_party/ffx-sdk/api/include/ffx_api.h"
+#ifdef OWL_FFX_NO_DECLSPEC
+#undef __declspec
+#undef OWL_FFX_NO_DECLSPEC
+#endif
 
 namespace FfxSdk {
 
