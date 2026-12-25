@@ -30,7 +30,11 @@ TILE = 6                  # Botzone map grid place 6 = mp_06: 1 new shader key i
 BOTS = 11                 # as the sweep that stayed alive 4 min on every map (owl-tools/botzone14/sweep)
 MEASURE_SECONDS = 60
 SETTLE_SECONDS = 10       # after the level draws, before measuring
-START_TIMEOUT = 120       # "Botzone auto: on" (printed when the main menu page is served)
+START_TIMEOUT = 120       # "Botzone auto: on" (printed when the main menu page is served), counted from the last
+                          # shader warm-up line: the warm-up of a first start runs before the menu (5+ minutes
+                          # with an empty cache, 2026-12-25 run on owl-test-14wave2l)
+WARMUP_MARKS = ('Pipeline warm-up:', 'Shader warm-up', 'Pipeline binary cache:')
+WARMUP_CAP = 20 * 60      # a first start on a slow PC: never wait longer than this for the menu
 MAP_TIMEOUT = 600         # the shader warm-up of a first start can be long, then the menu timer and the map
 SPAWN_TIMEOUT = 240
 LEVEL_DRAWS = kzsf_bench.LEVEL_DRAWS
@@ -87,6 +91,7 @@ TEXTS = {
                  'y mide 60 segundos de juego. Con eso elige los ajustes para este PC. Tus ajustes y partidas no '
                  'se tocan hasta que pulses «Usar estos ajustes».',
         'hands_off': 'No hace falta pulsar nada. Para parar, cierra la ventana del juego o pulsa «Parar».',
+        'step_shaders': 'preparando los shaders (solo la primera vez; puede tardar unos minutos)',
         'step_start': 'abriendo el juego', 'step_menu': 'entrando en Botzone', 'step_load': 'cargando el mapa',
         'step_measure': 'midiendo (60 s)', 'step_stop': 'cerrando el juego',
         'running': 'Prueba: {what}…',
@@ -123,6 +128,7 @@ TEXTS = {
                  'and measures 60 seconds of play. From that it picks the settings for this PC. Your settings and '
                  'saves are not touched until you click "Use these settings".',
         'hands_off': 'You do not need to press anything. To stop, close the game window or click "Stop".',
+        'step_shaders': 'preparing the shaders (first start only; this can take a few minutes)',
         'step_start': 'opening the game', 'step_menu': 'going into Botzone', 'step_load': 'loading the map',
         'step_measure': 'measuring (60 s)', 'step_stop': 'closing the game',
         'running': 'Test: {what}…',
@@ -534,6 +540,29 @@ class QuickRunner:
             self.sleep(1)
         return False
 
+    def _wait_start(self):
+        """Until 'Botzone auto: on'. The shader warm-up of a first start comes before the menu: while it keeps
+        printing, the wait goes on (up to WARMUP_CAP); START_TIMEOUT counts from its last line."""
+        cap = self.clock() + WARMUP_CAP
+        quiet = self.clock() + START_TIMEOUT
+        seen, told = 0, False
+        while self.clock() < min(quiet, cap):
+            if self.driver.stop_requested():
+                raise kzsf_bench.Stopped
+            if not self.driver.alive():
+                return False
+            lines = self.driver.lines()
+            if any('Botzone auto: on' in line for line in lines):
+                return True
+            count = sum(1 for line in lines if line.startswith(WARMUP_MARKS))
+            if count > seen:
+                seen, quiet = count, self.clock() + START_TIMEOUT
+                if not told:
+                    told = True
+                    self.progress('step_shaders')
+            self.sleep(1)
+        return False
+
     def _hold(self, seconds):
         end = self.clock() + seconds
         while self.clock() < end:
@@ -573,7 +602,7 @@ class QuickRunner:
             if not self.driver.start(user, self.setup):
                 return self._failed('closed')
             try:
-                if not self._wait(lambda: self._has('Botzone auto: on'), START_TIMEOUT):
+                if not self._wait_start():
                     return self._failed('closed' if not self.driver.alive() else 'old_build')
                 self.progress('step_menu')
                 if not self._wait(lambda: self._has('Botzone auto: map levels.multi_player.'), MAP_TIMEOUT):

@@ -41,7 +41,7 @@ TEXTS = {
         'check_ok': 'Todo en orden.', 'check_found': '{summary}. Puedes seguir igualmente; los arreglos están en '
                                                      '«Comprobar mi PC».',
         'test_text': 'OWL abre el juego, entra solo en Botzone sin conexión y mide 60 segundos (unos {minutes} '
-                     'minutos en total). Tu pantalla es de {hz}.',
+                     'minutos en total; la primera vez más, mientras prepara los shaders). Tu pantalla es de {hz}.',
         'test_skip_text': 'Sin la prueba, los ajustes salen de la tarjeta gráfica y su memoria.',
         'test_needs_game': 'La prueba necesita la carpeta del juego: elígela en Inicio y vuelve a abrir la '
                            'configuración en Avanzado > Configuración.',
@@ -80,7 +80,7 @@ TEXTS = {
         'check_ok': 'Everything is in order.', 'check_found': '{summary}. You can go on anyway; the fixes are in '
                                                               '"Check my setup".',
         'test_text': 'OWL opens the game, goes into Offline Botzone by itself and measures 60 seconds (about '
-                     '{minutes} minutes in all). Your screen runs at {hz}.',
+                     '{minutes} minutes in all; longer the first time, while it prepares the shaders). Your screen runs at {hz}.',
         'test_skip_text': 'Without the test, the settings come from the graphics card and its memory.',
         'test_needs_game': 'The test needs the game folder: choose it on Home, then open the setup again from '
                            'Advanced > Setup.',

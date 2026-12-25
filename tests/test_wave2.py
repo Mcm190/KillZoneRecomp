@@ -278,6 +278,20 @@ class QuickRunnerTests(Base):
         driver.stop_flag = True
         self.assertEqual(self.runner(driver)[0].run()['failure'], 'stopped')
 
+    def test_waits_through_a_first_start_shader_warm_up(self):
+        warm = [(t, f'Pipeline warm-up: {t} s, 100 read, 90 built, 10 queued') for t in range(10, 400, 5)]
+        late = [(t + 400, line) for t, line in botzone_log()]  # the menu only after 400 s of warm-up
+        driver = Script(warm + late)
+        r, steps = self.runner(driver)
+        result = r.run()
+        self.assertIsNone(result['failure'])
+        self.assertEqual(steps[:3], ['step_start', 'step_shaders', 'step_menu'])
+        # Warm-up that stops printing and no menu: old build after START_TIMEOUT of quiet, not after the cap.
+        driver = Script([(t, line) for t, line in warm if t < 60])
+        r, _ = self.runner(driver)
+        self.assertEqual(r.run()['failure'], 'old_build')
+        self.assertLess(driver.now, 60 + kt.START_TIMEOUT + 5)
+
     def test_driver_starts_botzone_without_presses(self):
         driver = kt.BotzoneDriver(core)
         user = kzsf_bench.sandbox(core)
