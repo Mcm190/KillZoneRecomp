@@ -107,9 +107,15 @@ static void require_loaded(void) {
     require_provider();
     if (!refs) { fputs("STOP: AppContent called before module load\n",stderr); exit(21); }
 }
+static unsigned host_started; /* initialized by runtime_content_dlcldr_start, the game's own init still to come */
 static ABI int32_t content_init(const unsigned char *init,unsigned char *boot) {
     require_loaded();
     if (!init || !boot) return PARAMETER;
+    if (initialized && host_started) { /* a build that also initializes by itself: the first call succeeds */
+        host_started=0;
+        for (unsigned i=0;i<32;++i) if (init[i]) return PARAMETER;
+        memset(boot,0,40); return 0;
+    }
     if (initialized) return BUSY;
     /* Only the reserved-zero init profile is implemented. */
     for (unsigned i=0;i<32;++i) if (init[i]) return PARAMETER;
@@ -128,6 +134,7 @@ void runtime_content_dlcldr_start(void) {
     require_provider();
     if (!module_refs[0xb4]) ++module_refs[0xb4];
     refs=module_refs[0xb4];
+    if (!initialized) host_started=1;
     initialized=1;
     puts("Runtime: dlcldr.prx started by the host: AppContent loaded and initialized");
 }

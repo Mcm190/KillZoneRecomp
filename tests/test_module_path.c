@@ -59,6 +59,12 @@ int main(void) {
     typedef int32_t (ABI *Stop)(int32_t,uint64_t,const void *,uint32_t,const void *,int32_t *);
     Stop stop=(Stop)runtime_module_resolve("sceKernelStopUnloadModule");
     assert(stop && stop(0x1f0,0,NULL,0,NULL,&result)==0);
+    /* A build that does link a dlcldr.prx into the image keeps the old path: its own handle, no host start. */
+    unsigned before=dlcldr_starts;
+    RuntimeDynamicModule linked={.path="/app0/dlcldr.prx",.base=0,.size=64,.export_count=0,.exports=NULL};
+    runtime_module_register(&linked,image);
+    int32_t handle=load("/app0/dlcldr.prx",0,NULL,0,NULL,&result);
+    assert(handle!=0x1f0 && handle>=0x100 && dlcldr_starts==before);
     puts("module path test OK");
     return 0;
 }

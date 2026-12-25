@@ -406,6 +406,11 @@ TEXTS = {
                           'Avanzado → Idioma del juego.',
         'hint_gpu_assert': 'Falló una comprobación del renderizador. Si se repite en el mismo lugar, '
                            'reportalo en GitHub con los dos archivos de log.',
+        'hint_dlcldr': 'El eboot.bin de esta carpeta no es el 01.81 para el que se hizo OWL (es de los que dejan '
+                       'algunos extractores de PKG y piden dlcldr.prx), y el juego se cerró con el error 20. Usa el '
+                       'eboot.bin 01.81 de tu propio volcado (clic derecho > Propiedades: 30.105.638 bytes). Si '
+                       'sigue igual, cuéntalo en GitHub con una captura de «Revisar mi equipo», el tamaño de '
+                       'eboot.bin y la lista de archivos de la carpeta del juego.',
         'hint_view_links': 'OWL no pudo leer el juego y su actualización a través de enlaces en su carpeta. Lo más '
                            'simple: junta la actualización en la carpeta del juego (copia sus archivos encima, '
                            'aceptando reemplazar) y deja el campo de la actualización vacío; o mueve la carpeta '
@@ -741,6 +746,11 @@ TEXTS = {
                           'copy is from another region, choose its language in Advanced → Game language.',
         'hint_gpu_assert': 'A renderer check failed. If it happens again at the same place, report it '
                            'on GitHub with both log files.',
+        'hint_dlcldr': 'The eboot.bin in this folder is not the 01.81 one OWL was made for (it is the kind some PKG '
+                       'extractors leave, which asks for dlcldr.prx), and the game closed with error 20. Use the '
+                       '01.81 eboot.bin from your own dump (right-click > Properties: 30,105,638 bytes). If it still '
+                       'fails, report it on GitHub with a screenshot of "Check my setup", the size of eboot.bin and '
+                       'a list of the files in the game folder.',
         'hint_view_links': 'OWL could not read the game and its update through links in its folder. Simplest fix: '
                            'merge the update into the game folder (copy its files over the game\'s, accepting '
                            'replace) and leave the update field empty; or move the OWL folder and the game folder '
@@ -797,6 +807,13 @@ def crash_hint(run_dir):
     for key, needles in checks:
         if any(needle in text for needle in needles):
             return tr(key)
+    # The runtime's own "unsupported import" stop goes to game.log, not errors.log.
+    try:
+        log = (Path(run_dir) / 'game.log').read_text(encoding='utf-8', errors='replace')[-100000:]
+    except OSError:
+        log = ''
+    if 'first unsupported PS4 import' in log and '#dlcldr' in log:
+        return tr('hint_dlcldr')
     return ''
 
 

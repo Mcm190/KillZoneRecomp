@@ -297,6 +297,18 @@ class HealthTests(unittest.TestCase):
             self.assertIn('NTFS', hint)
             self.assertNotIn('hint_view_links', hint)
 
+    def test_dlcldr_stop_in_game_log_has_a_plain_hint(self):
+        # Issues #5/#19/#129: the runtime stops with error 20 at an import of dlcldr.prx.
+        run = self.root / 'run2'
+        write(run / 'game.log', b'STOP: first unsupported PS4 import: 4qL3yyKEXoM#dlcldr (index 194)\n')
+        write(run / 'errors.log', b'')
+        for lang in ('en', 'es'):
+            with mock.patch.object(core, 'LANG', lang):
+                hint = core.crash_hint(run)
+            self.assertIn('30,105,638' if lang == 'en' else '30.105.638', hint)
+        write(run / 'game.log', b'STOP: first unsupported PS4 import: abc#libkernel (index 1)\n')
+        self.assertEqual(core.crash_hint(run), '')  # other imports: no dlcldr advice
+
     def test_stray_dlcldr_only_informs(self):
         write(self.game / 'dlcldr.prx')
         self.assertEqual(self.run_one(health.check_dlcldr).status, 'ok')

@@ -39,7 +39,8 @@ int main(int argc,char **argv) {
         runtime_content_dlcldr_start(); /* twice is harmless */
         int32_t value=-1;
         assert(wrapper(0,&value)==0 && (uint32_t)value==profile[0]);
-        assert(loaded(0xb4)==0 && (uint32_t)init(initial,boot)==0x80d90003);
+        assert(loaded(0xb4)==0 && init(initial,boot)==0); /* a build that also calls init: once is fine */
+        assert((uint32_t)init(initial,boot)==0x80d90003);
         assert(unload(0xb4)==0);
         puts("PASS: dlcldr host start"); return 0;
     }

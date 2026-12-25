@@ -166,12 +166,13 @@ TEXTS = {
         'dlcldr_title': 'Archivo dlcldr.prx',
         'dlcldr': 'Hay un dlcldr.prx suelto en la carpeta del juego (lo deja algún extractor). OWL lo oculta al '
                   'juego: no tienes que hacer nada.',
-        'dlcldr_other_eboot': 'El eboot.bin de esta carpeta es de otra compilación (la que dejan algunos extractores '
-                              'de PKG, y que carga dlcldr.prx): no es el 01.81 que OWL conoce. Puede cerrarse al '
-                              'arrancar con el error 20 («first unsupported PS4 import ... dlcldr»). OWL 1.4 intenta '
-                              'arrancarla, pero no está verificado.',
-        'dlcldr_other_eboot_fix': 'Usa el eboot.bin 01.81 de tu propio volcado (SHA-256 {want}...). Si no lo tienes, '
-                                  'vuelve a extraer el juego con su actualización 01.81 aplicada.',
+        'dlcldr_other_eboot': 'El eboot.bin de esta carpeta no es el 01.81 para el que se hizo OWL (es de los que dejan '
+                              'algunos extractores de PKG, y carga dlcldr.prx). OWL 1.4 intenta arrancarlo, pero no '
+                              'está verificado: puede cerrarse al empezar con el error 20.',
+        'dlcldr_other_eboot_fix': 'Si se cierra, usa el eboot.bin 01.81 de tu propio volcado (clic derecho > Propiedades: '
+                                  'tiene que medir 30.105.638 bytes; SHA-256 {want}...). Si sigue igual, cuéntalo en '
+                                  'GitHub con una captura de esta ventana, el tamaño de eboot.bin y la lista de '
+                                  'archivos de la carpeta del juego (Explorador > Ver > Detalles).',
 
         'pathlen_title': 'Longitud de las rutas',
         'pathlen_ok': 'La ruta más larga del juego tiene {n} caracteres.',
@@ -449,12 +450,13 @@ TEXTS = {
         'dlcldr_title': 'dlcldr.prx file',
         'dlcldr': 'There is a stray dlcldr.prx in the game folder (some extractors leave it). OWL hides it from the '
                   'game: nothing to do.',
-        'dlcldr_other_eboot': 'The eboot.bin in this folder is a different build (the kind some PKG extractors leave, '
-                              'and it loads dlcldr.prx): it is not the 01.81 one OWL knows. It may stop at startup '
-                              'with error 20 ("first unsupported PS4 import ... dlcldr"). OWL 1.4 tries to start it, '
-                              'but that is not verified.',
-        'dlcldr_other_eboot_fix': 'Use the 01.81 eboot.bin from your own dump (SHA-256 {want}...). If you do not '
-                                  'have it, extract the game again with its 01.81 update applied.',
+        'dlcldr_other_eboot': 'The eboot.bin in this folder is not the 01.81 one OWL was made for (it is the kind '
+                              'some PKG extractors leave, and it loads dlcldr.prx). OWL 1.4 tries to start it, but '
+                              'that is not verified: it may close at startup with error 20.',
+        'dlcldr_other_eboot_fix': 'If it closes, use the 01.81 eboot.bin from your own dump (right-click > Properties: '
+                                  'it should be 30,105,638 bytes; SHA-256 {want}...). If it still fails, report it '
+                                  'on GitHub with a screenshot of this window, the size of eboot.bin and a list of '
+                                  'the files in the game folder (File Explorer > View > Details).',
 
         'pathlen_title': 'Path length',
         'pathlen_ok': 'The longest path in the game folder has {n} characters.',
