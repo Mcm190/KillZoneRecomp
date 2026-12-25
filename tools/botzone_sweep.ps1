@@ -13,8 +13,10 @@
 #   4. follows game.log: the Botzone page opened, the map that loaded (levels.multi_player.<name>), the spawn
 #      page opened; then stays -Minutes on the map (bots fight; a killed player respawns by the game's own
 #      timer and the spawn page's);
-#   5. copies game.log, counts the new shader keys, stops the game, and writes the tile -> map line to
-#      tiles.tsv (the grid order is read from the log, never assumed).
+#   5. copies game.log, counts the shader keys the cache gained from the spawn on (the warm-up top-up of a
+#      newer list is counted apart), notes an inactivity kick (warzone/inactivity.gum), stops the game, and
+#      writes the tile -> map line to tiles.tsv (the grid order is read from the log, never assumed).
+# The texture pack is off for these runs (GOW3_TEXTURE_PACK=0; -TexturePack keeps it).
 # At the end scripts\shader_cache_export.py writes what the copy's cache gained to recorded.gz; merge it
 # with scripts\shader_list_import.py as in docs\shader-coverage.md.
 #
@@ -29,6 +31,7 @@ param(
     [string]$Out = '',
     [string]$Python = 'C:\Users\buser\AppData\Local\Programs\Python\Python311\python.exe',
     [int]$Retries = 1,
+    [switch]$TexturePack,   # keep the copy's texture pack on (default: off, GOW3_TEXTURE_PACK=0, as the mp_06 proof run)
     [switch]$KeepRunning
 )
 $ErrorActionPreference = 'Stop'
@@ -76,7 +79,7 @@ if (Test-Path $save) { Copy-Item $save $backup -Recurse -Force }
 $iniBackup = Join-Path $Out 'settings.ini.before'
 Copy-Item $ini $iniBackup -Force
 Say "output $Out; saves backed up to $backup"
-if (-not (Test-Path $tilesFile)) { "tile`tmap`tnew_keys`tminutes`tresult" | Set-Content -Encoding ascii $tilesFile }
+if (-not (Test-Path $tilesFile)) { "tile`tmap`tnew_keys_in_play`tkeys_before_spawn`tminutes`tresult" | Set-Content -Encoding ascii $tilesFile }
 Stop-Game
 $lines = [string[]](Get-Content $ini)
 foreach ($kv in @('display_mode=windowed')) {
@@ -97,6 +100,7 @@ try {
         $env:GOW3_BOTZONE_BOTS = "$Bots"
         $env:GOW3_GUM_TRACE = '1'
         $env:GOW3_FPS_LOG = '1'
+        if ($TexturePack) { Remove-Item Env:GOW3_TEXTURE_PACK -ErrorAction SilentlyContinue } else { $env:GOW3_TEXTURE_PACK = '0' }
         $before = Newest-Log
         $keysBefore = Cache-Count
         Start-Process -FilePath "$GameDir\Killzone Shadow Fall OWL.exe" -ArgumentList '--play' -WorkingDirectory $GameDir
@@ -105,12 +109,14 @@ try {
         if (-not $log) { Say "$tag : no game log appeared"; continue }
         $result = 'ok'
         $map = ''
+        $keysAtSpawn = $null
         if (-not (Wait-Log $log 'Botzone auto: on' 120)) { $result = 'the game did not take GOW3_BOTZONE_AUTO (an older build?)' }
         elseif (-not (Wait-Log $log 'game opened warzone/botzone\.gum' $StartTimeout)) { $result = 'the Botzone page never opened (main menu timer)' }
         else {
             $level = Wait-Log $log 'Botzone auto: map levels\.multi_player\.([a-z0-9_]+)' 240
             if ($level) { $map = $level.Matches[0].Groups[1].Value } else { $result = 'no multiplayer map loaded (Botzone page timer or Create())' }
             if ($level -and -not (Wait-Log $log 'game opened warzone/spawnselect\.gum' 180)) { $result = 'the spawn page never opened' }
+            elseif ($level) { $keysAtSpawn = Cache-Count }
         }
         Say "$tag : $result$(if ($map) { "; map $map" })"
         $alive = $false
@@ -123,19 +129,24 @@ try {
         Copy-Item "$log\game.log" "$Out\$tag.game.log" -Force -ErrorAction SilentlyContinue
         if (Test-Path "$log\errors.log") { Copy-Item "$log\errors.log" "$Out\$tag.errors.log" -Force }
         $waits = (Select-String -Path "$log\game.log" -Pattern '^Shaders: .*waits for a compile' -ErrorAction SilentlyContinue | Select-Object -Last 1)
-        $spawns = @(Select-String -Path "$log\game.log" -Pattern 'game opened warzone/spawnselect\.gum' -ErrorAction SilentlyContinue).Count
-        $newKeys = (Cache-Count) - $keysBefore
-        Say ("$tag : alive at the end: $alive; spawn pages: $spawns; new shader keys: $newKeys; {0}" -f
+        # The game reads each page twice (two lookups), so two lines are one page.
+        $spawns = [int][Math]::Ceiling(@(Select-String -Path "$log\game.log" -Pattern 'game opened warzone/spawnselect\.gum' -ErrorAction SilentlyContinue).Count / 2)
+        $deaths = [int][Math]::Ceiling(@(Select-String -Path "$log\game.log" -Pattern 'game opened warzone/playerkilled\.gum' -ErrorAction SilentlyContinue).Count / 2)
+        if (Select-String -Path "$log\game.log" -Pattern 'game opened warzone/inactivity\.gum' -Quiet -ErrorAction SilentlyContinue) { $result = 'kicked for inactivity'; $alive = $false }
+        $keysNow = Cache-Count
+        $beforeSpawn = $(if ($null -ne $keysAtSpawn) { $keysAtSpawn - $keysBefore } else { $keysNow - $keysBefore })
+        $newKeys = $(if ($null -ne $keysAtSpawn) { $keysNow - $keysAtSpawn } else { 0 })
+        Say ("$tag : alive at the end: $alive; spawns: $spawns; deaths: $deaths; new shader keys in play: $newKeys (before the spawn, warm-up and menus: $beforeSpawn); {0}" -f
              $(if ($waits) { $waits.Line.Substring(0, [Math]::Min(150, $waits.Line.Length)) } else { 'no shader line' }))
         if (-not $KeepRunning) { Stop-Game }
-        "$tile`t$map`t$newKeys`t$Minutes`t$result" | Add-Content -Encoding ascii $tilesFile
-        if ($alive) { break }
+        "$tile`t$map`t$newKeys`t$beforeSpawn`t$Minutes`t$result" | Add-Content -Encoding ascii $tilesFile
+        if ($alive -or $result -eq 'kicked for inactivity') { break }  # a kick would happen again
       }
     }
 }
 finally {
     Stop-Game
-    Remove-Item Env:GOW3_BOTZONE_AUTO, Env:GOW3_BOTZONE_BOTS, Env:GOW3_GUM_TRACE -ErrorAction SilentlyContinue
+    Remove-Item Env:GOW3_BOTZONE_AUTO, Env:GOW3_BOTZONE_BOTS, Env:GOW3_GUM_TRACE, Env:GOW3_TEXTURE_PACK -ErrorAction SilentlyContinue
     if (Test-Path $save) { Remove-Item $save -Recurse -Force }
     if (Test-Path $backup) { Copy-Item $backup $save -Recurse -Force }
     Copy-Item $iniBackup $ini -Force
