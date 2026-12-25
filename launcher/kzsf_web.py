@@ -34,6 +34,7 @@ import kzsf_session
 import kzsf_trophy_page
 import kzsf_undo
 import kzsf_vram
+import kzsf_wave2_api  # first setup, 60-second test, previous version (web/wave2.js)
 
 WEB_DIR = Path(getattr(sys, '_MEIPASS', Path(__file__).resolve().parent)) / 'web'
 if not WEB_DIR.is_dir():
@@ -587,7 +588,7 @@ def available():
 RESHADE_GUIDE_URL = 'https://github.com/buser2/killzone-shadowfall-owl/blob/main/docs/RESHADE.md'
 
 
-class Api:
+class Api(kzsf_wave2_api.Wave2Api):
     """The calls of the page (window.pywebview.api.<name>); names starting with _ stay hidden."""
 
     def __init__(self, core):
@@ -889,8 +890,10 @@ class Api:
             ]},
             # Going back to OWL 1.2.0 (kzsf_rollback.py, web/rollback.js). Not inside RecompLauncher: it installs OWL.
             *([] if c.RECOMPLAUNCHER else [{'title': kzsf_rollback.tr(c, 'sec'), 'items': [
+                *self._w2_keep_items(),  # "Go back to OWL <previous>" in this folder (kzsf_keep.py)
                 {'type': 'button', 'label': kzsf_rollback.tr(c, 'label'), 'help': kzsf_rollback.tr(c, 'help'),
                  'button': kzsf_rollback.tr(c, 'button'), 'id': 'rollback', 'icon': 'reset'}]}]),
+            *self._w2_advanced(),  # Setup and Previous version (kzsf_wave2_api.py)
         ]}
         home = {'id': 'home', 'icon': 'home', 'title': t('nav_home'), 'type': 'home'}
         online = {'id': 'online', 'icon': 'users', 'title': t('tab_online'), 'type': 'online', 'badge': t('online_beta')}
@@ -1002,7 +1005,8 @@ class Api:
                 'warmup': kzsf_health.warmup_note(c),
                 'online': self.online_info(), 'health': self._health, 'shader': self._shader_view(),
                 'paths': self.paths_view(), 'recommend': self._recommend(), 'look_env': look_env(),
-                'last_session': kzsf_session.summary(c), 'fps': self._fps_view(), 'bench_offer': self._bench_offer()}
+                'last_session': kzsf_session.summary(c), 'fps': self._fps_view(), 'bench_offer': self._bench_offer(),
+                'wave2': self._w2_state()}
 
     def _recommend(self):
         """What Auto would pick for this PC (kzsf_launcher.auto_preset: the card's name and video memory, or the
@@ -1995,8 +1999,11 @@ class Api:
                 self._emit('status', {'text': c.tr('update_unpacking'), 'busy': True})
                 unpacked = c.UPDATE_DIR / 'new'
                 source = c.kzsf_update.extract(archive, unpacked, Path(sys.executable).name)
+                keep, keep_text = self._w2_keep_for_update(release)  # the current version, kept (kzsf_keep)
+                if keep_text:
+                    self._emit('status', {'text': keep_text, 'busy': True})
                 script = c.kzsf_update.install_script(source, c.PORT_DIR, os.getpid(), Path(sys.executable).name,
-                                                      c.UPDATE_DIR, cleanup=(unpacked, archive))
+                                                      c.UPDATE_DIR, cleanup=(unpacked, archive), keep=keep)
                 c.kzsf_update.run_script(script)
             except (OSError, ValueError, zipfile.BadZipFile) as e:
                 self._updating = False
@@ -2356,7 +2363,7 @@ def page_html(state=None, shim=''):
     html = (WEB_DIR / 'index.html').read_text(encoding='utf-8')
     style = (WEB_DIR / 'style.css').read_text(encoding='utf-8')
     style2 = (WEB_DIR / 'style2.css').read_text(encoding='utf-8')
-    script = '\n'.join((WEB_DIR / name).read_text(encoding='utf-8') for name in ('layout.js', 'app.js', 'app2.js', 'rollback.js', 'session.js', 'bench.js'))
+    script = '\n'.join((WEB_DIR / name).read_text(encoding='utf-8') for name in ('layout.js', 'app.js', 'app2.js', 'rollback.js', 'session.js', 'bench.js', 'wave2.js'))
     if state is not None:
         script = f'window.KZ_PREVIEW = {json.dumps(state)};\n' + script
     script = kzsf_pads.page_script(WEB_DIR) + script  # the controller pictures (web/pads.js)
