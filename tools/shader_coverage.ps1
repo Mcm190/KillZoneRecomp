@@ -218,7 +218,9 @@ try {
         $inLevel = $false
         for ($t = 0; $t -lt 180 -and -not $inLevel; $t += 5) {
             if (-not (Game-Processes)) { break }
-            $inLevel = (Draws-Since $log $chosenAt) -ge 150
+            # A scene with many draws is not enough: a menu or title screen can draw ~184 a frame for ever
+            # (seen 2026-12-25 on a copy with the DLC folders set); a level also opens its levels.single_player files.
+            $inLevel = ((Draws-Since $log $chosenAt) -ge 150) -and [bool](Select-String -Path "$log\game.log" -Pattern 'levels\.single_player\.' | Where-Object { $_.LineNumber -gt $chosenAt } | Select-Object -First 1)
             if (-not $inLevel) { Start-Sleep 5 }
         }
         if ($inLevel -and $chapter -ne 1 -and (Select-String -Path "$log\game.log" -Pattern 'levels\.single_player\.prologue\.' -Quiet)) {
