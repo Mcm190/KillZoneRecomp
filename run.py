@@ -223,7 +223,7 @@ def main():
     if env.get('GOW3_PATCH_DIR'):
         import game_update
         try:
-            update_view = game_update.create_view(game, env['GOW3_PATCH_DIR'], out)
+            update_view = game_update.create_checked_view(game, env['GOW3_PATCH_DIR'], out)
         except (ValueError, OSError) as error:
             fail(str(error))
         game = update_view

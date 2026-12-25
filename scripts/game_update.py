@@ -7,17 +7,51 @@ a 47 GB game costs a handful of links. Names are matched without regard to case.
 """
 import os
 from pathlib import Path
+import shutil
 import tempfile
 
 from mods import is_link, remove_link
 from mods import make_link as link_to
 
 
+# When the links of a view cannot be read (issue #24: "[Errno 22]" opening sce_module/libc.prx), the
+# view is made again with every file and folder up to this size copied instead of linked (the
+# game's sce_module, sce_sys, prx and interface folders are about 200 MB; the 48 GB lumps and the
+# movies stay links). The copies are made in the view, never in the dumps.
+COPY_LIMIT = 256 << 20
+copy_limit = 0  # set by create_view for one view
+
+
+def tree_size(path, limit):
+    """Bytes in a file or folder, counting stops past limit (then limit + 1)."""
+    path = str(path)
+    try:
+        if not os.path.isdir(path):
+            return os.path.getsize(path)
+        total = 0
+        for root, _, names in os.walk(path):
+            for name in names:
+                total += os.path.getsize(os.path.join(root, name))
+                if total > limit:
+                    return limit + 1
+        return total
+    except OSError:
+        return limit + 1
+
+
 def make_link(link, target):
     """mods.make_link with the target in its plain form: the view's own paths may carry the
-    \\\\?\\ prefix (long_path), which a junction's target cannot."""
+    \\\\?\\ prefix (long_path), which a junction's target cannot. With copy_limit set a small
+    target is copied instead."""
     text = str(target)
-    link_to(link, Path(text[4:]) if text.startswith('\\\\?\\') else target)
+    plain = Path(text[4:]) if text.startswith('\\\\?\\') else target
+    if copy_limit and tree_size(target, copy_limit) <= copy_limit:
+        if Path(target).is_dir():
+            shutil.copytree(target, link, symlinks=False)
+        else:
+            shutil.copy2(target, link)
+        return
+    link_to(link, plain)
 
 
 def overlay(source, dest):
@@ -65,8 +99,18 @@ def long_path(path):
     return Path('\\\\?\\' + text)
 
 
-def create_view(base, update, out):
-    """The folder holding base with update over it, made in out; the caller removes it."""
+def create_view(base, update, out, copy=False):
+    """The folder holding base with update over it, made in out; the caller removes it. With copy
+    the small files and folders are copied instead of linked (see COPY_LIMIT)."""
+    global copy_limit
+    copy_limit = COPY_LIMIT if copy else 0
+    try:
+        return _create_view(base, update, out)
+    finally:
+        copy_limit = 0
+
+
+def _create_view(base, update, out):
     from patches import game_title_id
     base, update = Path(base).resolve(), Path(update).resolve()
     base_id, update_id = game_title_id(base), game_title_id(update)
@@ -94,3 +138,94 @@ def remove_view(path):
     path = long_path(path)
     if path.exists():
         remove(path)
+
+
+def readable(path):
+    """Whether one byte can be read from the file (the error, or None)."""
+    try:
+        with open(path, 'rb') as f:
+            f.read(1)
+    except OSError as error:
+        return error
+    return None
+
+
+def first_file(folder, depth=6):
+    """Some file inside a folder (found through its links), or None."""
+    try:
+        entries = sorted(os.scandir(folder), key=lambda e: e.name)
+    except OSError:
+        return None
+    for entry in entries:
+        if entry.is_file():
+            return Path(entry.path)
+    for entry in entries:
+        if depth and entry.is_dir():
+            found = first_file(entry.path, depth - 1)
+            if found:
+                return found
+    return None
+
+
+def view_problems(view):
+    """[(path, error)] for the files of a view that cannot be read: the ones the preparation
+    starts with, and one file inside each linked folder (the game reads those through the links)."""
+    view = long_path(view)
+    problems = []
+    names = {entry.name.casefold(): entry for entry in view.iterdir()}
+    probes = [view / 'eboot.bin']
+    for sub in ('sce_sys/param.sfo', 'sce_module/libc.prx'):
+        folder, name = sub.split('/')
+        entry = names.get(folder)
+        if entry is not None and entry.is_dir():
+            inner = {child.name.casefold(): child for child in entry.iterdir()}
+            probes.append(inner.get(name, entry / name))
+    for entry in names.values():
+        if entry.is_dir() and is_link(entry):
+            found = first_file(entry)
+            if found:
+                probes.append(found)
+    for path in probes:
+        error = readable(path)
+        if error:
+            problems.append((str(path), error))
+    return problems
+
+
+def volumes(*paths):
+    """'C: NTFS, D: exFAT' for the drives the paths are on (Windows), '' elsewhere."""
+    if os.name != 'nt':
+        return ''
+    import ctypes
+    found = []
+    for path in paths:
+        drive = os.path.splitdrive(os.path.abspath(str(path)))[0]
+        if not drive or drive.startswith('\\\\'):
+            found.append(drive or '?')
+            continue
+        name = ctypes.create_unicode_buffer(32)
+        ok = ctypes.windll.kernel32.GetVolumeInformationW(drive + '\\', None, 0, None, None, None, name, 32)
+        found.append(f'{drive} {name.value if ok else "?"}')
+    return ', '.join(found)
+
+
+def create_checked_view(base, update, out, log=print):
+    """create_view plus a check that its files can be read. When the links do not work, the view is
+    made again with its small files and folders copied; when that fails too, ValueError names what
+    could not be read and where everything is."""
+    view = create_view(base, update, out)
+    problems = view_problems(view)
+    if not problems:
+        return view
+    first = problems[0]
+    log(f'Game and update: {first[0]} cannot be read through its link ({first[1]}); copying the small '
+        f'folders into the view ({volumes(base, update, out)})')
+    remove_view(view)
+    view = create_view(base, update, out, copy=True)
+    problems = view_problems(view)
+    if not problems:
+        return view
+    remove_view(view)
+    raise ValueError('The game and its update cannot be read through links in the OWL folder: '
+                     f'{problems[0][0]} ({problems[0][1]}). Game, update and OWL folder: '
+                     f'{volumes(base, update, out)}; path lengths {len(str(base))}/{len(str(update))}/{len(str(out))}.')
