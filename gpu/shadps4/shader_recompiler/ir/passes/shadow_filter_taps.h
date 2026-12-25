@@ -56,6 +56,16 @@ constexpr Kernel Original() {
     return Kernel{{-2, 0, 2, 0}, 3, 0.04f};
 }
 
+/// Cascades 1 and 4 of the same shader: 2 x 2 gathers, 3 x 3 texels, 1/9 (0x3de38e39).
+constexpr Kernel OriginalNear() {
+    return Kernel{{-1, 1, 0, 0}, 2, 1.0f / 9.0f};
+}
+
+/// Softer shadow edges for cascades 1 and 4: the 5 x 5 kernel cascade 0 has in the game.
+constexpr Kernel WideNear() {
+    return Original();
+}
+
 /// Softer shadow edges: 4 x 4 gathers, 7 x 7 texels, 1/49, centred on the same sample position.
 constexpr Kernel Wide() {
     return Kernel{{-3, -1, 1, 3}, 4, 1.0f / 49.0f};

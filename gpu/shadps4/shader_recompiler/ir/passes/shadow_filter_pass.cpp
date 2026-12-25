@@ -79,8 +79,12 @@ IR::Value FlooredPosition(const IR::Value& coord) {
 
 } // namespace
 
-bool ShadowFilterPass(IR::Program& program, const Kernel& wide) {
-    const Kernel original = ShadowFilter::Original();
+namespace {
+
+/// Widens every block of the program that holds `original`'s gathers and scale; the number done.
+u32 WidenKernel(IR::Program& program, const Kernel& original, const Kernel& wide,
+                const char* cascades) {
+    u32 done = 0;
     for (IR::Block* const block : program.blocks) {
         std::vector<IR::Inst*> gathers;
         IR::Inst* scale = nullptr; // the multiply by 1/25 behind the nine gathers
@@ -103,7 +107,7 @@ bool ShadowFilterPass(IR::Program& program, const Kernel& wide) {
         }
         // Nine gathers of one image and one position at the offsets of the 5x5 kernel.
         const IR::Inst& first = *gathers.front();
-        std::array<bool, 9> seen{};
+        std::array<bool, 16> seen{};
         bool matches = true;
         for (const IR::Inst* gather : gathers) {
             int x = 0;
@@ -129,7 +133,8 @@ bool ShadowFilterPass(IR::Program& program, const Kernel& wide) {
         if (px.IsEmpty() || py.IsEmpty()) {
             continue;
         }
-        // The new sum, inserted in front of the old scale.
+        // The new sum, inserted in front of the old scale (one block, one scale: the first block
+        // to match is widened, the old gathers die as dead code).
         IR::IREmitter ir{*block, IR::Block::InstructionList::s_iterator_to(*scale)};
         const IR::F32 one = ir.Imm32(1.0f);
         const IR::F32 fx{ir.FPSub(IR::F32{px}, ir.FPFloor(IR::F32{px}))};
@@ -175,16 +180,28 @@ bool ShadowFilterPass(IR::Program& program, const Kernel& wide) {
         }
         const IR::F32 scaled{ir.FPMul(sum, ir.Imm32(wide.scale))};
         scale->ReplaceUsesWith(IR::Value{scaled});
-        std::printf("Shader: softer shadow edges, %ux%u PCF for cascade 0 in %016llx\n",
-                    wide.Width(), wide.Width(), static_cast<unsigned long long>(program.info.pgm_hash));
-        return true;
+        std::printf("Shader: softer shadow edges, %ux%u PCF for %s in %016llx\n", wide.Width(),
+                    wide.Width(), cascades, static_cast<unsigned long long>(program.info.pgm_hash));
+        ++done;
     }
-    static u32 logged = 0;
-    if (logged++ < 4) {
-        std::printf("Shader: softer shadow edges: cascade 0 pattern not found in %016llx, left as is\n",
-                    static_cast<unsigned long long>(program.info.pgm_hash));
+    return done;
+}
+
+} // namespace
+
+bool ShadowFilterPass(IR::Program& program, const Kernel& wide) {
+    const u32 far0 = WidenKernel(program, ShadowFilter::Original(), wide, "cascade 0");
+    // Cascades 1 and 4 (3x3 in the game) get the 5x5 kernel: the first step of the far cascades.
+    const u32 near = WidenKernel(program, ShadowFilter::OriginalNear(), ShadowFilter::WideNear(),
+                                 "cascades 1 and 4");
+    if (!far0) {
+        static u32 logged = 0;
+        if (logged++ < 4) {
+            std::printf("Shader: softer shadow edges: cascade 0 pattern not found in %016llx, "
+                        "left as is\n", static_cast<unsigned long long>(program.info.pgm_hash));
+        }
     }
-    return false;
+    return far0 != 0 || near != 0;
 }
 
 } // namespace Shader::Optimization
