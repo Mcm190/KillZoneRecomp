@@ -2041,6 +2041,10 @@ def game_env(settings, graphics, needs_update):
     else:
         env.pop('GOW3_PATCH_DIR', None)
     kzsf_dlc.environment(settings, env)
+    # Linux: lsfg-vk (Lossless Scaling frame generation, an implicit Vulkan layer switched on by its own
+    # per-game profiles) must never run on top of the game's frame generation.
+    if not WINDOWS and env.get('GOW3_FRAME_GEN', 'off') != 'off':
+        env['DISABLE_LSFGVK'] = '1'
     # One line near the top of game.log (run.py prints it): the choices behind this start, so a
     # report says which upscaler, frame generation, anti-aliasing and HDR ran.
     env['KZSF_SETTINGS_LINE'] = settings_line(settings, graphics, env)
