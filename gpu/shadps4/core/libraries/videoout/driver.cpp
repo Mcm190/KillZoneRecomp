@@ -19,6 +19,7 @@
 #include "video_core/renderer_vulkan/vk_anti_lag.h"
 #include "video_core/renderer_vulkan/vk_low_latency.h"
 #include "gow3_pacing.h"
+#include "gow3_thread_times.h"
 #include "gow3_settings.h"
 #include "gow3_frame_gen_live.h"
 #include "gow3_graphics.h"
@@ -348,10 +349,16 @@ void VideoOutDriver::Flip(const Request& req) {
         static u64 last_proc_flt, last_copy_ns, last_copy_bytes, last_rf, last_trf, last_twf;
         const u64 rf = Gow3Stats::read_faults.load(), trf = Gow3Stats::t_read_faults.load(),
                   twf = Gow3Stats::t_write_faults.load();
-        // gow3: every frame over 40 ms after the first, at most 10 per 5 s window.
+        // gow3: every frame over 40 ms after the first, at most 10 per 5 s window
+        // (GOW3_STALL_MS sets the threshold: issue #22's first-turn frames are 30-45 ms).
         static bool primed = false;
         static u32 stalls_shown = 0;
-        const bool stall = primed && frame_ms > 40.0 && stalls_shown < 10;
+        static const double stall_ms = [] {
+            const char* env = std::getenv("GOW3_STALL_MS");
+            const double ms = env ? std::atof(env) : 40.0;
+            return ms >= 20.0 ? ms : 40.0;
+        }();
+        const bool stall = primed && frame_ms > stall_ms && stalls_shown < 10;
         stalls_shown += stall;
         primed = true;
         // Waits and work inside the long frame (window counters are reset every 5 s, so the
@@ -370,6 +377,10 @@ void VideoOutDriver::Flip(const Request& req) {
                         (wait_now[4] - last_wait[4]) / 1e6, (wait_now[6] - last_wait[6]) / 1e6);
         }
         std::copy(std::begin(wait_now), std::end(wait_now), std::begin(last_wait));
+        if (stall) {
+            std::printf("       flip %u\n", Gow3Pacing::flips.load(std::memory_order_relaxed));
+        }
+        Gow3ThreadTimes::OnFlip(stall); // gow3 (issue #22): the busiest threads of a long frame
         if (stall) {
             std::printf("       fault handlers: %llu read faults %.1f ms, write faults %.1f ms\n",
                         static_cast<unsigned long long>(rf - last_rf), (trf - last_trf) / 1e6,

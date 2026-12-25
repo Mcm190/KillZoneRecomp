@@ -1234,6 +1234,9 @@ void Rasterizer::DrawRecord(const GraphicsPipeline* pipeline, const PreparedDraw
         FrameCapture::Poll();
         scheduler.PopPendingOperations();
     }
+    if (stream_out && !StreamOut::MayCapture(Regs())) {
+        stream_out->EndBurst(); // gow3 (issue #22): submits a finished capture burst
+    }
     DiagPassBoundary(false);
     const auto& regs = Regs();
     // Killzone: its TMAA would blend the jittered frames; FSR / DLSS do the temporal work.
@@ -1551,6 +1554,9 @@ void Rasterizer::DrawIndirectRecord(const GraphicsPipeline* pipeline, bool is_in
         FrameCapture::Poll();
         scheduler.PopPendingOperations();
     }
+    if (stream_out && !StreamOut::MayCapture(Regs())) {
+        stream_out->EndBurst(); // gow3 (issue #22): submits a finished capture burst
+    }
     const VAddr count_address = indirect.count;
     const u32 stride = indirect.stride;
     const u32 max_count = indirect.max_count;
@@ -1675,6 +1681,9 @@ void Rasterizer::DispatchDirect() {
 void Rasterizer::DispatchRecord(const ComputePipeline* pipeline) {
     FrameCapture::Poll();
     gbuffer_draw = false;
+    if (stream_out) {
+        stream_out->EndBurst(); // gow3 (issue #22): submits a finished capture burst
+    }
 
     scheduler.PopPendingOperations();
     DiagPassBoundary(true);

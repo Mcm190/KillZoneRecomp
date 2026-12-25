@@ -143,6 +143,9 @@ public:
     /// buffers, DMA, WriteData, fences); constants overlapping it are bound there, not copied here.
     void NotePendingGpuWrite(VAddr address, u64 size);
     /// Before a guest-visible write: fences deferred earlier are written first.
+    void NoteGpuBusyFrame() { // gow3 (issue #22): GPU busy per frame
+        scheduler.NoteGpuBusyFrame();
+    }
     void WaitDeferredSignals() {
         scheduler.WaitDeferredSignals();
     }

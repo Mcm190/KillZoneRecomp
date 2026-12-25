@@ -142,6 +142,26 @@ public:
     /// as the draws. Cheap when nothing is pending.
     void BeforeGuestFence();
 
+    /// gow3 (issue #22): at the start of a draw or dispatch that captures nothing. After a burst
+    /// of captures, submits the command buffer holding their copies, so that the GPU finishes
+    /// them early and the next fence (BeforeGuestFence) waits for them only, not for the rest
+    /// of the frame recorded after them. Only adds a submission. GOW3_STREAMOUT_EARLY_FLUSH=0
+    /// turns it off.
+    void EndBurst() {
+        if (burst_tick) [[unlikely]] {
+            EndBurstSlow();
+        }
+    }
+
+    /// Whether a draw with `regs` can capture at all (Prepare's first test): stream-out set and a
+    /// geometry shader stage. The game leaves VGT_STRMOUT_CONFIG set across later draws.
+    static bool MayCapture(const AmdGpu::Regs& regs) {
+        const auto stages = regs.stage_enable.raw;
+        return regs.vgt_strmout_config.raw &&
+               (stages == AmdGpu::ShaderStageEnable::VgtStages::EsGs ||
+                stages == AmdGpu::ShaderStageEnable::VgtStages::LsHsEsGs);
+    }
+
     /// IT_STRMOUT_BUFFER_UPDATE: sets a buffer's offset (from the packet, or memory) and saves
     /// its filled size to memory.
     void BufferUpdate(const AmdGpu::PM4CmdStrmoutBufferUpdate& packet);
@@ -171,6 +191,9 @@ private:
     std::unique_ptr<VideoCore::Buffer> readback;
     Gow3StreamOutRing::Ring readback_ring{8ull << 20};
     u64 ring_flushes = 0; ///< submissions made for a capture (issue #22), diagnostics only
+    void EndBurstSlow();
+    u64 burst_tick = 0;    ///< tick of the open capture burst's copies (0: none open)
+    u64 early_flushes = 0; ///< submissions made by EndBurst, diagnostics only
     std::unordered_map<u64, Layout> layouts;     ///< by copy shader hash
     struct Written {
         VAddr guest;

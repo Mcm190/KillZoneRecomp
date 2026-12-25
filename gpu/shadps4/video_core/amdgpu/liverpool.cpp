@@ -356,6 +356,7 @@ void RunDmaData(Vulkan::Rasterizer& rasterizer, const u8* data) {
 
 void SignalFlip(Vulkan::Rasterizer& rasterizer, const u8*) {
     rasterizer.WaitDeferredSignals();
+    rasterizer.NoteGpuBusyFrame(); // gow3 (issue #22): frame end in the command stream
     Platform::IrqC::Instance()->Signal(Platform::InterruptId::GfxFlip);
 }
 

@@ -874,6 +874,9 @@ public:
     /// it to the copy threads' completion (Gow3Copy::AfterCopies).
     void SignalAfterHostCopies(std::function<void()> signal);
 
+    /// gow3 (issue #22, GPU busy per frame): marks a frame's end in the command stream.
+    void NoteGpuBusyFrame();
+
     /// gow3: before a guest-visible write that is not deferred (WriteData, end-of-shader
     /// fences, flip): waits until every signal handed to SignalAfterHostCopies ran, so that
     /// the write cannot overtake an earlier fence. Otherwise the guest, seeing the later value,
