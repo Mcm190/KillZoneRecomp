@@ -41,6 +41,21 @@ sets it) every menu page the game opens. The script writes `tiles.tsv` (tile -> 
 cleared, tile n is mp_n; all 10 base maps started, spawned and played 4 minutes each with no inactivity kick
 (about 5.5 min per map, 56 min in all). Details: `owl-tools/research/BOTZONE-REACH.md`.
 
+## Combat, DLC tiles and the coverage gate (OWL 1.4, branch claude/14-coverage2)
+
+| Piece | What it does |
+|---|---|
+| `tools/combat_pad.ps1` | A scripted fight through `GOW3_PAD_FILE`, a 27-step loop of about 16 s: fire, aim and fire, turn, move, grenade (R1), weapon swap (a 0.12 s Triangle tap; 0.4 s never switches), reload, OWL (L1), d-pad up, melee, jump. Never Options or the touchpad. Needs the game window in front. |
+| `shader_coverage.ps1 -Combat <s>` | After the stay or flight, fights for that long. `-Give all` (or a comma list of campaign weapon names) sets `GOW3_GIVE_WEAPON`: the game gives those guns one by one, `-GiveEvery` s apart (`GOW3_GIVE_EVERY`), each two seconds after a shot; a gun the level has not loaded is refused ("not loaded"). `runs.tsv` holds the cache's key count at each phase (level reached, after the wait, after the stay, after the fight). |
+| `botzone_sweep.ps1 -Combat [-PassiveSeconds N]` | Fights during the match (window brought forward); with N, the first N s are passive, so both rates come from one match (`tiles.tsv`: `passive_keys`, `passive_s`). |
+| `botzone_sweep.ps1 -SkipMaps mp_01,... ` | DLC tiles: with the copy's DLC folders set the grid grows and the base maps move. A tile whose map is in the list is stopped as soon as it loads (result `skipped`). Every tile -> map seen goes to `grid.tsv` (kept); `-FromGrid` plays the known tiles outside the list; `-StopAfterMinutes` fits a screen block. |
+| `tools/coverage_gate.ps1` | The verification gate: each chapter (`-Chapters`) and map (`-Tiles`, or `-Maps` through `-Grid grid.tsv`) on an emptied cache with the list in the copy's `warmup\`. The copy's cache folders are moved to `user\ps4\cache\owl-gate-aside` and back (it refuses to start if that folder is left over). Each run's `recorded.gz` is exactly what the list missed. |
+| `tools/coverage_gate.py` | The gate's table: play minutes, pipelines compiled while playing (cache keys gained from the level or spawn on; with an empty cache every listed pipeline was seeded first), per minute, before play, waits, seconds waited, worst wait, skipped draws. |
+
+DLC: the warm-up reads shaders only from the base game folder (`/app0/`), and `full-locations.tsv` indexes only
+the base game files, so a DLC map's recipes enter the list only where their shaders are also in the base game;
+DLC-only ones are dropped by `shader_list_import.py --index` and need a DLC-aware index and reader first.
+
 ## What the runs do not cover
 Combat effects and enemy-specific shaders (god mode keeps the player alive, but nobody fights), later
 sections of a chapter (only the start section is loaded), co-op and multiplayer, anything behind DLC.
