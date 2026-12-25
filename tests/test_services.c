@@ -21,6 +21,7 @@ int gow3gpu_trophy_unlocked(int id, int64_t unix_time) { (void)id; (void)unix_ti
 int gow3gpu_trophy_platinum_due(void) { return -1; }
 int runtime_file_translate(const char *guest, char *out, size_t size) { (void)guest; (void)out; (void)size; return -1; }
 const char *runtime_file_user_dir(void) { return "owl-test-user"; }
+const char *runtime_file_save_dir(void) { return "owl-test-user"; } /* trophies (runtime_services.c) since 12e2c4a */
 int runtime_savedata_param(int32_t user, const char *dir, void *param) { (void)user; (void)dir; (void)param; return -1; }
 int runtime_savedata_icon(int32_t user, const char *dir, char *out, size_t size) { (void)user; (void)dir; (void)out; (void)size; return -1; }
 #ifdef _WIN32
