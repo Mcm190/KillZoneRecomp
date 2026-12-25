@@ -17,4 +17,6 @@ int owl_menu_spanish(void);
 int runtime_owl_menu_redirect(const char *guest, char *host, size_t size);
 /* runtime_file.c open: the game opened `guest`; an OWL page opens the overlay's OWL page. */
 void runtime_owl_menu_opened(const char *guest);
+/* runtime_file.c open, test runs only (GOW3_BOTZONE_AUTO): logs each multiplayer level once. */
+void runtime_botzone_auto_level(const char *guest);
 #endif

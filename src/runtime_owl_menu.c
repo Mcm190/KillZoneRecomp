@@ -299,10 +299,245 @@ static char *read_file(const char *path) {
     return text;
 }
 
+/* ---- Botzone autostart (test runs only: GOW3_BOTZONE_AUTO) ----
+ *
+ * Shader recording needs Offline Botzone maps without anyone at the controller. When
+ * GOW3_BOTZONE_AUTO=<tiles> is set (comma list of map tile numbers in the Botzone map grid, 1 =
+ * top left, as the game lists them; at most 16), five menu pages are served with a timer that
+ * presses their own button:
+ *   mainmenu*.gum (3 pages)  after 20 s: open warzone/botzone.gum, as the Multiplayer tab's
+ *                            Botzone button does (once per map in the list)
+ *   warzone/botzone.gum      after 4 s: only the next tile of the list on, GOW3_BOTZONE_BOTS bots
+ *                            (1-11, default 11), then the page's own Create() (RunOffline)
+ *   warzone/spawnselect.gum  after 3 s: the page's own SetReadyToSpawn(); after 6 s, when still
+ *                            not ready, AcceptLoadout() (the disabled-loadout dialog)
+ * Unset (every player): nothing changes. Each insertion needs its anchors exactly once; if one is
+ * missing the page is served as the game has it and the log says why. */
+enum { BZ_MENU, BZ_BOTZONE, BZ_SPAWN };
+#define BZ_MAX_TILES 16
+
+typedef struct { int count, tiles[BZ_MAX_TILES], bots; } BotzoneAuto;
+
+/* "6" or "1,2,10": 1 on success (count >= 1), 0 for anything else (empty, a 0, more than 16). */
+static int botzone_auto_parse(const char *tiles, const char *bots, BotzoneAuto *out) {
+    memset(out, 0, sizeof(*out));
+    out->bots = 11;
+    if (bots && *bots) {
+        char *end = NULL;
+        const long b = strtol(bots, &end, 10);
+        if (*end || b < 1 || b > 11) return 0;
+        out->bots = (int)b;
+    }
+    if (!tiles || !*tiles) return 0;
+    for (const char *p = tiles; *p;) {
+        if (!isdigit((unsigned char)*p) || out->count == BZ_MAX_TILES) return 0;
+        long v = 0;
+        while (isdigit((unsigned char)*p) && v < 1000) v = v * 10 + (*p++ - '0');
+        if (v < 1 || v > 32) return 0;
+        out->tiles[out->count++] = (int)v;
+        if (*p == ',') { ++p; if (!*p) return 0; }
+        else if (*p) return 0;
+    }
+    return out->count > 0;
+}
+
+/* The page with its timer(s) and functions, or NULL with *problem saying why. Free the result. */
+static char *botzone_auto_patch(const char *original, const char *script_id, int kind, const BotzoneAuto *cfg,
+                                const char **problem) {
+    static const char gum_end[] = "</gum>", cdata_end[] = "]]>";
+    char script_open[96];
+    snprintf(script_open, sizeof(script_open), "<script id=\"%s\">", script_id);
+    *problem = NULL;
+    if (count_of(original, gum_end) != 1) { *problem = "no single </gum>"; return NULL; }
+    if (count_of(original, script_open) != 1) { *problem = "no single page script"; return NULL; }
+    if (strstr(original, "OwlBotzone")) { *problem = "already has the Botzone autostart"; return NULL; }
+    if (kind == BZ_BOTZONE && count_of(original, "function Create()") != 1) { *problem = "no single Create()"; return NULL; }
+    if (kind == BZ_SPAWN && (count_of(original, "function SetReadyToSpawn(") != 1 ||
+                             count_of(original, "function AcceptLoadout(") != 1)) {
+        *problem = "no single SetReadyToSpawn / AcceptLoadout"; return NULL;
+    }
+    const char *script = strstr(original, script_open);
+    const char *cdata = strstr(script, cdata_end);
+    const char *end = strstr(original, gum_end);
+    if (!cdata || cdata > end) { *problem = "page script has no ]]>"; return NULL; }
+    const char *nl = strstr(original, "\r\n") ? "\r\n" : "\n";
+    char *out = NULL;
+    size_t len = 0, cap = 0;
+    /* The functions go into the page's own script (its Lua sees Create(), SetReadyToSpawn()),
+     * on their own lines before its ]]>. */
+    const char *cdata_line = cdata;
+    while (cdata_line > script && (cdata_line[-1] == '\t' || cdata_line[-1] == ' ')) --cdata_line;
+    append(&out, &len, &cap, original, (size_t)(cdata_line - original));
+    appendf(&out, &len, &cap, "\t-- OWL (PC port, test runs only: GOW3_BOTZONE_AUTO): added at run time%s", nl);
+    appendf(&out, &len, &cap,
+            "\tfunction OwlBotzoneStep()%s"
+            "\t\tlocal ok, v = pcall(function() return gMenu:GetScriptVariable(\"owl_botzone_step\") end)%s"
+            "\t\tif ok and v ~= nil and tonumber(v) ~= nil then return tonumber(v) end%s"
+            "\t\treturn 0%s"
+            "\tend%s",
+            nl, nl, nl, nl, nl);
+    const char *timers = "";
+    char timer_text[512];
+    if (kind == BZ_MENU) {
+        appendf(&out, &len, &cap,
+                "\tfunction OwlBotzoneOpen()%s"
+                "\t\tlocal step = OwlBotzoneStep()%s"
+                "\t\tif step >= %d then return end%s"
+                "\t\tpcall(function() gMenu:SetScriptVariable(\"owl_botzone_step\", tostring(step + 1)) end)%s"
+                "\t\tgMenu:DoAction(\"open(file:///warzone/botzone.gum)\")%s"
+                "\tend%s",
+                nl, nl, cfg->count, nl, nl, nl, nl);
+        snprintf(timer_text, sizeof(timer_text),
+                 "\t<timer id=\"owl_botzone_timer\" countdown=\"20000\" on-timer-end=\"script(%s,OwlBotzoneOpen)\"/>%s",
+                 script_id, nl);
+        timers = timer_text;
+    } else if (kind == BZ_BOTZONE) {
+        appendf(&out, &len, &cap, "\tfunction OwlBotzoneStart()%s\t\tlocal tiles = {", nl);
+        for (int i = 0; i < cfg->count; ++i) appendf(&out, &len, &cap, "%s%d", i ? ", " : "", cfg->tiles[i]);
+        appendf(&out, &len, &cap,
+                "}%s"
+                "\t\tlocal want = tiles[OwlBotzoneStep()] or tiles[1]%s"
+                "\t\tlocal maps = gRoot:GetTag(\"playlist_maps\")%s"
+                "\t\tfor i = 1, 32 do%s"
+                "\t\t\tlocal id = maps:GetData(\"level[\"..i..\"]/id/text()\")%s"
+                "\t\t\tif id == nil or id == \"\" then break end%s"
+                "\t\t\tlocal on = maps:GetData(\"level[\"..i..\"]/enabled/bool()\") == \"true\"%s"
+                "\t\t\tif on ~= (i == want) then gPlaylist:ToggleLevel(tonumber(id)) end%s"
+                "\t\tend%s"
+                "\t\tgPlaylist:GetSettings():SetMaxBotCount(%d)%s"
+                "\t\tCreate()%s"
+                "\tend%s",
+                nl, nl, nl, nl, nl, nl, nl, nl, nl, cfg->bots, nl, nl, nl);
+        snprintf(timer_text, sizeof(timer_text),
+                 "\t<timer id=\"owl_botzone_timer\" countdown=\"4000\" on-timer-end=\"script(%s,OwlBotzoneStart)\"/>%s",
+                 script_id, nl);
+        timers = timer_text;
+    } else {
+        appendf(&out, &len, &cap,
+                "\tfunction OwlBotzoneSpawn()%s"
+                "\t\tSetReadyToSpawn(nil)%s"
+                "\tend%s"
+                "\tfunction OwlBotzoneSpawnCheck()%s"
+                "\t\tlocal map = gRoot:GetTag(\"slc_spawnmap\")%s"
+                "\t\tif map ~= nil and not map:IsReadyToSpawn() and not gGame:IsLocalPlayerSpectating() then AcceptLoadout() end%s"
+                "\tend%s",
+                nl, nl, nl, nl, nl, nl, nl);
+        snprintf(timer_text, sizeof(timer_text),
+                 "\t<timer id=\"owl_botzone_timer\" countdown=\"3000\" on-timer-end=\"script(%s,OwlBotzoneSpawn)\"/>%s"
+                 "\t<timer id=\"owl_botzone_check\" countdown=\"6000\" on-timer-end=\"script(%s,OwlBotzoneSpawnCheck)\"/>%s",
+                 script_id, nl, script_id, nl);
+        timers = timer_text;
+    }
+    /* The timers are children of <gum>, as the game's own (mapvote.gum), on lines before </gum>. */
+    const char *end_line = end;
+    while (end_line > cdata && (end_line[-1] == '\t' || end_line[-1] == ' ')) --end_line;
+    append(&out, &len, &cap, cdata_line, (size_t)(end_line - cdata_line));
+    appendf(&out, &len, &cap, "\t<!-- OWL (PC port, test runs only: GOW3_BOTZONE_AUTO): added at run time -->%s", nl);
+    appends(&out, &len, &cap, timers);
+    appends(&out, &len, &cap, end_line);
+    return out;
+}
+
+typedef struct { const char *suffix, *script; int kind, done, ok; char host[1024]; } BotzonePatched;
+static BotzonePatched bz_files[] = {
+    {"interface/menu/view/mainmenu.gum", "mainmenu_script", BZ_MENU, 0, 0, ""},
+    {"interface/menu/view/mainmenu_start.gum", "mainmenu_start_script", BZ_MENU, 0, 0, ""},
+    {"interface/menu/view/mainmenu_continue.gum", "mainmenu_continue_script", BZ_MENU, 0, 0, ""},
+    {"interface/menu/view/warzone/botzone.gum", "addplaylistscript", BZ_BOTZONE, 0, 0, ""},
+    {"interface/menu/view/warzone/spawnselect.gum", "spawnselectscript", BZ_SPAWN, 0, 0, ""},
+};
+
+static int bz_state = -1; /* read once; tests/test_botzone_auto.c sets it back to -1 */
+static BotzoneAuto bz_cfg;
+static const BotzoneAuto *botzone_auto(void) {
+    int state = bz_state;
+    BotzoneAuto cfg = bz_cfg;
+    if (state < 0) {
+        const char *tiles = getenv("GOW3_BOTZONE_AUTO"), *bots = getenv("GOW3_BOTZONE_BOTS");
+        state = botzone_auto_parse(tiles, bots, &cfg);
+        if (state) {
+            printf("Botzone auto: on (GOW3_BOTZONE_AUTO, test runs): tiles");
+            for (int i = 0; i < cfg.count; ++i) printf("%s%d", i ? "," : " ", cfg.tiles[i]);
+            printf(", %d bots\n", cfg.bots);
+        } else if ((tiles && *tiles) || (bots && *bots)) {
+            printf("Botzone auto: off: GOW3_BOTZONE_AUTO=%s / GOW3_BOTZONE_BOTS=%s not understood "
+                   "(tiles 1-32, comma separated, at most 16; bots 1-11)\n", tiles ? tiles : "", bots ? bots : "");
+        }
+        fflush(stdout);
+        bz_cfg = cfg;
+        bz_state = state;
+    }
+    return bz_state ? &bz_cfg : NULL;
+}
+
+/* As runtime_owl_menu_redirect, for the Botzone autostart pages: 1 when `host` now names the copy. */
+static int botzone_auto_redirect(const char *view, char *host, size_t size) {
+    const BotzoneAuto *cfg = botzone_auto();
+    if (!cfg) return 0;
+    for (size_t i = 0; i < sizeof(bz_files) / sizeof(*bz_files); ++i) {
+        BotzonePatched *f = &bz_files[i];
+        if (strcmp(view, f->suffix)) continue;
+        struct stat st;
+        if (stat(host, &st) != 0 || !S_ISREG(st.st_mode)) return 0;
+        pthread_mutex_lock(&owl_lock);
+        char *original = f->done ? NULL : read_file(host);
+        if (!f->done && original) {
+            f->done = 1;
+            const char *problem = "cannot read the game's file";
+            char *patched = botzone_auto_patch(original, f->script, f->kind, cfg, &problem);
+            if (patched) {
+                char dir[900];
+                owl_dir(dir, sizeof(dir));
+                snprintf(f->host, sizeof(f->host), "%s/botzone-auto/%s", dir, f->suffix + strlen("interface/menu/"));
+                if (write_file(f->host, patched) == 0) {
+                    f->ok = 1;
+                    printf("Botzone auto: %s served with its timer (%s)\n", f->suffix, f->host);
+                } else {
+                    printf("Botzone auto: cannot write %s: stock %s kept\n", f->host, f->suffix);
+                }
+            } else {
+                printf("Botzone auto: %s left as the game has it (%s)\n", f->suffix, problem);
+            }
+            fflush(stdout);
+            free(patched);
+            free(original);
+        }
+        const int ok = f->ok && strlen(f->host) < size;
+        if (ok) snprintf(host, size, "%s", f->host);
+        pthread_mutex_unlock(&owl_lock);
+        return ok;
+    }
+    return 0;
+}
+
+/* runtime_file.c open, test runs only: each multiplayer level the game opens files of, once
+ * ("Botzone auto: map levels.multi_player.mp_06"), so tools/botzone_sweep.ps1 learns which map a tile is. */
+void runtime_botzone_auto_level(const char *guest) {
+    if (!botzone_auto()) return;
+    static char seen[32][48];
+    static int seen_count;
+    const char *p = strstr(guest, "levels.multi_player.");
+    if (!p) return;
+    p += strlen("levels.multi_player.");
+    char name[48];
+    size_t n = 0;
+    while (n + 1 < sizeof(name) && (isalnum((unsigned char)p[n]) || p[n] == '_')) { name[n] = p[n]; ++n; }
+    name[n] = 0;
+    if (!n) return;
+    pthread_mutex_lock(&owl_lock);
+    int fresh = seen_count < 32;
+    for (int i = 0; i < seen_count && fresh; ++i) if (!strcmp(seen[i], name)) fresh = 0;
+    if (fresh) snprintf(seen[seen_count++], sizeof(seen[0]), "%s", name);
+    pthread_mutex_unlock(&owl_lock);
+    if (fresh) { printf("Botzone auto: map levels.multi_player.%s\n", name); fflush(stdout); }
+}
+
 int runtime_owl_menu_redirect(const char *guest, char *host, size_t size) {
     char lower[1024];
     const char *view = view_path(guest, lower, sizeof(lower));
     if (!view) return 0;
+    /* Test runs (GOW3_BOTZONE_AUTO): before the OWL tab, which never patches these pages. */
+    if (botzone_auto_redirect(view, host, size)) return 1;
     if (!owl_enabled()) return 0;
     if (!strncmp(view, "interface/menu/view/owl/", 24)) {
         pthread_mutex_lock(&owl_lock);

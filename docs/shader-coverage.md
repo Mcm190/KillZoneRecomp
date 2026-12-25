@@ -27,6 +27,19 @@ python -I scripts\shader_list_import.py <Out>\recorded.gz --out merged.list.gz -
 Check the counts, copy both files over `warmup\`, run the tests, and play chapter 2 from a copy with an empty cache
 (`user\ps4\cache` deleted) before keeping them.
 
+## Botzone runs (multiplayer maps, no input)
+
+`tools\botzone_sweep.ps1 -GameDir <test copy> -Tiles 1,2,3 -Minutes 4` starts Offline Botzone on one map per
+game start with nobody at the controller and no window focus. `GOW3_BOTZONE_AUTO=<tiles>` (comma list of map
+tile numbers in the Botzone map grid, 1 = top left; `GOW3_BOTZONE_BOTS` 1-11, default 11) makes the port serve
+five menu pages with a timer added (`src/runtime_owl_menu.c`, beside the OWL tab recipe; the game's files are
+not changed): the main menu opens Botzone after 20 s, the Botzone page turns on only that tile and starts
+(`Create()`, as the Start button), the spawn page readies the player. game.log: `Botzone auto: on ...`,
+`... served with its timer`, `Botzone auto: map levels.multi_player.mp_06`; with `GOW3_GUM_TRACE=1` (the script
+sets it) every menu page the game opens. The script writes `tiles.tsv` (tile -> map, new shader keys), each
+`game.log`, and `recorded.gz` at the end. Unset, nothing changes for players. Not yet run on screen: see
+`owl-tools/research/BOTZONE-REACH.md` for what is verified and what the first block must confirm.
+
 ## What the runs do not cover
 Combat effects and enemy-specific shaders (god mode keeps the player alive, but nobody fights), later
 sections of a chapter (only the start section is loaded), co-op and multiplayer, anything behind DLC.
