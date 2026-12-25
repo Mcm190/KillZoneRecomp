@@ -6,6 +6,8 @@ to build.
 
 ## OWL 1.4 (in progress)
 
+- Game: **shipped shader list +257 variants and +457 pipelines** (now 10,076 variants and 13,168 pipelines) from the developer's Botzone runs: Offline Botzone on each of the 10 base multiplayer maps, 4 minutes each, started with no input by the test-only `GOW3_BOTZONE_AUTO` switch (`tools/botzone_sweep.ps1`). 315 of the new pipelines use a shader that only multiplayer maps have; the other 142 use shaders the campaign shares (weapons, characters). Same list format, recipes only; `ship-locations.tsv` grew by the rows they need.
+
 - Game: **Softer shadow edges** (experimental, off by default; Graphics tab, in-game OWL page, `soft_shadows=1`, or 
   `GOW3_SOFT_SHADOWS=1`). The sun shadow resolve filters the cascade nearest you with a 5x5 PCF; this makes it 7x7 
   (sixteen depth-compare gathers instead of nine, same bilinear weights, 1/49), so edges soften instead of only 
