@@ -24,10 +24,9 @@ const char *runtime_file_user_dir(void) { return "owl-test-user"; }
 const char *runtime_file_save_dir(void) { return "owl-test-user"; } /* trophies (runtime_services.c) since 12e2c4a */
 int runtime_savedata_param(int32_t user, const char *dir, void *param) { (void)user; (void)dir; (void)param; return -1; }
 int runtime_savedata_icon(int32_t user, const char *dir, char *out, size_t size) { (void)user; (void)dir; (void)out; (void)size; return -1; }
-#ifdef _WIN32
+/* Both platforms: build.sh's Linux test compiles this file alone (darokk's Linux test fix). */
 static int32_t guest_errno;
 int32_t *runtime_errno(void) { return &guest_errno; }
-#endif
 
 int main(void) {
     unsigned char param[128]={0}, result[64]={0}; /* the game zeroes the pointers it does not want */
