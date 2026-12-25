@@ -63,9 +63,9 @@ int main() {
     CHECK(Count(text, "fps_limit=") == 1);
     CHECK(Count(text, "show_fps=") == 1);
     CHECK(Count(text, "engine_fps") == 0);
-    // Windows line endings throughout, as the launcher writes them.
+    // The platform's line endings throughout (Windows: CRLF, as the launcher writes them).
     for (size_t i = 0; i < text.size(); ++i) {
-        if (text[i] == '\n') CHECK(i > 0 && text[i - 1] == '\r');
+        if (text[i] == '\n') CHECK(i > 0 && (text[i - 1] == '\r') == (EOL[0] == '\r'));
     }
 
     // "Apply and restart" saves and the restarted game loads at once; the quick menu's
