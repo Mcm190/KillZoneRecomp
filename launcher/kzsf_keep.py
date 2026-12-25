@@ -40,8 +40,9 @@ UNPACK_FACTOR = 2.2          # an update needs its zip and the unpacked files (~
 SYSTEM32 = r'%SystemRoot%\System32'
 REPO = 'buser2/killzone-shadowfall-owl'
 # Published zips whose SHA-256 is known here, so a download is checked even when GitHub's API gives no digest.
-# 1.3.0: owl-tools/research/OWL-1.3-PUBLISH.md (the line that matches release/OWL-1.3.0/SHA256.txt); CHECK
-# against the published v1.3.0 asset before 1.4 ships.
+# 1.3.0: the zip Jan published on 2026-12-24 (confirmed by the coordinator 2026-12-25; the same line is in
+# owl-tools/research/OWL-1.3-PUBLISH.md and release/OWL-1.3.0/SHA256.txt). A download that does not match is
+# deleted before anything is unpacked; a release page whose own digest differs is never downloaded.
 KNOWN = {
     '1.3.0': {'name': 'KillzoneShadowFall-OWL-1.3.0-windows.zip', 'size': 180158642,
               'sha256': '3451fd41ab997c05d43f49b353b9f3af7d0b1ae6190bd661b9396f23cbdb809c'},
@@ -87,11 +88,17 @@ TEXTS = {
         'restored_failed': 'La vuelta a {version} no se completó y se puso de nuevo OWL {now}. Mira {log}.',
         'fetch_confirm': 'Se descargará UN archivo, solo después de tu clic:\n\nArchivo: {name}\nTamaño: {size}\n'
                          'De: {url}\n\n{check}\n\nDespués se guarda como copia y puedes volver a {version}.',
-        'check_sha': 'OWL comprueba que sea exactamente ese archivo (SHA-256 {sha}…). Si no coincide, no se usa.',
+        'check_sha': 'OWL comprueba que sea exactamente el archivo publicado (huella SHA-256 {sha}…). Si la '
+                     'descarga no coincide, OWL la borra y no cambia nada: tu juego, tus partidas y tus ajustes '
+                     'quedan como estaban.',
         'check_size': 'Esta versión no publica su SHA-256: OWL solo puede comprobar el tamaño.',
+        'check_unknown': 'El archivo de {version} en la página de GitHub no es el que este launcher conoce (otra '
+                         'huella SHA-256), así que OWL no lo descargará. No se cambió nada.',
         'fetch_go': 'Descargar', 'fetching': 'Descargando OWL {version}: {pct} %', 'checking': 'Comprobando…',
         'unpacking': 'Preparando la copia…',
-        'fetch_bad': 'El archivo descargado no es el publicado (SHA-256 distinto). No se usó.',
+        'fetch_bad': 'El archivo descargado no coincide con OWL {version} publicado (otra huella SHA-256), así que '
+                     'OWL lo borró sin abrirlo. No se cambió nada: tu juego, tus partidas y tus ajustes quedan como '
+                     'estaban. Prueba otra vez más tarde (una descarga cortada da este aviso).',
         'fetch_none': 'No hay una versión anterior de OWL publicada con un zip para Windows.',
         'fetch_failed': 'La descarga falló: {error}',
         'updated': 'Actualizado a OWL {now}. Si algo va mal, puedes volver a {version}: Avanzado > Versión '
@@ -129,11 +136,17 @@ TEXTS = {
         'restored_failed': 'Going back to {version} did not finish, so OWL {now} was put back. See {log}.',
         'fetch_confirm': 'ONE file is downloaded, only after your click:\n\nFile: {name}\nSize: {size}\nFrom: {url}\n\n'
                          '{check}\n\nThen it is kept as a copy and you can go back to {version}.',
-        'check_sha': 'OWL checks that it is exactly that file (SHA-256 {sha}…). If it does not match, it is not used.',
+        'check_sha': 'OWL checks that it is exactly the published file (SHA-256 fingerprint {sha}…). If the download '
+                     'does not match, OWL deletes it and changes nothing: your game, saves and settings stay as '
+                     'they were.',
         'check_size': 'This version does not publish its SHA-256: OWL can only check the size.',
+        'check_unknown': 'The {version} file on the GitHub page is not the one this launcher knows (a different '
+                         'SHA-256 fingerprint), so OWL will not download it. Nothing was changed.',
         'fetch_go': 'Download', 'fetching': 'Downloading OWL {version}: {pct}%', 'checking': 'Checking…',
         'unpacking': 'Preparing the copy…',
-        'fetch_bad': 'The downloaded file is not the published one (different SHA-256). It was not used.',
+        'fetch_bad': 'The downloaded file does not match the published OWL {version} (a different SHA-256 '
+                     'fingerprint), so OWL deleted it without opening it. Nothing was changed: your game, saves and '
+                     'settings stay as they were. Try again later (a cut-off download gives this message too).',
         'fetch_none': 'There is no earlier OWL release with a Windows zip.',
         'fetch_failed': 'The download failed: {error}',
         'updated': 'Updated to OWL {now}. If something is wrong, you can go back to {version}: Advanced > Previous '
@@ -435,8 +448,12 @@ def previous_release(releases, current):
 
 
 def fetch_text(core, release):
-    check = tr(core, 'check_sha', sha=release['sha256'][:16]) if release['sha256'] and \
-        release['sha256'] != 'mismatch' else tr(core, 'check_size')
+    if release['sha256'] == 'mismatch':
+        check = tr(core, 'check_unknown', version=release['version'])
+    elif release['sha256']:
+        check = tr(core, 'check_sha', sha=release['sha256'][:16])
+    else:
+        check = tr(core, 'check_size')
     return tr(core, 'fetch_confirm', name=release['name'], size=core.human_size(release['size']),
               url=release['url'], check=check, version=release['version'])
 
@@ -459,7 +476,7 @@ def fetch(core, release, download, extract, progress=None, cancelled=lambda: Fal
     """Downloads the release zip, checks it, unpacks it as a kept copy. Returns the kept entry.
     download(release, folder, progress) / extract(zip, folder, launcher_exe) are kzsf_update's (tests pass fakes)."""
     if release.get('sha256') == 'mismatch':
-        raise FetchError('fetch_bad')
+        raise FetchError('check_unknown', version=release['version'])
     say = progress or (lambda *a: None)
     work = root(core) / 'download'
     shutil.rmtree(work, ignore_errors=True)
@@ -477,7 +494,7 @@ def fetch(core, release, download, extract, progress=None, cancelled=lambda: Fal
             raise FetchError('fetch_failed', error=error) from error
         say('checking', 0, 0)
         if release.get('sha256') and sha256(archive) != release['sha256']:
-            raise FetchError('fetch_bad')
+            raise FetchError('fetch_bad', version=release['version'])
         say('unpacking', 0, 0)
         source = extract(archive, work / 'unpacked', core.LAUNCHER_EXE if hasattr(core, 'LAUNCHER_EXE')
                          else 'Killzone Shadow Fall OWL.exe')

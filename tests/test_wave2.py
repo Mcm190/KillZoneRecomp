@@ -659,8 +659,23 @@ class KeepTests(KeepBase):
             self.assertEqual(bad.exception.key, 'fetch_bad')
             self.assertFalse(kzsf_keep.folder(core, '1.2.9').exists())
             self.assertFalse((kzsf_keep.root(core) / 'download').exists())
-            with self.assertRaises(kzsf_keep.FetchError):
+            text = kzsf_keep.tr(core, bad.exception.key, **bad.exception.values)
+            self.assertIn('1.2.9', text)
+            self.assertIn('deleted', text)
+            self.assertIn('Nothing was changed', text)
+            with self.assertRaises(kzsf_keep.FetchError) as unknown:
                 kzsf_keep.fetch(core, {**good, 'sha256': 'mismatch'}, download, extract)
+            self.assertEqual(unknown.exception.key, 'check_unknown')
+            good = {**good, 'url': 'https://github.com/x/y/releases/download/v1.3.0/a.zip'}
+            confirm = kzsf_keep.fetch_text(core, {**good, 'sha256': 'mismatch'})
+            self.assertIn('will not download', confirm)
+            self.assertNotIn('only check the size', confirm)
+            self.assertIn('deletes it and changes nothing', kzsf_keep.fetch_text(core, good))
+
+    def test_the_published_1_3_0_zip_is_pinned(self):
+        # The zip Jan published on 2026-12-24 (coordinator, 2026-12-25).
+        self.assertEqual(kzsf_keep.KNOWN['1.3.0']['sha256'],
+                         '3451fd41ab997c05d43f49b353b9f3af7d0b1ae6190bd661b9396f23cbdb809c')
 
     def test_item_and_note(self):
         with mock.patch.object(core, 'OWL_VERSION', '1.4.0'):
