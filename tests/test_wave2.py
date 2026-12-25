@@ -292,6 +292,21 @@ class QuickRunnerTests(Base):
         self.assertEqual(r.run()['failure'], 'old_build')
         self.assertLess(driver.now, 60 + kt.START_TIMEOUT + 5)
 
+    def test_the_sandbox_starts_with_the_tested_quality(self):
+        from graphics_options import write_keys
+        write_keys(core.SETTINGS_FILE, {'upscale_quality': 'native'})  # the player's, also in settings.ini
+        settings = core.load_launcher()
+        setup = {'settings': {'res_method': 'dlss', 'upscale_quality': 'full'}, 'graphics': {'render_resolution': '4K'}}
+        user = kzsf_bench.prepare(core, settings, core.load_graphics(), setup)
+        try:
+            with mock.patch.object(core, 'SETTINGS_FILE', user / 'settings.ini'), \
+                    mock.patch.object(core, 'LAUNCHER_FILE', user / 'launcher.json'):
+                self.assertEqual(core.load_launcher()['upscale_quality'], 'full')
+                self.assertEqual(core.load_graphics()['render_resolution'], '4K')
+        finally:
+            kzsf_bench.clean(core)
+        self.assertEqual(read_ini(core.SETTINGS_FILE).get('upscale_quality'), 'native')  # the player's file: kept
+
     def test_driver_starts_botzone_without_presses(self):
         driver = kt.BotzoneDriver(core)
         user = kzsf_bench.sandbox(core)
