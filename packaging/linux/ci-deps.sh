@@ -31,8 +31,8 @@ $sudo cmake --install "$work/vulkan-headers/build" >/dev/null
 VMA=${VMA:-v3.1.0}
 $sudo curl -fsSL -o /usr/local/include/vk_mem_alloc.h \
     "https://raw.githubusercontent.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator/$VMA/include/vk_mem_alloc.h"
-# SDL3: not packaged in 24.04.
-SDL=${SDL:-3.4.16}
+# SDL3: not packaged in 24.04. 3.4.22 as on Windows (MSYS2): src/pad_family.h needs SDL_GAMEPAD_TYPE_STEAM.
+SDL=${SDL:-3.4.22}
 curl -fsSL "https://github.com/libsdl-org/SDL/releases/download/release-$SDL/SDL3-$SDL.tar.gz" | tar xz -C "$work"
 cmake -S "$work/SDL3-$SDL" -B "$work/sdl" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr/local \
     -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF >/dev/null
