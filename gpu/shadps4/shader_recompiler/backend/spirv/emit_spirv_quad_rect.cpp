@@ -59,49 +59,10 @@ struct QuadRectListEmitter : public Sirit::Module {
         const Id input_vec4{TypePointer(spv::StorageClass::Input, vec4_id)};
         const Id output_vec4{TypePointer(spv::StorageClass::Output, vec4_id)};
 
-        // Emit interpolation block of the 4th vertex in rect.
-        // Load positions
-        std::array<Id, 3> pos;
-        for (int i = 0; i < 3; i++) {
-            pos[i] = OpLoad(vec4_id, OpAccessChain(input_vec4, gl_in, Int(i), int_zero));
-        }
-
-        std::array<Id, 3> point_coord_equal;
-        for (int i = 0; i < 3; i++) {
-            // point_coord_equal[i] = equal(gl_in[i].gl_Position.xy, gl_in[(i + 1) %
-            // 3].gl_Position.xy);
-            const Id pos_l_xy{OpVectorShuffle(vec2_id, pos[i], pos[i], 0, 1)};
-            const Id pos_r_xy{OpVectorShuffle(vec2_id, pos[(i + 1) % 3], pos[(i + 1) % 3], 0, 1)};
-            point_coord_equal[i] = OpFOrdEqual(bvec2_id, pos_l_xy, pos_r_xy);
-        }
-
-        std::array<Id, 3> bary_coord;
-        std::array<Id, 3> is_edge_vertex;
-        for (int i = 0; i < 3; i++) {
-            // bool xy_equal = point_coord_equal[i].x && point_coord_equal[(i + 2) % 3].y;
-            const Id xy_equal{
-                OpLogicalAnd(bool_id, OpCompositeExtract(bool_id, point_coord_equal[i], 0),
-                             OpCompositeExtract(bool_id, point_coord_equal[(i + 2) % 3], 1))};
-            // bool yx_equal = point_coord_equal[i].y && point_coord_equal[(i + 2) % 3].x;
-            const Id yx_equal{
-                OpLogicalAnd(bool_id, OpCompositeExtract(bool_id, point_coord_equal[i], 1),
-                             OpCompositeExtract(bool_id, point_coord_equal[(i + 2) % 3], 0))};
-            // bary_coord[i] = (xy_equal || yx_equal) ? -1.f : 1.f;
-            is_edge_vertex[i] = OpLogicalOr(bool_id, xy_equal, yx_equal);
-            bary_coord[i] = OpSelect(float_id, is_edge_vertex[i], float_min_one, float_one);
-        }
-
-        const auto interpolate = [&](Id v0, Id v1, Id v2) {
-            // return v0 * bary_coord.x + v1 * bary_coord.y + v2 * bary_coord.z;
-            const Id p0{OpVectorTimesScalar(vec4_id, v0, bary_coord[0])};
-            const Id p1{OpVectorTimesScalar(vec4_id, v1, bary_coord[1])};
-            const Id p2{OpVectorTimesScalar(vec4_id, v2, bary_coord[2])};
-            return OpFAdd(vec4_id, p0, OpFAdd(vec4_id, p1, p2));
-        };
-
-        // int vertex_index_id = is_edge_vertex[1] ? 1 : (is_edge_vertex[2] ? 2 : 0);
-        Id vertex_index{OpSelect(int_id, is_edge_vertex[2], Int(2), Int(0))};
-        vertex_index = OpSelect(int_id, is_edge_vertex[1], Int(1), vertex_index);
+        const RectCorner corner{EmitRectCorner()};
+        const auto& pos = corner.pos;
+        const auto interpolate = [&](Id v0, Id v1, Id v2) { return Interpolate(corner, v0, v1, v2); };
+        const Id vertex_index{corner.vertex_index};
 
         // int index = (vertex_index_id + gl_InvocationID) % 3;
         const Id invocation_id{OpLoad(int_id, gl_invocation_id)};
@@ -130,6 +91,104 @@ struct QuadRectListEmitter : public Sirit::Module {
 
         OpReturn();
         OpFunctionEnd();
+    }
+
+    /// gow3 (issue #14, Intel compatibility): the same rectangle as EmitRectListTCS, drawn by a
+    /// geometry shader as a strip of four corners (the three given, then the 4th) instead of a
+    /// tessellated quad. The corner order is the TCS's control-point order, which the TES maps to
+    /// the quad's grid (0,0), (1,0), (0,1), (1,1): as a strip it covers the same rectangle.
+    void EmitRectListGS() {
+        DefineEntry(spv::ExecutionModel::Geometry);
+
+        const Id input_vec4{TypePointer(spv::StorageClass::Input, vec4_id)};
+        const Id output_vec4{TypePointer(spv::StorageClass::Output, vec4_id)};
+
+        const RectCorner corner{EmitRectCorner()};
+        const auto& pos = corner.pos;
+        const Id position_out{OpAccessChain(output_vec4, gl_per_vertex, Int(0))};
+        for (int vertex = 0; vertex < 4; ++vertex) {
+            if (vertex < 3) {
+                // index = (vertex_index + vertex) % 3, as the TCS's invocations 0-2.
+                const Id index{
+                    OpSMod(int_id, OpIAdd(int_id, corner.vertex_index, Int(vertex)), Int(3))};
+                OpStore(position_out,
+                        OpLoad(vec4_id, OpAccessChain(input_vec4, gl_in, index, Int(0))));
+                for (size_t i = 0; i < inputs.size(); i++) {
+                    OpStore(outputs[i],
+                            OpLoad(vec4_id, OpAccessChain(input_vec4, inputs[i], index)));
+                }
+            } else {
+                OpStore(position_out, Interpolate(corner, pos[0], pos[1], pos[2]));
+                for (size_t i = 0; i < inputs.size(); i++) {
+                    const Id v0{OpLoad(vec4_id, OpAccessChain(input_vec4, inputs[i], Int(0)))};
+                    const Id v1{OpLoad(vec4_id, OpAccessChain(input_vec4, inputs[i], Int(1)))};
+                    const Id v2{OpLoad(vec4_id, OpAccessChain(input_vec4, inputs[i], Int(2)))};
+                    OpStore(outputs[i], Interpolate(corner, v0, v1, v2));
+                }
+            }
+            OpEmitVertex();
+        }
+        OpEndPrimitive();
+
+        OpReturn();
+        OpFunctionEnd();
+    }
+
+    struct RectCorner {
+        std::array<Id, 3> pos;
+        std::array<Id, 3> bary_coord;
+        Id vertex_index;
+    };
+
+    /// The three given corners, which of them lies between the other two (vertex_index), and
+    /// the weights that give the 4th corner: pos3 = sum(bary_coord[i] * v[i]).
+    RectCorner EmitRectCorner() {
+        const Id input_vec4{TypePointer(spv::StorageClass::Input, vec4_id)};
+        RectCorner corner{};
+        // Emit interpolation block of the 4th vertex in rect.
+        // Load positions
+        auto& pos = corner.pos;
+        for (int i = 0; i < 3; i++) {
+            pos[i] = OpLoad(vec4_id, OpAccessChain(input_vec4, gl_in, Int(i), int_zero));
+        }
+
+        std::array<Id, 3> point_coord_equal;
+        for (int i = 0; i < 3; i++) {
+            // point_coord_equal[i] = equal(gl_in[i].gl_Position.xy, gl_in[(i + 1) %
+            // 3].gl_Position.xy);
+            const Id pos_l_xy{OpVectorShuffle(vec2_id, pos[i], pos[i], 0, 1)};
+            const Id pos_r_xy{OpVectorShuffle(vec2_id, pos[(i + 1) % 3], pos[(i + 1) % 3], 0, 1)};
+            point_coord_equal[i] = OpFOrdEqual(bvec2_id, pos_l_xy, pos_r_xy);
+        }
+
+        auto& bary_coord = corner.bary_coord;
+        std::array<Id, 3> is_edge_vertex;
+        for (int i = 0; i < 3; i++) {
+            // bool xy_equal = point_coord_equal[i].x && point_coord_equal[(i + 2) % 3].y;
+            const Id xy_equal{
+                OpLogicalAnd(bool_id, OpCompositeExtract(bool_id, point_coord_equal[i], 0),
+                             OpCompositeExtract(bool_id, point_coord_equal[(i + 2) % 3], 1))};
+            // bool yx_equal = point_coord_equal[i].y && point_coord_equal[(i + 2) % 3].x;
+            const Id yx_equal{
+                OpLogicalAnd(bool_id, OpCompositeExtract(bool_id, point_coord_equal[i], 1),
+                             OpCompositeExtract(bool_id, point_coord_equal[(i + 2) % 3], 0))};
+            // bary_coord[i] = (xy_equal || yx_equal) ? -1.f : 1.f;
+            is_edge_vertex[i] = OpLogicalOr(bool_id, xy_equal, yx_equal);
+            bary_coord[i] = OpSelect(float_id, is_edge_vertex[i], float_min_one, float_one);
+        }
+
+        // int vertex_index_id = is_edge_vertex[1] ? 1 : (is_edge_vertex[2] ? 2 : 0);
+        Id vertex_index{OpSelect(int_id, is_edge_vertex[2], Int(2), Int(0))};
+        corner.vertex_index = OpSelect(int_id, is_edge_vertex[1], Int(1), vertex_index);
+        return corner;
+    }
+
+    Id Interpolate(const RectCorner& corner, Id v0, Id v1, Id v2) {
+        // return v0 * bary_coord.x + v1 * bary_coord.y + v2 * bary_coord.z;
+        const Id p0{OpVectorTimesScalar(vec4_id, v0, corner.bary_coord[0])};
+        const Id p1{OpVectorTimesScalar(vec4_id, v1, corner.bary_coord[1])};
+        const Id p2{OpVectorTimesScalar(vec4_id, v2, corner.bary_coord[2])};
+        return OpFAdd(vec4_id, p0, OpFAdd(vec4_id, p1, p2));
     }
 
     /// Emits a passthrough quad tessellation control shader that outputs 4 control points.
@@ -219,10 +278,16 @@ private:
 
     void DefineEntry(spv::ExecutionModel model) {
         AddCapability(spv::Capability::Shader);
-        AddCapability(spv::Capability::Tessellation);
+        AddCapability(model == spv::ExecutionModel::Geometry ? spv::Capability::Geometry
+                                                             : spv::Capability::Tessellation);
         const Id void_function{TypeFunction(void_id)};
         main = OpFunction(void_id, spv::FunctionControlMask::MaskNone, void_function);
         if (model == spv::ExecutionModel::TessellationControl) {
+            AddExecutionMode(main, spv::ExecutionMode::OutputVertices, 4U);
+        } else if (model == spv::ExecutionModel::Geometry) {
+            AddExecutionMode(main, spv::ExecutionMode::Triangles);
+            AddExecutionMode(main, spv::ExecutionMode::Invocations, 1U);
+            AddExecutionMode(main, spv::ExecutionMode::OutputTriangleStrip);
             AddExecutionMode(main, spv::ExecutionMode::OutputVertices, 4U);
         } else {
             AddExecutionMode(main, spv::ExecutionMode::Quads);
@@ -269,13 +334,15 @@ private:
         if (model == spv::ExecutionModel::TessellationEvaluation) {
             gl_tess_coord = AddInput(vec3_id);
             Decorate(gl_tess_coord, spv::Decoration::BuiltIn, spv::BuiltIn::TessCoord);
-        } else {
+        } else if (model == spv::ExecutionModel::TessellationControl) {
             gl_invocation_id = AddInput(int_id);
             Decorate(gl_invocation_id, spv::Decoration::BuiltIn, spv::BuiltIn::InvocationId);
         }
-        const Id gl_per_vertex_array{TypeArray(gl_per_vertex_type, Constant(uint_id, 32U))};
+        // A geometry shader's inputs are sized by its input primitive (three for triangles).
+        const u32 num_in = model == spv::ExecutionModel::Geometry ? 3U : 32U;
+        const Id gl_per_vertex_array{TypeArray(gl_per_vertex_type, Constant(uint_id, num_in))};
         gl_in = AddInput(gl_per_vertex_array);
-        const Id float_arr{TypeArray(vec4_id, Int(32))};
+        const Id float_arr{TypeArray(vec4_id, Int(s32(num_in)))};
         inputs.reserve(fs_info.num_inputs);
         for (int i = 0; i < fs_info.num_inputs; i++) {
             const auto& input = fs_info.inputs[i];
@@ -330,6 +397,9 @@ std::vector<u32> EmitAuxilaryTessShader(AuxShaderType type, const HwFragmentRunt
         break;
     case AuxShaderType::PassthroughTES:
         ctx.EmitPassthroughTES();
+        break;
+    case AuxShaderType::RectListGS:
+        ctx.EmitRectListGS();
         break;
     }
     return ctx.Assemble();

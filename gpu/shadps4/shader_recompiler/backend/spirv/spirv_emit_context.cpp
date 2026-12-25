@@ -4,6 +4,7 @@
 #include "common/assert.h"
 #include "common/div_ceil.h"
 #include "shader_recompiler/backend/spirv/spirv_emit_context.h"
+#include "shader_recompiler/device_fallbacks.h"
 #include "shader_recompiler/frontend/fetch_shader.h"
 #include "shader_recompiler/ir/attribute.h"
 #include "shader_recompiler/ir/microinstruction.h"
@@ -341,14 +342,21 @@ void EmitContext::DefineInputs() {
         for (const auto& attrib : fetch_shader->attributes) {
             ASSERT(attrib.semantic < IR::NumParams);
             const auto sharp = attrib.GetSharp(info);
-            const Id type{GetAttributeType(*this, sharp.GetNumberFmt())[4]};
+            // gow3 (issue #14): a B10G11R11 attribute bound as R32_UINT is read as integers
+            // and unpacked by the fetch (translate.cpp EmitFetch).
+            const auto num_format =
+                IsB10G11R11VertexFallback(ActiveDeviceFallbacks(), sharp.GetDataFmt(),
+                                          sharp.GetNumberFmt())
+                    ? AmdGpu::NumberFormat::Uint
+                    : sharp.GetNumberFmt();
+            const Id type{GetAttributeType(*this, num_format)[4]};
             Id id{DefineInput(type, attrib.semantic)};
             if (attrib.GetStepRate() != Gcn::VertexAttribute::InstanceIdType::None) {
                 Name(id, fmt::format("vs_instance_attr{}", attrib.semantic));
             } else {
                 Name(id, fmt::format("vs_in_attr{}", attrib.semantic));
             }
-            input_params[attrib.semantic] = GetAttributeInfo(sharp.GetNumberFmt(), id, 4, false);
+            input_params[attrib.semantic] = GetAttributeInfo(num_format, id, 4, false);
         }
         break;
     }

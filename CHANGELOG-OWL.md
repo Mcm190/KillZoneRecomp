@@ -6,6 +6,20 @@ to build.
 
 ## OWL 1.4 (in progress)
 
+- Game: **Intel compatibility** for Intel Arc and Core Ultra graphics (GitHub issue #14: black picture on a
+  Core Ultra iGPU). Four switches go around driver paths that may draw nothing on Intel: vertex input without
+  dynamic state (`VK_EXT_vertex_input_dynamic_state` not used), rectangles drawn by a geometry shader instead of
+  tessellation, R8 / R8G8 sRGB textures and targets the GPU cannot use as sRGB decoded and encoded in the
+  shader, and B10G11R11 float vertex attributes read as one 32-bit word and unpacked in the vertex shader (only
+  when the GPU cannot fetch them). Launcher Graphics > Compatibility > *Intel compatibility*: Automatic (default,
+  on for Intel graphics only), Always, Never; `GOW3_INTEL_COMPAT=auto|on|off`. Each switch alone:
+  `GOW3_INTEL_VERTEX_STATIC`, `GOW3_INTEL_RECTLIST_GS`, `GOW3_INTEL_SRGB_DECODE`, `GOW3_INTEL_VERTEX_B10G11R11`
+  (1 or 0, over the mode). On GeForce and Radeon nothing changes with Automatic (same pipeline and shader cache
+  versions). On Intel the first start rebuilds the shader cache. game.log shows `Intel compatibility:` lines.
+  Not tested on Intel hardware yet; the shaders pass `spirv-val` (tests/check_intel_spirv.sh).
+- Launcher: **a settings line near the top of game.log** (`Settings: upscaler ..., frame generation ..., SMAA ...,
+  HDR ..., Intel compatibility ...`), under the `OWL` version line, so a report shows what the start asked for.
+
 - Game: **AMD Anti-Lag 2** (`VK_AMD_anti_lag`, Radeon RX 5000 or newer; Windows: Adrenalin 24.9.1 or later).
   The game reads input later, closer to when the frame is shown, as NVIDIA Reflex does on GeForce. Off by
   default; launcher Graphics, the Insert menu and the OWL tab (Latency) switch it live; `anti_lag=1` in

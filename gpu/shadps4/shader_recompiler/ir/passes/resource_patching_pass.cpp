@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include <limits>
+#include "shader_recompiler/device_fallbacks.h"
 #include "shader_recompiler/info.h"
 #include "shader_recompiler/ir/basic_block.h"
 #include "shader_recompiler/ir/breadth_first_search.h"
@@ -840,6 +841,17 @@ void PatchImageSampleArgs(IR::Inst& inst, Info& info, const ImageResource& image
     if (sampler.force_degamma && image.GetNumberFmt() != AmdGpu::NumberFormat::Srgb) {
         converted = ApplyForceDegamma(ir, texel);
     }
+    // gow3 (issue #14, Intel compatibility): an R8 / R8G8 sRGB image this GPU holds as UNORM
+    // returns sRGB values: decode them as the sampler would have (gathers and depth reads keep
+    // the raw values).
+    if (!inst_info.is_depth && !inst_info.is_gather && !is_msaa) {
+        const auto& fallbacks = ActiveDeviceFallbacks();
+        converted = ApplySrgbFallbackDecode(
+            ir, converted,
+            IR::SrgbFallbackChannels(image.GetDataFmt(), image.GetNumberFmt(), fallbacks.srgb_r8,
+                                 fallbacks.srgb_r8g8),
+            image.DstSelect());
+    }
     inst.ReplaceUsesWith(converted);
 }
 
@@ -918,8 +930,16 @@ void PatchImageArgs(IR::Inst& inst, Info& info) {
             // Storage image requires shader swizzle.
             texel = ApplySwizzle(ir, texel, image.DstSelect());
         }
-        const auto converted =
-            ApplyReadNumberConversionVec4(ir, texel, image.GetNumberConversion());
+        auto converted = ApplyReadNumberConversionVec4(ir, texel, image.GetNumberConversion());
+        if (!is_storage) {
+            // gow3 (issue #14): texel loads of an sRGB image held as UNORM, as in the sample path.
+            const auto& fallbacks = ActiveDeviceFallbacks();
+            converted = ApplySrgbFallbackDecode(
+                ir, converted,
+                IR::SrgbFallbackChannels(image.GetDataFmt(), image.GetNumberFmt(),
+                                         fallbacks.srgb_r8, fallbacks.srgb_r8g8),
+                image.DstSelect());
+        }
         inst.ReplaceUsesWith(converted);
     } else {
         inst.SetArg(1, coords);

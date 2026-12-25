@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Copyright 2024 shadPS4 Emulator Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include "shader_recompiler/device_fallbacks.h"
 #include "shader_recompiler/frontend/translate/translate.h"
 #include "shader_recompiler/ir/position.h"
 #include "shader_recompiler/ir/reinterpret.h"
@@ -103,11 +104,21 @@ void Translator::ExportRenderTarget(const GcnInst& inst) {
                                     color_buffer.data_format == AmdGpu::DataFormat::Format8_8 ||
                                     color_buffer.data_format == AmdGpu::DataFormat::Format8_8_8_8);
 
+    // gow3 (issue #14, Intel compatibility): an R8 / R8G8 sRGB target this GPU holds as UNORM
+    // stores what it is given: encode to sRGB here, as the target would (blending then works on
+    // the encoded values, a small difference from the hardware).
+    const auto& fallbacks = ActiveDeviceFallbacks();
+    const u32 srgb_channels = IR::SrgbFallbackChannels(
+        color_buffer.data_format, color_buffer.num_format, fallbacks.srgb_r8, fallbacks.srgb_r8g8);
+
     // Swizzle components and export
     for (u32 i = 0; i < 4; ++i) {
-        const auto swizzled_comp = components[color_buffer.swizzle.Map(i)];
+        auto swizzled_comp = components[color_buffer.swizzle.Map(i)];
         if (swizzled_comp.IsEmpty()) {
             continue;
+        }
+        if (i < srgb_channels) {
+            swizzled_comp = IR::ApplyLinearToGamma(ir, swizzled_comp);
         }
         auto converted = ApplyWriteNumberConversion(ir, swizzled_comp, color_buffer.num_conversion);
         if (needs_unorm_fixup) {

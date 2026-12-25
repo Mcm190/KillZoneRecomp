@@ -28,7 +28,8 @@ DERIVED_INI = {'upscaler', 'frame_gen', 'frame_gen_multiplier', 'output_res', 'l
 INI_IMPLICIT = {'key_map': '', 'pad_map': '', 'light_strip': 'game', 'light_strip_color': '200,30,20',
                 'adaptive_triggers': '0', 'adaptive_trigger_style': 'even', 'player_lights': 'player'}
 # Keys launcher.json only has once the player touched them.
-LAUNCHER_IMPLICIT = {'frame_gen': 'off', 'frame_gen_multiplier': '2', 'ultrawide': 'off', 'dlc_dirs': [], 'overlays_off': False}
+LAUNCHER_IMPLICIT = {'frame_gen': 'off', 'frame_gen_multiplier': '2', 'ultrawide': 'off', 'dlc_dirs': [], 'overlays_off': False,
+                     'intel_compat': 'auto'}
 
 
 TEXTS = {

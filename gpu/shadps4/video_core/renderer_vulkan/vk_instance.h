@@ -6,6 +6,7 @@
 #include <span>
 #include <unordered_map>
 
+#include "video_core/renderer_vulkan/vk_intel_compat.h"
 #include "video_core/renderer_vulkan/vk_platform.h"
 
 #define TRACY_VK_USE_SYMBOL_TABLE
@@ -200,6 +201,23 @@ public:
     /// Returns true when VK_EXT_vertex_input_dynamic_state is supported.
     bool IsVertexInputDynamicState() const {
         return vertex_input_dynamic_state;
+    }
+
+    /// gow3 (issue #14): the Intel compatibility switches of this run (vk_intel_compat.h).
+    const IntelCompat::Flags& GetIntelCompat() const {
+        return intel_compat;
+    }
+
+    /// gow3 (issue #14): screen-aligned rectangles go through a geometry shader (needs the
+    /// geometryShader feature) instead of the tessellation shaders.
+    bool IsRectListGeometryShader() const {
+        return intel_compat.rectlist_gs && features.geometryShader;
+    }
+
+    /// gow3 (issue #14): B10G11R11 vertex attributes are read as R32_UINT and unpacked in the
+    /// vertex shader (the driver cannot fetch them).
+    bool IsVertexB10G11R11Fallback() const {
+        return vertex_b10g11r11_fallback;
     }
 
     /// Returns true when VK_KHR_fragment_shader_barycentric is supported.
@@ -607,6 +625,9 @@ private:
     bool dynamic_state_3{};
     bool depth_range_unrestricted{};
     bool vertex_input_dynamic_state{};
+    IntelCompat::Mode intel_mode{};    // gow3 (issue #14)
+    IntelCompat::Flags intel_compat{}; // gow3 (issue #14)
+    bool vertex_b10g11r11_fallback{};  // gow3 (issue #14)
     bool list_restart{};
     bool provoking_vertex{};
     bool transform_feedback{}; // gow3 (stream-out)

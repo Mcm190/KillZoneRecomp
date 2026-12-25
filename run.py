@@ -137,6 +137,8 @@ def main():
     env = os.environ
     if env.get('KZSF_OWL_VERSION'):
         print(f"OWL {env['KZSF_OWL_VERSION']}", flush=True)   # first line of game.log: which release this is
+    if env.get('KZSF_SETTINGS_LINE'):
+        print(env['KZSF_SETTINGS_LINE'], flush=True)   # upscaler, frame generation, AA, HDR (kzsf_launcher)
     data = Path(env.get('GOW3_DATA_DIR', PORT))
     out = data / 'out'
     out.mkdir(parents=True, exist_ok=True)

@@ -18,6 +18,7 @@
 #include <psapi.h>
 #endif
 #include "shader_recompiler/recompiler_toggles.h"
+#include "shader_recompiler/device_fallbacks.h"
 #include "common/serdes.h"
 #include "common/scope_exit.h"
 #include "video_core/renderer_vulkan/vk_pipeline_serialization.h"
@@ -30,6 +31,7 @@
 #include "video_core/renderer_vulkan/gow3_motion_preload.h"
 #include "video_core/renderer_vulkan/vk_amd_paths.h"
 #include "video_core/renderer_vulkan/vk_instance.h"
+#include "video_core/renderer_vulkan/vk_intel_compat.h"
 #include "video_core/renderer_vulkan/vk_lighting_test.h"
 #include "video_core/renderer_vulkan/vk_pipeline_cache.h"
 #include "video_core/renderer_vulkan/vk_shader_util.h"
@@ -66,7 +68,16 @@ u32 CurrentShaderBinaryVersion() {
                Serialization::ShaderBinaryVersion,
                LightingTest::ShaderBinarySalt(LightingTest::Current().dref,
                                               AmdPathsOff::Current().shaderext)) +
-           64u * Shader::Toggles::ShaderBinarySalt();
+           64u * Shader::Toggles::ShaderBinarySalt() +
+           4096u * Shader::ShaderBinarySalt(Shader::ActiveDeviceFallbacks());
+}
+
+// gow3 (issue #14): the Intel switches that change what a pipeline record holds (its vertex
+// layout, its rectangle helper shaders) get their own record version: records made without them
+// are not replayed with them (and the other way round). Zero on other GPUs: the version stays.
+u32 CurrentPipelineKeyVersion() {
+    return Serialization::PipelineKeyVersion +
+           1000u * IntelCompat::PipelineKeySalt(IntelCompat::Active());
 }
 } // namespace
 
@@ -610,7 +621,7 @@ void RegisterPipelineData(const ComputePipelineKey& key,
     Serialization::Archive ar{};
     Serialization::Writer pldata{ar};
 
-    pldata.Write(Serialization::PipelineKeyVersion);
+    pldata.Write(CurrentPipelineKeyVersion());
     pldata.Write(u32{1}); // compute
 
     key.Serialize(ar);
@@ -629,7 +640,7 @@ void RegisterPipelineData(const GraphicsPipelineKey& key, u64 hash,
     Serialization::Archive ar{};
     Serialization::Writer pldata{ar};
 
-    pldata.Write(Serialization::PipelineKeyVersion);
+    pldata.Write(CurrentPipelineKeyVersion());
     pldata.Write(u32{0}); // graphics
 
     key.Serialize(ar);
@@ -1119,7 +1130,7 @@ void PipelineCache::WarmUp(const std::function<void(u32, u32, const char*)>& pro
 
                 u32 version{};
                 pldata.Read(version);
-                if (version == Serialization::PipelineKeyVersion) {
+                if (version == CurrentPipelineKeyVersion()) {
                     u32 is_compute{};
                     pldata.Read(is_compute);
                     result = is_compute ? LoadComputePipeline(ar) : LoadGraphicsPipeline(ar);
@@ -1326,7 +1337,7 @@ void PipelineCache::ReadWarmEntry(BackgroundWarmup& warm, std::vector<u8>&& data
     Serialization::Reader pldata{ar};
     u32 version{};
     pldata.Read(version);
-    if (version != Serialization::PipelineKeyVersion) {
+    if (version != CurrentPipelineKeyVersion()) {
         return skip();
     }
     u32 is_compute{};

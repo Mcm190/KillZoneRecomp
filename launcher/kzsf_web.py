@@ -75,6 +75,11 @@ WEB_TEXTS = {
         'vram_line_chosen': '{name}: presupuesto elegido de {gb} GB (nivel {tier}).',
         'vram_line_shared': '{name}: memoria compartida con el sistema; no se puede saber cuánta es de video, así que nada se pone en gris.',
         'vram_line_unknown': 'No se pudo medir la memoria de video, así que nada se pone en gris.',
+        'intel_compat': 'Compatibilidad Intel',
+        'intel_compat_labels': ['Automático (solo gráficos Intel)', 'Siempre', 'Nunca'],
+        'intel_compat_help': 'Para gráficos Intel Arc y Core Ultra: el juego evita cuatro caminos del controlador que '
+                             'pueden dejar la imagen en negro. Automático lo activa solo en gráficos Intel. El primer '
+                             'inicio tras un cambio compila de nuevo los shaders y tarda más.',
         'overlays_off': 'Desactivar overlays',
         'overlays_off_help': 'Solo para el juego: apaga las capas de Vulkan de otros programas (ReShade, RivaTuner, '
                              'grabadores). Actívalo si la pantalla se queda negra o el juego se cierra.',
@@ -284,6 +289,11 @@ WEB_TEXTS = {
         'vram_line_chosen': '{name}: budget chosen by you, {gb} GB (tier {tier}).',
         'vram_line_shared': '{name}: memory shared with the system; the video part cannot be known, so nothing is greyed out.',
         'vram_line_unknown': 'Could not measure the video memory, so nothing is greyed out.',
+        'intel_compat': 'Intel compatibility',
+        'intel_compat_labels': ['Automatic (Intel graphics only)', 'Always', 'Never'],
+        'intel_compat_help': 'For Intel Arc and Core Ultra graphics: the game avoids four driver paths that can leave '
+                             'the picture black. Automatic turns it on for Intel graphics only. The first start after a '
+                             'change builds the shaders again and takes longer.',
         'overlays_off': 'Turn off overlays',
         'overlays_off_help': 'For the game only: turns off other programs\' Vulkan layers (ReShade, RivaTuner, '
                              'recorders). Turn it on if the screen stays black or the game closes.',
@@ -729,6 +739,8 @@ class Api:
                 toggle(k, k) for k in ('motion_blur', 'depth_of_field', 'bloom', 'film_grain', 'camera_shake')]},
             {'title': t('sec_compat'), 'items': [
                 toggle('overlays_off', 'overlays_off', 'overlays_off_help'),
+                select('intel_compat', 'intel_compat', list(c.INTEL_COMPAT), t('intel_compat_labels'),
+                       'intel_compat_help'),
             ]},
         ]}
 
@@ -895,6 +907,7 @@ class Api:
                     'pad_look_ramp', 'pad_aim_assist', 'pad_ads', 'pad_sprint_turn',
                     'pad_speaker', 'music_volume', 'sound_output', 'quick_menu', 'quick_menu_hint', 'trophy_popups', 'prompt_style', 'upscale_quality',
                     'owl_menu', 'third_person', 'check_updates', 'game_language', 'menu_combo', 'graphics_preset', 'overlays_off',
+                    'intel_compat',
                     'launcher_browser', 'vram_override', 'gpu_index', 'base_fps'):
             values[key] = s.get(key, c.LAUNCHER_DEFAULTS.get(key))
         values['window_size'] = s.get('window_size') if s.get('window_size') in c.WINDOW_SIZES else '1920x1080'
@@ -902,6 +915,7 @@ class Api:
         values['frame_gen'] = s.get('frame_gen') if s.get('frame_gen') in c.FRAME_GENS else 'off'
         values['frame_gen_multiplier'] = c.frame_gen_multiplier(s, self._card())
         values['res_method'] = s.get('res_method') if s.get('res_method') in c.RES_METHODS else 'upscale'
+        values['intel_compat'] = c.intel_compat(s)
         if values['graphics_preset'] not in c.GRAPHICS_PRESETS:
             values['graphics_preset'] = 'custom'
         if values['sound_output'] not in c.SOUND_OUTPUTS:

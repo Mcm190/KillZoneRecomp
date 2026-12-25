@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <array>
 #include "shader_recompiler/ir/ir_emitter.h"
 #include "video_core/amdgpu/pixel_format.h"
 
@@ -27,6 +28,80 @@ inline F32 ApplyGammaToLinear(IREmitter& ir, const F32& c) {
         ir.FPPow(ir.FPMul(ir.FPAdd(c, ir.Imm32(0.055f)), ir.Imm32(1.0f / 1.055f)), ir.Imm32(2.4f));
     const F32 b = ir.FPMul(c, ir.Imm32(1.0f / 12.92f));
     return IR::F32{ir.Select(ir.FPGreaterThan(c, ir.Imm32(0.04045f)), a, b)};
+}
+
+/// gow3 (issue #14): linear to sRGB, as an sRGB colour target stores it (input clamped to 0..1).
+inline F32 ApplyLinearToGamma(IREmitter& ir, const F32& c) {
+    const F32 x = ir.FPClamp(c, ir.Imm32(0.0f), ir.Imm32(1.0f));
+    const F32 a = ir.FPSub(ir.FPMul(ir.FPPow(x, ir.Imm32(1.0f / 2.4f)), ir.Imm32(1.055f)),
+                           ir.Imm32(0.055f));
+    const F32 b = ir.FPMul(x, ir.Imm32(12.92f));
+    return IR::F32{ir.Select(ir.FPGreaterThan(x, ir.Imm32(0.0031308f)), a, b)};
+}
+
+/// gow3 (issue #14): how many leading channels of an sRGB image the shader converts because the
+/// GPU holds it as UNORM (Shader::DeviceFallbacks): 1 for R8, 2 for R8G8, else 0.
+inline u32 SrgbFallbackChannels(AmdGpu::DataFormat data_format, AmdGpu::NumberFormat num_format,
+                                bool r8, bool r8g8) {
+    if (num_format != AmdGpu::NumberFormat::Srgb) {
+        return 0;
+    }
+    if (data_format == AmdGpu::DataFormat::Format8 && r8) {
+        return 1;
+    }
+    if (data_format == AmdGpu::DataFormat::Format8_8 && r8g8) {
+        return 2;
+    }
+    return 0;
+}
+
+/// gow3 (issue #14): a sampled texel of an R8 / R8G8 sRGB image held as UNORM, decoded as the
+/// sampler would: every component whose view swizzle reads R (or G for R8G8).
+inline Value ApplySrgbFallbackDecode(IREmitter& ir, const Value& texel, u32 channels,
+                                     const AmdGpu::CompMapping& swizzle) {
+    if (channels == 0) {
+        return texel;
+    }
+    const std::array<AmdGpu::CompSwizzle, 4> sources{swizzle.r, swizzle.g, swizzle.b, swizzle.a};
+    std::array<F32, 4> c;
+    for (u32 i = 0; i < 4; ++i) {
+        c[i] = F32{ir.CompositeExtract(texel, i)};
+        const bool srgb_channel = sources[i] == AmdGpu::CompSwizzle::Red ||
+                                  (channels > 1 && sources[i] == AmdGpu::CompSwizzle::Green);
+        if (srgb_channel) {
+            c[i] = ApplyGammaToLinear(ir, c[i]);
+        }
+    }
+    return ir.CompositeConstruct(c[0], c[1], c[2], c[3]);
+}
+
+/// gow3 (issue #14): an unsigned small float (5-bit exponent, mantissa_bits of mantissa, no sign:
+/// the 11- and 10-bit channels of B10G11R11) to f32. Mirrors IntelCompat::UnpackSmallFloat
+/// (vk_intel_compat.h), which the unit test checks.
+inline F32 UnpackUnsignedSmallFloat(IREmitter& ir, const U32& bits, u32 mantissa_bits) {
+    const U32 mantissa{ir.BitwiseAnd(bits, ir.Imm32((1u << mantissa_bits) - 1u))};
+    const U32 exponent{
+        ir.BitwiseAnd(U32{ir.ShiftRightLogical(bits, ir.Imm32(mantissa_bits))}, ir.Imm32(31u))};
+    const U32 shifted{ir.ShiftLeftLogical(mantissa, ir.Imm32(23u - mantissa_bits))};
+    const U32 normal{ir.BitwiseOr(
+        U32{ir.ShiftLeftLogical(U32{ir.IAdd(exponent, ir.Imm32(112u))}, ir.Imm32(23u))}, shifted)};
+    const U32 special{ir.BitwiseOr(ir.Imm32(0x7F800000u), shifted)};
+    const F32 denormal{ir.FPMul(F32{ir.ConvertUToF(32, 32, mantissa)},
+                                ir.Imm32(1.0f / float(1u << mantissa_bits) / 16384.0f))};
+    const U32 bits_out{ir.Select(ir.IEqual(exponent, ir.Imm32(31u)), special, normal)};
+    return F32{ir.Select(ir.IEqual(exponent, ir.Imm32(0u)), denormal, ir.BitCast<F32>(bits_out))};
+}
+
+/// gow3 (issue #14): a B10G11R11_UFLOAT_PACK32 word to (r, g, b, 1), as the vertex fetch would.
+inline Value UnpackB10G11R11(IREmitter& ir, const U32& word) {
+    const F32 r{UnpackUnsignedSmallFloat(ir, U32{ir.BitwiseAnd(word, ir.Imm32(0x7FFu))}, 6)};
+    const F32 g{UnpackUnsignedSmallFloat(
+        ir, U32{ir.BitwiseAnd(U32{ir.ShiftRightLogical(word, ir.Imm32(11u))}, ir.Imm32(0x7FFu))},
+        6)};
+    const F32 b{UnpackUnsignedSmallFloat(
+        ir, U32{ir.BitwiseAnd(U32{ir.ShiftRightLogical(word, ir.Imm32(22u))}, ir.Imm32(0x3FFu))},
+        5)};
+    return ir.CompositeConstruct(r, g, b, ir.Imm32(1.0f));
 }
 
 inline Value ApplyForceDegamma(IREmitter& ir, const Value& value) {
