@@ -43,6 +43,16 @@ function layoutNew() {
   return layoutMemo.layout;
 }
 const pageNew = (id) => layoutNew().all.find(p => p.id === id);
+// Display & sound and Performance are tabs of Graphics now: an old page id (a chip, an event) opens that tab.
+const GRAPHICS_TABS = ['picture', 'display', 'performance'];
+function resolvePage(id) {
+  if (!pageNew(id) && GRAPHICS_TABS.includes(id) && pageNew('graphics')) {
+    ui.sub.graphics = id;
+    return 'graphics';
+  }
+  return id;
+}
+const graphicsTab = () => ui.sub.graphics || 'picture';
 const gbText = (mb) => { const gb = mb / 1024; return Math.abs(gb - Math.round(gb)) < 0.15 ? String(Math.round(gb)) : gb.toFixed(1); };
 const isOn = (v) => v === true || v === '1' || v === 1;
 
@@ -53,6 +63,7 @@ function renderNew() {
   document.documentElement.dataset.theme = theme();
   const app = document.getElementById('app');
   const L = layoutNew();
+  ui.page = resolvePage(ui.page);
   if (!pageNew(ui.page)) ui.page = 'home';
   const navItem = (p) => h(`button.nav-item${p.id === ui.page ? '.active' : ''}`, {
     'data-page': p.id, title: p.title, 'aria-current': p.id === ui.page ? 'page' : null, onclick: () => goPage(p.id),
@@ -61,7 +72,7 @@ function renderNew() {
     h('div.brand', h('div.brand-icon', { style: S.icon ? `background-image:url(${S.icon})` : '' }),
       h('div.brand-text', h('b', 'KILLZONE'), h('small', 'SHADOW FALL · OWL'))),
     h('nav.nav', { 'aria-label': 'OWL' }, L.primary.map(navItem),
-      h('div.nav-group', h('span', T('ui_nav_more'))), L.more.map(navItem)),
+      L.more.length ? h('div.nav-group', h('span', T('ui_nav_extras'))) : null, L.more.map(navItem)),
     h('div.rail-foot',
       h('div.pad-hint', { hidden: !ui.padSeen }, T('ui_pad_hint')),
       h('div.seg', { role: 'group', 'aria-label': T('language') }, ['es', 'en'].map(code =>
@@ -82,6 +93,7 @@ function renderNew() {
 }
 
 function goPage(id, focusNav) {
+  id = resolvePage(id);
   const page = pageNew(id);
   if (!page) return;
   ui.page = id;
@@ -104,6 +116,7 @@ function renderPageNew() {
   // The focus stays on the same control after a redraw (keyboard and controller).
   const active = document.activeElement;
   const focusAt = active && scroll.contains(active) ? focusables().indexOf(active) : -1;
+  ui.page = resolvePage(ui.page);
   let page = pageNew(ui.page);
   if (!page) { ui.page = 'home'; page = pageNew('home'); }
   if (page.type === 'health' && !S.health && !ui.healthBusy) return runHealth();
@@ -123,7 +136,8 @@ function renderPageNew() {
         role: 'tab', 'aria-selected': String(current === t.id),
         onclick: () => { ui.sub[page.id] = t.id; ui.capturing = null; renderPage(); } }, t.title))) : null);
     const inner = page.type === 'online' ? onlinePage() : page.type === 'health' ? helpNew()
-      : page.type === 'trophies' ? trophiesPage() : page.id === 'performance' ? [shaderCard(), settingsPage(page)]
+      : page.type === 'trophies' ? trophiesPage()
+      : page.id === 'graphics' && graphicsTab() === 'performance' ? [shaderCard(), settingsPage(page)]
       : settingsPage(page);
     body = [head, inner];
   }
@@ -204,19 +218,61 @@ function homeNew() {
       h('div.hero2-play')));
   const out = [hero];
   if (!g.ok) out.push(h('h2.section-title', T('ui_setup_first')), folderCardNew());
-  out.push(recommendCard());
-  out.push(lastSessionCard());  // web/session.js
   const v = S.shader;
-  // The shader list card only when it asks or has something to send; otherwise it lives on Performance.
+  // The shader list card only when it asks or has something to send; otherwise it lives on Graphics > Performance.
   if (v && !v.unavailable && v.consent !== 'no' && (v.consent !== 'yes' || v.count > 0 || v.busy)) out.push(shaderCard());
-  out.push(setupCard());
+  out.push(recommendCard());
+  out.push(quickSettingsCard());
+  out.push(h('div.home-duo', benchCardHome(), inGameCard()));
+  out.push(lastSessionCard());  // web/session.js
   out.push(h('div.quick-row',
     h('button.btn.ghost', { onclick: () => api().open('saves') }, icon('save'), T('open_saves')),
     h('button.btn.ghost', { onclick: () => api().open('shots') }, icon('image'), T('open_shots')),
     h('button.btn.ghost', { onclick: () => api().open('logs') }, icon('file'), T('open_logs')),
     h('button.btn.ghost', { onclick: () => goPage('health') }, icon('check'), T('health_nav'))));
-  out.push(h('div.page-note', T('home_hint')));
   return out;
+}
+
+// The settings most players change, on Play: the same item objects as on Graphics (same calls, the same greyed
+// options with their reasons), so this is a shortcut, not a second copy of the setting.
+const QUICK_KEYS = ['graphics_preset', 'res_method', 'fsr4', 'upscale_quality', 'frame_gen', 'frame_gen_multiplier',
+  'base_fps', 'fps_explain', 'fps_limit', 'texpack'];
+
+function quickItems() {
+  const all = S.pages.flatMap(p => [...(p.sections || []), ...(p.tabs || []).flatMap(t => t.sections || [])])
+    .flatMap(s => s.items || []);
+  const out = [];
+  for (const key of QUICK_KEYS) {
+    const item = all.find(i => (i.key || i.type) === key);
+    if (!item || out.includes(item)) continue;
+    // The frame rate limit only counts while Base frame rate follows it.
+    if (key === 'fps_limit' && S.values.base_fps && S.values.base_fps !== 'limit') continue;
+    out.push(item);
+  }
+  return out;
+}
+
+function quickSettingsCard() {
+  const items = quickItems().filter(shown);
+  if (!items.length) return null;
+  return h('section.card.quick-settings',
+    h('div.card-head', h('div', h('div.card-title', T('ui_quick_title')), h('div.card-sub', T('ui_quick_sub')))),
+    items.map(row),
+    h('div.quick-foot', h('button.btn.ghost', { onclick: () => goPage('graphics') }, icon('image'), T('ui_quick_all'))));
+}
+
+function benchCardHome() {
+  return h('section.card.mini-card',
+    h('div.mini-icon', icon('gauge')),
+    h('div.mini-body', h('div.card-title', T('benchmark')), h('div.mini-text', T('ui_bench_text')),
+      h('button.btn', { onclick: () => action('benchmark') }, T('ui_bench_open'))));
+}
+
+function inGameCard() {
+  return h('section.card.mini-card',
+    h('div.mini-icon', icon('info')),
+    h('div.mini-body', h('div.card-title', T('ui_ingame_title')), h('div.mini-text', T('home_hint')),
+      h('div.mini-text.dim', T('ui_ingame_text'))));
 }
 
 // "Recommended for your PC": what Auto picks from the graphics card (kzsf_web.Api._recommend). Using it is the

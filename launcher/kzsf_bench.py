@@ -70,7 +70,7 @@ TEXTS = {
         'offer_text': 'OWL can try {n} setups on this PC and suggest the one that runs best (about {minutes} '
                       'minutes). The game starts and stops by itself; keep your hands off the mouse and keyboard '
                       'while it runs. Nothing changes until you click "Apply recommended settings".',
-        'offer_later': 'You can run it later from Performance → Benchmark.',
+        'offer_later': 'You can run it later from the Benchmark card on Play, or Help & setup → Benchmark.',
         'offer_no': 'Not now', 'offer_yes': 'Run the benchmark',
         'export': 'Save as text file', 'exported': 'Saved: {name}',
         'none': 'No benchmark yet.', 'history': 'Earlier results', 'skipped': 'Not tried',
