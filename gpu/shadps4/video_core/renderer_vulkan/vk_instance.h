@@ -3,7 +3,6 @@
 
 #pragma once
 
-#include <mutex>
 #include <span>
 #include <unordered_map>
 
@@ -19,7 +18,6 @@ struct WindowSystemInfo;
 }
 
 VK_DEFINE_HANDLE(VmaAllocator)
-VK_DEFINE_HANDLE(VmaPool)
 
 namespace Vulkan {
 
@@ -544,13 +542,6 @@ public:
     /// device heaps GetDeviceMemoryUsage counts. Their difference is the unused part of the blocks.
     void GetVmaDeviceBytes(u64& blocks, u64& allocated) const;
 
-    /// gow3 (issue #18): a VMA pool (64 MiB blocks, freed when empty) for block-compressed texture
-    /// images, so the holes evicted textures leave are not pinned by long-lived render targets and
-    /// buffers sharing a 256 MiB block. Null (use the default pool) when off: GOW3_TEXTURE_POOL=1
-    /// turns it on, 0 off; unset: off.
-    [[nodiscard]] VmaPool GetTexturePool(const VkImageCreateInfo& image_ci) const;
-    [[nodiscard]] VmaPool TexturePoolNow() const { return texture_pool; }
-
     /// gow3: the driver's current budget of the heaps GetDeviceMemoryUsage counts
     /// (VK_EXT_memory_budget: what this process can use now, other processes included).
     [[nodiscard]] u64 GetDeviceMemoryBudgetNow() const;
@@ -622,9 +613,6 @@ private:
     vk::UniqueDebugUtilsMessengerEXT debug_callback{};
     std::string vendor_name;
     VmaAllocator allocator{};
-    mutable VmaPool texture_pool{};          ///< gow3 (issue #18): block-compressed textures only
-    mutable bool texture_pool_tried{};
-    mutable std::mutex texture_pool_mutex;
     vk::Queue present_queue;
     vk::Queue graphics_queue;
     vk::Queue sparse_queue;

@@ -23,7 +23,6 @@ class Runtime;
 
 VK_DEFINE_HANDLE(VmaAllocation)
 VK_DEFINE_HANDLE(VmaAllocator)
-VK_DEFINE_HANDLE(VmaPool)
 
 namespace VideoCore {
 
@@ -76,7 +75,7 @@ struct UniqueImage {
         return *this;
     }
 
-    void Create(const vk::ImageCreateInfo& image_ci, VmaPool pool = VK_NULL_HANDLE);
+    void Create(const vk::ImageCreateInfo& image_ci);
 
     void Destroy();
 
