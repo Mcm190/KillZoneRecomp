@@ -353,6 +353,7 @@ static int64_t do_open(const char *guest,int flags,int mode) {
     pthread_mutex_unlock(&lock);
     if (audio_trace() && strstr(guest,"sound/")) printf("Audio trace: open(%s) -> fd %d, %lld bytes\n",guest,fd,(long long)s.st_size);
     if (strstr(guest,".gum")) runtime_owl_menu_opened(guest);
+    else if (strstr(guest,"levels.multi_player.")) runtime_botzone_auto_level(guest);
     return fd;
 }
 static int64_t do_close(int fd) {
