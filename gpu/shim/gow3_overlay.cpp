@@ -2215,6 +2215,12 @@ std::vector<OwlRow> OwlSettingsRows(int page, const OwlIni& ini) {
                       "(Alta +28 MB, Ultra +108 MB, M\xc3\xa1xima +220 MB). Si las sombras se ven corridas, volv\xc3\xa9 a Est\xc3\xa1ndar.") +
                         left_out);
         }
+        on_off("soft_shadows", "0", T("Softer shadow edges (experimental)", "Bordes de sombra m\xc3\xa1s suaves (experimental)"),
+               When::Restart,
+               T("Sun shadows near you get a wider filter (7x7 instead of 5x5 samples): softer edges, a little more GPU work. "
+                 "Try it with Shadow quality High or Ultra.",
+                 "Las sombras del sol cerca tuyo usan un filtro m\xc3\xa1s ancho (7x7 en vez de 5x5 muestras): bordes m\xc3\xa1s suaves, "
+                 "algo m\xc3\xa1s de trabajo de GPU. Probalo con Calidad de sombras Alta o Ultra."));
         header(T("IMAGE", "IMAGEN"));
         on_off("smaa", "0", T("SMAA edge smoothing", "Suavizado SMAA"), When::Live,
                s.smaa && !s.smaa_applied ? T("No effect: DLSS or FSR already smooths edges.", "Sin efecto: DLSS o FSR ya suavizan los bordes.")

@@ -52,5 +52,10 @@ bool LoadShaderMeta(Serialization::Archive& ar, Shader::Info& info,
 /// gow3: the version the shader blobs of this run carry (settings that change the SPIR-V
 /// included).
 u32 ShaderBinaryVersionInUse();
+/// gow3: name of a shader binary in the cache: "<hash>_<permutation>"; the sun shadow resolve shaders
+/// recompiled with "Softer shadow edges" (GOW3_SOFT_SHADOWS) end in "s", so the two variants never
+/// replace each other (nothing else in the cache changes when the setting does).
+std::string ShaderBinaryName(u64 pgm_hash, size_t perm_idx);
+bool SoftShadowVariant(u64 pgm_hash);
 
 } // namespace Vulkan

@@ -130,6 +130,10 @@ struct Values {
     std::atomic<float> gyro_sens{1.0f};       ///< OWL: gyro aiming sensitivity, 0.2..4
     std::atomic<bool> gyro_invert{false};     ///< OWL: invert the gyro's up/down
     std::atomic<int> lod_distance{100};       ///< LOD distance percent, 50..300 (src/probe.c LOD hook)
+    /// OWL 1.4: "Softer shadow edges": 7x7 instead of 5x5 PCF for cascade 0 of the sun shadow resolve
+    /// (shader_recompiler shadow_filter_pass.cpp). At start only: it reaches the recompiler as
+    /// GOW3_SOFT_SHADOWS. Default off.
+    std::atomic<int> soft_shadows{0};
     std::atomic<int> shadow_quality{0};       ///< OWL: sun shadow maps 0 standard 1536, 1 high 2048, 2 ultra 3072 (src/shadow_quality_hook.h, at start)
     std::atomic<int> fov{100};                ///< horizontal FOV percent, 80..150 (src/probe.c FOV hook)
     std::atomic<int> pad_dead_zone{0};        ///< extra stick dead zone percent, 0..30

@@ -1148,6 +1148,7 @@ GRAPHICS_DEFAULTS = {
     'display_mode': 'windowed', 'render_resolution': 'native', 'fps_limit': '60', 'vsync': '1', 'anisotropy': '16',
     'rcas': '0', 'fsr1': '0', 'mip_lod_bias': '0', 'lod_distance': '100',
     'shadow_quality': 'standard',  # OWL: sun shadow maps (src/shadow_quality_hook.h), experimental
+    'soft_shadows': '0',  # OWL: 7x7 instead of 5x5 PCF for the sun shadow resolve (GOW3_SOFT_SHADOWS), experimental
     'show_fps': '0', 'vibration': '100', 'async_shaders': '1', 'stale_readback': '1',
     # OWL, DualSense (src/runtime_pad_ds5.c): off / even / SDL's player number by default.
     'adaptive_triggers': '0', 'adaptive_trigger_style': 'even', 'player_lights': 'player',
@@ -1696,6 +1697,8 @@ def load_graphics():
     values['lod_distance'] = min(LOD_DISTANCES, key=lambda d: abs(float(d) - lod))
     if values['shadow_quality'] not in SHADOW_QUALITIES:
         values['shadow_quality'] = 'standard'
+    if values['soft_shadows'] not in ('0', '1'):
+        values['soft_shadows'] = '0'
     if values['frames_queued'] not in FRAMES_QUEUED:
         values['frames_queued'] = '1'
     if values['reflex'] not in ('0', '1', '2'):

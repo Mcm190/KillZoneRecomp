@@ -169,7 +169,7 @@ std::vector<Warmup::Variant> HeldVariants() {
                 }
                 std::vector<u32> spv;
                 db.Load(Storage::BlobType::ShaderBinary,
-                        fmt::format("{:#018x}_{}", info.pgm_hash, perm_idx), spv);
+                        ShaderBinaryName(info.pgm_hash, perm_idx), spv);
                 if (spv.empty()) {
                     return;
                 }
@@ -354,7 +354,8 @@ void BuildAll(const std::vector<Warmup::Variant>& variants,
                                        .sw_stage = Shader::SwStage(v.sw_stage),
                                        .spec = v.spec};
         // A recipe from a player's list has no SPIR-V hash recorded (0): nothing to compare with.
-        const bool compare = check && v.spv_hash != 0;
+        // "Softer shadow edges" changes the SPIR-V of two shaders on purpose: no hash to compare.
+        const bool compare = check && v.spv_hash != 0 && !SoftShadowVariant(v.pgm_hash);
         guard.Begin(name);
         Rebuilt rebuilt{v, {}};
         Warmup::BuildStatus status{};
@@ -657,7 +658,7 @@ bool PipelineCache::RunShaderWarmup(const Progress& progress) {
         }
         if (!meta.empty()) {
             db.Load(Storage::BlobType::ShaderBinary,
-                    fmt::format("{:#018x}_{}", v.pgm_hash, v.perm), spv);
+                    ShaderBinaryName(v.pgm_hash, v.perm), spv);
         }
         Shader::StageSpecialization recorded{};
         if (spv.empty() || !Warmup::ReadSpec(v.spec, recorded)) {

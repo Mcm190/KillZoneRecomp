@@ -6,6 +6,7 @@
 #include <vector>
 #include "shader_recompiler/ir/basic_block.h"
 #include "shader_recompiler/ir/passes/resource_pass.h"
+#include "shader_recompiler/ir/passes/shadow_filter_taps.h"
 #include "shader_recompiler/ir/program.h"
 
 namespace Shader {
@@ -42,6 +43,8 @@ void CollectShaderInfoPass(IR::Program& program, const Profile& profile);
 void LowerBufferFormatToRaw(IR::Program& program);
 void LowerUserClipPlanes(IR::Program& program, const RuntimeInfo& runtime_info);
 void LowerFp64ToFp32(IR::Program& program);
+/// gow3: "Softer shadow edges" (GOW3_SOFT_SHADOWS): 7x7 PCF for cascade 0 of the sun shadow resolve.
+bool ShadowFilterPass(IR::Program& program, const ShadowFilter::Kernel& wide);
 void RingAccessElimination(const IR::Program& program, const RuntimeInfo& runtime_info);
 void TessellationPreprocess(IR::Program& program, RuntimeInfo& runtime_info);
 void HullShaderTransform(IR::Program& program, const RuntimeInfo& runtime_info);
