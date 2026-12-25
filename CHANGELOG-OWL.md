@@ -6,6 +6,17 @@ to build.
 
 ## OWL 1.4 (in progress)
 
+- Game: **fewer frame drops when turning at a wide field of view** (GitHub issue #22: FOV 150, chapter 2 woods).
+  The stream-out captures the game reads back (Killzone's GS keeps the triangles near a point; decals use them)
+  made the GPU thread stop and wait for the GPU about once a frame: each capture after the first in a command
+  buffer flushed it and waited for the GPU to finish, 3-12 ms each, more of them the more is in view. Now it only
+  submits the command buffer (the game still gets each capture as soon as the GPU has made it); a wait is left only
+  where a lap of the ring would overwrite copies not yet written back. 4090 + 5800X3D, the reporter's settings
+  (4K, DLSS Performance, limit 60): stream-out waits 48-59 -> 3-13 ms per second at FOV 150 in 2:2, 93 -> 44 at
+  5:0; 5-second windows with p99 over 20 ms after the first turn 10 of 21 -> 2 of 20; worst frame at 5:0 98 -> 31 ms.
+  The first camera turn after a load still has one 30-45 ms frame. `gpu/shim/gow3_streamout_ring.h`, unit test
+  `tests/test_streamout_ring.cpp`; details `owl-tools/research/FOV150-ISSUE22.md`.
+
 - DualSense: **adaptive triggers per weapon model** (optional; triggers stay off by default). *Trigger feel* has a
   third choice, *Per weapon model* (`adaptive_trigger_style=model`): owl-1.4's class feel, refined per gun from a
   table (the M6 revolver's long pull, the minigun's heavy wall and buzz, the LSR44's charged shot, the VC30's hard
