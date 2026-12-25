@@ -1298,6 +1298,17 @@ u64 Instance::GetDeviceMemoryUsage() const {
     return total_usage - std::min(total_usage, vram_ballast);
 }
 
+void Instance::GetVmaDeviceBytes(u64& blocks, u64& allocated) const {
+    blocks = 0;
+    allocated = 0;
+    VmaBudget budgets[VK_MAX_MEMORY_HEAPS]{};
+    vmaGetHeapBudgets(allocator, budgets);
+    for (const size_t heap : valid_heaps) {
+        blocks += budgets[heap].statistics.blockBytes;
+        allocated += budgets[heap].statistics.allocationBytes;
+    }
+}
+
 u64 Instance::GetDeviceMemoryBudgetNow() const {
     vk::PhysicalDeviceMemoryBudgetPropertiesEXT memory_budget_props{};
     vk::PhysicalDeviceMemoryProperties2 props = {

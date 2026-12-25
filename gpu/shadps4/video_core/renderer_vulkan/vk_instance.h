@@ -538,6 +538,10 @@ public:
     /// Returns the amount of memory used.
     [[nodiscard]] u64 GetDeviceMemoryUsage() const;
 
+    /// gow3 (issue #18 follow-up): bytes of VMA memory blocks and of the allocations in them, on the
+    /// device heaps GetDeviceMemoryUsage counts. Their difference is the unused part of the blocks.
+    void GetVmaDeviceBytes(u64& blocks, u64& allocated) const;
+
     /// gow3: the driver's current budget of the heaps GetDeviceMemoryUsage counts
     /// (VK_EXT_memory_budget: what this process can use now, other processes included).
     [[nodiscard]] u64 GetDeviceMemoryBudgetNow() const;
