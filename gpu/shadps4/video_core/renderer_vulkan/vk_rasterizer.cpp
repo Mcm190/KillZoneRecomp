@@ -4,6 +4,8 @@
 #include <algorithm>
 #include <unordered_set>
 #include <chrono>
+#include <cstdio>
+#include <cstdlib>
 #include <vector>
 #include <xxhash.h>
 #include "video_core/renderer_vulkan/ui_composition.h"
@@ -1234,9 +1236,7 @@ void Rasterizer::DrawRecord(const GraphicsPipeline* pipeline, const PreparedDraw
         FrameCapture::Poll();
         scheduler.PopPendingOperations();
     }
-    if (stream_out && !StreamOut::MayCapture(Regs())) {
-        stream_out->EndBurst(); // gow3 (issue #22): submits a finished capture burst
-    }
+    SubmitEarly(); // gow3 (issue #22): the GPU starts the frame's work sooner
     DiagPassBoundary(false);
     const auto& regs = Regs();
     // Killzone: its TMAA would blend the jittered frames; FSR / DLSS do the temporal work.
@@ -1554,9 +1554,7 @@ void Rasterizer::DrawIndirectRecord(const GraphicsPipeline* pipeline, bool is_in
         FrameCapture::Poll();
         scheduler.PopPendingOperations();
     }
-    if (stream_out && !StreamOut::MayCapture(Regs())) {
-        stream_out->EndBurst(); // gow3 (issue #22): submits a finished capture burst
-    }
+    SubmitEarly(); // gow3 (issue #22): the GPU starts the frame's work sooner
     const VAddr count_address = indirect.count;
     const u32 stride = indirect.stride;
     const u32 max_count = indirect.max_count;
@@ -1681,9 +1679,7 @@ void Rasterizer::DispatchDirect() {
 void Rasterizer::DispatchRecord(const ComputePipeline* pipeline) {
     FrameCapture::Poll();
     gbuffer_draw = false;
-    if (stream_out) {
-        stream_out->EndBurst(); // gow3 (issue #22): submits a finished capture burst
-    }
+    SubmitEarly(); // gow3 (issue #22): the GPU starts the frame's work sooner
 
     scheduler.PopPendingOperations();
     DiagPassBoundary(true);
@@ -4545,6 +4541,44 @@ void Rasterizer::NoteFrameStart() {
         }
         std::printf("\n");
         lag_histogram = {};
+    }
+}
+
+void Rasterizer::SubmitEarly() {
+    // At the start of a draw or dispatch record, before it records anything: the same point as
+    // the submissions fences and waits make between draws. The command buffer the frame's draws
+    // go into is otherwise submitted only at those (often one stream-out fence after most of
+    // the frame), so the GPU starts late and the fence waits for all of it. Only adds
+    // submissions; the next command buffer gets its state again (dynamic state invalidated,
+    // rendering begun again), as after every submission.
+    static const u32 every = [] {
+        const char* env = std::getenv("GOW3_SUBMIT_DRAWS");
+        const long n = env ? std::strtol(env, nullptr, 10) : 256;
+        const u32 v = n <= 0 ? 0 : static_cast<u32>(std::max(n, 32L));
+        if (v) {
+            std::printf("GPU: command buffer submitted every %u draws (GOW3_SUBMIT_DRAWS, 0: off)\n", v);
+        } else {
+            std::printf("GPU: command buffer submitted at fences and waits only (GOW3_SUBMIT_DRAWS=0)\n");
+        }
+        return v;
+    }();
+    if (every == 0) {
+        return;
+    }
+    const u64 tick = scheduler.CurrentTick();
+    if (tick != early_tick) { // submitted since (fence, wait, ring): count again
+        early_tick = tick;
+        early_draws = 0;
+    }
+    if (++early_draws < every) {
+        return;
+    }
+    scheduler.Flush();
+    early_tick = scheduler.CurrentTick();
+    early_draws = 0;
+    const u64 n = ++early_submits;
+    if (n <= 3 || (n & (n - 1)) == 0) {
+        std::printf("GPU: early submission #%llu\n", static_cast<unsigned long long>(n));
     }
 }
 

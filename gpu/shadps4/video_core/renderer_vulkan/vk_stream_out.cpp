@@ -482,7 +482,6 @@ void StreamOut::Finish(const XfbDraw& draw) {
             copied = true;
             ++writebacks_queued;
             last_writeback_tick = scheduler.CurrentTick();
-            burst_tick = last_writeback_tick;
             const u64 log_id = writebacks_queued <= CaptureLogCount() ? writebacks_queued : 0;
             if (log_id) {
                 std::printf("Stream-out log #%llu: capture into %llx, buffer %llu bytes, game "
@@ -597,28 +596,6 @@ void StreamOut::Finish(const XfbDraw& draw) {
                          vk::PipelineStageFlagBits2::eTransformFeedbackEXT |
                              vk::PipelineStageFlagBits2::eDrawIndirect,
                          vk::AccessFlagBits2::eMemoryRead | vk::AccessFlagBits2::eMemoryWrite);
-}
-
-void StreamOut::EndBurstSlow() {
-    static const bool on = [] {
-        const char* env = std::getenv("GOW3_STREAMOUT_EARLY_FLUSH");
-        const bool enabled = !(env && env[0] == '0');
-        std::printf("Stream-out: submit after each capture burst %s (GOW3_STREAMOUT_EARLY_FLUSH)\n",
-                    enabled ? "on" : "off");
-        return enabled;
-    }();
-    auto& scheduler = runtime.GetScheduler();
-    // Only while the copies are still in the command buffer being recorded: a submission made
-    // since (ring flush, fence) already sent them.
-    if (on && scheduler.CurrentTick() == burst_tick) {
-        scheduler.Flush();
-        const u64 n = ++early_flushes;
-        if (n <= 3 || (n & (n - 1)) == 0) {
-            std::printf("Stream-out: submitted after capture burst #%llu\n",
-                        static_cast<unsigned long long>(n));
-        }
-    }
-    burst_tick = 0;
 }
 
 void StreamOut::BeforeGuestFence() {
