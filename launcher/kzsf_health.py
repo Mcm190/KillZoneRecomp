@@ -1349,6 +1349,7 @@ def check_vram(ctx):
     devices = ctx.gpu().get('devices', [])
     info = kzsf_vram.detect(devices, core.graphics_card())
     mb, source = kzsf_vram.budget_mb(ctx.graphics.get('vram_budget', 'auto'), info)
+    mb = kzsf_vram.planning_mb(mb, ctx.settings, ctx.graphics, core.PORT_OUTPUTS)  # minus FSR 4's own memory
     if mb is None:
         if info['kind'] == 'integrated':  # shared memory (Steam Deck, laptop APU): only a warning, nothing greyed out
             return ctx.check('vram', WARN, ctx.t('vram_shared', name=info['name'] or '?',

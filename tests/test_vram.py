@@ -519,5 +519,37 @@ class CpuLineTests(unittest.TestCase):
         self.assertIn('Fake CPU 9000, 6', text)
 
 
+class Fsr4CostTests(unittest.TestCase):
+    """FSR 4's own memory comes off the budget the other options are judged against (issue #18)."""
+    TABLE = {'fsr4_cost': {'base_mb': 100, 'mb_per_mpix': 100}}
+
+    def test_cost_scales_with_the_output(self):
+        self.assertEqual(vram.fsr4_cost_mb(1920, 1080, self.TABLE), 307)   # 100 + 100 * 2.07
+        self.assertEqual(vram.fsr4_cost_mb(3840, 2160, self.TABLE), 929)
+        self.assertEqual(vram.fsr4_cost_mb(2560, 1440, {}), 0)            # no table entry: nothing
+
+    def test_only_while_fsr4_is_the_upscaler(self):
+        out = core.PORT_OUTPUTS
+        graphics = {'render_resolution': '1440p'}
+        self.assertEqual(vram.planning_mb(8000, {'res_method': 'dlss'}, graphics, out, self.TABLE), 8000)
+        self.assertEqual(vram.planning_mb(8000, {'res_method': 'fsr4'}, graphics, out, self.TABLE), 8000 - 469)
+        self.assertEqual(vram.planning_mb(8000, {'res_method': 'fsr4'}, {'render_resolution': '4K'}, out, self.TABLE),
+                         8000 - 929)
+        self.assertEqual(vram.planning_mb(8000, {'res_method': 'fsr4'}, {'render_resolution': 'native'}, out,
+                                          self.TABLE), 8000 - 307)
+        self.assertEqual(vram.planning_mb(8000, {'res_method': 'fsr4', 'ultrawide': '3440x1440'}, graphics, out,
+                                          self.TABLE), 8000 - vram.fsr4_cost_mb(3440, 1440, self.TABLE))
+
+    def test_unknown_memory_and_small_budgets_are_safe(self):
+        self.assertIsNone(vram.planning_mb(None, {'res_method': 'fsr4'}, {}, core.PORT_OUTPUTS, self.TABLE))
+        self.assertEqual(vram.planning_mb(200, {'res_method': 'fsr4'}, {'render_resolution': '4K'}, core.PORT_OUTPUTS,
+                                          self.TABLE), 0)
+
+    def test_the_shipped_table_has_a_cost(self):
+        cost = vram.load_table().get('fsr4_cost')
+        self.assertTrue(cost and cost['mb_per_mpix'] > 0)
+        self.assertGreater(vram.fsr4_cost_mb(2560, 1440), 0)
+
+
 if __name__ == '__main__':
     unittest.main()

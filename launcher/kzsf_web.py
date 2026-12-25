@@ -1165,6 +1165,8 @@ class Api:
         info = self._vram_info(wait)
         setting = self._graphics.get('vram_budget', 'auto')
         mb, source = kzsf_vram.budget_mb(setting, info)
+        # FSR 4's own memory comes off what the other options may use (issue #18).
+        mb = kzsf_vram.planning_mb(mb, self._settings, self._graphics, c.PORT_OUTPUTS)
         info_line = kzsf_vram.summary(info, setting, c.LANG, self._settings.get('vram_override', False))
         choices = kzsf_vram.load_table()['budget_choices_mb']
         auto_mb, auto_source = kzsf_vram.budget_mb('auto', info)   # what Auto would plan with, whatever is chosen now
