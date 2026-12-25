@@ -64,6 +64,73 @@ class GameUpdateTests(unittest.TestCase):
                 game_update.create_view(self.base, self.base / 'EXEC', self.out)
         self.assertEqual(list(self.out.iterdir()) if self.out.exists() else [], [])
 
+    # -- issue #24: a view whose links cannot be read ("[Errno 22]" opening sce_module/libc.prx) --
+
+    def make_dump_files(self):
+        write(self.base / 'sce_module/libc.prx', 'base libc')
+        write(self.base / 'sce_module/other.prx', 'other')
+        write(self.base / 'sce_sys/param.sfo', 'base sfo')
+        write(self.update / 'sce_module/libc.prx', 'update libc')
+
+    def through_links(self, path):
+        path = Path(path)
+        return OSError(22, 'Invalid argument') if any(is_link(p) for p in (path, *path.parents)) else None
+
+    def checked(self, **patches):
+        with mock.patch('patches.game_title_id', return_value='CUSA00190'):
+            return game_update.create_checked_view(self.base, self.update, self.out, log=self.messages.append)
+
+    def test_a_view_that_reads_fine_is_left_alone(self):
+        self.make_dump_files()
+        self.messages = []
+        view = self.checked()
+        self.assertEqual(self.messages, [])
+        self.assertTrue(is_link(view / 'EXEC'))
+        self.assertEqual((view / 'sce_module/libc.prx').read_text(), 'update libc')
+
+    def test_unreadable_links_are_replaced_by_copies_of_the_small_folders(self):
+        self.make_dump_files()
+        self.messages = []
+        with mock.patch.object(game_update, 'readable', self.through_links):
+            # the huge folder stays a link (the check then fails there), every small one is copied
+            with mock.patch.object(game_update, 'COPY_LIMIT', 100):
+                write(self.base / 'BIG/file.bin', 'x' * 500)
+                with self.assertRaises(ValueError) as caught:
+                    self.checked()
+        self.assertIn('BIG', str(caught.exception))
+        self.assertIn('cannot be read through links', str(caught.exception))
+        self.assertEqual(list(self.out.iterdir()), [])  # no view left behind
+        self.assertEqual((self.base / 'BIG/file.bin').read_text(), 'x' * 500)  # the dumps are untouched
+        self.assertEqual((self.update / 'sce_module/libc.prx').read_text(), 'update libc')
+
+    def test_copy_mode_makes_a_readable_view_without_touching_the_dumps(self):
+        self.make_dump_files()
+        self.messages = []
+        links_only = lambda path: self.through_links(path) if 'EXEC' in str(path) else None  # noqa: E731
+        with mock.patch.object(game_update, 'readable', links_only):
+            view = self.checked()
+        self.assertEqual(len(self.messages), 1)
+        self.assertIn('copying the small folders', self.messages[0])
+        self.assertFalse(is_link(view / 'EXEC'))  # copied
+        self.assertEqual((view / 'EXEC/WAD/A.WAD').read_text(), 'wad')
+        self.assertEqual((view / 'sce_module/libc.prx').read_text(), 'update libc')
+        self.assertEqual((view / 'sce_module/other.prx').read_text(), 'other')
+        (view / 'sce_module/other.prx').write_text('changed in the view')
+        self.assertEqual((self.base / 'sce_module/other.prx').read_text(), 'other')
+        game_update.remove_view(view)
+        self.assertEqual((self.base / 'EXEC/WAD/A.WAD').read_text(), 'wad')
+        self.assertEqual((self.update / 'SCE_SYS/param.sfo').read_text(), 'new sfo')
+
+    def test_the_real_check_notices_a_link_that_cannot_be_read(self):
+        self.make_dump_files()
+        with mock.patch('patches.game_title_id', return_value='CUSA00190'):
+            view = game_update.create_view(self.base, self.update, self.out)
+        self.assertEqual(game_update.view_problems(view), [])
+        (view / 'sce_sys/param.sfo').unlink()
+        game_update.make_link(view / 'sce_sys/param.sfo', self.root / 'nowhere')  # a dangling link
+        problems = game_update.view_problems(view)
+        self.assertEqual([Path(p).name for p, _ in problems], ['param.sfo'])
+
 
 if __name__ == '__main__':
     unittest.main()

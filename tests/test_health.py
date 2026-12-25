@@ -287,6 +287,16 @@ class HealthTests(unittest.TestCase):
         write(update / 'eboot.bin')
         self.assertEqual(self.verdict(update_dir=str(update))[0::2], (True, True))
 
+    def test_unreadable_update_links_have_a_plain_hint(self):
+        # Issue #24: run.py stops with this sentence when the view of game + update cannot be read.
+        run = self.root / 'run'
+        write(run / 'errors.log', b'The game and its update cannot be read through links in the OWL folder: x (y)')
+        for lang in ('en', 'es'):
+            with mock.patch.object(core, 'LANG', lang):
+                hint = core.crash_hint(run)
+            self.assertIn('NTFS', hint)
+            self.assertNotIn('hint_view_links', hint)
+
     def test_stray_dlcldr_only_informs(self):
         write(self.game / 'dlcldr.prx')
         self.assertEqual(self.run_one(health.check_dlcldr).status, 'ok')

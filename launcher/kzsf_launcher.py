@@ -404,6 +404,10 @@ TEXTS = {
                           'Avanzado → Idioma del juego.',
         'hint_gpu_assert': 'Falló una comprobación del renderizador. Si se repite en el mismo lugar, '
                            'reportalo en GitHub con los dos archivos de log.',
+        'hint_view_links': 'OWL no pudo leer el juego y su actualización a través de enlaces en su carpeta. Lo más '
+                           'simple: junta la actualización en la carpeta del juego (copia sus archivos encima, '
+                           'aceptando reemplazar) y deja el campo de la actualización vacío; o mueve la carpeta '
+                           'de OWL y la del juego al mismo disco (NTFS), con una ruta corta como C:\\Games\\KZ.',
         'cant_start': 'No se pudo iniciar el juego:\n{error}',
         'wait_previous': 'Esperando a que se cierre la partida anterior (la tarjeta gráfica libera su memoria)…',
         'fix_folder': 'Primero elegí una carpeta del juego válida (Inicio).',
@@ -733,6 +737,10 @@ TEXTS = {
                           'copy is from another region, choose its language in Advanced → Game language.',
         'hint_gpu_assert': 'A renderer check failed. If it happens again at the same place, report it '
                            'on GitHub with both log files.',
+        'hint_view_links': 'OWL could not read the game and its update through links in its folder. Simplest fix: '
+                           'merge the update into the game folder (copy its files over the game\'s, accepting '
+                           'replace) and leave the update field empty; or move the OWL folder and the game folder '
+                           'to the same NTFS drive, on a short path such as C:\\Games\\KZ.',
         'cant_start': 'The game could not start:\n{error}',
         'wait_previous': 'Waiting for the previous game to finish closing (the graphics card is giving its memory back)…',
         'fix_folder': 'Choose a valid game folder first (Home).',
@@ -780,6 +788,7 @@ def crash_hint(run_dir):
         ('hint_vram', ('ErrorOutOfDeviceMemory', 'OutOfDeviceMemory', 'out of video memory')),
         ('hint_device_lost', ('ErrorDeviceLost', 'DeviceLost', 'Device lost')),
         ('hint_gpu_assert', ('GPU library assertion failed',)),
+        ('hint_view_links', ('cannot be read through links',)),
     )
     for key, needles in checks:
         if any(needle in text for needle in needles):
