@@ -17,6 +17,14 @@ to build.
   The first camera turn after a load still has one 30-45 ms frame. `gpu/shim/gow3_streamout_ring.h`, unit test
   `tests/test_streamout_ring.cpp`; details `owl-tools/research/FOV150-ISSUE22.md`.
 
+- Game: **the stream-out fence no longer waits for most of a frame** (issue #22, follow-up). The command buffer the
+  frame's draws go into was submitted only at the fence after a capture, so the GPU started that work late and the
+  fence waited for all of it. It is now also submitted every 256 draws (`GOW3_SUBMIT_DRAWS`, 0: as before). 2:2 at
+  FOV 150, native 1080p on this test PC: 6.4 -> 0.4 ms per fence wait, frames over 25 ms 37 -> 4 in 55 s of turning,
+  58.2 -> 59.7 FPS. Frame generation 2x unchanged (30 game FPS shown at 60, p99 33.4 ms).
+- Diagnostics: the *GPU busy* line adds each frame's GPU time (99th percentile and worst frame); with
+  `GOW3_FRAME_STATS=1` each Stall line names the busiest threads of that frame and `GOW3_STALL_MS` sets the threshold.
+
 - DualSense: **adaptive triggers per weapon model** (optional; triggers stay off by default). *Trigger feel* has a
   third choice, *Per weapon model* (`adaptive_trigger_style=model`): owl-1.4's class feel, refined per gun from a
   table (the M6 revolver's long pull, the minigun's heavy wall and buzz, the LSR44's charged shot, the VC30's hard
