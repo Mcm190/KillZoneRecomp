@@ -1197,11 +1197,64 @@ static void read_inject(void) {
  * "replay" in GOW3_PAD_FILE (scripted tests repeat a route the player ran once). Lines: ms buttons
  * lx ly rx ry l2 r2, written when the state changes. */
 typedef struct { uint32_t ms, buttons; uint8_t axes[4], l2, r2; } PadSample;
+/* GOW3_PAD_RECORD_AUTO=<file> (set by the launcher's "Record my controller input", crash replay): every
+ * session is recorded from its first sample in the same lines, buttons and sticks only (nothing else is
+ * read). A stick or trigger step under REC_STEP is not written, and the file stops at REC_CAP, so a long
+ * session stays small; the launcher keeps the last 5 and can put the newest in the support file. */
+enum { REC_STEP=3, REC_CAP=900*1024 };
+typedef struct { FILE *file; uint64_t start; PadSample last; size_t bytes; int full; } PadRecorder;
+static int rec_axis_moved(uint8_t was, uint8_t now) {
+    const int diff=was>now ? was-now : now-was;
+    return diff>=REC_STEP || (diff && (now==0 || now==255)); /* the ends are exact: a released trigger reads 0 */
+}
+/* Writes `s` unless it adds nothing; 1 when a line was written. coarse: ignore steps under REC_STEP. */
+static int padrec_add(PadRecorder *r, const PadSample *s, int coarse) {
+    if (!r->file) return 0;
+    int moved=s->buttons!=r->last.buttons;
+    if (!coarse) moved|=memcmp(s->axes,r->last.axes,4)!=0 || s->l2!=r->last.l2 || s->r2!=r->last.r2;
+    else {
+        for (int i=0;i<4;++i) moved|=rec_axis_moved(r->last.axes[i],s->axes[i]);
+        moved|=rec_axis_moved(r->last.l2,s->l2) || rec_axis_moved(r->last.r2,s->r2);
+    }
+    if (!moved) return 0;
+    if (coarse && r->bytes>=REC_CAP) {
+        fputs("# stopped: size limit\n",r->file);
+        fclose(r->file); r->file=NULL; r->full=1;
+        return 0;
+    }
+    r->last=*s;
+    const int n=fprintf(r->file,"%u %u %u %u %u %u %u %u\n",s->ms,s->buttons,s->axes[0],s->axes[1],s->axes[2],
+                        s->axes[3],s->l2,s->r2);
+    if (n>0) r->bytes+=(size_t)n;
+    fflush(r->file);
+    return 1;
+}
+static PadSample pad_sample_of(const PadData *d, uint64_t start) {
+    return (PadSample){(uint32_t)((now_us()-start)/1000),d->buttons,
+                       {d->left_x,d->left_y,d->right_x,d->right_y},d->l2,d->r2};
+}
+static PadRecorder auto_rec;
+static void record_auto(const PadData *d) {
+    static const char *path; static int checked;
+    if (!checked) {
+        path=getenv("GOW3_PAD_RECORD_AUTO"); checked=1;
+        if (path && *path && (auto_rec.file=fopen(path,"w"))) {
+            auto_rec.start=now_us();
+            memset(&auto_rec.last,0xff,sizeof(auto_rec.last));
+            fputs("# OWL pad recording: ms buttons lx ly rx ry l2 r2 (buttons and sticks only)\n",auto_rec.file);
+            printf("Runtime: pad input recorded to %s\n",path);
+        }
+    }
+    if (!auto_rec.file) return;
+    const PadSample s=pad_sample_of(d,auto_rec.start);
+    padrec_add(&auto_rec,&s,1);
+}
 static FILE *record_file;
 static uint64_t record_start;
 static PadSample record_last;
 static void record_sample(const PadData *d) {
     static const char *path; static int checked, f9_was_down;
+    record_auto(d);
     if (!checked) { path=getenv("GOW3_PAD_RECORD"); checked=1; }
     if (!path || !*path || !sdl_ready) return;
     const bool *k=SDL_GetKeyboardState(NULL);
@@ -1228,6 +1281,28 @@ static void record_sample(const PadData *d) {
     fflush(record_file);
 }
 static PadSample *replay; static size_t replay_count, replay_next;
+/* The samples of a recording (lines "ms buttons lx ly rx ry l2 r2"; "#" lines and blanks are skipped);
+ * 0 when there is none. *out is malloc'ed. */
+static size_t load_pad_recording(const char *path, PadSample **out) {
+    *out=NULL;
+    FILE *f=path ? fopen(path,"r") : NULL;
+    if (!f) return 0;
+    PadSample *list=NULL; size_t count=0, cap=0; char line[160];
+    while (fgets(line,sizeof(line),f)) {
+        unsigned v[8];
+        if (sscanf(line,"%u %u %u %u %u %u %u %u",&v[0],&v[1],&v[2],&v[3],&v[4],&v[5],&v[6],&v[7])!=8) continue;
+        if (count==cap) {
+            PadSample *bigger=realloc(list,(cap=cap ? cap*2 : 1024)*sizeof(*list));
+            if (!bigger) break;
+            list=bigger;
+        }
+        list[count++]=(PadSample){v[0],v[1],{(uint8_t)v[2],(uint8_t)v[3],(uint8_t)v[4],(uint8_t)v[5]},
+                                  (uint8_t)v[6],(uint8_t)v[7]};
+    }
+    fclose(f);
+    *out=list;
+    return count;
+}
 static void replay_sample(PadData *d) {
     if (!replay_armed) return;
     if (!replay_start) {
@@ -1235,14 +1310,7 @@ static void replay_sample(PadData *d) {
         if (!loaded) {
             loaded=1;
             const char *path=getenv("GOW3_PAD_REPLAY");
-            FILE *f=path ? fopen(path,"r") : NULL;
-            PadSample s; unsigned v[8]; size_t cap=0;
-            while (f && fscanf(f,"%u %u %u %u %u %u %u %u",&v[0],&v[1],&v[2],&v[3],&v[4],&v[5],&v[6],&v[7])==8) {
-                s=(PadSample){v[0],v[1],{(uint8_t)v[2],(uint8_t)v[3],(uint8_t)v[4],(uint8_t)v[5]},(uint8_t)v[6],(uint8_t)v[7]};
-                if (replay_count==cap && !(replay=realloc(replay,(cap=cap ? cap*2 : 1024)*sizeof(*replay)))) break;
-                replay[replay_count++]=s;
-            }
-            if (f) fclose(f);
+            replay_count=load_pad_recording(path,&replay);
             printf("Runtime: pad replay of %zu samples from %s\n",replay_count,path ? path : "(unset)");
         }
         replay_start=now_us();

@@ -800,6 +800,7 @@ class Api:
                     slider('pad_look_curve', 'pad_look_curve', 10, 30, 1, '', 'pad_look_curve_help', default=16,
                            show_if={'key': 'pad_look', 'in': ['1']}),
                     toggle('pad_look_ramp', 'look_ramp', 'pad_look_ramp_help'),
+                    toggle('pad_record', 'pad_record', 'pad_record_help'),
                     toggle('pad_aim_assist', 'aim_assist', 'pad_aim_assist_help'),
                     slider('pad_ads', 'ads_sens', 20, 300, 10, '%', default=100,
                            show_if={'key': 'pad_look', 'in': ['1']}),
@@ -924,7 +925,7 @@ class Api:
                     'precompile', 'draw_pipe', 'nowait_writes', 'fast_locks', 'res_method', 'discord_rpc', 'pad_dead_zone',
                     'pad_look', 'pad_look_sens', 'pad_look_curve', 'light_strip', 'light_strip_color',
                     'mouse_look_ramp', 'mouse_aim_assist', 'mouse_ads', 'mouse_sprint_turn',
-                    'pad_look_ramp', 'pad_aim_assist', 'pad_ads', 'pad_sprint_turn',
+                    'pad_look_ramp', 'pad_aim_assist', 'pad_ads', 'pad_sprint_turn', 'pad_record',
                     'pad_speaker', 'music_volume', 'sound_output', 'quick_menu', 'quick_menu_hint', 'trophy_popups', 'prompt_style', 'upscale_quality',
                     'owl_menu', 'third_person', 'check_updates', 'game_language', 'menu_combo', 'graphics_preset', 'overlays_off',
                     'intel_compat',
@@ -1052,6 +1053,14 @@ class Api:
             return {'error': kzsf_support.tr(c, 'failed', error=f'{type(error).__name__}: {error}')}
         finally:
             self._support_busy = False
+
+    def support_pad(self, on):
+        """The controller recording in or out of the prepared support file (the dialog's button)."""
+        c = self._core
+        try:
+            return {'support': self._support.set_pad(bool(on), self._settings, self._graphics)}
+        except Exception as error:  # noqa: BLE001
+            return {'error': kzsf_support.tr(c, 'failed', error=f'{type(error).__name__}: {error}')}
 
     def support_show(self):
         """\"See what's sent\": opens the folder with the exact files."""

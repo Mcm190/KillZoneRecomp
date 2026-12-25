@@ -269,6 +269,12 @@ if (WIN32)
     target_compile_options(pad-map-test PRIVATE -UNDEBUG -Wall -Wextra -Werror)
     target_include_directories(pad-map-test PRIVATE .. ../src)
     target_link_libraries(pad-map-test PRIVATE PkgConfig::SDL3 bcrypt -pthread)
+    # Pad input recording for crash replay (GOW3_PAD_RECORD_AUTO, ninja -C out/gpu pad-record-test).
+    add_executable(pad-record-test EXCLUDE_FROM_ALL ../tests/test_pad_record.c ../src/compat_win.c)
+    set_target_properties(pad-record-test PROPERTIES C_STANDARD 11 C_EXTENSIONS OFF)
+    target_compile_options(pad-record-test PRIVATE -UNDEBUG -Wall -Wextra -Werror)
+    target_include_directories(pad-record-test PRIVATE .. ../src)
+    target_link_libraries(pad-record-test PRIVATE PkgConfig::SDL3 bcrypt -pthread)
     add_executable(audio-downmix-test EXCLUDE_FROM_ALL ../tests/test_audio_downmix.c ../src/compat_win.c
         ../src/runtime_audio_spatial.c)
     set_target_properties(audio-downmix-test PROPERTIES C_STANDARD 11 C_EXTENSIONS OFF)
