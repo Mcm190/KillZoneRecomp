@@ -1816,7 +1816,13 @@ void TextureCache::UntrackImageTail(ImageId image_id) {
     tracker.UpdatePageWatchers<false>(addr, size);
 }
 
-void TextureCache::GarbageCollectImages() {
+u64 TextureCache::ReclaimMemory() {
+    const u64 before = total_used_memory;
+    GarbageCollectImages(true);
+    return before > total_used_memory ? before - total_used_memory : 0;
+}
+
+void TextureCache::GarbageCollectImages(bool reclaim) {
     Gow3Stats::Timer gc_timer{Gow3Stats::t_gc};
     if (instance.CanReportMemoryUsage()) {
         total_used_memory = instance.GetDeviceMemoryUsage();
@@ -1877,23 +1883,35 @@ void TextureCache::GarbageCollectImages() {
             }
         }
     }
-    if (total_used_memory < trigger_gc_memory) {
+    if (!reclaim && total_used_memory < trigger_gc_memory) {
         return;
     }
-    std::scoped_lock lock{mutex};
+    std::unique_lock lock{mutex, std::defer_lock};
+    if (reclaim) {
+        if (!lock.try_lock()) {
+            return;
+        }
+    } else {
+        lock.lock();
+    }
     bool pressured = false;
     bool aggresive = false;
     u64 ticks_to_destroy = 0;
     size_t num_deletions = 0;
 
     const auto configure = [&](bool allow_aggressive) {
-        pressured = total_used_memory >= pressure_gc_memory;
-        aggresive = allow_aggressive && total_used_memory >= critical_gc_memory;
+        pressured = reclaim || total_used_memory >= pressure_gc_memory;
+        aggresive = allow_aggressive && (reclaim || total_used_memory >= critical_gc_memory);
         // uncharted_pc #256: critical used 160 ticks, longer than pressure's 80, so the
         // aggressive pass never freed more than the first one (VRAM kept climbing to OOM).
         ticks_to_destroy = aggresive ? 40 : pressured ? 80 : 16;
-        ticks_to_destroy = std::min(ticks_to_destroy, gc_tick);
         num_deletions = aggresive ? 40 : pressured ? 20 : 10;
+        if (reclaim) {
+            // The card said no: images idle for 8 ticks go, up to 256 of them.
+            ticks_to_destroy = 8;
+            num_deletions = 256;
+        }
+        ticks_to_destroy = std::min(ticks_to_destroy, gc_tick);
     };
     const auto clean_up = [&](ImageId image_id) {
         if (num_deletions == 0) {
@@ -1914,7 +1932,7 @@ void TextureCache::GarbageCollectImages() {
         --num_deletions;
         ++gc_evictions;
         FreeImage(image_id);
-        if (total_used_memory < critical_gc_memory) {
+        if (!reclaim && total_used_memory < critical_gc_memory) {
             if (aggresive) {
                 num_deletions >>= 2;
                 aggresive = false;
@@ -1932,7 +1950,7 @@ void TextureCache::GarbageCollectImages() {
     configure(false);
     lru_cache.ForEachItemBelow(gc_tick - ticks_to_destroy, clean_up);
 
-    if (total_used_memory >= critical_gc_memory) {
+    if (!reclaim && total_used_memory >= critical_gc_memory) {
         // If we are still over the critical limit, run an aggressive GC
         configure(true);
         lru_cache.ForEachItemBelow(gc_tick - ticks_to_destroy, clean_up);

@@ -32,6 +32,7 @@ import kzsf_fps
 import kzsf_fsr4
 import kzsf_health
 import kzsf_paths
+import kzsf_previous
 import kzsf_report
 import kzsf_rollback
 import kzsf_shaders
@@ -404,6 +405,7 @@ TEXTS = {
         'hint_gpu_assert': 'Falló una comprobación del renderizador. Si se repite en el mismo lugar, '
                            'reportalo en GitHub con los dos archivos de log.',
         'cant_start': 'No se pudo iniciar el juego:\n{error}',
+        'wait_previous': 'Esperando a que se cierre la partida anterior (la tarjeta gráfica libera su memoria)…',
         'fix_folder': 'Primero elegí una carpeta del juego válida (Inicio).',
         'footer_hint': 'Port nativo para Windows · usa tu propio dump',
         'donate': 'Apoyar con PayPal',
@@ -732,6 +734,7 @@ TEXTS = {
         'hint_gpu_assert': 'A renderer check failed. If it happens again at the same place, report it '
                            'on GitHub with both log files.',
         'cant_start': 'The game could not start:\n{error}',
+        'wait_previous': 'Waiting for the previous game to finish closing (the graphics card is giving its memory back)…',
         'fix_folder': 'Choose a valid game folder first (Home).',
         'footer_hint': 'Native Windows port · uses your own dump',
         'donate': 'Support with PayPal',
@@ -2044,8 +2047,12 @@ def launch_online_game(settings, graphics, online):
     return subprocess.Popen(command, cwd=str(PORT_DIR), env=env, stdin=subprocess.DEVNULL), user / 'logs'
 
 
-def launch_game(settings, graphics, needs_update):
-    """Saves the options and starts the game: (process, game.log, errors.log, run folder); OSError."""
+def launch_game(settings, graphics, needs_update, notify=None):
+    """Saves the options and starts the game: (process, game.log, errors.log, run folder); OSError.
+    A game process from a start a moment ago is waited for first (kzsf_previous, issue #18); notify(text)
+    says so once."""
+    if WINDOWS and not os.environ.get('KZSF_NO_PREVIOUS_WAIT'):
+        kzsf_previous.wait_for_previous(notify=(lambda: notify(tr('wait_previous'))) if notify else None)
     save_graphics(graphics)
     save_launcher(settings)  # the controls the game reads from gow3.ini (SHARED_SETTINGS)
     kzsf_undo.snapshot(sys.modules[__name__])
@@ -2080,7 +2087,7 @@ def direct_play():
     if not ok:
         return None
     while True:
-        process, out, err, run_dir = launch_game(settings, graphics, needs_update)
+        process, out, err, run_dir = launch_game(settings, graphics, needs_update, notify=print)
         code = kzsf_undo.wait(sys.modules[__name__], process)
         out.close()
         err.close()

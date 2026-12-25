@@ -62,6 +62,8 @@ struct Fsr4Upscaler::Impl {
     ffxContext context{};
     bool context_ok = false;
     int model = -1;
+    u64 usage_before = 0;
+    u32 frames_measured = 0;
     u32 out_width = 0, out_height = 0;
     std::string problem;
     bool fatal = false;
@@ -112,6 +114,8 @@ struct Fsr4Upscaler::Impl {
     }
 
     bool CreateBackend(int preset, u32 ow, u32 oh) {
+        usage_before = instance.CanReportMemoryUsage() ? instance.GetDeviceMemoryUsage() : 0;
+        frames_measured = 0;
         FfxFsr4V07AssetSet assets{};
         if (!ffxFsr4V07BuildAssetSet(ModelPreset(preset), ow, oh, &assets)) {
             Fail("output size is not supported by the v07 model", true);
@@ -206,6 +210,14 @@ struct Fsr4Upscaler::Impl {
         out_height = oh;
         std::printf("Upscaler: FSR 4 v07 INT8 %s model, %s tier, output %ux%u\n",
                     ffxFsr4ModelPresetName(ModelPreset(preset)), assets.tier, ow, oh);
+        if (instance.CanReportMemoryUsage()) {
+            // gow3 (issue #18): what the context costs, for the launcher's budget
+            // (launcher/data/vram_tiers.json "fsr4_cost"). The process total, so it is read again
+            // 120 frames in, when the history images exist.
+            const u64 now = instance.GetDeviceMemoryUsage();
+            std::printf("Upscaler: FSR 4 context created: device usage %lld MiB more (output %ux%u)\n",
+                        (long long)((s64)(now - usage_before) >> 20), ow, oh);
+        }
         return true;
     }
 
@@ -374,6 +386,14 @@ struct Fsr4Upscaler::Impl {
         }
         in_flight.emplace_back(frame_id, scheduler.CurrentTick());
         problem.clear();
+        if (frames_measured < 120 && instance.CanReportMemoryUsage() &&
+            (++frames_measured == 3 || frames_measured == 120)) {
+            std::printf("Upscaler: FSR 4 after %u frames: device usage %lld MiB more than before the "
+                        "context (output %ux%u)\n",
+                        frames_measured,
+                        (long long)((s64)(instance.GetDeviceMemoryUsage() - usage_before) >> 20),
+                        out_width, out_height);
+        }
         return true;
     }
 };

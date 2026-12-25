@@ -13,8 +13,10 @@
     "Integrated GPUs (Steam Deck, laptop APUs) share the system's memory: the launcher does not grey anything",
     "there unless the player picks a budget by hand.",
     "2026-12-24: shadow_quality (OWL 1.4 sun shadow maps, owl-tools/research/SHADOWS-1.4.md): High +14 MiB, Ultra +54 MiB, Max +110 MiB (measured: two images),",
-    "starting values, not measured on small cards; run.py also keeps budgets of 4 GB and less at standard."
+    "starting values, not measured on small cards; run.py also keeps budgets of 4 GB and less at standard.",
+    "2026-12-24 (issue #18): fsr4_cost = video memory FSR 4 itself takes, MB = base_mb + mb_per_mpix x output megapixels. It comes off the budget the other options are judged against while FSR 4 is the upscaler (kzsf_vram.planning_mb). Measured once: +199 MiB at 2560x1440 (3.69 Mpix) on an RTX 4090, game.log 'Upscaler: FSR 4 context created: device usage N MiB more' (197 MiB again 3 frames later); the model files are 90 KB, so it scales with the output. 60 per Mpix = that plus about 10 %. One card and one size only: not measured at 1080p / 4K or on a Radeon; the game logs the same line, so a reporter's log gives the number."
   ],
+  "fsr4_cost": {"base_mb": 0, "mb_per_mpix": 60},
   "version": 1,
   "warn_below_mb": 3800,
   "shared_memory_cap_mb": 8192,

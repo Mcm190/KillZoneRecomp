@@ -229,6 +229,7 @@ private:
     /// gow3: arena block memory allocated so far (device, fallback) and the next report mark.
     u64 resident_device_bytes{};
     u64 resident_fallback_bytes{};
+    bool fallback_logged{}; ///< the "device memory exhausted" line is printed once
     u64 resident_report_mark{};
     /// gow3 (arena_slab.h): the slab new arena blocks are carved from, its next free block and
     /// free blocks, the slab size in blocks (0 = one allocation per EnsureResident, as before).

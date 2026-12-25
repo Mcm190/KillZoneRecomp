@@ -50,6 +50,11 @@ public:
     /// Releases idle memory.
     void TickFrame();
 
+    /// gow3 (issue #18): the card refused an allocation. Gives back every ring block and large
+    /// buffer the GPU has finished with and that was not used in this frame (the prewarmed rings
+    /// first of all). Returns the bytes released.
+    u64 ReclaimIdle();
+
 private:
     struct Block {
         std::unique_ptr<VideoCore::StreamBuffer> buffer;
@@ -69,6 +74,7 @@ private:
     };
 
     static constexpr size_t NUM_TYPES = 3;
+    u64 device_prewarm_bytes{}; ///< the device ring's prewarm size (see vk_staging_prewarm.h)
 
     StagingBufferRef RequestFromRing(Ring& ring, u64 size, u64 alignment,
                                      VideoCore::MemoryType type);
@@ -79,7 +85,7 @@ private:
                                                                       VideoCore::MemoryType type);
     [[nodiscard]] static u64 RingBytes(const Ring& ring);
 
-    void TrimRing(Ring& ring, size_t type, u64 keep, u64 idle_frames);
+    void TrimRing(Ring& ring, size_t type, u64 keep, u64 idle_frames, bool all_big = false);
     void Prewarm();
     void RefreshHostMemory();
     void TrimLarge(std::vector<LargeBuffer>& cache, u64 idle_frames);

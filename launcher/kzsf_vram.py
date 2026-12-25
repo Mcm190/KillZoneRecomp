@@ -159,6 +159,31 @@ def normalize_budget(value, table=None):
     return str(min((table or load_table())['budget_choices_mb'], key=lambda c: abs(c - parsed)))
 
 
+def fsr4_cost_mb(width, height, table=None):
+    """Video memory FSR 4 itself takes at this output size (its model, history and scratch images), MB.
+    From the table's "fsr4_cost" (measured in the game: log line "Upscaler: FSR 4 ... device usage N MiB
+    more"); 0 when the table has none."""
+    cost = (load_table() if table is None else table).get('fsr4_cost') or {}
+    pixels = max(0, int(width)) * max(0, int(height)) / 1e6
+    return int(round(float(cost.get('base_mb', 0)) + float(cost.get('mb_per_mpix', 0)) * pixels))
+
+
+def planning_mb(mb, settings, graphics, port_outputs, table=None):
+    """The MB the other options are judged against: the budget minus FSR 4's own memory while FSR 4 is the
+    upscaler (issue #18: an 8 GB card at 1440p Full resolution ran out with FSR 4 on). The output size is
+    the port's (1440p / 1800p / 4K, an ultrawide size), 1920x1080 for the game's own size."""
+    if mb is None or settings.get('res_method') != 'fsr4':
+        return mb
+    ultrawide = settings.get('ultrawide', 'off')
+    size = ultrawide if ultrawide not in ('off', '', None) else port_outputs.get(
+        graphics.get('render_resolution'), '1920x1080')
+    try:
+        width, height = (int(v) for v in str(size).lower().split('x'))
+    except ValueError:
+        return mb
+    return max(0, mb - fsr4_cost_mb(width, height, table))
+
+
 def budget_mb(setting, info):
     """(MB the launcher plans with or None, source). source: 'chosen' (the player's budget),
     'detected' (the card), 'shared' (integrated card: unknown, nothing greyed) or 'unknown'."""
