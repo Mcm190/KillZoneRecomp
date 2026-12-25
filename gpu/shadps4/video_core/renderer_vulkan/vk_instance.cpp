@@ -209,6 +209,9 @@ Instance::Instance(const Frontend::WindowSystemInfo& window_info, s32 physical_d
 }
 
 Instance::~Instance() {
+    if (texture_pool) {
+        vmaDestroyPool(allocator, texture_pool);
+    }
     for (const auto block : vram_ballast_blocks) {
         GetDevice().freeMemory(block);
     }
@@ -1313,6 +1316,33 @@ u64 Instance::GetDeviceMemoryUsage() const {
         total_usage += memory_budget_props.heapUsage[heap];
     }
     return total_usage - std::min(total_usage, vram_ballast);
+}
+
+VmaPool Instance::GetTexturePool(const VkImageCreateInfo& image_ci) const {
+    static const bool enabled = [] {
+        const char* env = std::getenv("GOW3_TEXTURE_POOL");
+        return env && env[0] == '1';
+    }();
+    if (!enabled) {
+        return VK_NULL_HANDLE;
+    }
+    std::scoped_lock lock{texture_pool_mutex};
+    if (!texture_pool_tried) {
+        texture_pool_tried = true;
+        const VmaAllocationCreateInfo alloc_ci{.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE};
+        u32 type_index = 0;
+        VmaPoolCreateInfo pool_ci{};
+        if (vmaFindMemoryTypeIndexForImageInfo(allocator, &image_ci, &alloc_ci, &type_index) == VK_SUCCESS) {
+            pool_ci.memoryTypeIndex = type_index;
+            pool_ci.blockSize = 64ull << 20;
+            if (vmaCreatePool(allocator, &pool_ci, &texture_pool) == VK_SUCCESS) {
+                std::printf("GPU: texture VMA pool on (memory type %u, 64 MiB blocks)\n", type_index);
+            } else {
+                texture_pool = VK_NULL_HANDLE;
+            }
+        }
+    }
+    return texture_pool;
 }
 
 void Instance::GetVmaDeviceBytes(u64& blocks, u64& allocated) const {

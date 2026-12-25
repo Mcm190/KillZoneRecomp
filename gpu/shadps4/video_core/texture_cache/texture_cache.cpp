@@ -1893,6 +1893,15 @@ void TextureCache::GarbageCollectImages(bool reclaim) {
                         st.blockCount, (unsigned long long)(st.blockBytes >> 20), st.allocationCount,
                         (unsigned long long)(st.allocationBytes >> 20));
         }
+        if (const VmaPool pool = instance.TexturePoolNow()) {
+            VmaDetailedStatistics pool_stats{};
+            vmaCalculatePoolStatistics(instance.GetAllocator(), pool, &pool_stats);
+            std::printf("VRAM:   texture pool: %llu MiB in %u blocks, %llu MiB used (%u images)\n",
+                        (unsigned long long)(pool_stats.statistics.blockBytes >> 20),
+                        pool_stats.statistics.blockCount,
+                        (unsigned long long)(pool_stats.statistics.allocationBytes >> 20),
+                        pool_stats.statistics.allocationCount);
+        }
         for (u32 type = 0; type < props.memoryTypeCount; ++type) {
             const auto& st = stats.memoryType[type].statistics;
             if (st.blockBytes >= 64_MB) {
