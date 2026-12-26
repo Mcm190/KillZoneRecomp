@@ -11,12 +11,18 @@ Every step resumes where it stopped.
 
 Linux (native build): texconv is built from DirectXTex's source with OWL and ships in bin/ (there is no
 official Linux texconv to download); realesrgan-ncnn-vulkan comes from the same official release as on
-Windows, its Ubuntu archive, pinned the same way (REALESRGAN_LINUX). BC7 is encoded on the CPU there
-(no DirectCompute): close to the Windows pack, but slow (owl-tools/linux/AI-TEXTURES-LINUX-PLAN.md).
+Windows, its Ubuntu archive, pinned the same way (REALESRGAN_LINUX), downloaded into the user folder when
+the port is read-only (the AppImage). OWL's texconv does what texconv.exe does with the same DirectXTex
+code: BC7 with DirectXTex's compute shader on the GPU (Vulkan instead of DirectCompute) and resize/mips
+with Windows' WIC cubic arithmetic, so a pack built on Linux has the same bytes as one built on Windows
+from the same upscaled images (checked 2026-12-26: whole files identical, RX 9070 XT on Linux vs RTX 4090
+on Windows). The upscaler gives identical images with both builds on one GPU; between graphics cards
+its half-precision maths differs slightly (about 99.5% of pixels within 1 of 255), as between two PCs.
 """
 import functools
 import hashlib
 import http.client
+import os
 import re
 import shutil
 import subprocess
@@ -52,6 +58,13 @@ def tools_dir(port_dir):
     return Path(port_dir) / 'tools'
 
 
+def download_root(core):
+    """Where the downloaded tools go: beside the port, or the user folder when the port cannot be
+    written to (the Linux AppImage runs from a read-only mount)."""
+    port = Path(core.PORT_DIR)
+    return port if _windows() or os.access(port, os.W_OK) else Path(core.USER_DIR)
+
+
 def _windows():
     return sys.platform == 'win32'
 
@@ -66,8 +79,8 @@ def texconv_path(port_dir):
     return Path(port_dir) / 'bin' / 'texconv'   # built with OWL (DirectXTex source, MIT), not downloaded
 
 
-def upscaler_path(port_dir):
-    return tools_dir(port_dir) / 'realesrgan' / _exe('realesrgan-ncnn-vulkan')
+def upscaler_path(port_dir, root=None):
+    return tools_dir(root or port_dir) / 'realesrgan' / _exe('realesrgan-ncnn-vulkan')
 
 
 def extractor_path(port_dir):
@@ -100,14 +113,14 @@ def _download(url, sha256, dest, progress, stop):
     part.replace(dest)
 
 
-def download_tools(port_dir, progress, stop):
-    """progress(text_key, done, total)."""
-    tools = tools_dir(port_dir)
+def download_tools(port_dir, progress, stop, root=None):
+    """progress(text_key, done, total). root: where downloads go (download_root), the port by default."""
+    tools = tools_dir(root or port_dir)
     if not texconv_path(port_dir).exists():
         if not _windows():
             raise OSError(f'{texconv_path(port_dir)} is missing (it comes with OWL for Linux)')
         _download(*TEXCONV, texconv_path(port_dir), lambda d, t: progress('texpack_dl_texconv', d, t), stop)
-    if not upscaler_path(port_dir).exists():
+    if not upscaler_path(port_dir, root).exists():
         source = REALESRGAN if _windows() else REALESRGAN_LINUX
         if not source[1]:
             raise OSError('the AI upscaler for Linux is not checked yet: texture packs cannot be built on Linux '
@@ -128,15 +141,15 @@ def download_tools(port_dir, progress, stop):
                 with z.open(info) as src, open(dest, 'wb') as out:
                     shutil.copyfileobj(src, out)
         # Some archives wrap everything in one folder: lift it.
-        exe = next(target.rglob(upscaler_path(port_dir).name), None)
+        exe = next(target.rglob(upscaler_path(port_dir, root).name), None)
         if exe and exe.parent != target:
             for item in exe.parent.iterdir():
                 shutil.move(str(item), str(target / item.name))
         archive.unlink(missing_ok=True)
-        if not upscaler_path(port_dir).exists():
-            raise OSError(f'{upscaler_path(port_dir).name} not found in the download')
+        if not upscaler_path(port_dir, root).exists():
+            raise OSError(f'{upscaler_path(port_dir, root).name} not found in the download')
         if not _windows():
-            upscaler_path(port_dir).chmod(0o755)   # zipfile keeps no permissions
+            upscaler_path(port_dir, root).chmod(0o755)   # zipfile keeps no permissions
 
 
 def _run(cmd, on_line, stop, cwd=None):
@@ -165,7 +178,8 @@ def build(core, game_dir, preset, progress, stop):
     script = port / 'tools' / 'texpack' / 'build_pack.py'
     if not (Path(game_dir) / 'localcachepink' / 'lumps').is_dir():
         raise OSError('the game folder has no localcachepink\\lumps')
-    download_tools(port, lambda key, d, t: progress(key, d, t, None), stop)
+    root = download_root(core)
+    download_tools(port, lambda key, d, t: progress(key, d, t, None), stop, root)
 
     # The marker names what the extraction read. 'patches' (1.4): the update's .core.patch lumps too.
     # An older source folder ('ok') is extracted again; keys already there are skipped, so only the
@@ -193,7 +207,7 @@ def build(core, game_dir, preset, progress, stop):
             progress('texpack_building', int(m.group(1)), int(m.group(2)), int(m.group(3)))
     run = core.run_command()[:1] + ['--script'] if core.FROZEN else [core.sys.executable, '-I']
     _run(run + [str(script), str(source), str(pack), '--texconv', str(texconv_path(port)),
-                '--upscaler', str(upscaler_path(port)), '--preset', preset], build_line, stop)
+                '--upscaler', str(upscaler_path(port, root)), '--preset', preset], build_line, stop)
     return pack.name
 
 

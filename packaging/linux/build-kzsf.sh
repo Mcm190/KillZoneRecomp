@@ -26,6 +26,17 @@ mkdir -p "$share/bin/gpu" "$share/launcher" "$share/multiplayer/server/fixtures"
 
 install -m755 out/gow3-probe "$share/bin/KillzoneShadowFall"
 install -m755 out/gpu/libgow3gpu.so "$share/bin/gpu/"
+# AI texture packs (launcher: AI texture pack): the extractor (build.sh), OWL's texconv
+# (tools/texpack/linux/fetch-build-texconv.sh) and the pack builder. Real-ESRGAN is downloaded by the
+# launcher into the user folder, as on Windows.
+install -m755 out/kz_texextract "$share/bin/"
+mkdir -p "$share/tools/texpack"
+cp tools/texpack/build_pack.py "$share/tools/texpack/"
+if [[ -x out/texconv ]]; then
+    install -m755 out/texconv "$share/bin/"
+else
+    echo 'warning: out/texconv is missing (bash tools/texpack/linux/fetch-build-texconv.sh): this AppImage cannot build texture packs' >&2
+fi
 cp run.py LICENSE "$share/"
 cp -r scripts patches "$share/"
 cp multiplayer/*.py multiplayer/README.md "$share/multiplayer/"

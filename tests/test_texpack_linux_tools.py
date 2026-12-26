@@ -90,6 +90,25 @@ class TexpackToolsTests(unittest.TestCase):
             kzsf_texpack.download_tools(self.port, lambda *a: None, self.stop)
         self.assertEqual(calls, [kzsf_texpack.TEXCONV[0], kzsf_texpack.REALESRGAN[0]])
 
+    def test_read_only_port_downloads_into_the_user_folder(self):
+        user = Path(tempfile.mkdtemp())
+        core = mock.Mock(PORT_DIR=str(self.port), USER_DIR=str(user))
+        (self.port / 'bin').mkdir()
+        (self.port / 'bin' / 'texconv').write_bytes(b'elf')
+
+        def download(url, sha256, dest, progress, stop):
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(fake_zip('realesrgan-ncnn-vulkan'))
+        with self.platform('linux'), mock.patch.object(kzsf_texpack.os, 'access', return_value=False), \
+                mock.patch.object(kzsf_texpack, '_download', side_effect=download):
+            root = kzsf_texpack.download_root(core)
+            self.assertEqual(root, user)
+            kzsf_texpack.download_tools(self.port, lambda *a: None, self.stop, root)
+        self.assertTrue((user / 'tools' / 'realesrgan' / 'realesrgan-ncnn-vulkan').exists())
+        self.assertFalse((self.port / 'tools').exists())
+        with self.platform('linux'), mock.patch.object(kzsf_texpack.os, 'access', return_value=True):
+            self.assertEqual(kzsf_texpack.download_root(core), self.port)
+
 
 if __name__ == '__main__':
     unittest.main()

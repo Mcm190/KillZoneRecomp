@@ -1,15 +1,21 @@
 // OWL texconv for Linux: the subset of Microsoft's texconv (DirectXTex, MIT) that the texture pack
 // builder (tools/texpack/build_pack.py) uses, on top of the same DirectXTex library. Microsoft's own
 // texconv tool is Windows-only (it needs WIC and Direct3D); PNG goes through libpng here, everything
-// else (DDS, BC decode, resize, mip maps, BC1/4/5/7 encoders) is DirectXTex's CPU code.
+// else (DDS, BC decode, resize, mip maps, BC1/4/5 encoders) is DirectXTex's CPU code. BC7 goes to the GPU
+// through Vulkan with DirectXTex's own BC7 compute shader, as texconv.exe does through DirectCompute
+// (gpu_bc7.cpp); -nogpu, or no usable Vulkan GPU, uses DirectXTex's CPU BC7 encoder. -if CUBIC resizes and
+// makes mip levels the way Windows' WIC does for texconv.exe (wic_cubic.cpp), so both packs have the same
+// pixels; --directxtex-filter uses DirectXTex's own cubic filter instead.
 //
 //   owl-texconv [-nologo] [-y] [--ignore-srgb] [-f FORMAT] [-m LEVELS] [-w W] [-h H] [-if FILTER]
 //               [-sepalpha] [-nogpu] [-bc u|d|q|x...] [-singleproc] [-ft dds|png] [-o DIR] FILES...
 //
-// Output: DIR/<input name without extension>.<dds|png>. -nogpu is accepted and ignored (CPU only).
+// Output: DIR/<input name without extension>.<dds|png>.
 // Exit 1 when any file failed (the others are still written), as texconv does.
 
 #include "DirectXTex.h"
+#include "gpu_bc7.h"
+#include "wic_cubic.h"
 
 #include <png.h>
 
@@ -26,8 +32,22 @@ namespace fs = std::filesystem;
 
 namespace {
 
+// One Vulkan device per run, made on the first BC7 texture. texconv.exe's default alpha weight is 1.0.
+OwlGpuBC7::Encoder* gpu_encoder() {
+    static bool tried = false;
+    static OwlGpuBC7::EncoderPtr encoder;
+    if (!tried) {
+        tried = true;
+        std::string name, why;
+        encoder = OwlGpuBC7::Create(name, why);
+        if (encoder) std::fprintf(stderr, "BC7 on the GPU: %s\n", name.c_str());
+        else std::fprintf(stderr, "BC7 on the CPU: %s\n", why.c_str());
+    }
+    return encoder.get();
+}
+
 struct Options {
-    bool overwrite = false, ignore_srgb = false, sepalpha = false, png_out = false;
+    bool overwrite = false, ignore_srgb = false, sepalpha = false, png_out = false, gpu = true, wic = true;
     DXGI_FORMAT format = DXGI_FORMAT_UNKNOWN;
     size_t levels = 0, width = 0, height = 0;
     TEX_FILTER_FLAGS filter = TEX_FILTER_DEFAULT;
@@ -63,7 +83,11 @@ bool parse(int argc, char** argv, Options& o) {
             return true;
         };
         const char* v = nullptr;
-        if (a == "-nologo" || a == "-nogpu") {
+        if (a == "-nologo") {
+        } else if (a == "-nogpu") {
+            o.gpu = false;
+        } else if (a == "--directxtex-filter") {
+            o.wic = false;  // DirectXTex's own cubic filter instead of the Windows (WIC) one
         } else if (a == "-y") {
             o.overwrite = true;
         } else if (a == "--ignore-srgb") {
@@ -183,7 +207,8 @@ HRESULT convert_file(const Options& o, const fs::path& input) {
     ScratchImage resized;
     const size_t w = o.width ? o.width : top->width, h = o.height ? o.height : top->height;
     if (w != top->width || h != top->height) {
-        hr = Resize(*top, w, h, filter, resized);
+        hr = (o.wic && OwlWicCubic::Handles(*top, filter)) ? OwlWicCubic::Resize(*top, w, h, o.sepalpha, resized)
+                                                           : Resize(*top, w, h, filter, resized);
         if (FAILED(hr)) return hr;
         top = resized.GetImage(0, 0, 0);
     }
@@ -195,7 +220,8 @@ HRESULT convert_file(const Options& o, const fs::path& input) {
     out_meta.arraySize = 1; out_meta.mipLevels = 1; out_meta.format = top->format;
     out_meta.dimension = TEX_DIMENSION_TEXTURE2D;
     if (o.levels != 1 && !o.png_out) {
-        hr = GenerateMipMaps(*top, filter, o.levels, mips);
+        hr = (o.wic && OwlWicCubic::Handles(*top, filter)) ? OwlWicCubic::GenerateMipMaps(*top, o.levels, o.sepalpha, mips)
+                                                           : GenerateMipMaps(*top, filter, o.levels, mips);
         if (FAILED(hr)) return hr;
         images = mips.GetImages(); count = mips.GetImageCount(); out_meta = mips.GetMetadata();
     }
@@ -210,7 +236,9 @@ HRESULT convert_file(const Options& o, const fs::path& input) {
     ScratchImage final_image;
     const DXGI_FORMAT target = o.format == DXGI_FORMAT_UNKNOWN ? out_meta.format : o.format;
     if (target != out_meta.format) {
-        hr = IsCompressed(target)
+        OwlGpuBC7::Encoder* gpu = (target == DXGI_FORMAT_BC7_UNORM && o.gpu) ? gpu_encoder() : nullptr;
+        hr = gpu ? OwlGpuBC7::Compress(*gpu, images, count, out_meta, o.compress, 1.0f, final_image)
+            : IsCompressed(target)
             ? Compress(images, count, out_meta, target, o.compress, TEX_THRESHOLD_DEFAULT, final_image)
             : Convert(images, count, out_meta, target, TEX_FILTER_DEFAULT, TEX_THRESHOLD_DEFAULT, final_image);
         if (FAILED(hr)) return hr;

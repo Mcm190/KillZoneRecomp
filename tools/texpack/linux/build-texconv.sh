@@ -3,8 +3,9 @@
 #   build-texconv.sh <DirectXTex source> <DirectXMath source> <sal.h> <out dir>
 # Sources as checked on BuserMachine (2026-12-26): DirectXTex tag may2026 (the Windows texconv.exe's
 # release), DirectXMath tag jun2026, sal.h from dotnet/runtime v9.0.2 (the file vcpkg's directxmath port
-# uses, SHA-512 8085f67b...ee8e). Needs cmake, ninja, g++ (static libgomp), libpng and Microsoft's
-# DirectX-Headers (Ubuntu: directx-headers-dev, which has no CMake config: one is written below).
+# uses, SHA-512 8085f67b...ee8e). Needs cmake, ninja, g++ (static libgomp), libpng, python3, glslang, the
+# Vulkan headers and Microsoft's DirectX-Headers (Ubuntu: directx-headers-dev, which has no CMake config: one
+# is written below). fetch-build-texconv.sh downloads the sources (SHA-256 pinned) and runs this.
 set -euo pipefail
 [[ $# == 4 ]] || { echo "usage: $0 <DirectXTex source> <DirectXMath source> <sal.h> <out dir>" >&2; exit 2; }
 tex=$(realpath "$1"); math=$(realpath "$2"); sal=$(realpath "$3"); out=$(realpath -m "$4")
