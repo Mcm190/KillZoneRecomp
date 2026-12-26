@@ -328,6 +328,12 @@ TEXTS = {
                         'funcione. Cerrar otros programas ayuda. (Es una instantánea: el juego vuelve a comprobarlo al iniciar, '
                         'después de usar unos 3 GB para arrancar.)',
         'warmup_fix': 'Cierra otros programas (navegador, otros juegos) antes de jugar.',
+        'warmup_pagefile': 'El archivo de paginación de Windows es pequeño ({pagefile} GB) y la memoria libre de Windows '
+                           'cuenta RAM + archivo de paginación: con uno más grande el juego tiene más margen. Configuración '
+                           '> Sistema > Acerca de > Configuración avanzada del sistema > Opciones avanzadas > Rendimiento > '
+                           'Configuración > Opciones avanzadas > Memoria virtual: Cambiar; marca «Administrar '
+                           'automáticamente el tamaño del archivo de paginación de todas las unidades» (o pon un tamaño '
+                           'de al menos 16000 MB en una unidad con espacio libre) y reinicia el PC.',
         'warmup_tight_last': 'La última vez la RAM quedó justa mientras jugabas ({free} GB libres): OWL dejó menos '
                              'shaders listos y el pack de texturas esperó, lo que puede dar tirones. Ayuda cerrar '
                              'otros programas (navegador, Discord, otros launchers y sus overlays) o elegir el pack '
@@ -620,6 +626,11 @@ TEXTS = {
                         'Closing other programs helps. (A snapshot: the game checks again when it starts, after it has used '
                         'about 3 GB to start up.)',
         'warmup_fix': 'Close other programs (browser, other games) before playing.',
+        'warmup_pagefile': 'The Windows page file is small ({pagefile} GB) and the free memory Windows counts is RAM + '
+                           'page file: a bigger one gives the game more room. Settings > System > About > Advanced system '
+                           'settings > Advanced > Performance Settings > Advanced > Virtual memory > Change; tick '
+                           '"Automatically manage paging file size for all drives" (or set a size of at least 16000 MB '
+                           'on a drive with free space) and restart the PC.',
         'warmup_tight_last': 'Last time RAM was tight while you played ({free} GB free): OWL kept fewer shaders ready '
                              'and the texture pack waited, which can stutter. Closing other programs (browser, Discord, '
                              'other launchers and their overlays) or choosing the Balanced texture pack helps.',
@@ -1277,12 +1288,28 @@ def last_run_tight_ram(logs_dir):
     return None
 
 
+PAGEFILE_SMALL_MB = 8192  # a page file under this leaves the commit limit close to the RAM (issue #5: 2.9 GB)
+
+
+def pagefile_advice(core):
+    """The page-file sentence for the warm-up notes when Windows' page file is small (commit limit - RAM), else ''.
+    A small one is why the free commit stays under what the warm-up wants on a 16 GB PC."""
+    import guest_memory
+    status = guest_memory.memory_status()
+    if not status or not status.get('commit_limit') or not status.get('ram'):
+        return ''
+    pagefile = status['commit_limit'] - status['ram']
+    if pagefile >= PAGEFILE_SMALL_MB:
+        return ''
+    return tr(core, 'warmup_pagefile', pagefile=round(max(pagefile, 0) / 1024, 1))
+
+
 def warmup_note(core):
     """The text for the launcher page near Play: '' when the memory is fine or unknown. A low-memory snapshot
     comes first; else the last run's "RAM is tight" line, if it had one."""
     state = warmup_state(core)
     if state and state[0] != 'keep':
-        return tr(core, 'warmup_' + state[0], free=state[1])
+        return ' '.join(filter(None, (tr(core, 'warmup_' + state[0], free=state[1]), pagefile_advice(core))))
     logs = getattr(core, 'LOGS_DIR', None)
     free = last_run_tight_ram(logs) if logs else None
     return tr(core, 'warmup_tight_last', free=free) if free is not None else ''
@@ -1294,7 +1321,8 @@ def check_warmup(ctx):
     state = warmup_state(ctx.core)
     if not state or state[0] == 'keep':
         return None
-    return ctx.check('warmup', WARN, ctx.t('warmup_' + state[0], free=state[1]), ctx.t('warmup_fix'))
+    return ctx.check('warmup', WARN, ctx.t('warmup_' + state[0], free=state[1]),
+                     ' '.join(filter(None, (ctx.t('warmup_fix'), pagefile_advice(ctx.core)))))
 
 
 def check_memory(ctx):

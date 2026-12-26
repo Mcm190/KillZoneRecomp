@@ -45,13 +45,16 @@ def make_link(link, target):
     target is copied instead."""
     text = str(target)
     plain = Path(text[4:]) if text.startswith('\\\\?\\') else target
+    # Folder or file: asked of the target in its own (long) form. A plain path past MAX_PATH reads as
+    # "not a folder" on a PC without long paths, and a folder linked as a file link cannot be opened.
+    is_dir = Path(target).is_dir()
     if copy_limit and tree_size(target, copy_limit) <= copy_limit:
-        if Path(target).is_dir():
+        if is_dir:
             shutil.copytree(target, link, symlinks=False)
         else:
             shutil.copy2(target, link)
         return
-    link_to(link, plain)
+    link_to(link, plain, is_dir=is_dir)
 
 
 def overlay(source, dest):
@@ -140,11 +143,23 @@ def remove_view(path):
         remove(path)
 
 
+FULL_READ = 64 << 20  # files up to this size are read whole by the check, as the preparation reads them
+
+
 def readable(path):
-    """Whether one byte can be read from the file (the error, or None)."""
+    """Whether the file can be read (the error, or None): a file up to FULL_READ bytes is read whole (the
+    preparation reads eboot.bin and libc.prx whole, and a cloud placeholder or a virus scanner can fail
+    a whole read after a one-byte read worked); a bigger one at its start and its end."""
     try:
         with open(path, 'rb') as f:
-            f.read(1)
+            size = f.seek(0, os.SEEK_END)
+            f.seek(0)
+            if size <= FULL_READ:
+                f.read()
+            else:
+                f.read(1)
+                f.seek(-1, os.SEEK_END)
+                f.read(1)
     except OSError as error:
         return error
     return None
@@ -170,10 +185,12 @@ def first_file(folder, depth=6):
 def view_problems(view):
     """[(path, error)] for the files of a view that cannot be read: the ones the preparation
     starts with, and one file inside each linked folder (the game reads those through the links)."""
-    view = long_path(view)
+    plain_view, view = Path(view), long_path(view)
     problems = []
     names = {entry.name.casefold(): entry for entry in view.iterdir()}
     probes = [view / 'eboot.bin']
+    if os.name == 'nt':  # the preparation opens these by the plain path: a path past MAX_PATH fails there only
+        probes += [plain_view / 'eboot.bin', plain_view / 'sce_sys/param.sfo', plain_view / 'sce_module/libc.prx']
     for sub in ('sce_sys/param.sfo', 'sce_module/libc.prx'):
         folder, name = sub.split('/')
         entry = names.get(folder)
@@ -185,9 +202,12 @@ def view_problems(view):
             found = first_file(entry)
             if found:
                 probes.append(found)
+    seen = set()
     for path in probes:
         error = readable(path)
-        if error:
+        key = str(path).removeprefix('\\\\?\\').casefold()
+        if error and key not in seen:  # the long and the plain form of one file are one problem
+            seen.add(key)
             problems.append((str(path), error))
     return problems
 
@@ -209,23 +229,51 @@ def volumes(*paths):
     return ', '.join(found)
 
 
+def first_error(error):
+    """(file, error) of an OSError (the file it names, else '?')."""
+    return str(getattr(error, 'filename', None) or '?'), error
+
+
+def explain(error):
+    """An OSError in a few plain words: 'Invalid argument' with its codes ('Errno 22', 'Windows error 123')."""
+    codes = [f'Errno {error.errno}'] if getattr(error, 'errno', None) is not None else []
+    if getattr(error, 'winerror', None):
+        codes.append(f'Windows error {error.winerror}')
+    return f'{error.strerror or error} ({", ".join(codes)})' if codes else str(error)
+
+
+HELP = ('What to do: put the game and the update in one folder (copy the update\'s files over the game\'s, '
+        'accepting replace) and leave the update folder empty in the launcher; or move the game, the update '
+        'and OWL to one NTFS drive with short folder names (for example C:\\Games\\KZ). Folders kept in '
+        'OneDrive or another cloud folder must be set to "Always keep on this device"; an antivirus that '
+        'blocks OWL\'s folder can cause this too.')
+
+
 def create_checked_view(base, update, out, log=print):
-    """create_view plus a check that its files can be read. When the links do not work, the view is
-    made again with its small files and folders copied; when that fails too, ValueError names what
-    could not be read and where everything is."""
-    view = create_view(base, update, out)
-    problems = view_problems(view)
-    if not problems:
-        return view
+    """create_view plus a check that its files can be read. When the links do not work (or cannot even be
+    made), the view is made again with its small files and folders copied; when that fails too,
+    ValueError names what could not be read, the three folders and what to do."""
+    problems = []
+    try:
+        view = create_view(base, update, out)
+        problems = view_problems(view)
+        if not problems:
+            return view
+        remove_view(view)
+    except OSError as error:  # a link or junction the file system refuses; create_view removed its view
+        problems = [first_error(error)]
     first = problems[0]
-    log(f'Game and update: {first[0]} cannot be read through its link ({first[1]}); copying the small '
+    log(f'Game and update: {first[0]} cannot be read through its link ({explain(first[1])}); copying the small '
         f'folders into the view ({volumes(base, update, out)})')
-    remove_view(view)
-    view = create_view(base, update, out, copy=True)
-    problems = view_problems(view)
-    if not problems:
-        return view
-    remove_view(view)
+    try:
+        view = create_view(base, update, out, copy=True)
+        problems = view_problems(view)
+        if not problems:
+            return view
+        remove_view(view)
+    except OSError as error:
+        problems = [first_error(error)]
     raise ValueError('The game and its update cannot be read through links in the OWL folder: '
-                     f'{problems[0][0]} ({problems[0][1]}). Game, update and OWL folder: '
-                     f'{volumes(base, update, out)}; path lengths {len(str(base))}/{len(str(update))}/{len(str(out))}.')
+                     f'{problems[0][0]} ({explain(problems[0][1])}). Game folder: {base}; update folder: {update}; '
+                     f'OWL folder: {out}. Drives: {volumes(base, update, out)}; '
+                     f'path lengths {len(str(base))}/{len(str(update))}/{len(str(out))}. {HELP}')

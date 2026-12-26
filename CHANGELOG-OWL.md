@@ -6,6 +6,17 @@ to build.
 
 ## OWL 1.4 (in progress)
 
+- Launcher: **a game + update folder that cannot be read says which file and what to do** (GitHub issue #24: RecompLauncher,
+  a separate update folder, "error code 1", `prepare failed: [Errno 22] Invalid argument: ...\gu-xxxx\sce_module\libc.prx`).
+  The combined view is now checked by reading its key files whole (as the preparation does) and by the plain path the
+  preparation uses; when that fails, or a link cannot even be made, the small folders are copied instead of linked;
+  a folder past MAX_PATH is no longer linked as a file. If it still fails, the crash window names the file, the
+  Windows reason, the three folders and four things to try (merge the update into the game folder, one NTFS drive with
+  short folders, OneDrive "Always keep on this device", antivirus). Any other "prepare failed" with an unreadable
+  file gets a plain hint with that file. The cause on the reporter's PC is not proven.
+- Launcher: **a small Windows page file is named** in the low-memory note and in Check my setup when it makes the
+  shader warm-up run lighter or not at all (GitHub issue #5: 16 GB RAM, 2.9 GB page file, 9.3 GB of free commit).
+
 - Game: **less stutter on 32 GB PCs with a big shader cache** (a player's RTX 5090 PC kept shaders until only 2.4 GB of RAM was free). The startup shader preload now leaves a quarter of the RAM free for the game (2.5 to 8 GB), and keeps the shaders you use most first: the game notes which pipelines it draws with (`owl-pipeline-use.txt` in the shader cache) and the next start preloads those first. The texture pack copies at most 64 MB per frame (was 256 MB), reads at most 128 MB ahead, and loads no new textures while less than 2.5 GB of RAM is free. When memory is tight the log says so in plain words ("OWL note: RAM is tight ..."), with what helps, and the launcher shows it near Play after that run.
 
 - Launcher: **a language the game cannot use is set aside** (GitHub issue #28: a European copy, CUSA00002,

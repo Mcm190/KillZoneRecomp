@@ -447,6 +447,20 @@ TEXTS = {
                            'simple: junta la actualización en la carpeta del juego (copia sus archivos encima, '
                            'aceptando reemplazar) y deja el campo de la actualización vacío; o mueve la carpeta '
                            'de OWL y la del juego al mismo disco (NTFS), con una ruta corta como C:\\Games\\KZ.',
+        'view_links_detail': 'Primer archivo que no se pudo leer: {file}\nJuego: {game}\nActualización: {update}\nOWL: {out}',
+        'hint_unreadable_view': 'OWL no pudo leer {file}: Windows dice «{reason}» (código {code}). Es un archivo de la '
+                                'carpeta combinada de juego + actualización que OWL arma en su propia carpeta, así que un '
+                                'enlace o una copia suya no se puede leer. Prueba en este orden: 1) junta la actualización '
+                                'en la carpeta del juego (copia sus archivos encima, aceptando reemplazar) y deja vacío el '
+                                'campo de la actualización; 2) mueve el juego, la actualización y OWL al mismo disco NTFS, '
+                                'con nombres de carpeta cortos (por ejemplo C:\\Games\\KZ); 3) si están en OneDrive u otra '
+                                'carpeta en la nube: clic derecho en la carpeta > Mantener siempre en este dispositivo; '
+                                '4) permite la carpeta de OWL en tu antivirus. Si sigue igual, cuéntalo en GitHub con este '
+                                'mensaje, una captura de «Revisar mi equipo» y las direcciones completas de las carpetas.',
+        'hint_unreadable': 'OWL no pudo leer {file}: Windows dice «{reason}» (código {code}). Comprueba que el archivo '
+                           'existe, que no pesa 0 bytes ni está solo en la nube (OneDrive: Mantener siempre en este '
+                           'dispositivo), que tu antivirus permite la carpeta y que ningún otro programa lo usa. '
+                           '«Revisar mi equipo» indica los archivos que faltan.',
         'cant_start': 'No se pudo iniciar el juego:\n{error}',
         'wait_previous': 'Esperando a que se cierre la partida anterior (la tarjeta gráfica libera su memoria)…',
         'fix_folder': 'Primero elegí una carpeta del juego válida (Inicio).',
@@ -808,6 +822,20 @@ TEXTS = {
                            'merge the update into the game folder (copy its files over the game\'s, accepting '
                            'replace) and leave the update field empty; or move the OWL folder and the game folder '
                            'to the same NTFS drive, on a short path such as C:\\Games\\KZ.',
+        'view_links_detail': 'First file that could not be read: {file}\nGame: {game}\nUpdate: {update}\nOWL: {out}',
+        'hint_unreadable_view': 'OWL could not read {file}: Windows says "{reason}" (code {code}). It is a file of the '
+                                'combined game + update folder OWL builds inside its own folder, so a link or copy of it '
+                                'cannot be read. Try, in this order: 1) merge the update into the game folder (copy its '
+                                'files over the game\'s, accepting replace) and leave the update field empty; 2) move the '
+                                'game, the update and OWL to the same NTFS drive with short folder names (for example '
+                                'C:\\Games\\KZ); 3) if they are in OneDrive or another cloud folder: right-click the folder > '
+                                'Always keep on this device; 4) allow OWL\'s folder in your antivirus. If it still fails, '
+                                'report it on GitHub with this message, a screenshot of "Check my setup" and the full '
+                                'addresses of the folders.',
+        'hint_unreadable': 'OWL could not read {file}: Windows says "{reason}" (code {code}). Check that the file '
+                           'exists, is not 0 bytes and is not only in the cloud (OneDrive: Always keep on this device), '
+                           'that your antivirus allows the folder and that no other program is using it. "Check my '
+                           'setup" lists missing files.',
         'cant_start': 'The game could not start:\n{error}',
         'wait_previous': 'Waiting for the previous game to finish closing (the graphics card is giving its memory back)…',
         'fix_folder': 'Choose a valid game folder first (Home).',
@@ -852,6 +880,10 @@ def crash_hint(run_dir):
                 hint += '\n\n' + (tr('hint_language_fatal', language=language_name(folder)) if folder
                                    else tr('hint_data_file'))
             return hint
+    unreadable = unreadable_file(text)
+    if unreadable:
+        file, reason, code = unreadable
+        return tr('hint_unreadable_view' if is_view_path(file) else 'hint_unreadable', file=file, reason=reason, code=code)
     checks = (
         ('hint_memory', ('of guest memory', 'page file large enough')),
         ('hint_vram', ('ErrorOutOfDeviceMemory', 'OutOfDeviceMemory', 'out of video memory')),
@@ -861,7 +893,7 @@ def crash_hint(run_dir):
     )
     for key, needles in checks:
         if any(needle in text for needle in needles):
-            return tr(key)
+            return tr(key) + view_links_detail(text, key)
     # The runtime's own "unsupported import" stop goes to game.log, not errors.log.
     try:
         log = (Path(run_dir) / 'game.log').read_text(encoding='utf-8', errors='replace')[-100000:]
@@ -870,6 +902,37 @@ def crash_hint(run_dir):
     if 'first unsupported PS4 import' in log and '#dlcldr' in log:
         return tr('hint_dlcldr')
     return ''
+
+
+UNREADABLE_LINE = re.compile(r'''prepare failed: \[(?:Errno|WinError) (\d+)\] (.*?): (['"])(.+)\3\s*$''', re.M)
+VIEW_LINKS_LINE = re.compile(r'cannot be read through links in the OWL folder: (.*?)\. Game folder: (.*?); update '
+                             r'folder: (.*?); OWL folder: (.*?)\. Drives')
+
+
+def unreadable_file(text):
+    """(file, reason, code) from errors.log's "prepare failed: [Errno 22] Invalid argument: 'file'" line (the
+    last one), or None. The file is shown as a person reads it (the log writes it as a Python string)."""
+    found = UNREADABLE_LINE.findall(text)
+    if not found:
+        return None
+    code, reason, _, file = found[-1]
+    return file.replace('\\\\', '\\'), reason.strip(), code
+
+
+def is_view_path(file):
+    """Whether a file lies in the combined game + update folder (OWL's out\\gu-xxxx)."""
+    return re.search(r'[\\/]out[\\/]gu-[^\\/]+[\\/]', file) is not None
+
+
+def view_links_detail(text, key):
+    """The folders and the first unreadable file named by run.py's "cannot be read through links" line."""
+    if key != 'hint_view_links':
+        return ''
+    found = VIEW_LINKS_LINE.findall(text)
+    if not found:
+        return ''
+    file, game, update, out = found[-1]
+    return '\n\n' + tr('view_links_detail', file=file, game=game, update=update, out=out)
 
 
 def game_ended_text(code, run_dir):
