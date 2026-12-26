@@ -326,6 +326,7 @@ bool TemporalUpscaler::OnFrameStart() {
         // A failed provider keeps a fatal flag internally; a user retry gets a fresh context.
         scheduler.Finish();
         fsr4 = std::make_unique<Fsr4Upscaler>(instance, scheduler);
+        fsr412.reset(); // FSR 4.1.2 (AMD SDK): a fresh context (its DLL stays loaded)
         if (Gow3Settings::IsFsr4(upscaler)) Gow3Settings::Get().fsr4_problem = nullptr;
     }
     if (applied_upscaler != upscaler) fsr4_failed = false; // retry after a menu change
@@ -1165,7 +1166,8 @@ void TemporalUpscaler::Run() {
         dispatched = true;
     } else if (UseFsr4()) {
         dispatched = RecordFsr4(cmdbuf, {input_color, input_color_view, w, h},
-                                {input_depth, input_depth_view, w, h}, w, h, ow, oh, frame_ms);
+                                {input_depth, input_depth_view, w, h}, color.info.pixel_format,
+                                depth_format, w, h, ow, oh, frame_ms, true);
     } else if (UseDlss()) {
         dispatched = RecordDlss(
             cmdbuf,
@@ -1779,8 +1781,8 @@ void TemporalUpscaler::RunScaled() {
                              w, h, ow, oh, false);
         } else if (UseFsr4()) {
             ok4 = RecordFsr4(cmdbuf, {color_image, color_view, source_width, source_height},
-                            {depth_image, depth_view, source_width, source_height}, w, h, ow,
-                            oh, frame_ms);
+                            {depth_image, depth_view, source_width, source_height},
+                            color.info.pixel_format, depth_format, w, h, ow, oh, frame_ms, false);
         } else {
             ok4 = RecordFsr3Scaled(cmdbuf, color_image, color.info.pixel_format, color.usage_flags,
                                    depth_image, depth_format, depth.usage_flags, source_width,
@@ -2212,20 +2214,23 @@ namespace Vulkan {
 
 bool TemporalUpscaler::UseFsr4() const {
     const int selected = Gow3Settings::Get().upscaler;
-    const bool supported = selected == Gow3Settings::UpscalerFsr411
-                               ? instance.IsFsr411Supported()
-                               : instance.IsFsr4Int8Supported();
+    // FSR 4.1.2 (AMD SDK) asks no device feature of OWL: AMD's DLLs decide, and a refusal falls
+    // back to today's path (RecordFsr4).
+    const bool supported = selected == Gow3Settings::UpscalerFsr412   ? !fsr412_failed
+                           : selected == Gow3Settings::UpscalerFsr411 ? instance.IsFsr411Supported()
+                                                                      : instance.IsFsr4Int8Supported();
     return Gow3Settings::IsFsr4(selected) && supported && !fsr4_failed;
 }
 
 bool TemporalUpscaler::RecordFsr4(vk::CommandBuffer cmdbuf, Fsr4Upscaler::Image color,
-                                  Fsr4Upscaler::Image depth, u32 w, u32 h, u32 ow, u32 oh,
-                                  float frame_ms) {
+                                  Fsr4Upscaler::Image depth, vk::Format color_format,
+                                  vk::Format depth_format, u32 w, u32 h, u32 ow, u32 oh,
+                                  float frame_ms, bool hdr) {
     const auto& settings = Gow3Settings::Get();
     // Same jitter convention as FSR 3; the menu (or toggle 1 << 26) flips it for tests.
     const float sign =
         Gow3Toggle::Disabled(1u << 26) != settings.fsr4_invert_jitter.load() ? -1.0f : 1.0f;
-    const bool ok = fsr4->Record({
+    const Fsr4Upscaler::Frame frame{
         .cmdbuf = cmdbuf,
         .color = color,
         .depth = depth,
@@ -2250,7 +2255,44 @@ bool TemporalUpscaler::RecordFsr4(vk::CommandBuffer cmdbuf, Fsr4Upscaler::Image 
         .sharpen = settings.sharpen,
         .reset = reset,
         .auto_exposure = settings.fsr4_auto_exposure,
-    });
+    };
+    if (settings.upscaler == Gow3Settings::UpscalerFsr412 && !fsr412_failed) {
+        if (!fsr412) {
+            fsr412 = std::make_unique<Fsr41Sdk>(instance, scheduler);
+        }
+        const bool ok = fsr412->Record({frame, color_format, depth_format, hdr});
+        // The menu's status page shows the reason; it outlives this frame.
+        static std::array<std::string, 4> kept;
+        static u32 next = 0;
+        const std::string& problem = fsr412->Problem();
+        if (problem.empty()) {
+            Gow3Settings::Get().fsr412_problem = nullptr;
+        } else if (const char* shown = Gow3Settings::Get().fsr412_problem.load(); !shown || problem != shown) {
+            kept[next] = problem;
+            Gow3Settings::Get().fsr412_problem = kept[next].c_str();
+            next = (next + 1) % kept.size();
+        }
+        if (ok) {
+            return true;
+        }
+        if (!fsr412->Fatal()) {
+            return false; // one frame skipped; the next one tries again
+        }
+        // Not in this session (no DLLs, no FSR 4 build for this card, the context refused): today's
+        // path, in this same frame when that is FSR 4 v07.
+        const int fallback = Gow3Settings::Fsr412Fallback(instance.IsFsr4Int8Supported());
+        std::printf("Upscaler: FSR 4.1.2 (AMD SDK) off for this session (%s); using %s\n", problem.c_str(),
+                    fallback == Gow3Settings::UpscalerFsr4 ? "FSR 4 (v07)" : "FSR 3.1");
+        std::fflush(stdout);
+        fsr412_failed = true;
+        Gow3Settings::Get().fsr412_failed = true;
+        Gow3Settings::Get().upscaler = fallback;
+        reset = true;
+        if (fallback != Gow3Settings::UpscalerFsr4) {
+            return false; // EnsureResources creates the FSR 3 context next frame
+        }
+    }
+    const bool ok = fsr4->Record(frame);
     // The menu shows the reason; it outlives this frame (FSR 4 keeps its last message).
     static std::string shown;
     const char* problem = fsr4->Problem();

@@ -54,6 +54,7 @@ class Base(unittest.TestCase):
         self.json_before = core.LAUNCHER_FILE.read_bytes()
 
 
+@mock.patch('kzsf_platform.native_linux', new=lambda: False)  # the Windows choices (Linux: test_linux_platform)
 class SetupTests(Base):
     def ids(self, card, **kw):
         found, skipped = kb.setups(core, card, core.load_launcher(), **kw)
@@ -247,6 +248,7 @@ class FakeDriver:
         return 3 if self.crash else None
 
 
+@mock.patch('kzsf_platform.native_linux', new=lambda: False)  # the Windows choices (Linux: test_linux_platform)
 class RunnerTests(Base):
     def runner(self, driver, ids=('recommended', 'lighter', 'framegen')):
         found, _ = kb.setups(core, RTX4060, core.load_launcher(), mb=8188)

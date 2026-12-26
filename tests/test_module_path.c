@@ -1,12 +1,17 @@
 /* sceKernelLoadStartModule / sceKernelDlsym must survive a guest pointer that is not readable
  * (a failed call's -1 used as a string): one diagnostic line and EFAULT instead of a fault in
  * printf. Links runtime_module.c alone. */
+#ifndef _WIN32
+#define _GNU_SOURCE
+#endif
 #include "runtime.h"
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
 #ifdef _WIN32
 #include <windows.h>
+#else
+#include <sys/mman.h>
 #endif
 uintptr_t runtime_image_start, runtime_image_end;
 uintptr_t runtime_lookup(const RuntimeExport *table,size_t count,const char *nid) {
@@ -42,6 +47,16 @@ int main(void) {
     memcpy(pages+4096-4,"x\0",2); /* terminated just before it: readable, simply not linked */
     assert(load(pages+4096-4,0,NULL,0,NULL,&result)==(int32_t)0x80020002);
     VirtualFree(pages,0,MEM_RELEASE);
+#else
+    /* the same with a PROT_NONE page after a readable one */
+    char *pages=mmap(NULL,2*4096,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS,-1,0);
+    assert(pages!=MAP_FAILED && mprotect(pages+4096,4096,PROT_NONE)==0);
+    assert(load(pages+4096,0,NULL,0,NULL,&result)==EFAULT_RESULT);
+    memset(pages+4096-4,'x',4);
+    assert(load(pages+4096-4,0,NULL,0,NULL,&result)==EFAULT_RESULT);
+    memcpy(pages+4096-4,"x\0",2);
+    assert(load(pages+4096-4,0,NULL,0,NULL,&result)==(int32_t)0x80020002);
+    munmap(pages,2*4096);
 #endif
     /* normal behavior is unchanged */
     assert(load("/app0/test.prx",0,NULL,0,NULL,&result)==0x100 && result==0);

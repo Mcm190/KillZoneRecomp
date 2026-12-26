@@ -1,0 +1,13 @@
+{
+  "graphics_preset": "custom",
+  "res_method": "upscale",
+  "upscale_quality": "native",
+  "frame_gen": "off",
+  "window_size": "1280x720",
+  "check_updates": false,
+  "discord_rpc": false,
+  "pad_look": true,
+  "pad_aim_assist": true,
+  "quick_menu": true,
+  "prompt_style": 0
+}

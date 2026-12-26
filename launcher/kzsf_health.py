@@ -15,6 +15,7 @@ import gzip
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -24,6 +25,7 @@ import webbrowser
 from struct import error as struct_error
 from typing import NamedTuple
 
+import kzsf_platform
 import kzsf_vram
 
 OK, WARN, PROBLEM = 'ok', 'warn', 'problem'
@@ -303,6 +305,16 @@ TEXTS = {
         'disk_full': 'Quedan solo {free} libres en la unidad de OWL: la caché y las partidas pueden fallar.',
         'disk_fix': 'Libera espacio en esa unidad o mueve OWL a otra.',
         'cpuinfo_title': 'Procesador y memoria',
+        'linuxgpu_title': 'NVIDIA en Linux',
+        'linuxgpu_nvidia': '{name}: la versión de Linux con una NVIDIA es experimental (sin DLSS; FSR 3.1 y Reflex sí).',
+        'linuxgpu_nvidia_fix': 'Para DLSS y lo ya probado, usa la versión de OWL para Windows con Proton.',
+        'linuxgpu_nvk': '{name} usa NVK, el driver libre de Mesa: el juego no se probó con él y le faltan los '
+                        'ajustes que OWL hace para el driver de NVIDIA.',
+        'linuxgpu_nvk_fix': 'Instala el driver propio de NVIDIA, o usa la versión de OWL para Windows con Proton.',
+        'protondlss_title': 'DLSS con Proton',
+        'protondlss_failed': 'La última partida pidió DLSS pero NGX no arrancó con Proton ({reason}); el juego usó FSR 3.1.',
+        'protondlss_fix': 'En Steam: Propiedades del juego > Opciones de lanzamiento: PROTON_ENABLE_NVAPI=1 %command% '
+                          '(driver de NVIDIA 570 o más nuevo).',
         'cpu_counts': '{cores} núcleos / {threads} hilos',
         'cpu_threads': '{threads} hilos',
         'cpu_memory': '{ram} GB de RAM, {free} GB de memoria virtual libre',
@@ -581,6 +593,16 @@ TEXTS = {
         'disk_full': 'Only {free} free on the OWL drive: the cache and your saves can fail.',
         'disk_fix': 'Free up space on that drive or move OWL to another one.',
         'cpuinfo_title': 'Processor and memory',
+        'linuxgpu_title': 'NVIDIA on Linux',
+        'linuxgpu_nvidia': '{name}: the Linux build on an NVIDIA card is experimental (no DLSS; FSR 3.1 and Reflex work).',
+        'linuxgpu_nvidia_fix': "For DLSS and the tested path, use OWL's Windows build through Proton.",
+        'linuxgpu_nvk': "{name} runs on NVK, Mesa's open driver: the game was not tried with it, and it lacks the "
+                        "fixes OWL makes for NVIDIA's own driver.",
+        'linuxgpu_nvk_fix': "Install NVIDIA's own driver, or use OWL's Windows build through Proton.",
+        'protondlss_title': 'DLSS under Proton',
+        'protondlss_failed': 'The last game asked for DLSS but NGX did not start under Proton ({reason}); the game used FSR 3.1.',
+        'protondlss_fix': "In Steam: the game's Properties > Launch options: PROTON_ENABLE_NVAPI=1 %command% "
+                          '(NVIDIA driver 570 or newer).',
         'cpu_counts': '{cores} cores / {threads} threads',
         'cpu_threads': '{threads} threads',
         'cpu_memory': '{ram} GB RAM, {free} GB free virtual memory',
@@ -1728,6 +1750,50 @@ def cpu_line(core, info=None, memory=None):
     return ', '.join(parts)
 
 
+def check_linux_gpu(ctx):
+    """The native Linux build on an NVIDIA card: experimental, Proton recommended; NVK (Mesa) gets a warning of its
+    own (OWL's NVIDIA shader fixes key on NVIDIA's proprietary driver). Nothing on Windows or under Proton."""
+    if not kzsf_platform.native_linux():
+        return None
+    device = game_gpu([d for d in ctx.gpu().get('devices', []) if d.get('type') != 4])
+    if device is None or not (device.get('vendor') == 0x10de or kzsf_platform.is_nvidia(device['name'])):
+        return None
+    if kzsf_platform.is_nvk(device['name']):
+        return ctx.check('linuxgpu', WARN, ctx.t('linuxgpu_nvk', name=device['name']), ctx.t('linuxgpu_nvk_fix'))
+    return ctx.check('linuxgpu', WARN, ctx.t('linuxgpu_nvidia', name=device['name']), ctx.t('linuxgpu_nvidia_fix'))
+
+
+# The game's own line when DLSS cannot start (gpu vk_dlss.cpp Disable); under Proton these mean NGX is missing.
+DLSS_FAILED = re.compile(r'^DLSS: unavailable \((NVIDIA NGX initialization failed.*|required Vulkan .*)\)\s*$', re.M)
+
+
+def newest_game_log(core):
+    """The game.log of the last game (user/logs/<date>/game.log), or None."""
+    logs = Path(getattr(core, 'LOGS_DIR', Path(core.USER_DIR) / 'logs'))
+    try:
+        folders = sorted((p for p in logs.iterdir() if (p / 'game.log').is_file()), key=lambda p: p.name)
+    except OSError:
+        return None
+    return folders[-1] / 'game.log' if folders else None
+
+
+def check_proton_dlss(ctx):
+    """Under Proton (the Windows build in Wine): DLSS was chosen and the last game.log says NGX did not start,
+    the usual sign of a missing PROTON_ENABLE_NVAPI=1. Nothing on real Windows (under_wine) or natively."""
+    if not kzsf_platform.under_wine():
+        return None
+    if ctx.settings.get('res_method') != 'dlss' and ctx.settings.get('frame_gen') != 'dlss':
+        return None
+    log = newest_game_log(ctx.core)
+    try:
+        found = DLSS_FAILED.search(log.read_text(encoding='utf-8', errors='replace')) if log else None
+    except OSError:
+        found = None
+    if not found:
+        return None
+    return ctx.check('protondlss', WARN, ctx.t('protondlss_failed', reason=found[1]), ctx.t('protondlss_fix'))
+
+
 def check_cpu_info(ctx):
     """The processor and memory, as information (what players paste into issues)."""
     return ctx.check('cpuinfo', OK, cpu_line(ctx.core))
@@ -1744,7 +1810,8 @@ def check_cpu(ctx):
 
 CHECKS = (check_version, check_files, check_lang, check_langs, check_savedlang, check_hooks, check_update_copy,
           check_dlc, check_dlcldr, check_update_view, check_path_length, check_names,
-          check_writable, check_onedrive, check_drive, check_gpu, check_vram, check_fsr, check_disk, check_paths, check_memory, check_warmup, check_webview, check_layers, check_cpu, check_cpu_info)
+          check_writable, check_onedrive, check_drive, check_gpu, check_vram, check_fsr, check_disk, check_paths, check_memory, check_warmup, check_webview, check_layers, check_cpu, check_cpu_info,
+          check_linux_gpu, check_proton_dlss)
 # The ones that can answer 'problem': the quiet pass before PLAY.
 PROBLEM_CHECKS = (check_version, check_files, check_update_copy, check_writable, check_gpu, check_disk)
 # play_warning also runs this one: its warning (never a problem) is shown before PLAY, once, and PLAY still works.

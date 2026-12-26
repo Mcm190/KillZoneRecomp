@@ -15,6 +15,7 @@ import http.client
 import re
 import shutil
 import subprocess
+import sys
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -179,12 +180,22 @@ def suggested_preset():
                              capture_output=True, text=True, timeout=5, creationflags=NO_WINDOW).stdout
         mb = max(int(x) for x in out.split())
     except (OSError, ValueError, subprocess.SubprocessError):
-        mb = _vram_from_registry()
+        mb = _vram_from_registry() if sys.platform == 'win32' else _vram_from_vulkan()
     if mb >= 12000:
         return 'best'
     if mb >= 7500:
         return 'balanced'
     return 'quick' if mb else 'balanced'
+
+
+def _vram_from_vulkan():
+    """Linux and the Steam Deck (no registry): the card's memory from the launcher's Vulkan probe
+    (kzsf_launcher.graphics_card), 0 when the launcher is not loaded or found no card."""
+    core = sys.modules.get('kzsf_launcher')
+    try:
+        return int(core.graphics_card()[1]) if core else 0
+    except (OSError, ValueError, TypeError, IndexError):
+        return 0
 
 
 def _vram_from_registry():

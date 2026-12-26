@@ -3,6 +3,11 @@
  * have no initializers; the linker refuses ones that do) and sceKernelDlsym looks a symbol's
  * NID up in the module's export table. A symbol name is turned into its NID like the PS4
  * does: SHA-1 of name + salt, first 8 bytes as a little-endian value, 11 base64 digits. */
+#ifndef _WIN32
+#define _GNU_SOURCE /* process_vm_readv (guest_string) */
+#include <sys/uio.h>
+#include <unistd.h>
+#endif
 #include "runtime.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -108,7 +113,8 @@ static Module *from_handle(int32_t handle) {
  * address (a failed call's -1 used as a pointer) must not fault inside the C runtime while the
  * binding prints it. Returns 0 when the pointer is NULL or not readable (out then holds ""), else
  * 1 with out NUL-terminated (a string longer than size-1 is cut). Windows asks the OS page by
- * page; other hosts have no equivalent here and trust non-NULL pointers. */
+ * page; Linux copies each page piece with process_vm_readv on this process, which fails with
+ * EFAULT on an unmapped or PROT_NONE page instead of faulting. */
 static int guest_string(const char *p,char *out,size_t size) {
     out[0]=0;
     if (!p) return 0;
@@ -131,7 +137,17 @@ static int guest_string(const char *p,char *out,size_t size) {
     out[i]=0;
     return 1;
 #else
-    strncpy(out,p,size-1); out[size-1]=0;
+    size_t i=0;
+    while (i<size-1) {
+        uintptr_t at=(uintptr_t)p+i;
+        size_t chunk=4096-(at&4095);
+        if (chunk>size-1-i) chunk=size-1-i;
+        struct iovec local={out+i,chunk},remote={(void *)at,chunk};
+        if (process_vm_readv(getpid(),&local,1,&remote,1,0)!=(ssize_t)chunk) { out[i]=0; return 0; }
+        if (memchr(out+i,0,chunk)) return 1;
+        i+=chunk;
+    }
+    out[i]=0;
     return 1;
 #endif
 }

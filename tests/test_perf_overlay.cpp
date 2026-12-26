@@ -7,6 +7,10 @@
 #include <string>
 #include "gow3_perf_stats.h"
 #include "gow3_settings.h"
+#ifndef _WIN32 // Windows' _putenv_s; there an empty value removes the variable
+static int owl_putenv(const char* name, const char* value) { return *value ? setenv(name, value, 1) : unsetenv(name); }
+#define _putenv_s owl_putenv
+#endif
 
 namespace P = Gow3PerfStats;
 

@@ -7,6 +7,15 @@
 #include <sstream>
 #include <string>
 #include "gow3_settings.h"
+#ifndef _WIN32 // Windows' _putenv_s; there an empty value removes the variable
+static int owl_putenv(const char* name, const char* value) { return *value ? setenv(name, value, 1) : unsetenv(name); }
+#define _putenv_s owl_putenv
+#endif
+#ifdef _WIN32 // the line ending Save writes (text mode)
+#define EOL "\r\n"
+#else
+#define EOL "\n"
+#endif
 /* No assert() here: on Windows a failed one can raise a modal dialog. */
 #define CHECK(x) do { if (!(x)) { fprintf(stderr,"FAIL %s:%d: %s\n",__FILE__,__LINE__,#x); exit(1); } } while (0)
 
@@ -47,16 +56,16 @@ int main() {
     Gow3Settings::Get().fps_limit = 60;
     Gow3Settings::Save();
     std::string text = ReadBinary(path);
-    CHECK(Count(text, "vram_budget=8192\r\n") == 1);
+    CHECK(Count(text, "vram_budget=8192" EOL) == 1);
     CHECK(Count(text, "vram_budget=") == 1);
-    CHECK(Count(text, "future_launcher_key = some value\r\n") == 1);
-    CHECK(Count(text, "fps_limit=60\r\n") == 1);   // the game's own keys: its value, once
+    CHECK(Count(text, "future_launcher_key = some value" EOL) == 1);
+    CHECK(Count(text, "fps_limit=60" EOL) == 1);   // the game's own keys: its value, once
     CHECK(Count(text, "fps_limit=") == 1);
     CHECK(Count(text, "show_fps=") == 1);
     CHECK(Count(text, "engine_fps") == 0);
-    // Windows line endings throughout, as the launcher writes them.
+    // The platform's line endings throughout (Windows: CRLF, as the launcher writes them).
     for (size_t i = 0; i < text.size(); ++i) {
-        if (text[i] == '\n') CHECK(i > 0 && text[i - 1] == '\r');
+        if (text[i] == '\n') CHECK(i > 0 && (text[i - 1] == '\r') == (EOL[0] == '\r'));
     }
 
     // "Apply and restart" saves and the restarted game loads at once; the quick menu's
@@ -66,15 +75,15 @@ int main() {
     Gow3Settings::Save();
     Gow3Settings::Save();
     text = ReadBinary(path);
-    CHECK(Count(text, "vram_budget=8192\r\n") == 1);
-    CHECK(Count(text, "future_launcher_key = some value\r\n") == 1);
-    CHECK(Count(text, "fps_limit=60\r\n") == 1);
+    CHECK(Count(text, "vram_budget=8192" EOL) == 1);
+    CHECK(Count(text, "future_launcher_key = some value" EOL) == 1);
+    CHECK(Count(text, "fps_limit=60" EOL) == 1);
 
     // No file yet (first start): a save writes the game's keys and nothing else.
     std::remove(path);
     Gow3Settings::Save();
     text = ReadBinary(path);
-    CHECK(Count(text, "fps_limit=60\r\n") == 1);
+    CHECK(Count(text, "fps_limit=60" EOL) == 1);
     CHECK(Count(text, "vram_budget=") == 0);
 
     // The OWL pages in the game's Options (gow3_overlay.cpp OwlSettingsRows): every key as text.
@@ -96,11 +105,11 @@ int main() {
     CHECK(!Gow3Settings::Get().frame_pacer.load());
     Gow3Settings::Save();
     text = ReadBinary(path);
-    CHECK(Count(text, "vram_budget=4096\r\n") == 1 && Count(text, "vram_budget=") == 1);
-    CHECK(Count(text, "precompile=0\r\n") == 1);
-    CHECK(Count(text, "fps_limit=144\r\n") == 1 && Count(text, "fps_limit=") == 1);
-    CHECK(Count(text, "frame_pacer=off\r\n") == 1);
-    CHECK(Count(text, "future_launcher_key = some value\r\n") == 1);
+    CHECK(Count(text, "vram_budget=4096" EOL) == 1 && Count(text, "vram_budget=") == 1);
+    CHECK(Count(text, "precompile=0" EOL) == 1);
+    CHECK(Count(text, "fps_limit=144" EOL) == 1 && Count(text, "fps_limit=") == 1);
+    CHECK(Count(text, "frame_pacer=off" EOL) == 1);
+    CHECK(Count(text, "future_launcher_key = some value" EOL) == 1);
     Gow3Settings::Save();  // again: still once each
     text = ReadBinary(path);
     CHECK(Count(text, "precompile=") == 1 && Count(text, "vram_budget=") == 1);
@@ -112,7 +121,7 @@ int main() {
     // cap_menu_fps (60 FPS while a game menu is open): on by default, written by every save,
     // off with 0 / off in the file, and GOW3_CAP_MENU_FPS overrides the file.
     CHECK(Gow3Settings::Get().cap_menu_fps.load() == 1);
-    CHECK(Count(text, "cap_menu_fps=1\r\n") == 1);
+    CHECK(Count(text, "cap_menu_fps=1" EOL) == 1);
     {
         std::ofstream out(path, std::ios::binary);
         out << "cap_menu_fps=0\r\n";
@@ -120,7 +129,7 @@ int main() {
     Gow3Settings::Load();
     CHECK(Gow3Settings::Get().cap_menu_fps.load() == 0);
     Gow3Settings::Save();
-    CHECK(Count(ReadBinary(path), "cap_menu_fps=0\r\n") == 1);
+    CHECK(Count(ReadBinary(path), "cap_menu_fps=0" EOL) == 1);
     {
         std::ofstream out(path, std::ios::binary);
         out << "cap_menu_fps=off\r\n";

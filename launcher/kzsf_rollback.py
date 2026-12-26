@@ -34,8 +34,9 @@ SETTINGS_FILES = ('launcher.json', 'settings.ini')
 # Keys every 1.3 launcher.json has (LAUNCHER_DEFAULTS, saved whole): a file without them is an older OWL's.
 KEYS_13 = ('cache_dir', 'save_dir')
 # What 1.2.0 does not know, mapped to what it has (its page would show an empty choice otherwise).
-SAFE_JSON = {'res_method': {'xess': 'upscale'}}
-SAFE_INI = {'prompt_style': {'4': '2', '5': '0'}}  # DualSense -> PS4, Switch 2 Pro -> automatic
+SAFE_JSON = {'res_method': {'xess': 'upscale', 'fsr412': 'fsr4'}}
+SAFE_INI = {'prompt_style': {'4': '2', '5': '0'},  # DualSense -> PS4, Switch 2 Pro -> automatic
+            'upscaler': {'fsr412': 'fsr4'}}  # FSR 4.1.2 (AMD SDK) -> FSR 4
 DROP_JSON = ('cache_dir', 'save_dir')  # the copy keeps its saves in its own folder
 SAVE_PARTS = ('savedata', 'savedata_backups', 'screenshots', 'trophy')
 SPACE = 1 << 30  # the zip, its unpacked files (~440 MB) and the saves, with room to spare

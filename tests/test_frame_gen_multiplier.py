@@ -51,6 +51,15 @@ class FrameGenMultiplierTests(unittest.TestCase):
         self.assertEqual(core.game_env({**base, 'frame_gen_multiplier': 'bad'}, graphics, False)
                          ['GOW3_FRAME_GEN_MULTIPLIER'], '2')
 
+    def test_linux_keeps_lsfg_vk_off_while_the_game_generates_frames(self):
+        graphics = {**core.GRAPHICS_DEFAULTS, 'render_resolution': '4K', 'fps_limit': '120'}
+        base = {**core.LAUNCHER_DEFAULTS, 'res_method': 'upscale', 'upscale_quality': 'full'}
+        card = ('AMD Radeon RX 7900 XT (RADV NAVI31)', 20480)
+        for windows, frame_gen, expected in ((False, 'fsr3', '1'), (False, 'off', None), (True, 'fsr3', None)):
+            with mock.patch.object(core, 'WINDOWS', windows), mock.patch.object(core, 'graphics_card', return_value=card):
+                env = core.game_env({**base, 'frame_gen': frame_gen}, graphics, False)
+            self.assertEqual(env.get('DISABLE_LSFGVK'), expected, (windows, frame_gen))
+
     def test_environment_carries_the_owl_version_for_the_game_log(self):
         env = core.game_env(dict(core.LAUNCHER_DEFAULTS), dict(core.GRAPHICS_DEFAULTS), False)
         self.assertEqual(env['KZSF_OWL_VERSION'], core.OWL_VERSION)

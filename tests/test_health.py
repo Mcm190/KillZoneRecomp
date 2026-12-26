@@ -414,14 +414,16 @@ class HealthTests(unittest.TestCase):
         # A long update folder: named as the longest.
         deep = self.root / ('u' * 120) / ('v' * 100)
         shutil.copytree(update, deep)
-        with mock.patch.object(health, 'MAX_PATH', 250):
+        # 250 on Windows; lower where the temporary folder is shorter (Linux /tmp), so the folder still passes it.
+        with mock.patch.object(health, 'MAX_PATH', min(250, len(str(deep)))):
             result = self.run_one(health.check_path_length, update_dir=str(deep))
         self.assertEqual(result.status, 'warn')
         self.assertIn('in the update folder', result.detail)
         self.assertIn('one drive', result.fix)
         # A long OWL user folder: the view is the longest (the port folder itself stays under 150).
-        with mock.patch.object(core, 'USER_DIR', self.port / ('w' * 140) / ('x' * 100)), \
-                mock.patch.object(health, 'MAX_PATH', 300):
+        long_user = self.port / ('w' * 140) / ('x' * 100)
+        with mock.patch.object(core, 'USER_DIR', long_user), \
+                mock.patch.object(health, 'MAX_PATH', min(300, len(str(long_user / 'out')))):
             result = self.run_one(health.check_path_length, update_dir=str(update))
         self.assertEqual(result.status, 'warn')
         self.assertIn('view OWL builds in its folder', result.detail)
@@ -527,6 +529,7 @@ class HealthTests(unittest.TestCase):
 
     # -- Radeon RX 5000/6000 and FSR 3.1 (Lesca #102, #107, #41, #68, #73, #80) ----------------
 
+    @mock.patch('kzsf_platform.native_linux', new=lambda: False)  # the Windows choices (Linux: test_linux_platform)
     def test_card_names_decide_the_automatic_upscaler(self):
         for name, method in (('AMD Radeon RX 6600', 'native'), ('AMD Radeon RX 6700 XT', 'native'),
                              ('AMD Radeon(TM) RX 5700 XT', 'native'), ('Radeon RX 6800M', 'native'),
@@ -536,6 +539,26 @@ class HealthTests(unittest.TestCase):
                              ('Intel(R) Arc(TM) A770', 'upscale'), ('', 'upscale')):
             self.assertEqual(core.auto_preset((name, 8192))[1], method, name)
             self.assertEqual(core.is_radeon_rdna12(name), method == 'native', name)
+
+    def test_linux_radv_names_of_rdna_1_and_2_stay_native(self):
+        # Linux reports Vulkan's names: RADV names the chip (the Steam Deck is VANGOGH).
+        for name, method in (('AMD Custom GPU 0405 (RADV VANGOGH)', 'native'), ('AMD Custom GPU 0932 (RADV VANGOGH)', 'native'),
+                             ('AMD Radeon Graphics (RADV REMBRANDT)', 'native'), ('AMD Radeon RX 6800 XT (RADV NAVI21)', 'native'),
+                             ('AMD Radeon RX 5700 XT (RADV NAVI10)', 'native'), ('AMD Radeon Graphics (RADV GFX1036)', 'native'),
+                             ('AMD Radeon RX 7900 XTX (RADV NAVI31)', 'upscale'), ('AMD Radeon 780M (RADV GFX1103_R1)', 'upscale'),
+                             ('AMD Radeon RX 9070 XT (RADV GFX1201)', 'fsr4'), ('AMD Custom GPU 0405', 'upscale')):
+            self.assertEqual(core.auto_preset((name, 4096))[1], method, name)
+
+    def test_linux_graphics_card_asks_vulkan_once(self):
+        probe = {'error': '', 'devices': [
+            {'name': 'llvmpipe (LLVM 19, 256 bits)', 'type': 4, 'api': 4210688, 'vram_mb': 32000},
+            {'name': 'AMD Custom GPU 0405 (RADV VANGOGH)', 'type': 1, 'api': 4210688, 'vram_mb': 1024}]}
+        with mock.patch.object(core, 'WINDOWS', False), mock.patch.object(core, '_LINUX_CARD', None), \
+                mock.patch.object(core.kzsf_health, 'run_probe', return_value=probe) as run_probe:
+            self.assertEqual(core.linux_graphics_card(), ('AMD Custom GPU 0405 (RADV VANGOGH)', 1024))
+            self.assertEqual(core.linux_graphics_card(), ('AMD Custom GPU 0405 (RADV VANGOGH)', 1024))
+            self.assertEqual(run_probe.call_count, 1)
+            self.assertEqual(core.auto_preset(core.linux_graphics_card())[1], 'native')
 
     def test_native_auto_keeps_the_memory_preset_and_turns_fsr_off(self):
         settings = {'upscale_quality': 'ultra', 'frame_gen': 'fsr3', 'res_method': 'upscale'}

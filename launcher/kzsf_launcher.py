@@ -31,9 +31,11 @@ import time
 import kzsf_dlc
 import kzsf_fps
 import kzsf_fsr4
+import kzsf_ffx
 import kzsf_genpad
 import kzsf_health
 import kzsf_paths
+import kzsf_platform
 import kzsf_previous
 import kzsf_report
 import kzsf_rollback
@@ -61,7 +63,9 @@ OWL_AUTHOR = 'Buser'  # the OWL launcher and fork
 # itself, so OWL must not check for or apply updates then.
 RECOMPLAUNCHER = os.environ.get('RECOMPLAUNCHER') == '1'
 BIG_PICTURE = RECOMPLAUNCHER and os.environ.get('RECOMPLAUNCHER_MODE') == 'bigpicture'
-UPDATES_ENABLED = not RECOMPLAUNCHER  # OWL releases only (kzsf_update.REPO = buser2/killzone-shadowfall-owl)
+# OWL releases only (kzsf_update.REPO = buser2/killzone-shadowfall-owl). They are Windows zips:
+# installing one would replace a Linux build, so Linux and Steam Deck builds update by hand (darokk).
+UPDATES_ENABLED = WINDOWS and not RECOMPLAUNCHER
 TITLE_ID = 'CUSA00190'
 # Other releases of the game players run (their languages), accepted untested: the port was built and
 # tested on CUSA00190. Every one must be at version 01.81.
@@ -78,6 +82,9 @@ LOGS_DIR = USER_DIR / 'logs'
 UPDATE_DIR = USER_DIR / 'update'
 # FSR 4 shaders, downloaded by the launcher (kzsf_fsr4.py); the game reads GOW3_FSR4_DIR.
 FSR4_DIR = PORT_DIR / 'fsr4_shaders'
+# OWL: AMD's signed FSR SDK DLLs for FSR 4.1.2 (experimental), downloaded by the launcher with a SHA-256
+# check (kzsf_ffx.py), never in git or the zip; the game reads GOW3_FFX_DIR.
+FFX_DIR = kzsf_ffx.folder(PORT_DIR)
 # Intel XeSS: Intel's libxess.dll, shipped in bin\ (Intel's licence in licenses\, never in git), or the
 # 'xess_dir' setting (kzsf_xess.py); the game reads GOW3_XESS_DIR.
 KEEP_LOGS = 10
@@ -333,6 +340,17 @@ TEXTS = {
                      'pesado. Funciona en placas con Vulkan 1.3 y punto entero de 8 bits (RTX 20 o más nuevas, '
                      'Radeon RX 6000/7000/9000, Arc). Los archivos vienen de FireBurn/Q2RTX en GitHub '
                      '(compilados del código FidelityFX de AMD, licencia MIT). Sin ellos o en otra placa usa FSR 3.1.',
+        'ffx_files': 'Archivos del SDK de AMD (FSR 4.1.2)',
+        'ffx_ready': 'Instalados y comprobados',
+        'ffx_missing': 'No instalados (unos {mb} MB)',
+        'ffx_bad': 'Dañados o de otra versión: descárgalos de nuevo',
+        'ffx_download': 'Descargar',
+        'ffx_downloading': 'Descargando… {done}/{total}',
+        'ffx_failed': 'Falló la descarga: {error}',
+        'ffx_help': 'EXPERIMENTAL, SIN PROBAR EN UNA PLACA: FSR 4.1.2 con las DLL firmadas de AMD (FidelityFX SDK '
+                    '2.4.0, de AMD en GitHub, sin cambios, con la licencia de AMD al lado). Pensado para Radeon RX '
+                    '6000/7000/9000 con un driver de AMD reciente. Sin las DLL, sin FSR 4 para tu placa o si falla, '
+                    'el juego usa FSR 4 (v07) o FSR 3.1 como hoy y el registro dice por qué.',
         'res_method_help': 'Solo cambia algo por encima de 1080p. FSR 3.1 (recomendado): el juego renderiza en '
                            '1080p y FSR lleva la imagen a la resolución elegida, con HUD, menús y videos nítidos. '
                            'DLSS: lo mismo con NVIDIA DLSS (GeForce RTX; en otras placas usa FSR 3.1). Para la escena a '
@@ -691,6 +709,17 @@ TEXTS = {
                      'cards with Vulkan 1.3 and 8-bit integer dot product (RTX 20 or newer, Radeon RX '
                      '6000/7000/9000, Arc). The files come from FireBurn/Q2RTX on GitHub (built from AMD’s '
                      'MIT-licensed FidelityFX source). Without them or on other cards it uses FSR 3.1.',
+        'ffx_files': "AMD's SDK files (FSR 4.1.2)",
+        'ffx_ready': 'Installed and checked',
+        'ffx_missing': 'Not installed (about {mb} MB)',
+        'ffx_bad': 'Damaged or a different version: download them again',
+        'ffx_download': 'Download',
+        'ffx_downloading': 'Downloading… {done}/{total}',
+        'ffx_failed': 'Download failed: {error}',
+        'ffx_help': "EXPERIMENTAL, NOT TESTED ON A GRAPHICS CARD YET: FSR 4.1.2 through AMD's own signed DLLs "
+                    "(FidelityFX SDK 2.4.0, from AMD on GitHub, unchanged, with AMD's licence beside them). Meant for "
+                    'Radeon RX 6000/7000/9000 with a recent AMD driver. Without the DLLs, without FSR 4 for your card, '
+                    'or if it fails, the game uses FSR 4 (v07) or FSR 3.1 as today and the log says why.',
         'res_method_help': 'Only matters above 1080p. FSR 3.1 (recommended): the game renders at 1080p and FSR '
                            'takes the image to the chosen resolution, with sharp HUD, menus and videos. DLSS: the '
                            'same with NVIDIA DLSS (GeForce RTX; other cards get FSR 3.1). For the scene at the full '
@@ -1336,7 +1365,7 @@ DISCORD_DETAILS = 'OWL by Buser'
 # The classic game resolution patch ('patch') was retired on 2026-12-10: it broke the HUD counters
 # and zoomed videos above 1080p; quality mode 'full' gives the same true-resolution scene through
 # the port. A saved 'patch' becomes 'dlss' (DLSS falls back to FSR 3.1 by itself without an RTX card).
-RES_METHODS = ('upscale', 'fsr4', 'dlss', 'xess')
+RES_METHODS = ('upscale', 'fsr4', 'dlss', 'xess', 'fsr412')
 # Intel compatibility (issue #14, gpu/.../vk_intel_compat.h): 'auto' turns the Intel switches on for
 # Intel graphics only, 'on' on any card, 'off' never. The game reads GOW3_INTEL_COMPAT.
 INTEL_COMPAT = ('auto', 'on', 'off')
@@ -1420,15 +1449,35 @@ def graphics_card():
                     continue
     except (OSError, ImportError):
         pass
+    if not WINDOWS and not best[0]:
+        best = linux_graphics_card()
     return best
+
+
+_LINUX_CARD = None
+
+
+def linux_graphics_card():
+    """Linux and the Steam Deck: neither nvidia-smi (on a Radeon) nor the registry answers there, which left
+    Auto on FSR 3.1 for every card (the RDNA 2 device-loss path on a Deck). Vulkan names the card the game
+    picks, asked once per launcher in a process of its own as Check my setup does."""
+    global _LINUX_CARD
+    if _LINUX_CARD is None:
+        device = kzsf_health.game_gpu([d for d in kzsf_health.run_probe(sys.modules[__name__]).get('devices') or []
+                                       if d.get('type') != 4])
+        _LINUX_CARD = (str(device.get('name', '')), int(device.get('vram_mb', 0) or 0)) if device else ('', 0)
+    return _LINUX_CARD
 
 
 def is_radeon_rdna12(name):
     """Radeon RX 5000/6000 (RDNA 1 and 2). Lesca's v0.8.1 still loses the graphics card there
     ("device lost", code 23) with FSR 3.1 upscaling or FSR frame generation (his issues #102, #107, #41,
-    #68, #73, #80), so Auto and Check my setup keep those cards on native rendering."""
+    #68, #73, #80), so Auto and Check my setup keep those cards on native rendering. On Linux the Vulkan
+    name is RADV's: the chip (NAVI1x/2x, VANGOGH = Steam Deck, REMBRANDT, MENDOCINO or GFX101x/103x)."""
     import re
-    return bool(re.search(r'\bRX\s*[56]\d{3}', str(name).upper()))
+    upper = str(name).upper()
+    return bool(re.search(r'\bRX\s*[56]\d{3}', upper) or
+                re.search(r'\bRADV (NAVI[12]\d|VANGOGH|REMBRANDT|RAPHAEL_MENDOCINO|MENDOCINO|GFX10[13]\d)\b', upper))
 
 
 def fsr3_in_use(settings, graphics):
@@ -1454,6 +1503,8 @@ def auto_preset(card=None):
     upper = name.upper()
     method = ('native' if is_radeon_rdna12(name) else 'dlss' if 'RTX' in upper else
               'fsr4' if re.search(r'RX\s*9\d{3}', upper) else 'upscale')
+    if method == 'dlss' and kzsf_platform.native_linux():
+        method = 'upscale'  # the native Linux build has no DLSS (LINUX-PLAN.md 9.5; the Proton build keeps it)
     # The limits are in launcher/data/vram_tiers.json (kzsf_vram), the same table that greys out options.
     preset = kzsf_vram.preset_for(mb) if mb else 'medium'
     return preset, method
@@ -1793,7 +1844,7 @@ def load_launcher():
             settings['frame_gen'] = ini['frame_gen']
         if ini.get('frame_gen_multiplier') in FRAME_GEN_MULTIPLIERS:
             settings['frame_gen_multiplier'] = ini['frame_gen_multiplier']
-        if ini.get('upscaler') in ('fsr3', 'fsr4', 'dlss') and settings.get('res_method') != 'patch':
+        if ini.get('upscaler') in ('fsr3', 'fsr4', 'dlss', 'fsr412') and settings.get('res_method') != 'patch':
             settings['res_method'] = {'fsr3': 'upscale'}.get(ini['upscaler'], ini['upscaler'])
         write_keys(SETTINGS_FILE, {'upscaling_from_menu': '0'})
         write_launcher_file(settings)
@@ -2091,6 +2142,8 @@ def game_env(settings, graphics, needs_update):
         render = ultrawide_scene(ultrawide, quality)
     # The game looks for XeSS only when this names its folder: set below for XeSS alone.
     env.pop('GOW3_XESS_DIR', None)
+    # The same for AMD's FSR SDK DLLs (FSR 4.1.2): set below for 'fsr412' alone, and only when checked.
+    env.pop('GOW3_FFX_DIR', None)
     if output and (method != 'patch' or native_aa):
         # DLSS falls back to FSR 3.1 by itself when the card or the DLLs cannot run it.
         # FSR 4 falls back to FSR 3.1 the same way (no INT8 support, files missing: fsr4_problem).
@@ -2100,6 +2153,13 @@ def game_env(settings, graphics, needs_update):
         if xess and xess['ok']:
             upscaler = 'xess'
             env.update(kzsf_xess.game_env(xess))
+        # OWL: FSR 4.1.2 through AMD's SDK (experimental, untested on hardware) only when its DLLs are
+        # downloaded and match their SHA-256 (kzsf_ffx.py); otherwise today's FSR 4, which falls back to
+        # FSR 3.1 by itself. The game also falls back when the DLLs refuse the card.
+        if method == 'fsr412':
+            upscaler = 'fsr412' if kzsf_ffx.status(FFX_DIR)['ok'] else 'fsr4'
+            if upscaler == 'fsr412':
+                env.update(kzsf_ffx.game_env(FFX_DIR))
         env.update({'GOW3_OUTPUT_RES': output, 'GOW3_UPSCALER': upscaler,
                     'GOW3_FSR4_DIR': os.environ.get('GOW3_FSR4_DIR', str(FSR4_DIR)),
                     'GOW3_SCENE_NATIVE': '1',
@@ -2147,6 +2207,10 @@ def game_env(settings, graphics, needs_update):
     else:
         env.pop('GOW3_PATCH_DIR', None)
     kzsf_dlc.environment(settings, env)
+    # Linux: lsfg-vk (Lossless Scaling frame generation, an implicit Vulkan layer switched on by its own
+    # per-game profiles) must never run on top of the game's frame generation.
+    if not WINDOWS and env.get('GOW3_FRAME_GEN', 'off') != 'off':
+        env['DISABLE_LSFGVK'] = '1'
     # One line near the top of game.log (run.py prints it): the choices behind this start, so a
     # report says which upscaler, frame generation, anti-aliasing and HDR ran.
     env['KZSF_SETTINGS_LINE'] = settings_line(settings, graphics, env)

@@ -105,6 +105,7 @@ class ValidationTest(Base):
         self.reject('cache', 'relative\\folder', 'e_relative')
         self.reject('cache', 'cache', 'e_relative')
 
+    @unittest.skipUnless(os.name == 'nt', 'UNC network paths are Windows paths')
     def test_network_paths(self):
         self.reject('cache', '\\\\server\\share\\owl', 'e_network')
         self.reject('cache', '//server/share/owl', 'e_network')
@@ -457,6 +458,7 @@ class FallbackTest(Base):
             found = kp.effective(self.core, self.settings)
         self.assertEqual(found['fallback'], {'cache': 'why_write'})
 
+    @unittest.skipUnless(os.name == 'nt', 'UNC network paths are Windows paths')
     def test_network_folder_falls_back_without_touching_it(self):
         self.settings['cache_dir'] = '\\\\server\\share\\owl'
         with mock.patch.object(Path, 'exists', side_effect=AssertionError('the network path was touched')):

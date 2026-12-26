@@ -3,6 +3,9 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <cpuid.h>
+#ifndef _WIN32
+#include "runtime_give_weapon.h" /* Windows includes it with the weapon trap below */
+#endif
 #include <stdlib.h>
 #include <string.h>
 #include <inttypes.h>
@@ -39,7 +42,9 @@
 #include <execinfo.h>
 #include <sys/syscall.h>
 #include <sys/uio.h>
+#include <pthread.h>
 #endif
+#include "owl_platform.h"
 
 typedef struct { uint64_t address, size, flags; } Segment;
 typedef struct { uint64_t target, kind, value, addend; } Reloc;
@@ -132,14 +137,8 @@ static ABI void guest_exit(void) { puts("Runtime: process finalizer callback rea
 static volatile uint8_t *cheat_flags[GOW3_CHEAT_COUNT];
 static uint64_t echo_site=UINT64_MAX, damage_site=UINT64_MAX, effects_site=UINT64_MAX;
 static int cheat_on(unsigned id) { return cheat_flags[id] && *cheat_flags[id]; }
-static int cheat_read(uintptr_t address, void *out, size_t size) {
-    SIZE_T got=0;
-    return ReadProcessMemory(GetCurrentProcess(),(const void *)address,out,size,&got) && got==size;
-}
-static int cheat_write(uintptr_t address, const void *in, size_t size) {
-    SIZE_T done=0;
-    return WriteProcessMemory(GetCurrentProcess(),(void *)address,in,size,&done) && done==size;
-}
+static int cheat_read(uintptr_t address, void *out, size_t size) { return owl_guest_read(address,out,size); }
+static int cheat_write(uintptr_t address, const void *in, size_t size) { return owl_guest_write(address,in,size); }
 /* The Tactical Echo int3: keeps an active scan going, then replays "mov r14,rdi". */
 static int echo_trap(CONTEXT *c, const void *address) {
     if (echo_site==UINT64_MAX || address!=image+echo_site) return 0;
@@ -441,6 +440,31 @@ static uint64_t patch_tcb_loads(const Segment *segments, uint64_t count) {
 /* ucontext gregs of IsaRegs.gpr (x86 numbering). */
 static const int isa_gregs[16]={REG_RAX,REG_RCX,REG_RDX,REG_RBX,REG_RSP,REG_RBP,REG_RSI,REG_RDI,
                                 REG_R8,REG_R9,REG_R10,REG_R11,REG_R12,REG_R13,REG_R14,REG_R15};
+static void write_all(int fd, const char *data, size_t size) {
+    while (size) {
+        ssize_t n = write(fd, data, size);
+        if (n <= 0) return;
+        data += n;
+        size -= (size_t)n;
+    }
+}
+/* Killzone's fatal error handler (image+0x3277d0) formats its message into [rbp-0x1000]
+ * and ends in ud2 at +0x3278a0: read and print the game's own reason. The read goes
+ * through process_vm_readv so a wild rbp cannot fault the handler again. */
+static void print_game_fatal(ucontext_t *uc) {
+    uintptr_t rip = (uintptr_t)uc->uc_mcontext.gregs[REG_RIP];
+    if (!image || rip != (uintptr_t)image + 0x3278a0 ||
+        memcmp(image + 0x32789b, "\xe8\x10\xf9\xff\xff\x0f\x0b", 7)) return;
+    char message[4097];
+    struct iovec local = { message, sizeof(message) - 1 };
+    struct iovec remote = { (void *)((uintptr_t)uc->uc_mcontext.gregs[REG_RBP] - 0x1000), sizeof(message) - 1 };
+    ssize_t got = process_vm_readv(getpid(), &local, 1, &remote, 1, 0);
+    if (got <= 0) return;
+    message[got] = 0;
+    write_all(2, "Game fatal error: ", 18);
+    write_all(2, message, strnlen(message, (size_t)got));
+    write_all(2, "\n", 1);
+}
 static void fault(int sig, siginfo_t *info, void *context) {
     if (sig == SIGTRAP && isa_table) {
         /* An int3 ISA site (RIP is past the CC byte); any other trap ends in the report below. */
@@ -487,6 +511,15 @@ static void fault(int sig, siginfo_t *info, void *context) {
     else
         snprintf(line, sizeof(line), "Fault (signal %d) at RIP %p, address %p\n", sig, (void *)rip, info->si_addr);
     { ssize_t written_=write(2, line, strlen(line)); (void)written_; }
+    snprintf(line, sizeof(line),
+             "  rax=%016llx rbx=%016llx rcx=%016llx rdx=%016llx\n"
+             "  rsi=%016llx rdi=%016llx rbp=%016llx rsp=%016llx\n",
+             (unsigned long long)uc->uc_mcontext.gregs[REG_RAX], (unsigned long long)uc->uc_mcontext.gregs[REG_RBX],
+             (unsigned long long)uc->uc_mcontext.gregs[REG_RCX], (unsigned long long)uc->uc_mcontext.gregs[REG_RDX],
+             (unsigned long long)uc->uc_mcontext.gregs[REG_RSI], (unsigned long long)uc->uc_mcontext.gregs[REG_RDI],
+             (unsigned long long)uc->uc_mcontext.gregs[REG_RBP], (unsigned long long)uc->uc_mcontext.gregs[REG_RSP]);
+    { ssize_t written_=write(2, line, strlen(line)); (void)written_; }
+    print_game_fatal(uc);
     if (gpu_enabled) gow3gpu_dump_guest_writes(context);
     /* Host call chain (frames with unwind info; guest frames end it). */
     void *frames[32];
@@ -498,6 +531,21 @@ static void fault(int sig, siginfo_t *info, void *context) {
         else
             snprintf(line, sizeof(line), "  #%d %p\n", i, frames[i]);
         ssize_t written_=write(2, line, strlen(line)); (void)written_;
+    }
+    /* Guest callers: backtrace() stops at the signal trampoline, so walk the rbp chain
+     * (guest code keeps frame pointers). Reads use process_vm_readv for the same reason. */
+    uintptr_t rbp = (uintptr_t)uc->uc_mcontext.gregs[REG_RBP];
+    for (int i = 0; i < 16 && rbp; ++i) {
+        uintptr_t frame[2];
+        struct iovec local = { frame, sizeof(frame) }, remote = { (void *)rbp, sizeof(frame) };
+        if (process_vm_readv(getpid(), &local, 1, &remote, 1, 0) != (ssize_t)sizeof(frame)) break;
+        if (frame[0] <= rbp) break;
+        if (frame[1] - (uintptr_t)image < 0x10000000)
+            snprintf(line, sizeof(line), "  guest #%d 0x%lx\n", i, (unsigned long)(frame[1] - (uintptr_t)image));
+        else
+            snprintf(line, sizeof(line), "  guest #%d %p\n", i, (void *)frame[1]);
+        ssize_t written_=write(2, line, strlen(line)); (void)written_;
+        rbp = frame[0];
     }
     if (isa_table) { isa_rewrite_report(isa_table, stderr); fflush(stderr); }
     _exit(128 + sig);
@@ -586,40 +634,62 @@ extern ABI void gow3_mouse_look_limits(float *limits);
 extern int gow3_mouse_direct_wanted(void);
 extern void gow3_mouse_direct_status(int ready);
 
-#ifdef _WIN32
+#ifndef _WIN32
+/* Linux: the cheat switches and the guest reads and writes of the Windows block above, for the
+ * DebugSettings switches below (chapter select, god mode, ammo, reload, sprint). The int3 hooks
+ * (god mode's hit and hit-effect skips, continuous Tactical Echo) use the Windows exception
+ * handler and stay Windows only. */
+static volatile uint8_t *cheat_flags[GOW3_CHEAT_COUNT];
+static int cheat_on(unsigned id) { return cheat_flags[id] && *cheat_flags[id]; }
+static int cheat_read(uintptr_t address, void *out, size_t size) { return owl_guest_read(address,out,size); }
+static int cheat_write(uintptr_t address, const void *in, size_t size) { return owl_guest_write(address,in,size); }
+#endif
 /* The DebugSettings switches (src/cheat_hook.h): every 100 ms the menu's choices are written into
  * the game's object (it exists once the game has started); a switch turned off is cleared once,
  * so nothing else the game keeps there is touched. */
 static uint64_t debug_settings_slot;
 static unsigned debug_cheats_ready;
+static void debug_cheats_poll(unsigned *written) {
+    uintptr_t object=0, vtable=0;
+    if (!cheat_read((uintptr_t)image+debug_settings_slot,&object,8) || !object ||
+        !cheat_read(object,&vtable,8) || vtable-(uintptr_t)image>0x20000000) return;
+    for (unsigned i=0;i<GOW3_DEBUG_CHEAT_COUNT;++i) {
+        if (!(debug_cheats_ready & (1u<<i))) continue;
+        const Gow3DebugCheat *cheat=&gow3_debug_cheats[i];
+        const int on=cheat_on(gow3_debug_cheat_ids[i]);
+        if (!on && !(*written & (1u<<i))) continue;
+        const uint32_t value=on ? 1 : 0;
+        uint32_t now=0;
+        if (cheat_read(object+cheat->field,&now,cheat->size) && now!=value)
+            cheat_write(object+cheat->field,&value,cheat->size);
+        *written=on ? *written|(1u<<i) : *written&~(1u<<i);
+    }
+}
+#ifdef _WIN32
 static DWORD WINAPI debug_cheats_thread(void *unused) {
     (void)unused;
     unsigned written=0;
     for (;;) {
         Sleep(100);
-        uintptr_t object=0, vtable=0;
-        if (!cheat_read((uintptr_t)image+debug_settings_slot,&object,8) || !object ||
-            !cheat_read(object,&vtable,8) || vtable-(uintptr_t)image>0x20000000) continue;
-        for (unsigned i=0;i<GOW3_DEBUG_CHEAT_COUNT;++i) {
-            if (!(debug_cheats_ready & (1u<<i))) continue;
-            const Gow3DebugCheat *cheat=&gow3_debug_cheats[i];
-            const int on=cheat_on(gow3_debug_cheat_ids[i]);
-            if (!on && !(written & (1u<<i))) continue;
-            const uint32_t value=on ? 1 : 0;
-            uint32_t now=0;
-            if (cheat_read(object+cheat->field,&now,cheat->size) && now!=value)
-                cheat_write(object+cheat->field,&value,cheat->size);
-            written=on ? written|(1u<<i) : written&~(1u<<i);
-        }
+        debug_cheats_poll(&written);
     }
     return 0;
+}
+#else
+static void *debug_cheats_thread(void *unused) {
+    (void)unused;
+    unsigned written=0;
+    for (;;) {
+        usleep(100000);
+        debug_cheats_poll(&written);
+    }
+    return NULL;
 }
 #endif
 
 /* The hooks below find their sites by signature (src/signature.h), so they work in any region
  * and version of the game whose code matches; a site that is not found leaves its feature off. */
 static void install_cheats(Segment *segments, uint64_t count, uint64_t size) {
-#ifdef _WIN32
     for (unsigned id = 0; id < GOW3_CHEAT_COUNT; ++id) cheat_flags[id] = (volatile uint8_t *)gow3_cheat_flag(id);
     uint64_t slot = UINT64_MAX;
     for (unsigned i = 0; i < GOW3_DEBUG_CHEAT_COUNT; ++i) {
@@ -638,10 +708,22 @@ static void install_cheats(Segment *segments, uint64_t count, uint64_t size) {
     }
     if (debug_cheats_ready) {
         debug_settings_slot = slot;
+#ifdef _WIN32
         CloseHandle(CreateThread(NULL, 0, debug_cheats_thread, NULL, 0, NULL));
-        printf("Cheats: game debug settings at image+0x%" PRIx64 " (god mode, ammo, reload, sprint, chapters; live)\n",
-               slot);
+#else
+        pthread_t thread;
+        if (pthread_create(&thread, NULL, debug_cheats_thread, NULL) == 0) {
+            pthread_detach(thread);
+        } else {
+            debug_cheats_ready = 0;
+            printf("Cheats: the game's debug settings cannot be written (no thread)\n");
+        }
+#endif
+        if (debug_cheats_ready)
+            printf("Cheats: game debug settings at image+0x%" PRIx64 " (god mode, ammo, reload, sprint, chapters; live)\n",
+                   slot);
     }
+#ifdef _WIN32
     const uint64_t hit = gow3_signature_find(image, size, &gow3_god_hit_site);
     if (hit == UINT64_MAX || !mapped(segments, count, hit, 1)) {
         printf("Cheats: god mode still shows hits (damage code not found in this eboot.bin)\n");
@@ -668,8 +750,8 @@ static void install_cheats(Segment *segments, uint64_t count, uint64_t size) {
     gow3_cheat_status(GOW3_CHEAT_ECHO);
     printf("Cheats: continuous Tactical Echo ready (live; use the Echo once after loading)\n");
 #else
-    (void)segments; (void)count; (void)size;
-    printf("Cheats: unavailable on this platform\n");
+    printf("Cheats: god mode still shows hits and continuous Tactical Echo is unavailable (their int3 hooks are "
+           "Windows only)\n");
 #endif
 }
 
@@ -965,11 +1047,19 @@ static void install_scene_resolution(Segment *segments, uint64_t count, uint64_t
            width, height, rect, live ? ", live quality changes" : "");
 }
 
-#ifdef _WIN32
 /* Free camera (src/free_camera_hook.h): F9 or the menu's switch detaches the player view's
  * camera, F10 puts it back where the game's camera is. The pose starts at the game's and the
  * game's pad stays neutral meanwhile (runtime_pad_free_camera). A different view object (a new
- * level, a cutscene camera) ends it. */
+ * level, a cutscene camera) ends it. Windows and Linux (the guest reads and writes are
+ * cheat_read/cheat_write; only the clock differs: free_camera_seconds). */
+#ifndef _WIN32
+/* Monotonic seconds (Linux; Windows keeps QueryPerformanceCounter below). */
+static double free_camera_seconds(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (double)ts.tv_sec + (double)ts.tv_nsec * 1e-9;
+}
+#endif
 static Gow3FreeCamera free_camera;
 static uintptr_t free_camera_view;
 /* OWL photo mode (F8, owl-photo-mode-plan.md): free camera on, the world frozen, the HUD hidden;
@@ -1063,7 +1153,11 @@ static void third_person_visit(uintptr_t view, float *pose, uintptr_t camera, in
         }
     }
 }
+#ifdef _WIN32
 static LARGE_INTEGER free_camera_time;
+#else
+static double free_camera_time; /* 0: no visit yet */
+#endif
 /* camera: 0xd92a00's first argument, passed only through the third-person trampoline. */
 static ABI void free_camera_visit(uintptr_t view, uintptr_t refresh, uintptr_t camera) {
     float move[3], look[4], speed;
@@ -1074,16 +1168,28 @@ static ABI void free_camera_visit(uintptr_t view, uintptr_t refresh, uintptr_t c
     {   /* GOW3_PHOTO_TEST="on,off": seconds after the first camera visit (scripted tests). */
         static int test_state = -1;
         static float on_at, off_at;
+#ifdef _WIN32
         static LARGE_INTEGER first;
+#else
+        static double first;
+#endif
         if (test_state < 0) {
             const char *e = getenv("GOW3_PHOTO_TEST");
             test_state = e && sscanf(e, "%f,%f", &on_at, &off_at) == 2 ? 0 : 3;
+#ifdef _WIN32
             QueryPerformanceCounter(&first);
+#else
+            first = free_camera_seconds();
+#endif
         }
         if (test_state < 2) {
+#ifdef _WIN32
             LARGE_INTEGER t, f;
             QueryPerformanceCounter(&t); QueryPerformanceFrequency(&f);
             const float s = (float)(t.QuadPart - first.QuadPart) / f.QuadPart;
+#else
+            const float s = (float)(free_camera_seconds() - first);
+#endif
             if (test_state == 0 && s >= on_at) { keys |= 4; test_state = 1; }
             else if (test_state == 1 && s >= off_at) { keys |= 4; test_state = 2; }
         }
@@ -1091,11 +1197,17 @@ static ABI void free_camera_visit(uintptr_t view, uintptr_t refresh, uintptr_t c
     if (keys & 4) photo_mode_set(!photo.on);
     else if (photo.on && flag && !*flag) photo_mode_set(0); /* F9 or the menu ended the free camera */
     if (photo.on) photo_freeze();
+#ifdef _WIN32
     LARGE_INTEGER now, frequency;
     QueryPerformanceCounter(&now);
     QueryPerformanceFrequency(&frequency);
     float seconds = free_camera_time.QuadPart ? (float)(now.QuadPart - free_camera_time.QuadPart) / frequency.QuadPart : 0;
     free_camera_time = now;
+#else
+    const double now = free_camera_seconds();
+    float seconds = free_camera_time > 0 ? (float)(now - free_camera_time) : 0;
+    free_camera_time = now;
+#endif
     if (seconds < 0 || seconds > 0.1f) seconds = 0.1f;
     float *pose = (float *)(view + 0x10);
     if (view != free_camera_view) {
@@ -1146,7 +1258,6 @@ static ABI void free_camera_visit(uintptr_t view, uintptr_t refresh, uintptr_t c
     runtime_pad_free_camera(free_camera.active);
     ((ABI void (*)(uintptr_t))refresh)(view);
 }
-#endif
 
 /* Issue #4: the game's settings writer stores "musicvolume" as a float at [[global]+0x7a8]+0x213c
  * (speech +0x2140, sfx +0x2144). Its menu's music slider stops at 50 %: OWL's Music setting
@@ -1170,15 +1281,19 @@ static void install_music_volume(Segment *segments, uint64_t count, uint64_t siz
     /* Registered when the game code starts (music_volume_start): until then the game's data
      * segment is not mapped yet and the menu, drawn during startup, would read unmapped memory. */
     music_volume_slot = (uintptr_t *)(image + global + 0x7a8);
-#ifdef _WIN32
-    photo_settings_global = global;
-#endif
+    photo_settings_global = global; /* photo mode's HUD switch (Windows and Linux) */
     printf("Music volume: live setting ready (game settings at image+0x%" PRIx64 ")\n", global);
 }
-#ifdef _WIN32
 /* Polls like debug_cheats_thread, through cheat_read/cheat_write (safe while the game's settings
- * object does not exist yet). */
+ * object does not exist yet). Windows and Linux (Linux: pthreads; Sleep is usleep there). */
+#ifndef _WIN32
+#define Sleep(ms) usleep((ms) * 1000u)
+#endif
+#ifdef _WIN32
 static DWORD WINAPI music_volume_thread(void *unused) {
+#else
+static void *music_volume_thread(void *unused) {
+#endif
     (void)unused;
     float reported = -1.0f, own = -1.0f; /* own: the game's value before OWL's slider took over */
     int overriding = 0;
@@ -1209,7 +1324,11 @@ static DWORD WINAPI music_volume_thread(void *unused) {
  * runs (measured: set in the main menu, cleared at Continue, set within 50 ms of the pause menu
  * opening, cleared when it closes). The present thread caps the game at 60 FPS meanwhile
  * (cap_menu_fps): above 60 the game's tab strip hides or clips the labels of its tabs. */
+#ifdef _WIN32
 static DWORD WINAPI game_menu_thread(void *unused) {
+#else
+static void *game_menu_thread(void *unused) {
+#endif
     (void)unused;
     const uintptr_t at = (uintptr_t)image + photo_settings_global + 0x798;
     int open = 0;
@@ -1224,6 +1343,8 @@ static DWORD WINAPI game_menu_thread(void *unused) {
     }
     return 0;
 }
+#ifndef _WIN32
+#undef Sleep
 #endif
 static void music_volume_start(void) {
 #ifdef _WIN32
@@ -1231,10 +1352,21 @@ static void music_volume_start(void) {
     gow3gpu_music_volume_register(music_volume_slot, 0x213c);
     CloseHandle(CreateThread(NULL, 0, music_volume_thread, NULL, 0, NULL));
     if (photo_settings_global) CloseHandle(CreateThread(NULL, 0, game_menu_thread, NULL, 0, NULL));
+#else
+    if (!music_volume_slot) return;
+    gow3gpu_music_volume_register(music_volume_slot, 0x213c);
+    pthread_t thread;
+    if (pthread_create(&thread, NULL, music_volume_thread, NULL) == 0) pthread_detach(thread);
+    else printf("Music volume: poll thread not started; the live setting stays off\n");
+    /* The game-menu watch: cap_menu_fps holds menus at 60 FPS in an uncapped session (the menus
+     * ran at thousands of FPS on Linux without it). */
+    if (photo_settings_global) {
+        if (pthread_create(&thread, NULL, game_menu_thread, NULL) == 0) pthread_detach(thread);
+        else printf("Game menus: watch thread not started; menus keep the player's frame limit\n");
+    }
 #endif
 }
 
-#ifdef _WIN32
 /* The three model-view sites (src/thirdperson_hook.h) and the visit trampoline; returns the
  * visit the free camera's stub calls (the plain visit when third person is unavailable). */
 static uintptr_t install_third_person(Segment *segments, uint64_t count, uint64_t size, uintptr_t visit) {
@@ -1273,10 +1405,8 @@ static uintptr_t install_third_person(Segment *segments, uint64_t count, uint64_
            fabsf(third_person.side), third_person.side < 0 ? "left" : "right", third_person.converge, at[0], at[1], at[2]);
     return (uintptr_t)trampoline;
 }
-#endif
 
 static void install_free_camera(Segment *segments, uint64_t count, uint64_t size) {
-#ifdef _WIN32
     {   /* Photo mode's time scale: GetGameTimeScale's body. */
         static const Gow3Signature time_site = {"48 8d 05 ?? ?? ?? ?? 48 8b 00 c5 fa 10 80 d4 00 00 00 c3", 0};
         const uint64_t t = gow3_signature_find(image, size, &time_site);
@@ -1309,9 +1439,6 @@ static void install_free_camera(Segment *segments, uint64_t count, uint64_t size
     }
     gow3_cheat_status(GOW3_CHEAT_FREE_CAMERA);
     printf("Free camera: ready (F9 toggle, F10 recenter; camera at image+0x%" PRIx64 ")\n", at);
-#else
-    (void)segments; (void)count; (void)size;
-#endif
 }
 
 /* Hor+ for outputs wider than 16:9 (src/ultrawide_hook.h): the aspect of the output the launcher
@@ -1445,14 +1572,14 @@ static const Gow3PromptBinding prompt_bindings[GOW3_PROMPT_SETS] = {
     runtime_pad_prompt_dualsense_binding};
 static const char *const prompt_set_names[GOW3_PROMPT_SETS] = {"keyboard and mouse", "Xbox", "Nintendo",
                                                                "DualSense"};
-_Static_assert(GOW3_PROMPT_SET_XBOX == OWL_PROMPTS_XBOX && GOW3_PROMPT_SET_NINTENDO == OWL_PROMPTS_NINTENDO &&
-               GOW3_PROMPT_SET_DUALSENSE == OWL_PROMPTS_DUALSENSE && GOW3_PROMPT_SET_KEYBOARD == OWL_PROMPTS_KEYBOARD,
+_Static_assert((int)GOW3_PROMPT_SET_XBOX == OWL_PROMPTS_XBOX && (int)GOW3_PROMPT_SET_NINTENDO == OWL_PROMPTS_NINTENDO &&
+               (int)GOW3_PROMPT_SET_DUALSENSE == OWL_PROMPTS_DUALSENSE && (int)GOW3_PROMPT_SET_KEYBOARD == OWL_PROMPTS_KEYBOARD,
                "prompt sets of src/pad_family.h and src/prompt_hook.h");
-_Static_assert(GOW3_PROMPT_ICON_UPDOWN == OWL_ICON_UPDOWN && GOW3_PROMPT_ICON_LEFTRIGHT == OWL_ICON_LEFTRIGHT &&
-               GOW3_PROMPT_ICON_DPAD == OWL_ICON_DPAD && GOW3_PROMPT_ICON_LSTICK == OWL_ICON_LSTICK &&
-               GOW3_PROMPT_ICON_RSTICK == OWL_ICON_RSTICK && GOW3_PROMPT_ICON_TOUCHPAD == OWL_ICON_TOUCHPAD &&
-               GOW3_PROMPT_ICON_AXIS == OWL_ICON_AXIS && GOW3_PROMPT_ICON_AXES == OWL_ICON_AXES &&
-               GOW3_PROMPT_ICON_LIMIT == OWL_ICONS, "prompt icons of src/pad_family.h and src/prompt_hook.h");
+_Static_assert((int)GOW3_PROMPT_ICON_UPDOWN == OWL_ICON_UPDOWN && (int)GOW3_PROMPT_ICON_LEFTRIGHT == OWL_ICON_LEFTRIGHT &&
+               (int)GOW3_PROMPT_ICON_DPAD == OWL_ICON_DPAD && (int)GOW3_PROMPT_ICON_LSTICK == OWL_ICON_LSTICK &&
+               (int)GOW3_PROMPT_ICON_RSTICK == OWL_ICON_RSTICK && (int)GOW3_PROMPT_ICON_TOUCHPAD == OWL_ICON_TOUCHPAD &&
+               (int)GOW3_PROMPT_ICON_AXIS == OWL_ICON_AXIS && (int)GOW3_PROMPT_ICON_AXES == OWL_ICON_AXES &&
+               (int)GOW3_PROMPT_ICON_LIMIT == OWL_ICONS, "prompt icons of src/pad_family.h and src/prompt_hook.h");
 /* Sets made only once wanted. */
 #define PROMPT_LAZY(set) ((set) >= GOW3_PROMPT_SET_LAZY)
 /* The bindings' generation each slot's art was drawn for (Lesca issue #112: a rebind in the
@@ -1467,8 +1594,7 @@ static Gow3PromptMenu prompt_fresh_menu;
 static int prompt_read(uintptr_t address, void *out, size_t size) {
     if (address < 0x10000 || address > UINTPTR_MAX - size) return 0;
 #ifdef _WIN32
-    SIZE_T got = 0;
-    return ReadProcessMemory(GetCurrentProcess(), (const void *)address, out, size, &got) && got == size;
+    return owl_guest_read(address, out, size);
 #else
     extern uint64_t runtime_memory_clamp(uintptr_t, uint64_t);
     if (runtime_memory_clamp(address, size) != size) return 0;
@@ -2082,7 +2208,7 @@ void runtime_restart(void) {
 }
 
 /* One startup line for bug reports: "CPU: <name>, <n> cores / <m> threads" (no behaviour change). The name is
- * the CPUID brand string, the counts come from Windows' processor core list. */
+ * the CPUID brand string, the counts come from Windows' processor core list or Linux's sysfs topology. */
 static void owl_log_cpu(void) {
     char name[49] = {0};
     unsigned regs[4];
@@ -2108,6 +2234,21 @@ static void owl_log_cpu(void) {
         }
     }
     free(info);
+#else
+    /* Online CPUs, and one core per sibling list (counted at its first CPU). */
+    long online = sysconf(_SC_NPROCESSORS_ONLN), configured = sysconf(_SC_NPROCESSORS_CONF);
+    threads = online > 0 ? (unsigned)online : 0;
+    for (long cpu = 0; cpu < configured; ++cpu) {
+        char path[96];
+        snprintf(path, sizeof path, "/sys/devices/system/cpu/cpu%ld/topology/thread_siblings_list", cpu);
+        FILE *f = fopen(path, "r");
+        long first = -1;
+        if (f) {
+            if (fscanf(f, "%ld", &first) != 1) first = -1;
+            fclose(f);
+        }
+        if (first == cpu) ++cores;
+    }
 #endif
     printf("CPU: %s, %u cores / %u threads\n", *start ? start : "unknown", cores, threads);
 }

@@ -15,10 +15,17 @@
 namespace Gow3Settings {
 
 enum Upscaler : int { UpscalerOff = 0, UpscalerFsr3 = 1, UpscalerFsr4 = 2, UpscalerFsr411 = 3,
-                      UpscalerTaa = 4, UpscalerDlss = 5, UpscalerXess = 6, UpscalerCount };
-/// FSR 4 v07 or FSR 4.1.1: the same inputs, settings and placement in the frame.
+                      UpscalerTaa = 4, UpscalerDlss = 5, UpscalerXess = 6,
+                      // OWL: FSR 4.1.2 through AMD's FSR SDK DLLs (vk_fsr41_sdk.h), off by default.
+                      UpscalerFsr412 = 7, UpscalerCount };
+/// FSR 4 v07, FSR 4.1.1 or FSR 4.1.2 (AMD SDK): the same inputs, settings and placement in the frame.
 inline bool IsFsr4(int upscaler) {
-    return upscaler == UpscalerFsr4 || upscaler == UpscalerFsr411;
+    return upscaler == UpscalerFsr4 || upscaler == UpscalerFsr411 || upscaler == UpscalerFsr412;
+}
+/// Today's path when FSR 4.1.2 (AMD SDK) cannot run: FSR 4 v07 where the card runs it, else FSR 3.1
+/// (which is also what FSR 4 v07 itself falls back to when its files are missing).
+inline int Fsr412Fallback(bool fsr4_supported) {
+    return fsr4_supported ? UpscalerFsr4 : UpscalerFsr3;
 }
 enum Preset : int { NativeAA = 0, Quality, Balanced, Performance, UltraPerformance, PresetCount };
 /// Frame generation (vk_frame_generation.h): frames generated between two of the game's.
@@ -232,6 +239,10 @@ struct Values {
     /// Why FSR 4 cannot run (assets, device features), or null. Set by the renderer.
     std::atomic<const char*> fsr4_problem{nullptr};
     std::atomic<bool> fsr4_supported{false}, fsr411_supported{false};
+    /// FSR 4.1.2 (AMD SDK): why it is not running (null: running or not chosen), and whether it
+    /// failed for this session (the menu then stops offering it).
+    std::atomic<const char*> fsr412_problem{nullptr};
+    std::atomic<bool> fsr412_failed{false};
     /// DLSS (gow3_dlss.dll, NVIDIA RTX) is ready, or why not (null before the device exists).
     std::atomic<bool> dlss_supported{false};
     std::atomic<const char*> dlss_problem{nullptr};

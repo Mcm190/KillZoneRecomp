@@ -3,6 +3,7 @@ account folders, Steam running, the artwork from the player's own game folder, a
 (compared with the ones Steam ships when Steam is installed here)."""
 from paths import ROOT  # noqa: F401  (puts scripts/ on the path)
 import binascii
+import os
 import re
 import shutil
 import struct
@@ -130,7 +131,7 @@ class AddToSteam(unittest.TestCase):
         root = fake_steam(self.tmp, ('1111', '2222'))
         text = self.add(root)
         self.assertIn('2 account', text)
-        appid = st.shortcut_appid(f'"{Path(self.core.PORT_DIR) / "Killzone Shadow Fall.exe"}"', st.NAME)
+        appid = st.shortcut_appid(f'"{st.launch_program(self.core)[0]}"', st.NAME)
         for user in ('1111', '2222'):
             config = root / 'userdata' / user / 'config'
             self.assertEqual(st.parse_binary_vdf((config / 'shortcuts.vdf').read_bytes())['shortcuts']['0']['AppName'],
@@ -151,6 +152,29 @@ class AddToSteam(unittest.TestCase):
             with Image.open(path) as image:
                 sizes[re.sub(r'^\d+', '', path.name)] = image.size
         self.assertEqual(sizes, {'.png': (920, 430), 'p.png': (600, 900), '_hero.png': (1920, 620)})
+
+    def test_windows_target_is_the_launcher_exe(self):
+        with mock.patch.object(st.sys, 'platform', 'win32'):
+            self.assertEqual(st.launch_program(self.core), (Path(self.core.PORT_DIR) / 'Killzone Shadow Fall.exe', '--play'))
+
+    def test_linux_target_is_the_appimage_then_kzsf_sh_then_python(self):
+        port = Path(self.core.PORT_DIR)
+        with mock.patch.object(st.sys, 'platform', 'linux'), mock.patch.dict(os.environ, {'APPIMAGE': ''}):
+            exe, options = st.launch_program(self.core)
+            self.assertNotEqual(exe, port / 'Killzone Shadow Fall.exe')
+            self.assertEqual(options, f'"{port / "launcher" / "kzsf_launcher.py"}" --play')
+            (port / 'kzsf.sh').write_text('#!/bin/sh\n')
+            self.assertEqual(st.launch_program(self.core), (port / 'kzsf.sh', '--play'))
+            image = Path(self.tmp) / 'Killzone.AppImage'
+            image.write_bytes(b'x')
+            with mock.patch.dict(os.environ, {'APPIMAGE': str(image)}):
+                self.assertEqual(st.launch_program(self.core), (image, '--play'))
+            root = fake_steam(self.tmp)
+            self.add(root)
+            entry = st.parse_binary_vdf((root / 'userdata' / '1234' / 'config' / 'shortcuts.vdf').read_bytes())['shortcuts']['0']
+            self.assertEqual((entry['Exe'], entry['LaunchOptions']), (f'"{port / "kzsf.sh"}"', '--play'))
+            self.add(root)  # a second click finds the same shortcut
+            self.assertEqual(len(st.parse_binary_vdf((root / 'userdata' / '1234' / 'config' / 'shortcuts.vdf').read_bytes())['shortcuts']), 1)
 
     def test_steam_open_changes_nothing(self):
         root = fake_steam(self.tmp)

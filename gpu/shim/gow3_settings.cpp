@@ -431,7 +431,11 @@ void Load() {
     // The shader recompiler (no link to these settings) reads GOW3_SOFT_SHADOWS; an explicit value of
     // the variable stays what decides (it was applied above).
     if (v.soft_shadows && !std::getenv("GOW3_SOFT_SHADOWS")) {
+#ifdef _WIN32
         _putenv_s("GOW3_SOFT_SHADOWS", "1");
+#else
+        setenv("GOW3_SOFT_SHADOWS", "1", 0);
+#endif
     }
     v.startup_preset = v.preset;
     v.startup_upscaler = v.upscaler;
@@ -801,7 +805,7 @@ void SaveKnown() {
 
 const char* UpscalerName(int upscaler) {
     static constexpr const char* names[UpscalerCount] = {"off", "fsr3", "fsr4", "fsr411", "taa", "dlss",
-                                                          "xess"};
+                                                          "xess", "fsr412"};
     return names[std::clamp(upscaler, 0, UpscalerCount - 1)];
 }
 

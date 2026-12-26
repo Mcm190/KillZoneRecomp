@@ -14,6 +14,8 @@ void runtime_restart(void) { abort(); }
 #ifdef _WIN32
 #include <windows.h>
 #include <psapi.h>
+#else
+#include <unistd.h>
 #endif
 
 typedef int (ABI *Register)(GuestCallback);
@@ -381,7 +383,11 @@ static void rw_timeouts(void) {
 #include <sys/stat.h>
 static void save_dir_option(void) {
     char base[300];
-    const char *temp=getenv("TEMP"); if (!temp) temp=getenv("TMPDIR"); if (!temp) temp=".";
+    const char *temp=getenv("TEMP"); if (!temp) temp=getenv("TMPDIR");
+#ifndef _WIN32
+    if (!temp) temp="/tmp"; /* not "." on Linux: it left owl-save-dir-test-* folders in the source tree */
+#endif
+    if (!temp) temp=".";
     snprintf(base,sizeof(base),"%s/owl-save-dir-test-%ld",temp,(long)time(NULL));
     mkdir(base,0755);
     char user[340],nested[420],file[340],bad[420];
@@ -421,6 +427,16 @@ static void save_dir_option(void) {
     _putenv("GOW3_SAVE_DIR=");
 #else
     unsetenv("GOW3_SAVE_DIR");
+    /* what the test made (rmdir fails, harmlessly, on anything it did not expect) */
+    char path[460];
+    rmdir(nested);
+    snprintf(path,sizeof(path),"%s/a/b",base); rmdir(path);
+    snprintf(path,sizeof(path),"%s/a",base); rmdir(path);
+    static const char *const made[] = {"data", "download0", "temp0"}; /* runtime_file_configure's user folders */
+    for (unsigned i = 0; i < sizeof(made) / sizeof(made[0]); ++i) {
+        snprintf(path,sizeof(path),"%s/%s",user,made[i]); rmdir(path);
+    }
+    unlink(file); rmdir(user); rmdir(base);
 #endif
     puts("PASS: save folder option");
 }

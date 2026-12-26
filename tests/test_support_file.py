@@ -195,6 +195,8 @@ class OddPaths(Base):
         deep = Path(self.tmp)
         for part in ('Jörg ñandú 日本', 'x' * 60, 'y' * 60, 'z' * 60, 'ünïcödé' * 6):
             deep /= part
+        while len(str(deep)) <= 260:  # a shorter temporary folder (Linux /tmp)
+            deep /= 'w' * 20
         self.assertGreater(len(str(deep)), 260)
         core = make_core(deep)
         run(core, '2026-12-01_10-00-00', game='boot ok\n')

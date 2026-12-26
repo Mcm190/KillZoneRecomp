@@ -100,7 +100,7 @@ const api = () => window.KZ_PREVIEW ? previewApi() : window.pywebview.api;
 // -- state --------------------------------------------------------------------------------------
 
 let S = null;
-const ui = { page: 'home', sub: {}, status: null, cache: '', fsr4: null, capturing: null };
+const ui = { page: 'home', sub: {}, status: null, cache: '', fsr4: null, ffx: null, capturing: null };
 const T = (key) => (S.texts[key] ?? key);
 
 function shown(item) {
@@ -218,6 +218,16 @@ function fsr4Control() {
   return [chip, button];
 }
 
+// OWL: AMD's FSR SDK DLLs for FSR 4.1.2 (experimental); the launcher checks their SHA-256 (kzsf_ffx.py).
+function ffxControl() {
+  const state = ui.ffx || S.ffx || { state: 'missing', text: '' };
+  const chip = h(`span.status-chip${state.state === 'ready' ? '.ok' : state.state === 'error' ? '.error' : ''}`, state.text);
+  const button = state.state === 'ready' || state.state === 'busy' ? null :
+    h('button.btn', { onclick: () => { ui.ffx = { state: 'busy', text: '…' }; api().ffx_download(); renderPage(); } },
+      icon('download'), T('ffx_download'));
+  return [chip, button];
+}
+
 function texpackControl(item) {
   const state = ui.texpack || S.texpack || { state: 'idle', text: item.have };
   if (!ui.texpackPreset) ui.texpackPreset = item.suggested;
@@ -302,6 +312,7 @@ function row(item) {
     case 'slider': control = sliderControl(item); break;
     case 'color': control = colorControl(item); wide = true; break;
     case 'fsr4': control = fsr4Control(); wide = true; break;
+    case 'ffx': control = ffxControl(); wide = true; break;
     case 'texpack': control = texpackControl(item); wide = true; break;
     case 'keys_info': control = h('div.keys-row', item.keys.map(k => h('span.keycap.static', k))); wide = true; break;
     case 'paths': return pathsRow(item.kind);
@@ -1203,6 +1214,7 @@ window.kz = {
         break;
       case 'cache': ui.cache = data.size; ui.cacheText = data.text; if (ui.page === 'advanced' || ui.page === 'performance') renderPage(); break;
       case 'fsr4': ui.fsr4 = data; if (data.state === 'ready') S.fsr4_ready = true; renderPage(); break;
+      case 'ffx': ui.ffx = data; if (data.state !== 'busy') S.ffx = data; renderPage(); break;
       case 'texpack': ui.texpack = data; renderPage(); break;
       case 'update': S.update = data; renderPage(); break;
       case 'shader': S.shader = data; if (ui.page === 'home' || ui.page === 'performance') renderPage(); break;

@@ -13,9 +13,15 @@ add_compile_options(-fno-omit-frame-pointer)
 
 # gow3: link-time optimization (GOW3_LTO, default on) and profile-guided optimization
 # (GOW3_PGO: off, generate = instrumented build writing into GOW3_PGO_DIR, use = build with that
-# profile). Covers gow3gpu and the static libraries linked into it. No -march: the same build
-# runs on the Steam Deck.
+# profile). Covers gow3gpu and the static libraries linked into it. No -march by default: the
+# same build runs on any x86-64 CPU. GOW3_CPU targets one CPU (build.sh GOW3_CPU=deck: znver2,
+# the Steam Deck's Zen 2 with AVX2/FMA and its scheduling model); such a build does not start on
+# CPUs without that instruction set.
 option(GOW3_LTO "Link-time optimization of gow3gpu" ON)
+set(GOW3_CPU "" CACHE STRING "Target CPU for -march/-mtune (empty: generic x86-64)")
+if (GOW3_CPU)
+    add_compile_options(-march=${GOW3_CPU} -mtune=${GOW3_CPU})
+endif()
 set(GOW3_PGO "off" CACHE STRING "Profile-guided optimization: off, generate, use")
 set(GOW3_PGO_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../pgo" CACHE PATH "Profile directory")
 if (GOW3_LTO)
@@ -48,6 +54,16 @@ elseif (GOW3_PGO STREQUAL "use")
     # (or built differently for it, gow3gpu_init) are compiled without it.
     add_compile_options(-fprofile-use=${GOW3_PGO_DIR} -fprofile-partial-training
                         -fprofile-correction -Wno-missing-profile -Wno-coverage-mismatch)
+endif()
+# OWL Linux port (owl-tools/research/LINUX-PORT-PLAN.md): groundwork only, no OWL Linux build yet.
+# On Linux the GPU library is shared and build.sh links gow3-probe itself; the Windows-only parts
+# stay out by #ifdef (DLSS bridge DLL, the loader's int3 hooks, the WebView2 launcher window).
+option(OWL_LINUX_CMAKE_PROBE "Linux: build gow3-probe and its tests with CMake, as on Windows (not written yet)" OFF)
+if (NOT WIN32)
+    message(STATUS "OWL on Linux: DLSS off (Windows NGX bridge); FSR 3.1 and FSR 4 run on Vulkan")
+    if (OWL_LINUX_CMAKE_PROBE)
+        message(FATAL_ERROR "OWL_LINUX_CMAKE_PROBE is a stub (LINUX-PORT-PLAN.md step 1): use build.sh")
+    endif()
 endif()
 
 find_package(Vulkan REQUIRED)
@@ -460,6 +476,15 @@ add_executable(anti-lag-test EXCLUDE_FROM_ALL ../tests/test_anti_lag.cpp)
 target_compile_options(anti-lag-test PRIVATE -UNDEBUG -Wall -Wextra -Werror)
 target_include_directories(anti-lag-test PRIVATE shim)
 target_link_libraries(anti-lag-test PRIVATE Vulkan::Headers)
+# Linux port groundwork (owl-tools/research/LINUX-PORT-PLAN.md): the /proc memory figures of the
+# warm-up and the loader's guest memory access, tested on every platform.
+add_executable(proc-memory-test EXCLUDE_FROM_ALL ../tests/test_proc_memory.cpp)
+target_compile_options(proc-memory-test PRIVATE -UNDEBUG -Wall -Wextra -Werror)
+target_include_directories(proc-memory-test PRIVATE shadps4)
+add_executable(owl-platform-test EXCLUDE_FROM_ALL ../tests/test_owl_platform.c)
+set_target_properties(owl-platform-test PROPERTIES C_STANDARD 11 C_EXTENSIONS OFF)
+target_compile_options(owl-platform-test PRIVATE -Wall -Wextra -Werror)
+target_include_directories(owl-platform-test PRIVATE ../src)
 add_executable(no-msaa-test EXCLUDE_FROM_ALL ../tests/test_no_msaa.cpp
     shadps4/video_core/amdgpu/pixel_format.cpp)
 target_compile_options(no-msaa-test PRIVATE -UNDEBUG)
@@ -610,6 +635,22 @@ if (WIN32)
     target_link_libraries(xess-probe PRIVATE Vulkan::Vulkan)
     target_link_options(xess-probe PRIVATE -Wl,--subsystem,console)
     target_link_options(xess-loader-test PRIVATE -Wl,--subsystem,console)
+    # OWL: FSR 4.1.2 through AMD's FSR SDK (vk_fsr41_sdk.h). ffx-sdk-loader-test runs the
+    # amd_fidelityfx_loader_vk.dll loader against fake DLLs built here (no AMD code, no GPU).
+    foreach(variant full old noexport noquery)
+        add_library(fake-ffx-${variant} SHARED EXCLUDE_FROM_ALL ../tests/fake_ffx_loader.c)
+        set_target_properties(fake-ffx-${variant} PROPERTIES PREFIX "" OUTPUT_NAME "amd_fidelityfx_loader_vk"
+            RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/fake-ffx/${variant}
+            ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/fake-ffx/${variant})
+        target_compile_definitions(fake-ffx-${variant} PRIVATE FAKE_FFX_${variant})
+    endforeach()
+    add_executable(ffx-sdk-loader-test EXCLUDE_FROM_ALL ../tests/test_ffx_sdk_loader.cpp
+        shadps4/video_core/renderer_vulkan/ffx_sdk_loader.cpp)
+    target_include_directories(ffx-sdk-loader-test PRIVATE shadps4 shim)
+    target_compile_definitions(ffx-sdk-loader-test PRIVATE FAKE_FFX_DIR="${CMAKE_BINARY_DIR}/fake-ffx")
+    target_compile_options(ffx-sdk-loader-test PRIVATE -UNDEBUG -Wall -Wextra -Werror)
+    target_link_options(ffx-sdk-loader-test PRIVATE -Wl,--subsystem,console)
+    add_dependencies(ffx-sdk-loader-test fake-ffx-full fake-ffx-old fake-ffx-noexport fake-ffx-noquery)
 endif()
 
 add_executable(cheat-hook-test ../tests/test_cheat_hook.cpp)

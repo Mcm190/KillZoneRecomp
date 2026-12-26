@@ -134,7 +134,13 @@ static inline int gow3_prompt_pad_art(uint32_t *pixels,unsigned width,const int3
     unsigned n=0;
     /* The shape: 0 circle, 1 bumper, 2 trigger, 3 d-pad (lit: its arms filled, 1 up 2 right 4 down 8 left). */
     int shape=0,lit=0;
+#if defined(__GNUC__) && !defined(__clang__)
+    /* GCC 14 -Wmaybe-uninitialized (Linux builds): only shapes 1 and 2 read radius, after setting it.
+     * Clang keeps the uninitialised array, so the Windows build stays the same. */
+    float hx=size*0.5f,hy=size*0.5f,radius[4]={0.0f,0.0f,0.0f,0.0f};
+#else
     float hx=size*0.5f,hy=size*0.5f,radius[4];
+#endif
     if(!strcmp(label,"A") || !strcmp(label,"B") || !strcmp(label,"X") || !strcmp(label,"Y")) {
         n=gow3_prompt_text(seg,n,label,cx,cy,size*0.46f);
     } else if(!strcmp(label,"LS") || !strcmp(label,"RS")) {

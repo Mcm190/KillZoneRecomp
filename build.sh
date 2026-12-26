@@ -103,9 +103,15 @@ for patch in gpu/patches/fsr-vulkan/*.patch; do
         git -C gpu/third_party/fsr-vulkan apply "$PWD/$patch"
     fi
 done
+# GOW3_CPU: target CPU, `deck` (Steam Deck: Zen 2, -march=znver2) or any -march name; empty:
+# generic x86-64. A targeted build does not start on CPUs without that instruction set.
+cpu=${GOW3_CPU:-}
+[[ $cpu == deck ]] && cpu=znver2
+cpuflags=()
+[[ -n $cpu ]] && cpuflags=(-march="$cpu" -mtune="$cpu")
 cmake -S gpu -B out/gpu -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DGOW3_PGO="$pgo" \
-    -DGOW3_LTO="${GOW3_LTO:-ON}" -DGOW3_PGO_DIR="$PWD/pgo" >/dev/null
-echo "GPU library: PGO $pgo, LTO ${GOW3_LTO:-ON}"
+    -DGOW3_LTO="${GOW3_LTO:-ON}" -DGOW3_PGO_DIR="$PWD/pgo" -DGOW3_CPU="$cpu" >/dev/null
+echo "GPU library: PGO $pgo, LTO ${GOW3_LTO:-ON}, CPU ${cpu:-generic}"
 # A failed GPU build must stop here: an older libgow3gpu.so would otherwise be used silently.
 if ! ninja -C out/gpu gow3gpu > out/gpu-build.log 2>&1; then
     grep -v '^\[' out/gpu-build.log | tail -40 >&2
@@ -123,7 +129,7 @@ if [[ ! -f out/libatrac9.a || -n $(find third_party/LibAtrac9/C/src -newer out/l
 fi
 # isa_emulate runs inside guest code: no XMM/YMM.
 "$CC" -std=c11 -O2 -g -Wall -Wextra -Werror -mgeneral-regs-only -c src/isa_emulate.c -o out/isa_emulate.o
-"$CC" -std=c11 -O2 -g -Wall -Wextra -Werror -pthread -no-pie "${includes[@]}" -I. -Isrc src/probe.c "${runtime[@]}" src/cpu_check.c src/vulkan_smoke.c out/isa_emulate.o src/isa_rewrite.c src/tsc_patch.c src/profiler_win.c out/libatrac9.a -lm -lZydis "${gpu[@]}" "${libraries[@]}" -o out/gow3-probe
+"$CC" -std=c11 -O2 -g "${cpuflags[@]}" -Wall -Wextra -Werror -pthread -no-pie "${includes[@]}" -I. -Isrc src/probe.c "${runtime[@]}" src/cpu_check.c src/vulkan_smoke.c out/isa_emulate.o src/isa_rewrite.c src/tsc_patch.c src/profiler_win.c out/libatrac9.a -lm -lZydis "${gpu[@]}" "${libraries[@]}" -o out/gow3-probe
 echo "Built $PWD/out/gow3-probe"
 # GPU check for run.sh (live_resolution=auto): links only the Vulkan loader.
 "$CC" -std=c11 -O2 -Wall -Wextra -Werror -Igpu/shadps4 tools/gpu_capabilities.c "${libraries[@]}" -o out/gow3-gpu-capabilities
@@ -133,7 +139,7 @@ if [[ ${1:-} == --test ]]; then
     out/texextract-test
     "$CC" -std=c11 -O2 -g -Wall -Wextra -Werror -pthread "${includes[@]}" -I. -Isrc tests/test_pad.c "${libraries[@]}" -o out/pad-test
     out/pad-test
-    "$CC" -std=c11 -O2 -g -Wall -Wextra -Werror -pthread "${includes[@]}" -I. -Isrc tests/test_pad_family.c "${libraries[@]}" -o out/pad-family-test
+    "$CC" -std=c11 -O2 -g -Wall -Wextra -Werror -pthread "${includes[@]}" -I. -Isrc tests/test_pad_family.c -lm "${libraries[@]}" -o out/pad-family-test
     out/pad-family-test
     "$CC" -std=c11 -O2 -g -Wall -Wextra -Werror -pthread -I. -Isrc tests/test_runtime.c "${runtime[@]}" out/libatrac9.a -lm "${gpu[@]}" "${libraries[@]}" -o out/runtime-test
     out/runtime-test
@@ -155,6 +161,14 @@ if [[ ${1:-} == --test ]]; then
     out/videodec-test tests/data/tiny.h264
     "$CC" -std=c11 -O2 -g -Wall -Wextra -Werror -pthread -I. -Isrc tests/test_services.c -o out/services-test
     out/services-test
+    # Linux port groundwork (owl-tools/research/LINUX-PORT-PLAN.md); also built by CMake on Windows.
+    "$CC" -std=c11 -O2 -g -Wall -Wextra -Werror -Isrc tests/test_owl_platform.c -o out/owl-platform-test
+    out/owl-platform-test
+    # The free camera's stub run for real (calls visit(view, refresh), aligned, jumps back): Windows and Linux.
+    "$CC" -std=c11 -O2 -g -Wall -Wextra -Werror -Isrc tests/test_free_camera_stub.c -o out/free-camera-stub-test
+    out/free-camera-stub-test
+    c++ -std=c++20 -O2 -g -Wall -Wextra -Werror -UNDEBUG -Igpu/shadps4 tests/test_proc_memory.cpp -o out/proc-memory-test
+    out/proc-memory-test
     "$CC" -std=c11 -O2 -g -Wall -Wextra -Werror -mbmi -mlzcnt -mmovbe -I. -Isrc tests/test_isa_emulate.c out/isa_emulate.o -o out/isa-emulate-test
     out/isa-emulate-test
     "$CC" -std=c11 -O2 -g -Wall -Wextra -Werror -c src/isa_rewrite.c -I. -Isrc -o out/isa_rewrite.o
