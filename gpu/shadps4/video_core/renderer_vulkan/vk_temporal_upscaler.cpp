@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+#include "video_core/renderer_vulkan/upscaler_fallback.h"
 #include "video_core/renderer_vulkan/vk_temporal_upscaler.h"
 #include "video_core/renderer_vulkan/vk_gpu_profiler.h"
 #include "video_core/renderer_vulkan/motion_history.h"
@@ -500,10 +501,25 @@ bool TemporalUpscaler::EnsureResources(u32 w, u32 h, u32 ow, u32 oh, bool hdr) {
             PrintIssues("create info", issues);
             return false;
         }
-        if (ffxVkPortableUpscaleContextCreate(&device_info, &create_info, &context) !=
-            FFX_VK_PORTABLE_OK) {
+        bool created = ffxVkPortableUpscaleContextCreate(&device_info, &create_info, &context) == FFX_VK_PORTABLE_OK;
+        if (created && UpscalerFallback::ForcedFailure()) {
+            ffxVkPortableUpscaleContextDestroy(context); // test hook: GOW3_TEST_UPSCALER_FAIL=1
+            created = false;
+        }
+        if (!created) {
             std::printf("Upscaler: FSR 3 context creation failed\n");
             context = nullptr;
+            // GOW3_UPSCALER_FALLBACK=1: the card is too full for this scene size; the next start draws a
+            // smaller one (upscaler_fallback.h).
+            static bool marker_written = false;
+            if (UpscalerFallback::OnContextFailure(UpscalerFallback::Enabled(), w, h, marker_written) ==
+                UpscalerFallback::Action::MarkSmallerScene) {
+                marker_written = UpscalerFallback::WriteMarker(std::getenv("GOW3_GPU_USER_DIR"), w, h,
+                                                              "upscaler context creation failed");
+                std::printf("Upscaler: the %ux%u scene does not fit this card; the next start draws a smaller one%s\n",
+                            w, h, marker_written ? "" : " (the note could not be written)");
+                std::fflush(stdout);
+            }
             return false;
         }
     }

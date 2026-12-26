@@ -72,6 +72,36 @@ def isa_rewrite_wanted(missing, env):
     return bool(missing)
 
 
+def apply_scene_fallback(env, user_dir):
+    """GOW3_UPSCALER_FALLBACK=1 (default off): when the last session could not create its upscaler for the
+    scene size asked (the card was full, gpu upscaler_fallback.h writes <user>/scene_fallback.json), start with
+    the smaller size the note names instead. Changes env in place; returns the line to print, or ''.
+    Delete the file to try the bigger size again."""
+    import json
+    if env.get('GOW3_UPSCALER_FALLBACK') != '1':
+        return ''
+    note = Path(user_dir) / 'scene_fallback.json'
+    try:
+        data = json.loads(note.read_text(encoding='utf-8'))
+        scene = str(data['scene'])
+        sw, sh = (int(v) for v in scene.split('x'))
+    except (OSError, ValueError, KeyError, TypeError):
+        return ''
+    asked = env.get('GOW3_RENDER_RES', '')
+    try:
+        aw, ah = (int(v) for v in asked.split('x'))
+    except ValueError:
+        return ''
+    if aw * ah <= sw * sh:
+        return ''
+    full = env.get('GOW3_OUTPUT_RES') == asked
+    env['GOW3_RENDER_RES'] = scene
+    if full:
+        env['GOW3_OUTPUT_RES'] = scene
+    return (f"Graphics: the last session could not start the upscaler at a {asked} scene (video memory); "
+            f"drawing {scene} instead ({note} says so; delete it to try {asked} again)")
+
+
 def run_script(name, *args, capture=False, check=True):
     # Inside the packaged launcher executable (PyInstaller) the executable runs scripts itself.
     script = ['--script'] if getattr(sys, 'frozen', False) else []
@@ -170,6 +200,9 @@ def main():
     # Upscaler quality modes (GOW3_RENDER_RES=WxH below 1080p, the launcher): the loader renders
     # the 3D scene at that size (src/scene_res_hook.h) while the display and UI stay 1080p, and
     # FSR / DLSS reach the output. No resolution patch: it shrank the UI and movies too.
+    fallback_line = apply_scene_fallback(env, Path(env.get('GOW3_USER_DIR', data / 'user')))
+    if fallback_line:
+        print(fallback_line, flush=True)
     render_res = env.get('GOW3_RENDER_RES', '')
     if render_res and render_res != '1920x1080':
         graphics = dict(graphics, render_resolution='native')
