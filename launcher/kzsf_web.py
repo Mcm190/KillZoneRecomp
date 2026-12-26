@@ -29,6 +29,7 @@ import kzsf_pads
 
 import kzsf_shaders
 import kzsf_genpad
+import kzsf_platform
 import kzsf_steam
 import kzsf_support
 import kzsf_rollback
@@ -715,10 +716,10 @@ class Api:
                 toggle('vram_override', 'vram_override', 'vram_override_help'),
             ]},
             {'title': t('sec_upscaling'), 'subtitle': t('sec_upscaling_sub'), 'items': [
-                self._xess_select(vselect('res_method', 'res_method', 'res_method', c.RES_METHODS,
+                self._linux_select(self._xess_select(vselect('res_method', 'res_method', 'res_method', c.RES_METHODS,
                        [t('res_method_upscale'), t('res_method_fsr4'), t('res_method_dlss'), t('res_method_xess'),
                         t('res_method_fsr412')],
-                       help_text=t('res_method_help', pick=self._suggested_method()))),
+                       help_text=t('res_method_help', pick=self._suggested_method()))), 'res_method'),
                 {'type': 'fsr4', 'label': t('fsr4_files'), 'help': t('fsr4_help'),
                  'show_if': {'key': 'res_method', 'in': ['fsr4', 'fsr412']}},
                 # OWL: AMD's signed FSR SDK DLLs for FSR 4.1.2 (kzsf_ffx.py); FSR 4 v07 above is its fallback.
@@ -727,8 +728,8 @@ class Api:
                 select('upscale_quality', 'upscale_quality', c.UPSCALE_QUALITIES,
                        [t('uq_full'), t('uq_native'), t('uq_quality'), t('uq_balanced'), t('uq_performance'), t('uq_ultra')],
                        'upscale_quality_help'),
-                vselect('frame_gen', 'frame_gen', 'frame_gen', c.FRAME_GENS,
-                       [t('frame_gen_off'), t('frame_gen_fsr3'), t('frame_gen_dlss')], 'frame_gen_help'),
+                self._linux_select(vselect('frame_gen', 'frame_gen', 'frame_gen', c.FRAME_GENS,
+                       [t('frame_gen_off'), t('frame_gen_fsr3'), t('frame_gen_dlss')], 'frame_gen_help'), 'frame_gen'),
                 # Only DLSS makes more than one frame; the card decides how many choices there are, and
                 # a card with only 2x gets the one choice, greyed.
                 vselect('frame_gen_multiplier', 'frame_gen_multiplier', 'frame_gen_multiplier',
@@ -1276,6 +1277,18 @@ class Api:
             arc = False
         if arc:
             item['help'] += ' ' + c.kzsf_xess.text('arc_note', c.LANG)
+        return item
+
+    def _linux_select(self, item, key):
+        """OWL: on the native Linux build, the choices it cannot run (DLSS, FSR 4.1.2, XeSS; FSR 4 on a card that
+        is not a Radeon) greyed out with the reason (kzsf_platform). Unchanged on Windows and under Proton."""
+        if not kzsf_platform.native_linux():
+            return item
+        try:
+            card = self._card()[0]
+        except Exception:  # the card name is a hint only: never break the settings page over it
+            card = ''
+        item['options'] = kzsf_platform.grey_options(item['options'], key, card, self._core.LANG)
         return item
 
     def _suggested_method(self):
