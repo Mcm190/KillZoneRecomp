@@ -86,7 +86,7 @@ $focusMisses = 0
 function Say($text) { $line = '{0:HH:mm:ss} {1}' -f (Get-Date), $text; Write-Host $line; Add-Content $summary $line }
 function Game-Processes { Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith("$GameDir\") } }
 function Stop-Game { Game-Processes | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep 3 }
-function Put($text, $ms) { [IO.File]::WriteAllText($pad, $text); Start-Sleep -Milliseconds $ms }
+function Put($text, $ms) { [IO.File]::WriteAllText($pad, $text); Start-Sleep -Milliseconds ([int]$ms) }
 # The menus follow the mouse: a pointer resting on the game window highlights the row under it (the
 # difficulty list), and the pad's down then moves from there instead of from "Start a new Campaign".
 # The pointer is put in the bottom-left corner of the primary screen before every press.
@@ -266,6 +266,11 @@ try {
         Copy-Item "$Out\$tag.game.log" "$Out\$tag.crashed-$attempt.game.log" -Force
       }
     }
+}
+catch {
+    # Where a run stopped, in the summary (the error alone does not say which line).
+    Say ("error: {0} {1}" -f $_, $_.InvocationInfo.PositionMessage)
+    throw
 }
 finally {
     Stop-Game

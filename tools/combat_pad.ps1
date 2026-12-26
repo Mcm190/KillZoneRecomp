@@ -35,7 +35,12 @@ function Invoke-CombatLoop([string]$PadFile, [double]$Seconds, [scriptblock]$Foc
             $text = Get-CombatText $step[0] $last
             [IO.File]::WriteAllText($PadFile, $text)
             $last = $text.Length
-            Start-Sleep -Milliseconds $step[1]
+            # A step that is not (tokens, ms) would stop the whole run (C1a, 26 Dec 2026: a null
+            # -Milliseconds ended a chapter run in its fight): hold it 300 ms and say so instead.
+            $ms = 300
+            if ($step -is [array] -and $step.Count -ge 2 -and $null -ne $step[1]) { $ms = [int]$step[1] }
+            else { Write-Warning "combat step $steps is not (tokens, ms): '$step'" }
+            Start-Sleep -Milliseconds $ms
             $steps++
         }
     }
