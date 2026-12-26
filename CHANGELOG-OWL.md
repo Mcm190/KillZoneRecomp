@@ -65,6 +65,8 @@ to build.
   (1 or 0, over the mode). On GeForce and Radeon nothing changes with Automatic (same pipeline and shader cache
   versions). On Intel the first start rebuilds the shader cache. game.log shows `Intel compatibility:` lines.
   Not tested on Intel hardware yet; the shaders pass `spirv-val` (tests/check_intel_spirv.sh).
+  The Intel shader fallbacks have their own bits in the shader cache version (8192 x, above the recompiler
+  switches), so "Softer shadow edges" on and an Intel fallback never share a version.
 - Launcher: **a settings line near the top of game.log** (`Settings: upscaler ..., frame generation ..., SMAA ...,
   HDR ..., Intel compatibility ...`), under the `OWL` version line, so a report shows what the start asked for.
 
