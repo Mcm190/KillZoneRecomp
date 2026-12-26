@@ -4,6 +4,7 @@
 #include "gow3_png.h"
 #include "gow3_trophy.h"
 #include "gow3_settings.h"
+#include "gow3_graphics.h"
 #include "gow3_copy.h"
 #ifndef _WIN32
 #include <sys/resource.h>
@@ -429,6 +430,10 @@ extern "C" void gow3gpu_button_maps(char* keys, uint64_t keys_size, char* pad, u
 
 extern "C" int gow3gpu_pad_speaker_percent(void) {
     return Gow3Settings::Get().pad_speaker.load(std::memory_order_relaxed);
+}
+
+extern "C" int gow3gpu_safe_area_percent(void) {
+    return Gow3Graphics::ParseSafeArea(Gow3Settings::Get().safe_area.load(std::memory_order_relaxed));
 }
 
 extern "C" int gow3gpu_sound_output(void) {

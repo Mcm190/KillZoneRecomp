@@ -171,6 +171,22 @@ void Set(Values& v, const std::string& key, const std::string& value) {
         v.smaa = i != 0;
     } else if (key == "texture_pack") {
         v.texture_pack = std::clamp(i, 0, 99);
+    } else if (key == "sharpen_filter") {
+        v.sharpen_filter = Gow3Graphics::ParseSharpenFilter(value);
+    } else if (key == "picture_brightness") {
+        v.picture_brightness = Gow3Graphics::ParsePictureBrightness(i);
+    } else if (key == "picture_contrast") {
+        v.picture_contrast = Gow3Graphics::ParsePictureContrast(value.empty() ? 100 : i);
+    } else if (key == "picture_saturation") {
+        v.picture_saturation = Gow3Graphics::ParsePictureSaturation(value.empty() ? 100 : i);
+    } else if (key == "picture_gamma") {
+        v.picture_gamma = Gow3Graphics::ParsePictureGamma(value.empty() ? 100 : i);
+    } else if (key == "colour_blind") {
+        v.colour_blind = Gow3Graphics::ParseColourBlind(value);
+    } else if (key == "colour_blind_strength") {
+        v.colour_blind_strength = Gow3Graphics::ParsePercent(value.empty() ? 100 : i);
+    } else if (key == "safe_area") {
+        v.safe_area = Gow3Graphics::ParseSafeArea(value.empty() ? 100 : i);
     } else if (key == "rcas_strength") {
         v.rcas_strength = Gow3Graphics::ParseRcasStrength(value.empty() ? -1 : i);
     } else if (key == "frames_queued") {
@@ -375,6 +391,10 @@ void Load() {
         {"GOW3_ASYNC_SHADERS", "async_shaders"},      {"GOW3_DEFERRED_READBACK", "deferred_readback"},
         {"GOW3_STALE_READBACK", "stale_readback"},     {"GOW3_FSR1", "fsr1"},
         {"GOW3_RCAS", "rcas"},                        {"GOW3_SMAA", "smaa"}, {"GOW3_TEXTURE_PACK", "texture_pack"},
+        {"GOW3_SHARPEN_FILTER", "sharpen_filter"},    {"GOW3_PICTURE_BRIGHTNESS", "picture_brightness"},
+        {"GOW3_PICTURE_CONTRAST", "picture_contrast"}, {"GOW3_PICTURE_SATURATION", "picture_saturation"},
+        {"GOW3_PICTURE_GAMMA", "picture_gamma"},      {"GOW3_COLOUR_BLIND", "colour_blind"},
+        {"GOW3_COLOUR_BLIND_STRENGTH", "colour_blind_strength"}, {"GOW3_SAFE_AREA", "safe_area"},
         {"GOW3_FRAMES_AHEAD", "frames_queued"},
         {"GOW3_ANISOTROPY", "anisotropy"},            {"GOW3_VIBRATION", "vibration"},
         {"GOW3_MIP_LOD_BIAS", "mip_lod_bias"},        {"GOW3_OUTPUT_RES", "output_res"},
@@ -704,6 +724,14 @@ std::string KnownText() {
     static const char* const shadow_levels[] = {"standard", "high", "ultra", "max"};
     Appendf(file, "shadow_quality=%s\n", shadow_levels[std::clamp(v.shadow_quality.load(), 0, 3)]);
     Appendf(file, "soft_shadows=%d\n", v.soft_shadows.load());
+    Appendf(file,
+            "sharpen_filter=%s\npicture_brightness=%d\npicture_contrast=%d\npicture_saturation=%d\n"
+            "picture_gamma=%d\ncolour_blind=%s\ncolour_blind_strength=%d\nsafe_area=%d\n",
+            Gow3Graphics::SharpenFilters[size_t(std::clamp(v.sharpen_filter.load(), 0, 1))].data(),
+            v.picture_brightness.load(), v.picture_contrast.load(), v.picture_saturation.load(),
+            v.picture_gamma.load(),
+            Gow3Graphics::ColourBlindModes[size_t(std::clamp(v.colour_blind.load(), 0, 3))].data(),
+            v.colour_blind_strength.load(), v.safe_area.load());
     Appendf(file,
                  "mouse_sens=%.1f\nmouse_turn_boost=%d\nmouse_invert=%d\nfov=%d\npad_dead_zone=%d\n"
                  "pad_speaker=%d\nprompt_style=%d\nquick_menu=%d\nquick_menu_hint=%d\nmenu_combo=%d\n"

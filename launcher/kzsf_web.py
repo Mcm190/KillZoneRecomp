@@ -212,7 +212,27 @@ WEB_TEXTS = {
         'fsr1': 'Escalado FSR 1 a la pantalla',
         'fsr1_help': 'Solo si la resolución de salida es menor que la de tu pantalla (por ejemplo 1080p en un '
                      'monitor 4K): más nítido que el estirado común.',
-        'sharpen_help': 'Agrega nitidez a ese escalado.',
+        'sharpen_help': 'Agrega nitidez a la imagen final.',
+        'sharpen_filter': 'Filtro de nitidez',
+        'sharpen_filter_help': 'RCAS: la nitidez de FSR 1, cuando la imagen del juego y la pantalla tienen el mismo '
+                               'tamaño o con escalado FSR 1. CAS: la nitidez adaptativa al contraste de AMD, con '
+                               'cualquier resolución de salida.',
+        'sec_picture': 'Ajustes de imagen y daltonismo',
+        'picture_help': 'Se cambian también en el juego (Insert). Con los valores estándar la imagen es la del juego, '
+                        'sin cambios.',
+        'picture_brightness': 'Brillo', 'picture_contrast': 'Contraste', 'picture_saturation': 'Saturación',
+        'picture_saturation_help': '0% gris, 100% sin cambios, 200% el doble de color.',
+        'picture_gamma': 'Gamma',
+        'picture_gamma_help': 'Tonos medios: por encima de 100% sombras y medios más claros; el negro y el blanco '
+                              'no cambian.',
+        'colour_blind': 'Filtro para daltonismo',
+        'colour_blind_labels': ['No', 'Protanopia (rojo)', 'Deuteranopia (verde)', 'Tritanopia (azul)'],
+        'colour_blind_help': 'Lleva los colores difíciles de distinguir a otros más fáciles, en toda la imagen: el '
+                             'HUD, los colores de equipo y el resaltado de enemigos cambian con la escena.',
+        'colour_blind_strength': 'Intensidad del filtro',
+        'safe_area': 'Área del HUD',
+        'safe_area_help': 'Por debajo de 100% el HUD y los subtítulos quedan así de lejos de los bordes (televisores '
+                          'que recortan los bordes, pantallas anchas). No se agrandan. Se aplica al iniciar el juego.',
         'perf_help': 'Todas activadas por defecto. Si la imagen se ve mal o el juego se cierra, desactivalas de a '
                      'una para encontrar la causa y contanos en la página de OWL en GitHub.',
         'draw_pipe': 'Dibujo en paralelo', 'draw_pipe_help': 'Prepara el trabajo de la GPU en dos hilos. Más FPS.',
@@ -431,7 +451,25 @@ WEB_TEXTS = {
         'fsr1': 'FSR 1 scaling to the screen',
         'fsr1_help': 'Only when the output resolution is lower than your screen (for example 1080p on a 4K '
                      'monitor): sharper than plain stretching.',
-        'sharpen_help': 'Sharpens that scaling.',
+        'sharpen_help': 'Sharpens the final picture.',
+        'sharpen_filter': 'Sharpening filter',
+        'sharpen_filter_help': "RCAS: FSR 1's sharpening, when the game's image and the screen are the same size or "
+                               "with FSR 1 scaling. CAS: AMD's contrast adaptive sharpening, at any output resolution.",
+        'sec_picture': 'Picture and colour vision',
+        'picture_help': "Also changed in the game (Insert). At the standard values the picture is the game's own, "
+                        'unchanged.',
+        'picture_brightness': 'Brightness', 'picture_contrast': 'Contrast', 'picture_saturation': 'Saturation',
+        'picture_saturation_help': '0% grey, 100% unchanged, 200% twice as colourful.',
+        'picture_gamma': 'Gamma',
+        'picture_gamma_help': 'Midtones: above 100% brighter shadows and midtones; black and white stay.',
+        'colour_blind': 'Colour-blind filter',
+        'colour_blind_labels': ['Off', 'Protanopia (red)', 'Deuteranopia (green)', 'Tritanopia (blue)'],
+        'colour_blind_help': 'Moves colours that are hard to tell apart into ones that are easier, over the whole '
+                             'picture: the HUD, team colours and enemy highlights change with the scene.',
+        'colour_blind_strength': 'Filter strength',
+        'safe_area': 'HUD screen area',
+        'safe_area_help': 'Below 100% the HUD and subtitles keep that far in from the screen edges (TVs that cut '
+                          'the edges, wide screens). They do not get bigger. Applies when the game starts.',
         'perf_help': 'All on by default. If the picture looks wrong or the game closes, turn them off one at a '
                      'time to find the cause, and tell us on the OWL GitHub page.',
         'draw_pipe': 'Parallel drawing', 'draw_pipe_help': 'Prepares GPU work on two threads. More FPS.',
@@ -704,6 +742,7 @@ class Api(kzsf_wave2_api.Wave2Api):
                        [t('ultrawide_off')] + [f"{s.replace('x', ' × ')} · {aspects[s]}" for s in c.ULTRAWIDE[1:]],
                        'ultrawide_help'),
                 slider('fov', 'fov', c.FOV_MIN, c.FOV_MAX, 5, '%', 'fov_help', default=100),
+                slider('safe_area', 'safe_area', 90, 100, 1, '%', 'safe_area_help', default=100),
             ]},
             {'title': t('sec_frames'), 'items': [
                 select('fps_limit', 'fps_limit', c.FPS_LIMITS,
@@ -778,7 +817,21 @@ class Api(kzsf_wave2_api.Wave2Api):
                 toggle('soft_shadows', 'soft_shadows', 'soft_shadows_help'),
                 toggle('smaa', 'smaa', 'smaa_help'),
                 toggle('fsr1', 'fsr1', 'fsr1_help'),
-                toggle('rcas', 'sharpen', 'sharpen_help', show_if={'key': 'fsr1', 'in': ['1']}),
+                toggle('rcas', 'sharpen', 'sharpen_help'),
+                select('sharpen_filter', 'sharpen_filter', c.SHARPEN_FILTERS, ['RCAS (FSR 1)', 'CAS'],
+                       'sharpen_filter_help', show_if={'key': 'rcas', 'in': ['1']}),
+            ]},
+            # OWL 1.4 (B25, B62): live in the game too (Insert menu, OWL menu). Defaults: the game's picture.
+            {'title': t('sec_picture'), 'help': t('picture_help'), 'items': [
+                slider('picture_brightness', 'picture_brightness', -50, 50, 5, '', default=0),
+                slider('picture_contrast', 'picture_contrast', 50, 150, 5, '%', default=100),
+                slider('picture_saturation', 'picture_saturation', 0, 200, 10, '%', 'picture_saturation_help',
+                       default=100),
+                slider('picture_gamma', 'picture_gamma', 50, 200, 5, '%', 'picture_gamma_help', default=100),
+                select('colour_blind', 'colour_blind', c.COLOUR_BLIND_MODES, t('colour_blind_labels'),
+                       'colour_blind_help'),
+                slider('colour_blind_strength', 'colour_blind_strength', 0, 100, 5, '%', default=100,
+                       show_if={'key': 'colour_blind', 'not': ['off']}),
             ]},
             {'title': t('sec_effects'), 'help': t('effects_help'), 'grid': True, 'items': [
                 toggle(k, k) for k in ('motion_blur', 'depth_of_field', 'bloom', 'film_grain', 'camera_shake')]},
@@ -1184,6 +1237,12 @@ class Api(kzsf_wave2_api.Wave2Api):
         custom = key in c.PRESET_KEYS and self._settings.get('graphics_preset', 'custom') != 'custom'
         if custom:
             self._settings['graphics_preset'] = 'custom'
+        if key in c.PICTURE_RANGES:
+            value = c.picture_value(key, value)
+        elif key == 'sharpen_filter' and value not in c.SHARPEN_FILTERS:
+            value = 'rcas'
+        elif key == 'colour_blind' and value not in c.COLOUR_BLIND_MODES:
+            value = 'off'
         if key in c.GRAPHICS_DEFAULTS:
             value = ('1' if value else '0') if isinstance(value, bool) else str(value)
             self._graphics[key] = value

@@ -901,16 +901,33 @@ Frame* Presenter::PrepareFrame(const Libraries::VideoOut::BufferAttributeGroup& 
     // gow3: FSR 1, RCAS and its strength come from the in-game menu, every frame.
     const auto& graphics = Gow3Settings::Get();
     fsr_settings.enable = graphics.fsr1;
-    fsr_settings.use_rcas = graphics.rcas;
+    // OWL 1.4 (B25): the sharpening filter is RCAS (in the FSR 1 pass) or CAS (in the post-process
+    // pass, at any output size); colour adjustments and the colour-vision filter (B62) go to the
+    // post-process pass too. At their defaults adjust stays 0 and that pass is unchanged.
+    const bool cas = graphics.rcas && graphics.sharpen_filter == 1;
+    fsr_settings.use_rcas = graphics.rcas && !cas;
     fsr_settings.rcas_attenuation = Gow3Graphics::RcasAttenuation(graphics.rcas_strength);
+    {
+        const auto picture = Gow3Graphics::MakePicture(
+            graphics.picture_brightness, graphics.picture_contrast, graphics.picture_saturation,
+            graphics.picture_gamma, cas ? std::max(float(graphics.rcas_strength) / 100.0f, 0.001f) : 0.0f,
+            graphics.colour_blind, graphics.colour_blind_strength);
+        pp_settings.adjust = picture.adjust;
+        pp_settings.brightness = picture.brightness;
+        pp_settings.contrast = picture.contrast;
+        pp_settings.saturation = picture.saturation;
+        pp_settings.picture_gamma = picture.gamma;
+        pp_settings.cas = picture.cas;
+        std::copy(std::begin(picture.vision), std::end(picture.vision), std::begin(pp_settings.vision));
+    }
     Gow3Settings::Get().image_width = int(image_size.width);
     Gow3Settings::Get().image_height = int(image_size.height);
     Gow3Settings::Get().window_width = int(frame->width);
     Gow3Settings::Get().window_height = int(frame->height);
     Gow3Settings::Get().rcas_applied =
-        fsr_settings.use_rcas &&
-        Gow3Graphics::FsrPassRuns(fsr_settings.enable, true, int(image_size.width), int(image_size.height),
-                                  int(frame->width), int(frame->height));
+        cas || (fsr_settings.use_rcas &&
+                Gow3Graphics::FsrPassRuns(fsr_settings.enable, true, int(image_size.width),
+                                          int(image_size.height), int(frame->width), int(frame->height)));
     // gow3: SMAA on the game's own picture; DLSS / FSR output is already antialiased.
     Gow3Settings::Get().smaa_applied = graphics.smaa && !upscaled;
     if (graphics.smaa && !upscaled) {
