@@ -104,9 +104,10 @@ def extract(archive, folder, launcher_name):
     return found[0]
 
 
-def install_script(source, port_dir, launcher_pid, launcher_exe, work_dir, cleanup=()):
+def install_script(source, port_dir, launcher_pid, launcher_exe, work_dir, cleanup=(), keep=None):
     """Writes the .cmd that applies the update once the launcher (PID) has exited; `cleanup`
-    (the unpacked folder, the zip) is deleted afterwards."""
+    (the unpacked folder, the zip) is deleted afterwards. keep (kzsf_keep.prepare_keep): the port folder is
+    first copied aside (nothing is updated when that fails) and copied back when the update's copy fails."""
     script = Path(work_dir) / 'apply_update.cmd'
     log = Path(work_dir) / 'apply_update.log'
     failed = Path(work_dir) / 'apply_update_failed.txt'
@@ -120,9 +121,18 @@ def install_script(source, port_dir, launcher_pid, launcher_exe, work_dir, clean
         f'"{SYSTEM32}\\findstr.exe" /C:" {launcher_pid} " >nul && '
         f'("{SYSTEM32}\\ping.exe" -n 2 127.0.0.1 >nul & goto wait)',  # timeout needs a console
         f'del "{failed}" 2>nul',
+    ]
+    if keep:
+        import kzsf_keep
+        lines += kzsf_keep.keep_lines(port_dir, keep, failed)
+    lines += [
         # Copies everything except a user folder; nothing in the port folder is deleted.
         f'"{SYSTEM32}\\robocopy.exe" "{source}" "{port_dir}" /E /XD user /R:20 /W:1 /NP /NFL /NDL > "{log}"',
         f'if %ERRORLEVEL% GEQ 8 echo Update failed, see {log} > "{failed}"',
+    ]
+    if keep:
+        lines += kzsf_keep.restore_lines(port_dir, keep, failed, log) + [':restart']
+    lines += [
         f'cd /d "{port_dir}"',  # the restarted launcher must not hold user/update open
         f'start "" "{Path(port_dir) / launcher_exe}"',
     ]

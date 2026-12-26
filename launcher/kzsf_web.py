@@ -37,6 +37,7 @@ import kzsf_session
 import kzsf_trophy_page
 import kzsf_undo
 import kzsf_vram
+import kzsf_wave2_api  # first setup, 60-second test, previous version (web/wave2.js)
 
 WEB_DIR = Path(getattr(sys, '_MEIPASS', Path(__file__).resolve().parent)) / 'web'
 if not WEB_DIR.is_dir():
@@ -592,7 +593,10 @@ def available():
 RESHADE_GUIDE_URL = 'https://github.com/buser2/killzone-shadowfall-owl/blob/main/docs/RESHADE.md'
 
 
-class Api:
+# Options that change the 3D scene size or FSR 4's memory: the greyed choices follow them (kzsf_vram, issue #18).
+SCENE_KEYS = ('render_resolution', 'upscale_quality', 'res_method', 'ultrawide')
+
+class Api(kzsf_wave2_api.Wave2Api):
     """The calls of the page (window.pywebview.api.<name>); names starting with _ stay hidden."""
 
     def __init__(self, core):
@@ -663,6 +667,26 @@ class Api:
                 item['vram_note'] = kzsf_vram.note(item['options'], vram['mb'], c.LANG, vram['override'])
             return item
 
+        def scene_marks(item, axis):
+            """Greys the choices of the output size (axis 'res') or the upscaling quality (axis 'quality') whose 3D
+            scene, with the other one as it is now, does not fit the video memory (issue #18: a native 4K scene
+            crashed an 8 GB card). The current choice gets the scene's state too, so its reason shows."""
+            if vram['mb'] is None:
+                return item
+            res = self._graphics.get('render_resolution', 'native')
+            quality = self._settings.get('upscale_quality', 'native')
+            options = []
+            for entry in item['options']:
+                value, label, state = entry[0], entry[1], (entry[2] if len(entry) > 2 else {}) or {}
+                size = self._scene(value if axis == 'res' else res, quality if axis == 'res' else value)
+                merged = kzsf_vram.worse(state, kzsf_vram.scene_state(size, vram['mb'], vram['source'], c.LANG,
+                                                                      vram['override']))
+                options.append([value, label, merged if (merged.get('off') or merged.get('warn')) else {}])
+            item['options'] = options
+            # The current choice carries the scene's state, so the page prints its plain reason under the control.
+            item['vram_note'] = kzsf_vram.note(options, vram['mb'], c.LANG, vram['override'])
+            return item
+
         def toggle(key, label, help_key=None, **extra):
             return {'type': 'toggle', 'key': key, 'label': t(label), 'help': t(help_key) if help_key else '', **extra}
 
@@ -677,9 +701,9 @@ class Api:
                        [t('mode_windowed'), t('mode_borderless'), t('mode_fullscreen')]),
                 select('window_size', 'window_size', c.WINDOW_SIZES, [s.replace('x', ' × ') for s in c.WINDOW_SIZES],
                        'window_size_help', show_if={'key': 'display_mode', 'in': ['windowed']}),
-                vselect('render_resolution', 'render_resolution', 'render_res', c.RENDER_RESOLUTIONS,
+                scene_marks(vselect('render_resolution', 'render_resolution', 'render_res', c.RENDER_RESOLUTIONS,
                        [t('res_720p'), t('res_native'), '1440p (2560 × 1440)', '1800p (3200 × 1800)', '4K (3840 × 2160)'],
-                       'render_res_help'),
+                       'render_res_help'), 'res'),
                 select('ultrawide', 'ultrawide', c.ULTRAWIDE,
                        [t('ultrawide_off')] + [f"{s.replace('x', ' × ')} · {aspects[s]}" for s in c.ULTRAWIDE[1:]],
                        'ultrawide_help'),
@@ -725,9 +749,9 @@ class Api:
                 # OWL: AMD's signed FSR SDK DLLs for FSR 4.1.2 (kzsf_ffx.py); FSR 4 v07 above is its fallback.
                 {'type': 'ffx', 'label': t('ffx_files'), 'help': t('ffx_help'),
                  'show_if': {'key': 'res_method', 'in': ['fsr412']}},
-                select('upscale_quality', 'upscale_quality', c.UPSCALE_QUALITIES,
+                scene_marks(select('upscale_quality', 'upscale_quality', c.UPSCALE_QUALITIES,
                        [t('uq_full'), t('uq_native'), t('uq_quality'), t('uq_balanced'), t('uq_performance'), t('uq_ultra')],
-                       'upscale_quality_help'),
+                       'upscale_quality_help'), 'quality'),
                 self._linux_select(vselect('frame_gen', 'frame_gen', 'frame_gen', c.FRAME_GENS,
                        [t('frame_gen_off'), t('frame_gen_fsr3'), t('frame_gen_dlss')], 'frame_gen_help'), 'frame_gen'),
                 # Only DLSS makes more than one frame; the card decides how many choices there are, and
@@ -909,8 +933,10 @@ class Api:
             ]},
             # Going back to OWL 1.2.0 (kzsf_rollback.py, web/rollback.js). Not inside RecompLauncher: it installs OWL.
             *([] if c.RECOMPLAUNCHER else [{'title': kzsf_rollback.tr(c, 'sec'), 'items': [
+                *self._w2_keep_items(),  # "Go back to OWL <previous>" in this folder (kzsf_keep.py)
                 {'type': 'button', 'label': kzsf_rollback.tr(c, 'label'), 'help': kzsf_rollback.tr(c, 'help'),
                  'button': kzsf_rollback.tr(c, 'button'), 'id': 'rollback', 'icon': 'reset'}]}]),
+            *self._w2_advanced(),  # Setup and Previous version (kzsf_wave2_api.py)
         ]}
         home = {'id': 'home', 'icon': 'home', 'title': t('nav_home'), 'type': 'home'}
         online = {'id': 'online', 'icon': 'users', 'title': t('tab_online'), 'type': 'online', 'badge': t('online_beta')}
@@ -1024,7 +1050,8 @@ class Api:
                 'warmup': kzsf_health.warmup_note(c),
                 'online': self.online_info(), 'health': self._health, 'shader': self._shader_view(),
                 'paths': self.paths_view(), 'recommend': self._recommend(), 'look_env': look_env(),
-                'last_session': kzsf_session.summary(c), 'fps': self._fps_view(), 'bench_offer': self._bench_offer()}
+                'last_session': kzsf_session.summary(c), 'fps': self._fps_view(), 'bench_offer': self._bench_offer(),
+                'wave2': self._w2_state()}
 
     def _recommend(self):
         """What Auto would pick for this PC (kzsf_launcher.auto_preset: the card's name and video memory, or the
@@ -1170,6 +1197,10 @@ class Api:
             value = ('1' if value else '0') if isinstance(value, bool) else str(value)
             self._graphics[key] = value
             c.save_graphics({key: value})
+            if key in SCENE_KEYS:  # the greyed scene sizes depend on it (issue #18): draw the pages again
+                if custom:
+                    c.save_launcher(self._settings)
+                return {'values': self._values(), 'pages': self._pages()}
             if custom:
                 c.save_launcher(self._settings)
                 return {'values': self._values()}
@@ -1189,6 +1220,8 @@ class Api:
             value = str(value)
         self._settings[key] = value
         c.save_launcher(self._settings)
+        if key in SCENE_KEYS:
+            return {'values': self._values(), 'pages': self._pages()}
         return {'values': self._values()} if custom else value
 
     def _probe_job(self):
@@ -1248,6 +1281,14 @@ class Api:
                      tier=info_line['tier'] or '-')
         return {'mb': mb, 'source': source, 'override': bool(self._settings.get('vram_override', False)),
                 'choices': choices, 'labels': labels, 'line': line, 'info': info, 'tier': info_line['tier']}
+
+    def _scene(self, render_resolution, quality):
+        """The 3D scene size a start would pass for this output size and upscaling quality (ultrawide included)."""
+        c = self._core
+        ultrawide = self._settings.get('ultrawide', 'off')
+        if ultrawide in c.ULTRAWIDE and ultrawide != 'off':
+            return c.ultrawide_scene(ultrawide, quality)
+        return kzsf_vram.scene_of(render_resolution, quality, c.PORT_OUTPUTS, c.UPSCALE_RENDER)
 
     def _vram_view(self):
         v = self._vram_context(0)
@@ -2131,8 +2172,11 @@ class Api:
                 self._emit('status', {'text': c.tr('update_unpacking'), 'busy': True})
                 unpacked = c.UPDATE_DIR / 'new'
                 source = c.kzsf_update.extract(archive, unpacked, Path(sys.executable).name)
+                keep, keep_text = self._w2_keep_for_update(release)  # the current version, kept (kzsf_keep)
+                if keep_text:
+                    self._emit('status', {'text': keep_text, 'busy': True})
                 script = c.kzsf_update.install_script(source, c.PORT_DIR, os.getpid(), Path(sys.executable).name,
-                                                      c.UPDATE_DIR, cleanup=(unpacked, archive))
+                                                      c.UPDATE_DIR, cleanup=(unpacked, archive), keep=keep)
                 c.kzsf_update.run_script(script)
             except (OSError, ValueError, zipfile.BadZipFile) as e:
                 self._updating = False
@@ -2492,7 +2536,7 @@ def page_html(state=None, shim=''):
     html = (WEB_DIR / 'index.html').read_text(encoding='utf-8')
     style = (WEB_DIR / 'style.css').read_text(encoding='utf-8')
     style2 = (WEB_DIR / 'style2.css').read_text(encoding='utf-8')
-    script = '\n'.join((WEB_DIR / name).read_text(encoding='utf-8') for name in ('layout.js', 'app.js', 'app2.js', 'rollback.js', 'session.js', 'bench.js', 'genpad.js'))
+    script = '\n'.join((WEB_DIR / name).read_text(encoding='utf-8') for name in ('layout.js', 'app.js', 'app2.js', 'rollback.js', 'session.js', 'bench.js', 'genpad.js', 'wave2.js'))
     if state is not None:
         script = f'window.KZ_PREVIEW = {json.dumps(state)};\n' + script
     script = kzsf_pads.page_script(WEB_DIR) + script  # the controller pictures (web/pads.js)

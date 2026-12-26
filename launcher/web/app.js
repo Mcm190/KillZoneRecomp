@@ -1098,6 +1098,9 @@ async function action(id) {
     }
     case 'benchmark':
       return owlBenchPage();  // web/bench.js (the last session's numbers are one button there)
+    case 'wizard': return owlWizard();  // web/wave2.js
+    case 'tune_results': return owlTuneResults(false);  // web/wave2.js
+    case 'go_back': return owlGoBack();  // web/wave2.js
     case 'clear_cache': {
       if (!await confirmBox(await api().cache_confirm_text())) return;
       const r = await api().clear_cache();
@@ -1223,6 +1226,7 @@ window.kz = {
       case 'trophies': S.trophy_view = data; ui.trophyBusy = false; if (ui.page === 'trophies') renderPage(); loadTrophyIcons(data); break;
       case 'status': ui.status = data; renderBar(); break;
       case 'bench': owlBenchEvent(data); break;  // web/bench.js
+      case 'wave2': owlWave2Event(data); break;  // web/wave2.js
       case 'last_session': S.last_session = data; if (ui.page === 'home') renderPage(); break;  // web/session.js
       case 'playing': S.playing = data.playing; renderBar(); if (ui.page === 'online') renderPage(); break;
       case 'online':
@@ -1247,7 +1251,8 @@ async function start() {
   document.documentElement.lang = S.lang;
   render();
   api().ready();
-  if (S.bench_offer) owlBenchOffer();  // web/bench.js
+  const wave2 = await owlWave2Start();  // web/wave2.js: the notes after an update, the first setup
+  if (!wave2) { if (S.bench_offer) owlBenchOffer(); }  // web/bench.js
 }
 
 if (window.KZ_PREVIEW) start();

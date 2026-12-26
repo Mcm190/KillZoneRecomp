@@ -296,6 +296,10 @@ def prepare(core, settings, graphics, setup):
     (user / 'launcher.json').write_text(json.dumps(options, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
     ini = dict(read_ini(core.SETTINGS_FILE)) if Path(core.SETTINGS_FILE).is_file() else {}
     ini.update({k: str(v) for k, v in {**graphics, **setup['graphics']}.items()})
+    # Keys the game also keeps in settings.ini (SHARED_SETTINGS, upscale_quality among them) win over
+    # launcher.json at load: write the setup's values there too, as save_launcher does (2026-12-25: the
+    # player's upscale_quality=native turned a "Full resolution" test into a 1080p one).
+    ini.update({k: text(options[k]) for k, (_, text) in getattr(core, 'SHARED_SETTINGS', {}).items() if k in options})
     ini.update(cheat_chapters='1', cheat_god='1', upscaling_from_menu='0')
     target = user / 'settings.ini'
     if target.exists():
