@@ -97,5 +97,58 @@ int main() {
     assert(!live && ShownPerGameFrame(true, live, false, 2, 1) == 1);
 
     std::puts("PASS: frame generation liveness");
+
+    // Issue #11 (Linux, 9070 XT): a generator that makes about 28% of the frames never gets 30 in a row,
+    // so once idle it stays idle (1.29 shown per game frame). The 1.3 rule, modelled with a fixed pattern
+    // of 2 generated frames in every 7: never live again in 10 000 frames.
+    {
+        const auto pattern = [](unsigned i) { return (i % 7) < 2 ? 1u : 0u; };
+        Liveness old;
+        for (unsigned i = 0; i < EmptyFramesIdle; ++i) {
+            old.Update(0, false);
+        }
+        assert(!old.Live());
+        for (unsigned i = 0; i < 10000; ++i) {
+            old.Update(pattern(i), false);
+        }
+        assert(!old.Live());
+        // The gentle rule (K = 5: five generated within the last twenty frames): live again within a
+        // few frames, and it stays live (idle takes 60 empty frames in a row).
+        Liveness gentle(5);
+        for (unsigned i = 0; i < EmptyFramesIdle; ++i) {
+            gentle.Update(0, false);
+        }
+        assert(!gentle.Live());
+        unsigned back = 0;
+        while (!gentle.Update(pattern(back), false) && back < 100) {
+            ++back;
+        }
+        assert(back < 30);
+        for (unsigned i = 0; i < 10000; ++i) {
+            assert(gentle.Update(pattern(i), false));
+        }
+        // Nothing generated at all (a real failure): idle, and it does not come back by itself.
+        Liveness none(5);
+        for (unsigned i = 0; i < 3 * EmptyFramesIdle; ++i) {
+            none.Update(0, false);
+        }
+        assert(!none.Live());
+        for (unsigned i = 0; i < 1000; ++i) {
+            assert(!none.Update(0, false));
+        }
+        // A planned pause is no sign of frames for the gentle rule either.
+        for (unsigned i = 0; i < 1000; ++i) {
+            assert(!none.Update(0, true));
+        }
+        // Default constructed = the 1.3 rule (switch off): exactly 30 in a row.
+        Liveness def;
+        for (unsigned i = 0; i < EmptyFramesIdle; ++i) {
+            def.Update(0, false);
+        }
+        for (unsigned i = 0; i < GeneratedFramesLive - 1; ++i) {
+            assert(!def.Update(1, false));
+        }
+        assert(def.Update(1, false));
+    }
     return 0;
 }

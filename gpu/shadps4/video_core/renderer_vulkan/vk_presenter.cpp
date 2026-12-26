@@ -1140,13 +1140,15 @@ Frame* Presenter::PrepareFrame(const Libraries::VideoOut::BufferAttributeGroup& 
     // gow3: frame generation that makes nothing for a while no longer divides the FPS limit
     // (driver.cpp counts shown frames; gow3_frame_gen_live.h).
     {
-        static Gow3FrameGen::Liveness liveness;
+        static Gow3FrameGen::Liveness liveness{
+            unsigned(std::clamp<int>(int(EmulatorSettingsImpl::Number("GOW3_FG_REARM", 0)), 0,
+                                     int(Gow3FrameGen::MaxRearm)))};
         static bool reported_live = true;
         bool live = true;
         if (frame_generator->Wanted()) {
             live = liveness.Update(frame->generated_count, fast_game);
         } else {
-            liveness = {};
+            liveness = Gow3FrameGen::Liveness{liveness.Gentle()};
         }
         Gow3Settings::Get().frame_gen_live.store(live, std::memory_order_relaxed);
         if (live != reported_live) {
