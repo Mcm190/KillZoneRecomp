@@ -44,7 +44,8 @@ if __name__ == '__main__':
         worker.start()
         try:
             result = subprocess.run([str(Path(sys.argv[1]).resolve())], timeout=30,
-                                    env={**os.environ, 'KZSF_NET_TRACE': '1'}, capture_output=True, text=True)
+                                    env={**os.environ, 'KZSF_NET_TRACE': '1',
+                                         'KZSF_TEST_LOOPBACK_PEER': '127.0.0.1:17800'}, capture_output=True, text=True)
             sys.stdout.write(result.stdout)
             sys.stderr.write(result.stderr)
             if result.returncode == 0:

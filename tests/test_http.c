@@ -5,12 +5,21 @@
 #endif
 #include "../src/runtime_http.c"
 #include <assert.h>
+#include <stdio.h>
+#include <stdlib.h>
 
 uintptr_t runtime_lookup(const RuntimeExport *table,size_t count,const char *name) {
     for (size_t i=0;i<count;i++) if (!strcmp(table[i].name,name)) return (uintptr_t)table[i].function;
     return 0;
 }
 int main(void) {
+    /* The requests below go to the loopback server of tests/run_http_test.py, which sets this
+     * variable. Without it nothing answers on 127.0.0.1:17800: skip (77) instead of an assert. */
+    if (!getenv("KZSF_TEST_LOOPBACK_PEER")) {
+        puts("http-test: SKIPPED: needs the loopback HTTP peer on 127.0.0.1:17800; run it as "
+             "python tests/run_http_test.py out/gpu/http-test.exe (tests/run_windows_tests.sh does)");
+        return 77;
+    }
     _putenv("KZSF_PRIVATE_HTTP=");
     assert(!runtime_http_resolve("sceHttpSendRequest"));
     _putenv("KZSF_PRIVATE_HTTP=http://127.0.0.1:17800");

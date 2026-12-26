@@ -63,6 +63,8 @@ MINGW*|MSYS*)
     # Texture pack source reader for the launcher's "Build texture pack" (static: runs on its own).
     clang++ -std=c++20 -O2 -Wall -static tools/texpack/kz_texextract.cpp -o out/kz_texextract.exe
     echo "Built $PWD/out/gow3-probe.exe"
+    # --test: every *-test target; http-test and rudp-test run through their loopback peers.
+    if [[ ${1:-} == --test ]]; then exec bash tests/run_windows_tests.sh; fi
     exit 0
     ;;
 esac
