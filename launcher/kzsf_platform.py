@@ -12,21 +12,27 @@ import sys
 
 TEXTS = {
     'es': {
-        'dlss': 'Necesita Windows o la versión de OWL con Proton: la versión de Linux no tiene DLSS.',
+        'dlss': 'DLSS necesita DLL de Windows, así que la versión de Linux no lo tiene. En una NVIDIA, usá la versión '
+                'de Windows con Proton (todavía sin probar en Linux).',
         'dlss_short': 'Windows o Proton',
-        'fsr412': 'Los archivos del SDK de AMD para FSR 4.1.2 son DLL de Windows: solo con la versión de OWL con Proton.',
+        'fsr412': 'FSR 4.1.2 usa las DLL de Windows de AMD: anda con la versión de Windows con Proton, no en la '
+                  'versión de Linux.',
         'fsr412_short': 'solo Proton',
-        'xess': 'La biblioteca XeSS de Intel es una DLL de Windows: solo con la versión de OWL con Proton.',
+        'xess': 'XeSS necesita DLL de Windows, así que la versión de Linux no lo tiene (con Proton, todavía sin '
+                'probar en Linux).',
         'xess_short': 'solo Proton',
         'fsr4': 'Hecho para Radeon RX 9000; no se probó con esta tarjeta en la versión de Linux.',
         'fsr4_short': 'Radeon RX 9000',
     },
     'en': {
-        'dlss': 'Needs Windows or the Proton build of OWL: the Linux build has no DLSS.',
+        'dlss': 'DLSS needs Windows DLLs, so the Linux build does not have it. On an NVIDIA card, use the Windows '
+                'build under Proton (not tested on Linux yet).',
         'dlss_short': 'Windows or Proton',
-        'fsr412': "AMD's FSR 4.1.2 SDK files are Windows DLLs: the Proton build of OWL only.",
+        'fsr412': "FSR 4.1.2 uses AMD's Windows DLLs: it runs with the Windows build under Proton, not in the "
+                  'Linux build.',
         'fsr412_short': 'Proton only',
-        'xess': "Intel's XeSS library is a Windows DLL: the Proton build of OWL only.",
+        'xess': 'XeSS needs Windows DLLs, so the Linux build does not have it (under Proton: not tested on '
+                'Linux yet).',
         'xess_short': 'Proton only',
         'fsr4': 'Made for Radeon RX 9000; not tried with this card in the Linux build.',
         'fsr4_short': 'Radeon RX 9000',

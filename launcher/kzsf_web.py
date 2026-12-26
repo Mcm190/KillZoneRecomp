@@ -30,6 +30,7 @@ import kzsf_pads
 import kzsf_shaders
 import kzsf_genpad
 import kzsf_platform
+import kzsf_linux_notes  # the "On Linux" card (Advanced, first setup)
 import kzsf_steam
 import kzsf_support
 import kzsf_rollback
@@ -956,8 +957,11 @@ class Api(kzsf_wave2_api.Wave2Api):
                    [t('game_language_auto')] + [l[2] for l in languages], 'game_language_help'),
             slider('music_volume', 'music_volume', 0, 100, 5, '%', 'music_volume_help', default=100),
             select('sound_output', 'sound_output', c.SOUND_OUTPUTS, t('sound_outputs'), 'sound_output_help')]}
+        linux_card = kzsf_linux_notes.section(c.LANG)  # None on Windows
         advanced = {'id': 'advanced', 'icon': 'sliders', 'title': t('tab_advanced'), 'warning': t('advanced_help'),
                     'sections': [
+            # Linux only (native or Proton): what differs from Windows and how to start from Steam.
+            *([linux_card] if linux_card else []),
             game_section,
             {'title': t('sec_shaders'), 'items': [
                 toggle('precompile', 'precompile', 'precompile_help'),
