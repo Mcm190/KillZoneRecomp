@@ -33,12 +33,16 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from shader_metric import DRAWS, FPS, SHADERS  # noqa: E402
 
 SEED = re.compile(r'Shader warm-up seed: wrote .* and (\d+) of \d+ pipelines')
+LEVEL = 'levels.single_player.'
 
 
 def play_window(lines):
-    """Counts in the play window of one game.log: from the first frame with 150+ draws to the end."""
+    """Counts in the play window of one game.log: from the first frame with 150+ draws to the end.
+
+    A campaign log starts the search at its first level file: the campaign menu draws 150+ too."""
     start = None
-    for i, line in enumerate(lines):
+    first = next((i for i, line in enumerate(lines) if LEVEL in line), 0)
+    for i, line in enumerate(lines[first:], first):
         m = DRAWS.search(line)
         if m and int(m.group(1)) >= 150:
             start = i

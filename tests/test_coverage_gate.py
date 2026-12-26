@@ -43,6 +43,14 @@ class GateTests(unittest.TestCase):
         lines = ['400 draws/frame'] + ['FPS log: 60.0 FPS, frame 16.67 ms avg, 16.77 ms 99th percentile, 300 frames'] * 24
         self.assertEqual(coverage_gate.play_window(lines)['play_s'], 120)
 
+    def test_campaign_window_starts_after_the_level_file(self):
+        # The campaign menu draws 150+ as well; its wait is not play.
+        lines = ['400 draws/frame',
+                 'Shaders: 0 draws skipped while compiling (live targets), 7 waits for a compile (70 ms in all, worst 10 ms, 1 jobs run while waiting)',
+                 'File: levels.single_player.sp_02 opened', '3 draws/frame', '500 draws/frame',
+                 'Shaders: 0 draws skipped while compiling (live targets), 2 waits for a compile (20 ms in all, worst 12 ms, 1 jobs run while waiting)']
+        self.assertEqual(coverage_gate.play_window(lines)['waits'], 2)
+
     def test_no_level_no_play(self):
         w = coverage_gate.play_window(['12 draws/frame', 'FPS log: 60.0 FPS, frame 16.67 ms avg, 17.00 ms 99th '
                                        'percentile, 60 frames'])
