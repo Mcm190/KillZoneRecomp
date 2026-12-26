@@ -27,6 +27,7 @@ param(
     [string]$Fly = '',
     [int]$LoadSeconds = 100,
     [double]$MapMinutes = 2,
+    [switch]$MenuShots,          # screenshots of each menu step of the chapter runs (to see a missed walk)
     [double]$StopAfterMinutes = 0,  # no new chapter or map after this many minutes (screen blocks)
     [string]$Out = '',
     [string]$Python = 'C:\Users\buser\AppData\Local\Programs\Python\Python311\python.exe'
@@ -71,16 +72,29 @@ function Time-Up($what) {
     }
     return $false
 }
+$chapterMisses = 0
 try {
     foreach ($c in $Chapters) {
         if (Time-Up "chapter $c") { break }
+        if ($chapterMisses -ge 2) { Say "two chapters in a row never reached their level: chapter $c and later not run (menu walk)"; break }
         Clear-GateCache
         $o = "$Out\ch$($c.Replace(':', '-'))"
         Say "== chapter $c (empty cache) -> $o"
-        try { & "$repo\tools\shader_coverage.ps1" -GameDir $GameDir -Chapters $c -Fly $Fly -LoadSeconds $LoadSeconds -Retries 1 -Out $o *>&1 | Out-File "$Out\ch$($c.Replace(':', '-')).out" }
+        # Its own PowerShell process, as owl-tools/lowmem14 runs it (3 of 3 menu walks reached the level there, 0 of 10
+        # in-process on 2026-12-26: the campaign page check missed and the first cross started Continue).
+        $argv = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "$repo\tools\shader_coverage.ps1", '-GameDir', $GameDir, '-Chapters', $c,
+                  '-LoadSeconds', "$LoadSeconds", '-Retries', '1', '-Out', $o)
+        if ($Fly) { $argv += @('-Fly', $Fly) }
+        if ($MenuShots) { $argv += '-MenuShots' }
+        $argv = @($argv | ForEach-Object { if ($_ -match '\s') { '"' + $_ + '"' } else { $_ } })
+        try {
+            $p = Start-Process powershell -ArgumentList $argv -PassThru -WindowStyle Hidden -RedirectStandardOutput "$Out\ch$($c.Replace(':', '-')).out" -RedirectStandardError "$Out\ch$($c.Replace(':', '-')).err"
+            $p.WaitForExit()
+        }
         catch { Say "chapter $c failed: $($_.Exception.Message)" }
         $folders += $o
         Say "chapter $c done: $((Get-Content "$o\summary.txt" -ErrorAction SilentlyContinue | Select-Object -Last 3) -join ' | ')"
+        if (Select-String -Path "$o\summary.txt" -Pattern 'game alive at the end: True' -Quiet -ErrorAction SilentlyContinue) { $chapterMisses = 0 } else { $chapterMisses++ }
     }
     foreach ($t in $Tiles) {
         if (Time-Up "tile $t") { break }
