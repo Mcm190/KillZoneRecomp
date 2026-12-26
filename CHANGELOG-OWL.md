@@ -6,6 +6,14 @@ to build.
 
 ## OWL 1.4 (in progress)
 
+- Launcher: **a language the game cannot use is set aside** (GitHub issue #28: a European copy, CUSA00002,
+  Windows in Spanish; the campaign stopped with "error code 3" on `cache:lumps/spanish/...speech.core`).
+  When a run ends with the game's own "could not load the data file cache:lumps/<language>/..." message,
+  the next start uses another complete language of the copy (Automatic and a chosen one alike; `game.log` says
+  so), and the crash window names the language instead of the general "game file missing" advice. Choosing
+  another language or game folder tries it again. Whether English works on a European copy is not known: this
+  helps only if the copy has another complete language. Tested with logs only, not with an EU copy.
+
 - Game and launcher: **crash replay** (optional recording of your controller input). The game writes the buttons and sticks of each session (numbers only) next to its log, the last 5 are kept, and *Create support file* has a button to add the newest one (never in by itself); a helper can replay it with `GOW3_PAD_REPLAY`. On by default, local only, off in Controller > *Record my buttons and sticks*. `docs/crash-replay.md`, tests `tests/test_pad_record.c`, `tests/test_crash_replay.py`.
 
 - Launcher: **Add to Steam** and **Steam Input templates** (Settings). *Add to Steam* puts the game in your Steam library as a non-Steam shortcut with pictures made from your own game folder; *Install* copies three Steam Input layouts, among them one for the Steam Deck that puts the OWL drone's four commands on the rear buttons (idea: Hiliston's Steam Deck edition, GPL-2.0). Not yet tried inside Steam. `docs/steam-input/`, `launcher/kzsf_steam.py`, `tests/test_steam.py`.
