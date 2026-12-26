@@ -10,7 +10,10 @@ to build.
   a separate update folder, "error code 1", `prepare failed: [Errno 22] Invalid argument: ...\gu-xxxx\sce_module\libc.prx`).
   The combined view is now checked by reading its key files whole (as the preparation does) and by the plain path the
   preparation uses; when that fails, or a link cannot even be made, the small folders are copied instead of linked;
-  a folder past MAX_PATH is no longer linked as a file. If it still fails, the crash window names the file, the
+  a folder past MAX_PATH is no longer linked as a file. Windows can also refuse every junction and symlink a
+  standard user made (Windows "redirection trust": a read through them fails with the same Errno 22); the view is now
+  probed by a second process, started the way the preparation is, and is made again with real folders and hard
+  links only (1.8 s for 6500 files; next to the game when the game is on another drive). If it still fails, the crash window names the file, the
   Windows reason, the three folders and four things to try (merge the update into the game folder, one NTFS drive with
   short folders, OneDrive "Always keep on this device", antivirus). Any other "prepare failed" with an unreadable
   file gets a plain hint with that file. The cause on the reporter's PC is not proven.
