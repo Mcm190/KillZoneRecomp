@@ -48,9 +48,10 @@ TEXTS = {
         'short_missing': 'not installed',
         'short_bad': 'wrong file',
         'short_vcredist': 'needs Visual C++',
-        'help': 'Intel XeSS: like FSR 3.1, on most cards from the last years (Intel Arc, GeForce GTX 10 '
-                'and newer, Radeon RX 5000 and newer). XeSS is Intel\'s (its DLL ships with OWL under '
-                'Intel\'s licence, in licenses\\); upscaling only, no XeSS frame generation.',
+        'help': 'Intel XeSS: Intel\'s upscaler, made for Intel Arc; most other cards from the last years '
+                '(GeForce GTX 10 and newer, Radeon RX 5000 and newer) run it through its general (DP4a) path. '
+                'Auto never picks it: tested on a GeForce RTX 4090, not yet on Intel Arc. Its DLL ships with OWL '
+                'under Intel\'s licence (licenses\\); upscaling only, no XeSS frame generation.',
         'arc_note': 'Intel Arc graphics card: try XeSS, made for these cards (Auto keeps FSR 3.1 until '
                     'XeSS is tested on Arc).',
     },
@@ -70,10 +71,11 @@ TEXTS = {
         'short_missing': 'no instalado',
         'short_bad': 'archivo incorrecto',
         'short_vcredist': 'falta Visual C++',
-        'help': 'Intel XeSS: como FSR 3.1, en la mayoría de las placas de los últimos años (Intel Arc, '
-                'GeForce GTX 10 y posteriores, Radeon RX 5000 y posteriores). XeSS es de Intel (su DLL viene '
-                'con OWL bajo la licencia de Intel, en licenses\\); solo escalado, sin la generación de '
-                'frames de XeSS.',
+        'help': 'Intel XeSS: el escalador de Intel, hecho para Intel Arc; la mayoría de las otras placas de los '
+                'últimos años (GeForce GTX 10 y posteriores, Radeon RX 5000 y posteriores) lo corren por su camino '
+                'general (DP4a). Auto nunca lo elige: probado en una GeForce RTX 4090, todavía no en Intel Arc. Su DLL '
+                'viene con OWL bajo la licencia de Intel (licenses\\); solo escalado, sin la generación de frames '
+                'de XeSS.',
         'arc_note': 'Placa Intel Arc: probá XeSS, hecho para estas placas (Auto sigue con FSR 3.1 hasta que '
                     'XeSS se pruebe en Arc).',
     },

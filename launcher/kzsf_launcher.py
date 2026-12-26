@@ -161,9 +161,9 @@ TEXTS = {
         'render_res': 'Resolución de render', 'res_native': '1080p (como en PS4)',
         'ultrawide': 'Ultrawide (beta)', 'ultrawide_off': 'No (16:9)',
         'ultrawide_help': 'Para monitores 21:9 o 32:9: la imagen llena la pantalla y se ve más a los costados '
-                          '(Hor+), con el HUD, los menús y los videos en el centro en 16:9. Usa FSR / DLSS '
-                          '(Escalado → Método); reemplaza la resolución de render. La escena se dibuja con '
-                          'hasta 1080 líneas y FSR / DLSS la llevan a la salida. Se aplica al iniciar.',
+                          '(Hor+), con el HUD, los menús y los videos en el centro en 16:9. Usa el escalador (FSR, DLSS o '
+                          'XeSS: Escalado → Método); reemplaza la resolución de render. La escena se dibuja con '
+                          'hasta 1080 líneas y el escalador la lleva a la salida. Se aplica al iniciar.',
         'render_res_help': 'Más alta = más nítida, más GPU y VRAM. Se aplica al iniciar. 720p es para placas de video '
                            'modestas: el juego mismo dibuja a 1280 × 720 (menos VRAM, imagen más suave, sin '
                            'generación de cuadros).',
@@ -353,16 +353,18 @@ TEXTS = {
                     'el juego usa FSR 4 (v07) o FSR 3.1 como hoy y el registro dice por qué.',
         'res_method_help': 'Solo cambia algo por encima de 1080p. FSR 3.1 (recomendado): el juego renderiza en '
                            '1080p y FSR lleva la imagen a la resolución elegida, con HUD, menús y videos nítidos. '
-                           'DLSS: lo mismo con NVIDIA DLSS (GeForce RTX; en otras placas usa FSR 3.1). Para la escena a '
-                           'la resolución completa, elegí Calidad: Resolución completa (DLAA).',
-        'upscale_quality': 'Calidad de FSR / DLSS',
+                           'DLSS: lo mismo con NVIDIA DLSS (GeForce RTX; en otras placas usa FSR 3.1). XeSS: el escalador de '
+                           'Intel, hecho para Intel Arc y que también corre en otras placas recientes; Auto no lo elige '
+                           '(sin probar en Arc) y sin el libxess.dll de Intel se usa FSR 3.1. FSR 4.1.2 es experimental y '
+                           'está sin probar. Para la escena a la resolución completa, elegí Calidad: Resolución completa (DLAA).',
+        'upscale_quality': 'Calidad del escalado',
         'uq_full': 'Resolución completa (DLAA, la más nítida)', 'uq_native': 'Nativa (escena 1080p)', 'uq_quality': 'Calidad', 'uq_balanced': 'Equilibrado',
         'uq_performance': 'Rendimiento', 'uq_ultra': 'Ultra rendimiento',
-        'upscale_quality_help': 'Con FSR o DLSS (Escalado → Método) o con generación de frames: '
-                                'la escena 3D se renderiza más chica y FSR / DLSS la reconstruyen; HUD, menús y '
+        'upscale_quality_help': 'Con un escalador (FSR, DLSS o XeSS: Escalado → Método) o con generación de '
+                                'frames: la escena 3D se renderiza más chica y el escalador la reconstruye; HUD, menús y '
                                 'videos siguen nítidos. Da FPS si tu placa de video es el límite (GPU modesta, '
                                 '1440p/4K); si el límite es el procesador no suma. Nativa: escena a 1080p. Resolución completa: la '
-                                'escena al tamaño de salida (4K real en 4K), FSR / DLSS solo suavizan bordes; la más nítida y pesada.',
+                                'escena al tamaño de salida (4K real en 4K), el escalador solo suaviza bordes; la más nítida y pesada.',
         'draw_pipe': 'Dibujo en paralelo (2 hilos de GPU)',
         'nowait_writes': 'Copias del juego sin esperar a la GPU',
         'fast_locks': 'Sincronización rápida entre hilos del juego',
@@ -526,9 +528,9 @@ TEXTS = {
         'render_res': 'Render resolution', 'res_native': '1080p (as on PS4)',
         'ultrawide': 'Ultrawide (beta)', 'ultrawide_off': 'Off (16:9)',
         'ultrawide_help': 'For 21:9 or 32:9 monitors: the picture fills the screen and shows more at the sides '
-                          '(Hor+), with the HUD, menus and videos in the middle at 16:9. Uses FSR / DLSS '
-                          '(Upscaling → Method); replaces the render resolution. The scene is drawn with up '
-                          'to 1080 lines and FSR / DLSS take it to the output. Applied at start.',
+                          '(Hor+), with the HUD, menus and videos in the middle at 16:9. Uses the upscaler (FSR, DLSS or '
+                          'XeSS: Upscaling → Method); replaces the render resolution. The scene is drawn with up '
+                          'to 1080 lines and the upscaler takes it to the output. Applied at start.',
         'render_res_help': 'Higher = sharper, more GPU and VRAM. Applied at start. 720p is for low-end graphics '
                            'cards: the game itself draws at 1280 × 720 (less VRAM, softer picture, no frame '
                            'generation).',
@@ -665,14 +667,14 @@ TEXTS = {
         'stale_help': 'More FPS. Turn it off if lighting or objects look wrong.',
         'deferred_readback': 'Deferred GPU readbacks',
         'deferred_help': 'Fewer waits. Turn it off if textures or shadows look wrong.',
-        'upscale_quality': 'FSR / DLSS quality',
+        'upscale_quality': 'Upscaling quality',
         'uq_full': 'Full resolution (DLAA, sharpest)', 'uq_native': 'Native (1080p scene)', 'uq_quality': 'Quality', 'uq_balanced': 'Balanced',
         'uq_performance': 'Performance', 'uq_ultra': 'Ultra performance',
-        'upscale_quality_help': 'With FSR or DLSS (Upscaling → Method) or frame generation: the 3D '
-                                'scene renders smaller and FSR / DLSS rebuild it; HUD, menus and videos stay sharp. '
+        'upscale_quality_help': 'With an upscaler (FSR, DLSS or XeSS: Upscaling → Method) or frame generation: '
+                                'the 3D scene renders smaller and the upscaler rebuilds it; HUD, menus and videos stay sharp. '
                                 'More FPS when your graphics card is the limit (modest GPU, 1440p/4K); no gain '
                                 'when the CPU is. Native: the scene at 1080p. Full resolution: the scene at the '
-                                'output size (true 4K at 4K), FSR / DLSS only smooth edges; sharpest and heaviest.',
+                                'output size (true 4K at 4K), the upscaler only smooths edges; sharpest and heaviest.',
         'graphics_preset': 'Graphics preset',
         'graphics_preset_help': 'Auto picks one for your graphics card ({gpu}). Changing one of its options makes it Custom.',
         'gp_labels': ['Auto', 'Low', 'Medium', 'High', 'Ultra', 'Custom'],
@@ -722,8 +724,10 @@ TEXTS = {
                     'or if it fails, the game uses FSR 4 (v07) or FSR 3.1 as today and the log says why.',
         'res_method_help': 'Only matters above 1080p. FSR 3.1 (recommended): the game renders at 1080p and FSR '
                            'takes the image to the chosen resolution, with sharp HUD, menus and videos. DLSS: the '
-                           'same with NVIDIA DLSS (GeForce RTX; other cards get FSR 3.1). For the scene at the full '
-                           'resolution, pick Quality: Full resolution (DLAA).',
+                           'same with NVIDIA DLSS (GeForce RTX; other cards get FSR 3.1). XeSS: Intel\'s upscaler, made for '
+                           'Intel Arc and running on other recent cards too; Auto does not pick it (not tested on Arc), '
+                           'and without Intel\'s libxess.dll the game uses FSR 3.1. FSR 4.1.2 is experimental and untested. '
+                           'For the scene at the full resolution, pick Quality: Full resolution (DLAA).',
         'draw_pipe': 'Parallel drawing (2 GPU threads)',
         'nowait_writes': 'Game copies without waiting for the GPU',
         'fast_locks': 'Fast synchronization between game threads',

@@ -89,6 +89,12 @@ to build.
   needs the Windows build under Proton. Unit tests: `tests/test_ffx_sdk.py` (download, hashes, environment) and
   `ffx-sdk-loader-test` (loader and fallback, against fake DLLs). AMD's MIT headers: `gpu/third_party/ffx-sdk`.
 
+- Launcher: **the upscaler texts name XeSS and FSR 4.1.2 too.** The Upscaling section, its quality and
+  method help, the Ultrawide help and the SMAA help spoke of FSR and DLSS only. They now say XeSS is Intel's
+  upscaler, made for Intel Arc and running on other recent cards through its general (DP4a) path, that Auto
+  never picks it (tested on a GeForce RTX 4090, not yet on Arc) and that the game uses FSR 3.1 without
+  Intel's libxess.dll; FSR 4.1.2 is labelled experimental and untested, and falls back to FSR 4 without AMD's
+  files. "FSR / DLSS quality" is now "Upscaling quality". English and Spanish.
 - Game: **HDR output together with frame generation.** Until now HDR output was switched off while frame
   generation was on. Now the game and the generated frames are made in SDR (the only format the DLSS and FSR 3.1
   generators take), and the HDR expansion runs afterwards on the real frame and on every generated frame, so a

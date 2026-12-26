@@ -55,7 +55,7 @@ WEB_TEXTS = {
         'pad_detected': 'Conectado: {name}.', 'pad_none': 'No hay un mando conectado.',
         'pad_hover_help': 'Pasa el puntero por una acción para ver su botón, o por un botón para ver sus acciones.',
         'nav_home': 'Inicio', 'sec_display': 'Pantalla', 'sec_upscaling': 'Escalado',
-        'sec_upscaling_sub': 'FSR, DLSS y modos de calidad', 'sec_image': 'Calidad de imagen',
+        'sec_upscaling_sub': 'FSR, DLSS, XeSS y modos de calidad', 'sec_image': 'Calidad de imagen',
         'sec_effects': 'Efectos', 'sec_shaders': 'Shaders', 'sec_perf': 'Rendimiento',
         'sec_launcher': 'Launcher', 'sec_maint': 'Mantenimiento', 'sec_player': 'Jugador', 'sec_game': 'Juego',
         'sec_mouse': 'Mouse', 'sec_prompts': 'Interfaz', 'sec_pad': 'Mando', 'sec_pad_extra': 'Ajustes del mando',
@@ -177,8 +177,9 @@ WEB_TEXTS = {
         'res_method_xess': 'Intel XeSS (cualquier placa reciente)',
         'res_method_fsr412': 'AMD FSR 4.1.2 con el SDK de AMD (experimental, sin probar)',
         'res_method_native': 'ninguno, resolución nativa (FSR 3.1 puede perder la placa en las Radeon RX 5000/6000)',
-        'res_method_help': 'Sugerido para tu placa: {pick}. DLSS en una placa que no lo tiene, o FSR 4 en una '
-                           'Radeon anterior, pasa a FSR 3.1.',
+        'res_method_help': 'Sugerido para tu placa: {pick}. DLSS en una placa que no lo tiene, FSR 4 en una '
+                           'Radeon anterior o XeSS sin el libxess.dll de Intel pasan a FSR 3.1. FSR 4.1.2 '
+                           '(experimental, sin probar) sin los archivos de AMD pasa a FSR 4.',
         'upscale_quality': 'Calidad del escalado',
         'upscale_quality_help': 'Resolución completa dibuja la escena 3D a la resolución de salida (4K real en 4K): '
                                 'la más nítida y la más pesada. Nativa la dibuja en 1080p. Calidad, Equilibrado y '
@@ -209,8 +210,8 @@ WEB_TEXTS = {
                              '(también en paredes lejanas, menos bloques): bordes más suaves, algo más de trabajo de GPU. Pruébalo con Calidad de sombras Alta o '
                              'Ultra. Se aplica al reiniciar el juego; la primera vez se recompilan dos shaders.',
         'smaa': 'Suavizado de bordes SMAA',
-        'smaa_help': 'Suaviza los bordes dentados cuando no hay escalador (resolución de salida 1080p). DLSS y '
-                     'FSR ya los suavizan.',
+        'smaa_help': 'Suaviza los bordes dentados cuando no hay escalador (resolución de salida 1080p). Los '
+                     'escaladores (FSR, DLSS, XeSS) ya los suavizan.',
         'fsr1': 'Escalado FSR 1 a la pantalla',
         'fsr1_help': 'Solo si la resolución de salida es menor que la de tu pantalla (por ejemplo 1080p en un '
                      'monitor 4K): más nítido que el estirado común.',
@@ -298,7 +299,7 @@ WEB_TEXTS = {
         'pad_detected': 'Connected: {name}.', 'pad_none': 'No controller connected.',
         'pad_hover_help': 'Point at an action to see its button, or at a button to see its actions.',
         'nav_home': 'Home', 'sec_display': 'Display', 'sec_upscaling': 'Upscaling',
-        'sec_upscaling_sub': 'FSR, DLSS and quality modes', 'sec_image': 'Image quality',
+        'sec_upscaling_sub': 'FSR, DLSS, XeSS and quality modes', 'sec_image': 'Image quality',
         'sec_effects': 'Effects', 'sec_shaders': 'Shaders', 'sec_perf': 'Performance',
         'sec_launcher': 'Launcher', 'sec_maint': 'Maintenance', 'sec_player': 'Player', 'sec_game': 'Game',
         'sec_compat': 'Compatibility',
@@ -418,8 +419,9 @@ WEB_TEXTS = {
         'res_method_xess': 'Intel XeSS (any recent graphics card)',
         'res_method_fsr412': "AMD FSR 4.1.2 through AMD's SDK (experimental, untested)",
         'res_method_native': 'none, native resolution (FSR 3.1 can lose the card on Radeon RX 5000/6000)',
-        'res_method_help': 'Suggested for your graphics card: {pick}. DLSS on a card without it, or FSR 4 on '
-                           'an older Radeon, falls back to FSR 3.1.',
+        'res_method_help': 'Suggested for your graphics card: {pick}. DLSS on a card without it, FSR 4 on an '
+                           'older Radeon, or XeSS without Intel\'s libxess.dll falls back to FSR 3.1. FSR 4.1.2 '
+                           '(experimental, untested) without AMD\'s files falls back to FSR 4.',
         'upscale_quality': 'Upscaling quality',
         'upscale_quality_help': 'Full resolution draws the 3D scene at the output resolution (true 4K at 4K): '
                                 'sharpest, heaviest. Native draws it at 1080p. Quality, Balanced and Performance '
@@ -450,7 +452,7 @@ WEB_TEXTS = {
                              'when the game restarts; two shaders compile again the first time.',
         'smaa': 'SMAA edge smoothing',
         'smaa_help': 'Smooths jagged edges when no upscaler runs (output resolution 1080p). '
-                     'DLSS and FSR already smooth edges.',
+                     'The upscalers (FSR, DLSS, XeSS) already smooth edges.',
         'fsr1': 'FSR 1 scaling to the screen',
         'fsr1_help': 'Only when the output resolution is lower than your screen (for example 1080p on a 4K '
                      'monitor): sharper than plain stretching.',

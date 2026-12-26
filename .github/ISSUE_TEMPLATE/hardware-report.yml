@@ -94,7 +94,7 @@ body:
     id: upscaler
     attributes:
       label: Upscaler and quality
-      description: Resolution method and FSR / DLSS quality; mention frame generation if it is on
+      description: Upscaler (FSR, DLSS, XeSS...) and upscaling quality; mention frame generation if it is on
       placeholder: "FSR 3.1, Quality"
     validations:
       required: true
