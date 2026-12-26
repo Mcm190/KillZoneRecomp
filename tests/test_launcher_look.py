@@ -203,7 +203,10 @@ process.stdin.on('data', d => data += d).on('end', () => {
   console.log(JSON.stringify({ counts: owlLayoutCount(pages, layout),
     primary: layout.primary.map(p => p.id), more: layout.more.map(p => p.id),
     pages: Object.fromEntries(layout.all.map(p => [p.id, (p.sections || []).concat(...(p.tabs || []).map(t => t.sections))
-      .flatMap(s => (s.items || []).map(i => i.key || i.type))])) }));
+      .flatMap(s => (s.items || []).map(i => i.key || i.type))])),
+    tabs: Object.fromEntries(layout.all.filter(p => p.tabs).map(p => [p.id, p.tabs.map(t => t.id)])),
+    tab_items: Object.fromEntries(layout.all.filter(p => p.tabs).map(p => [p.id, Object.fromEntries(p.tabs.map(t =>
+      [t.id, t.sections.flatMap(s => (s.items || []).map(i => i.key || i.type))]))])) }));
 });'''
 
     def layout(self, pages):
@@ -221,23 +224,23 @@ process.stdin.on('data', d => data += d).on('end', () => {
 
     def test_every_item_shows_once(self):
         result = self.check(self.api().get_state()['pages'])
-        self.assertEqual(result['primary'], ['home', 'graphics', 'display', 'controls', 'performance', 'health'])
-        self.assertEqual(result['more'], ['trophies', 'online', 'cheats', 'advanced'])
+        # 1.4 layout (LAUNCHER-REDESIGN-14.md): five main pages, Extras, and Graphics in three tabs.
+        self.assertEqual(result['primary'], ['home', 'graphics', 'controls', 'health', 'advanced'])
+        self.assertEqual(result['more'], ['trophies', 'online', 'cheats'])
+        self.assertEqual(result['tabs']['graphics'], ['picture', 'display', 'performance'])
+        tabs = result['tab_items']['graphics']
+        for key in ('vram_budget', 'vram_override', 'precompile', 'shader_share', 'cache', 'paths'):
+            self.assertIn(key, tabs['performance'], key)  # Storage (kzsf_paths) next to the shader cache
+        for key in ('display_mode', 'fps_limit', 'hdr_output', 'game_language', 'sound_output'):
+            self.assertIn(key, tabs['display'], key)
+        for key in ('graphics_preset', 'res_method', 'frame_gen', 'base_fps', 'texpack', 'overlays_off'):
+            self.assertIn(key, tabs['picture'], key)
+        self.assertNotIn('vram_budget', tabs['picture'])
+        self.assertNotIn('paths', result['pages']['advanced'])
         pages = result['pages']
-        self.assertIn('vram_budget', pages['performance'])
-        self.assertIn('vram_override', pages['performance'])
-        self.assertIn('precompile', pages['performance'])
-        self.assertIn('shader_share', pages['performance'])
-        self.assertIn('cache', pages['performance'])
-        self.assertIn('paths', pages['performance'])   # Storage (kzsf_paths): next to the shader cache
-        self.assertNotIn('paths', pages['advanced'])
         self.assertIn('owl_menu', pages['controls'])   # the in-game OWL tab toggle (owl-1.3 bc2b4ce)
         self.assertIn('third_person', pages['controls'])  # experimental third-person camera (B20)
         self.assertIn('res_method', pages['graphics'])  # its XeSS choice greyed by kzsf_web._xess_select
-        self.assertIn('game_language', pages['display'])
-        self.assertIn('sound_output', pages['display'])
-        self.assertNotIn('vram_budget', pages['graphics'])
-        self.assertIn('graphics_preset', pages['graphics'])
         for key in ('draw_pipe', 'launcher_ui', 'launcher_browser', 'reset_all', 'discord_rpc'):
             self.assertIn(key if key != 'reset_all' else 'button', pages['advanced'], key)
 
@@ -249,6 +252,27 @@ process.stdin.on('data', d => data += d).on('end', () => {
         pages.append({'id': 'future', 'icon': 'info', 'title': 'Future', 'sections': [{'items': [{'type': 'toggle', 'key': 'x'}]}]})
         result = self.check(pages)
         self.assertEqual(result['more'][-1], 'future')
+
+    def test_play_quick_settings_are_real_items(self):
+        # app2.js QUICK_KEYS: each one is an item of the pages (the same object as on Graphics), not a copy.
+        js = (WEB / 'app2.js').read_text(encoding='utf-8')
+        keys = re.search(r"const QUICK_KEYS = \[([^\]]*)\]", js).group(1)
+        keys = re.findall(r"'(\w+)'", keys)
+        self.assertEqual(keys[:2], ['graphics_preset', 'res_method'])
+        result = self.check(self.api().get_state()['pages'])
+        found = set(k for items in result['pages'].values() for k in items)
+        self.assertEqual([k for k in keys if k not in found], [])
+        for key in ('frame_gen', 'base_fps', 'fps_limit', 'texpack', 'upscale_quality'):
+            self.assertIn(key, keys)
+
+    def test_old_page_ids_open_graphics_tabs(self):
+        js = (WEB / 'app2.js').read_text(encoding='utf-8')
+        self.assertIn("const GRAPHICS_TABS = ['picture', 'display', 'performance'];", js)
+        self.assertIn('id = resolvePage(id);', js)  # goPage: chips and events that name 'performance'
+        self.assertIn("go: 'performance'", js)
+        self.assertNotIn("T('home_setup')", js)  # the read-only Current setup table gave way to Quick settings
+        app = (WEB / 'app.js').read_text(encoding='utf-8')
+        self.assertIn("ui.page === 'performance' || ui.page === 'graphics'", app)
 
 
 if __name__ == '__main__':
