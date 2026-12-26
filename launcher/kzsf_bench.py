@@ -609,7 +609,8 @@ def summary_text(setup):
     if g.get('render_resolution') == '720p':
         parts.append('720p')
     else:
-        method = {'upscale': 'FSR 3.1', 'fsr4': 'FSR 4', 'dlss': 'DLSS', 'xess': 'XeSS'}.get(s.get('res_method'), '')
+        method = {'upscale': 'FSR 3.1', 'fsr4': 'FSR 4', 'dlss': 'DLSS', 'xess': 'XeSS',
+                  'fsr412': 'FSR 4.1.2'}.get(s.get('res_method'), '')
         parts.append(f"{method} {s.get('upscale_quality', 'native')}".strip())
     if s.get('frame_gen') in ('fsr3', 'dlss'):
         parts.append(f"frame generation {s['frame_gen'].upper()} {s.get('frame_gen_multiplier', '2')}x")

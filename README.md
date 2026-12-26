@@ -1,7 +1,7 @@
 # Killzone Shadow Fall OWL
 
 **A community PC port of Killzone Shadow Fall (PS4), rebuilt for 2026: true 4K, AI-upscaled textures
-made from your own game files, HDR, DLSS and FSR, graphics presets, and fixes the original port
+made from your own game files, HDR, DLSS, FSR and XeSS, graphics presets, and fixes the original port
 didn't have.**
 
 OWL is **Buser's fork** of [Lesca's native Windows port](https://github.com/lesca-191204/killzone-shadowfall-pc)
@@ -44,6 +44,8 @@ work of Buser; the port underneath is Lesca's and the open-source projects it bu
 - **Intel XeSS** upscaling in the upscaler list, on most recent graphics cards (made for Intel Arc;
   Auto does not pick it, as it is not tested on Arc yet). Upscaling only: Intel's XeSS frame
   generation exists for DirectX 12 only, and OWL runs on Vulkan.
+- **AMD FSR 4.1.2** through AMD's own SDK files: **experimental, not yet run on an AMD card**. The
+  launcher downloads AMD's files only after your click; without them the game uses FSR 4 as before.
 
 **Fixes**
 - **No more one-frame lighting flashes** (a stale texture-cache bug that made lamps and the ambient

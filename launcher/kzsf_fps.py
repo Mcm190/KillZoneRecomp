@@ -238,7 +238,7 @@ def view(core, settings, graphics, fg_max=2):
             'refresh': tr(core.LANG, 'fps_refresh', hz=hz) if hz else None}
 
 
-METHOD_NAMES = {'upscale': 'FSR 3.1', 'fsr4': 'FSR 4', 'dlss': 'DLSS', 'xess': 'XeSS'}
+METHOD_NAMES = {'upscale': 'FSR 3.1', 'fsr4': 'FSR 4', 'dlss': 'DLSS', 'xess': 'XeSS', 'fsr412': 'FSR 4.1.2'}
 LATENCY = {'0': 'off', '1': 'Reflex on', '2': 'Reflex on + boost'}
 
 
