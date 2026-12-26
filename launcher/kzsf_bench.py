@@ -70,7 +70,7 @@ TEXTS = {
         'offer_text': 'OWL can try {n} setups on this PC and suggest the one that runs best (about {minutes} '
                       'minutes). The game starts and stops by itself; keep your hands off the mouse and keyboard '
                       'while it runs. Nothing changes until you click "Apply recommended settings".',
-        'offer_later': 'You can run it later from Performance → Benchmark.',
+        'offer_later': 'You can run it later from the Benchmark card on Play, or Help & setup → Benchmark.',
         'offer_no': 'Not now', 'offer_yes': 'Run the benchmark',
         'export': 'Save as text file', 'exported': 'Saved: {name}',
         'none': 'No benchmark yet.', 'history': 'Earlier results', 'skipped': 'Not tried',
@@ -609,7 +609,8 @@ def summary_text(setup):
     if g.get('render_resolution') == '720p':
         parts.append('720p')
     else:
-        method = {'upscale': 'FSR 3.1', 'fsr4': 'FSR 4', 'dlss': 'DLSS', 'xess': 'XeSS'}.get(s.get('res_method'), '')
+        method = {'upscale': 'FSR 3.1', 'fsr4': 'FSR 4', 'dlss': 'DLSS', 'xess': 'XeSS',
+                  'fsr412': 'FSR 4.1.2'}.get(s.get('res_method'), '')
         parts.append(f"{method} {s.get('upscale_quality', 'native')}".strip())
     if s.get('frame_gen') in ('fsr3', 'dlss'):
         parts.append(f"frame generation {s['frame_gen'].upper()} {s.get('frame_gen_multiplier', '2')}x")

@@ -11,6 +11,7 @@
 #include <shared_mutex>
 #include <thread>
 #include <unordered_map>
+#include <unordered_set>
 #include <fstream>
 #include <map>
 #ifdef _WIN32
@@ -36,6 +37,7 @@
 #include "video_core/renderer_vulkan/vk_lighting_test.h"
 #include "video_core/renderer_vulkan/vk_pipeline_cache.h"
 #include "video_core/renderer_vulkan/vk_shader_util.h"
+#include "video_core/renderer_vulkan/vk_texture_pack.h"
 #include "video_core/renderer_vulkan/vk_warmup_inbox.h"
 #include "video_core/renderer_vulkan/vk_warmup_memory.h"
 
@@ -62,15 +64,19 @@ namespace {
 // gow3: the test knobs that change recompiled SPIR-V (GOW3_LIGHTING_TEST=dref,
 // GOW3_AMD_PATHS_OFF=shaderext) get their own shader binary cache version.
 // The recompiler switches of recompiler_toggles.h (GOW3_LDS_SMALL/MULTI/READLANE, GOW3_WQM,
-// GOW3_LANE_DIVERGENCE, GOW3_RFL_ALL; ps4_core) also change the SPIR-V: their bits go above the
-// base and the lighting salt, which stay below 64.
+// GOW3_LANE_DIVERGENCE, GOW3_RFL_ALL, GOW3_SOFT_SHADOWS; ps4_core) and the Intel device fallbacks
+// also change the SPIR-V: each gets its own bit field above the base and the lighting salt, which
+// stay below 64 (Shader::ComposeShaderBinaryVersion, shader_recompiler/device_fallbacks.h).
+static_assert(Serialization::ShaderBinaryVersion + 16u * 3u < Shader::ToggleSaltUnit,
+              "the base version and the lighting salt reach the recompiler switches' bits");
 u32 CurrentShaderBinaryVersion() {
-    return LightingTest::ShaderBinaryVersion(
-               Serialization::ShaderBinaryVersion,
-               LightingTest::ShaderBinarySalt(LightingTest::Current().dref,
-                                              AmdPathsOff::Current().shaderext)) +
-           64u * Shader::Toggles::ShaderBinarySalt() +
-           4096u * Shader::ShaderBinarySalt(Shader::ActiveDeviceFallbacks());
+    return Shader::ComposeShaderBinaryVersion(
+        LightingTest::ShaderBinaryVersion(
+            Serialization::ShaderBinaryVersion,
+            LightingTest::ShaderBinarySalt(LightingTest::Current().dref,
+                                           AmdPathsOff::Current().shaderext)),
+        Shader::Toggles::ShaderBinarySalt(),
+        Shader::ShaderBinarySalt(Shader::ActiveDeviceFallbacks()));
 }
 
 // gow3 (issue #14): the Intel switches that change what a pipeline record holds (its vertex
@@ -1076,6 +1082,13 @@ void PipelineCache::WarmUp(const std::function<void(u32, u32, const char*)>& pro
     const u32 expected =
         u32(Storage::DataBase::Instance().CountBlobs(Storage::BlobType::PipelineKey));
     const auto started = std::chrono::steady_clock::now();
+    if (const u64 pack_mib = TexturePack::ExpectedRamMiB()) {
+        Warmup::SetPackExpectedMiB(pack_mib);
+        std::printf("Pipeline warm-up: the texture pack is expected to take %llu MiB of RAM once the "
+                    "game runs: the preload leaves %llu MiB free (kept for the game)\n",
+                    static_cast<unsigned long long>(pack_mib),
+                    static_cast<unsigned long long>(Warmup::RamReserveMiB()));
+    }
     const u32 warmup_threads =
         WarmupPool::Threads() ? Warmup::ThreadsForMemory(WarmupPool::Threads()) : 0;
     std::unique_ptr<WarmupPool> pool;
@@ -1115,8 +1128,7 @@ void PipelineCache::WarmUp(const std::function<void(u32, u32, const char*)>& pro
     // is compiled again in game, for this session's buffers) but hold the render state of a
     // pipeline the player uses: the newest copy of each is kept.
     std::unordered_map<u64, std::vector<std::string>> motion_records;
-    Storage::DataBase::Instance().ForEachNamedBlob(
-        Storage::BlobType::PipelineKey, [&](std::string_view name, std::vector<u8>&& data) {
+    const auto visit = [&](std::string_view name, std::vector<u8>&& data) {
             ++num_total_pipelines;
             report();
             const auto read_started = std::chrono::steady_clock::now();
@@ -1157,6 +1169,36 @@ void PipelineCache::WarmUp(const std::function<void(u32, u32, const char*)>& pro
             } else {
                 stale.emplace_back(name);
             }
+        };
+    // gow3: the pipelines the player's game used most come first, so that they are the ones kept
+    // when memory runs short (Warmup::KeepGate); then the rest of the store in its own order.
+    std::unordered_set<std::string> visited;
+    const bool track_uses = !EmulatorSettings.IsPipelineCacheArchived();
+    if (track_uses) {
+        const auto uses = Warmup::LoadUses(Storage::DataBase::Instance().Folder());
+        u32 sessions = 0;
+        for (const auto& [name, count] : uses) {
+            std::vector<u8> data;
+            Storage::DataBase::Instance().Load(Storage::BlobType::PipelineKey, name, data);
+            if (data.empty()) {
+                continue;
+            }
+            visited.insert(name);
+            sessions = std::max(sessions, count);
+            visit(name, std::move(data));
+        }
+        if (!visited.empty()) {
+            std::printf("Pipeline warm-up: %zu pipelines the game used before go first (used in up "
+                        "to %u sessions)\n",
+                        visited.size(), sessions);
+        }
+    }
+    Storage::DataBase::Instance().ForEachNamedBlob(
+        Storage::BlobType::PipelineKey, [&](std::string_view name, std::vector<u8>&& data) {
+            if (!visited.empty() && visited.contains(std::string(name))) {
+                return;
+            }
+            visit(name, std::move(data));
         });
 
     if (pool) {
@@ -1204,6 +1246,10 @@ void PipelineCache::WarmUp(const std::function<void(u32, u32, const char*)>& pro
                     g_warmup_filled.load(), num_pipelines - g_warmup_filled.load());
     }
     Warmup::LogMemory("after the pipeline preload");
+    if (g_warmup_filled) {
+        Warmup::LogTightMemory(num_pipelines - g_warmup_filled.load(), num_pipelines,
+                               g_warmup_filled.load());
+    }
     LOG_INFO(Render, "Preloaded {} pipelines", num_pipelines);
     ReportPipelineBinaryCache();
     // Each session saves a motion pipeline again under a new permutation: older copies go.

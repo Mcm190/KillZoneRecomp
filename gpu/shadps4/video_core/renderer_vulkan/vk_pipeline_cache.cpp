@@ -41,6 +41,7 @@
 #include "video_core/renderer_vulkan/vk_scheduler.h"
 #include "video_core/renderer_vulkan/vk_shader_util.h"
 #include "video_core/renderer_vulkan/vk_stream_out.h"
+#include "video_core/renderer_vulkan/vk_warmup_memory.h"
 
 namespace Vulkan {
 
@@ -781,7 +782,35 @@ PipelineCache::PipelineCache(const Instance& instance_, Scheduler& scheduler_,
     }
 }
 
+template <typename P>
+const P* PipelineCache::NoteUse(const P* pipeline, u64 hash, char kind) {
+    if (!pipeline || pipeline->owl_use_noted) {
+        return pipeline;
+    }
+    pipeline->owl_use_noted = true;
+    if (!Storage::DataBase::Instance().IsOpened() || EmulatorSettings.IsPipelineCacheArchived()) {
+        return pipeline;
+    }
+    use_pending.push_back(fmt::format("{}_{:#018x}", kind, hash));
+    FlushUses(false);
+    return pipeline;
+}
+
+void PipelineCache::FlushUses(bool force) {
+    if (use_pending.empty()) {
+        return;
+    }
+    const auto now = std::chrono::steady_clock::now();
+    if (!force && use_pending.size() < 256 && now - use_flushed < std::chrono::seconds(30)) {
+        return;
+    }
+    Warmup::AppendUses(Storage::DataBase::Instance().Folder(), use_pending);
+    use_pending.clear();
+    use_flushed = now;
+}
+
 PipelineCache::~PipelineCache() {
+    FlushUses(true);
     StopWarmUp();
     StopDriverCacheSaver();
     FinishCompilations();
@@ -1159,12 +1188,17 @@ const GraphicsPipeline* PipelineCache::GetGraphicsPipeline(const DrawIndirectPar
     PublishShaders();
     PublishGraphics();
     PumpWarmUp();
+    if (!use_pending.empty() && (++use_checks & 4095u) == 0) {
+        FlushUses(false);
+    }
     used_prepared = nullptr;
     lookup_pending = false;
     if (prepared) {
         if (const auto* pipeline = TryPreparedPipeline(*prepared)) {
             used_prepared = prepared;
-            return pipeline;
+            return pipeline->owl_use_noted
+                       ? pipeline
+                       : NoteUse(pipeline, std::hash<GraphicsPipelineKey>{}(prepared->key), 'g');
         }
     }
     sel.draw_indirect_params = params;
@@ -1178,7 +1212,10 @@ const GraphicsPipeline* PipelineCache::GetGraphicsPipeline(const DrawIndirectPar
     if (AsyncCompilation() && !sel.regs->stage_enable.hs_en && !EmulatorSettings.IsShaderCollect()) {
         const auto found = graphics_pipelines.find(sel.graphics_key);
         if (found != graphics_pipelines.end()) {
-            return found->second.get();
+            const auto* pipeline = found->second.get();
+            return !pipeline || pipeline->owl_use_noted
+                       ? pipeline
+                       : NoteUse(pipeline, std::hash<GraphicsPipelineKey>{}(sel.graphics_key), 'g');
         }
         if (!pending_graphics.contains(sel.graphics_key) && compiler->HasCapacity()) {
             PhaseTimer capture{g_gow3_snapshot_ns};
@@ -1238,7 +1275,10 @@ const GraphicsPipeline* PipelineCache::GetGraphicsPipeline(const DrawIndirectPar
         }
         sel.fetch_shader.reset();
     }
-    return it->second.get();
+    const auto* pipeline = it->second.get();
+    return !pipeline || pipeline->owl_use_noted
+               ? pipeline
+               : NoteUse(pipeline, std::hash<GraphicsPipelineKey>{}(sel.graphics_key), 'g');
 }
 
 const ComputePipeline* PipelineCache::GetComputePipeline() {
@@ -1266,7 +1306,8 @@ const ComputePipeline* PipelineCache::GetComputePipeline() {
             module_related_pipelines[m].emplace_back(compute_key);
         }
     }
-    return it->second.get();
+    const auto* pipeline = it->second.get();
+    return !pipeline || pipeline->owl_use_noted ? pipeline : NoteUse(pipeline, compute_key.value, 'c');
 }
 
 bool PipelineCache::RefreshGraphicsKey(PipelineSelection& sel) {

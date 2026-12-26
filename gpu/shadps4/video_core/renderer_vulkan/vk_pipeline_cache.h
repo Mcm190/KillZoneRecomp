@@ -317,6 +317,15 @@ private:
     PipelineSelection sel{}; ///< GPU thread selection state
     ComputePipelineKey compute_key{};
     u32 num_new_pipelines{}; // new pipelines added to the cache since the game start
+    /// gow3: record names of the pipelines first drawn with this session, not yet in the use file
+    /// (Warmup::AppendUses): the next start preloads the most used first.
+    std::vector<std::string> use_pending;
+    std::chrono::steady_clock::time_point use_flushed{};
+    u32 use_checks = 0; ///< lookups since start: the pending names are written within ~30 s even
+                        ///< when no new pipeline is drawn (the game may be stopped, not closed)
+    template <typename P>
+    const P* NoteUse(const P* pipeline, u64 hash, char kind);
+    void FlushUses(bool force);
 
     // Only if Config::collectShadersForDebug()
     tsl::robin_map<vk::ShaderModule,

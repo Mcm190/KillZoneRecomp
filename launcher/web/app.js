@@ -1209,15 +1209,15 @@ window.kz = {
       case 'health': S.health = data; ui.healthBusy = false; if (ui.page === 'health') renderPage(); break;
       case 'paths':
         if (data.view) S.paths = data.view; else if (S.paths) S.paths.move = data.move;
-        if (ui.page === 'advanced' || ui.page === 'performance') renderPage();
+        if (ui.page === 'advanced' || ui.page === 'performance' || ui.page === 'graphics') renderPage();
         if (data.text) message(data.text);
         break;
-      case 'cache': ui.cache = data.size; ui.cacheText = data.text; if (ui.page === 'advanced' || ui.page === 'performance') renderPage(); break;
+      case 'cache': ui.cache = data.size; ui.cacheText = data.text; if (ui.page === 'advanced' || ui.page === 'performance' || ui.page === 'graphics') renderPage(); break;
       case 'fsr4': ui.fsr4 = data; if (data.state === 'ready') S.fsr4_ready = true; renderPage(); break;
       case 'ffx': ui.ffx = data; if (data.state !== 'busy') S.ffx = data; renderPage(); break;
       case 'texpack': ui.texpack = data; renderPage(); break;
       case 'update': S.update = data; renderPage(); break;
-      case 'shader': S.shader = data; if (ui.page === 'home' || ui.page === 'performance') renderPage(); break;
+      case 'shader': S.shader = data; if (ui.page === 'home' || ui.page === 'performance' || ui.page === 'graphics') renderPage(); break;
       case 'shader_sent':
         S.shader = data.shader;
         renderPage();

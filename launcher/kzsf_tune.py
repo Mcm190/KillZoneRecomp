@@ -73,7 +73,8 @@ RULES = {
              'scene size, from the RTX 4090 (Botzone 3.0 / 3.98 ms vs campaign 5.8 / 15.4 ms per frame at a 1080p / '
              'native 4K scene; NATIVE4K-FG120.md and the 2026-12-25 runs). One card measured.',
     'upscaler': 'DLSS on GeForce RTX, FSR 4 on Radeon RX 9000, the game\'s own 1080p on Radeon RX 5000/6000 '
-                '(no FSR 3.1 there), FSR 3.1 elsewhere: kzsf_launcher.auto_preset, issue #14 and the RDNA 1/2 reports.',
+                '(no FSR 3.1 there), FSR 3.1 elsewhere: kzsf_launcher.auto_preset, issue #14 and the RDNA 1/2 reports. '
+                'Never XeSS (not tested on Intel Arc) or FSR 4.1.2 (experimental, untested).',
     'preset': 'The graphics preset from the video memory: launcher/data/vram_tiers.json (graphics_preset).',
     'output': 'The largest output size the screen shows and the video memory allows: vram_tiers.json '
               '(render_resolution), RENDER-SIZE-4K-QUALITY.md.',
@@ -544,7 +545,8 @@ def recommend(core, the_pc, settings, measured=None, packs=(), active_pack='0', 
 def summary_text(core, rec):
     """'Medium, DLSS Quality at 1440p, frame generation 2x at 60' (English, for history and the export)."""
     s, g = rec['settings'], rec['graphics']
-    method = {'upscale': 'FSR 3.1', 'fsr4': 'FSR 4', 'dlss': 'DLSS', 'xess': 'XeSS'}.get(s.get('res_method'), '')
+    method = {'upscale': 'FSR 3.1', 'fsr4': 'FSR 4', 'dlss': 'DLSS', 'xess': 'XeSS',
+              'fsr412': 'FSR 4.1.2'}.get(s.get('res_method'), '')
     out = core.PORT_OUTPUTS.get(g.get('render_resolution'), '1080p') if g.get('render_resolution') != '720p' else '720p'
     parts = [str(rec.get('preset') or 'auto').capitalize()]
     if rec.get('method') == 'native':

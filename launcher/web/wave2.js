@@ -71,7 +71,8 @@ async function owlWizard() {
   wz.inWizard = true;
   // 1. Game folder.
   const folder = stepOf('folder');
-  let go = await modal(h('div.wz-page', h('div.card-title', WT('title')), stepsBar('folder'), h('p', folder.text)),
+  let go = await modal(h('div.wz-page', h('div.card-title', WT('title')), stepsBar('folder'), h('p', folder.text),
+    wz.view.platform_note ? h('p.wz-note', wz.view.platform_note) : null),  // kzsf_linux_notes: Linux only
     [{ label: WT('close'), value: false }, { label: WT('next'), value: true, primary: true }]);
   if (!go) return wizardClosed();
   // 2. Check my setup (runs now; never blocks).

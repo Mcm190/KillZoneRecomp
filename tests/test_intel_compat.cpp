@@ -7,9 +7,11 @@
 #include <cstdio>
 #include <cstdlib>
 #include <string>
+#include <vector>
 
 #include "shader_recompiler/device_fallbacks.h"
 #include "video_core/renderer_vulkan/vk_intel_compat.h"
+#include "video_core/renderer_vulkan/vk_lighting_test.h"
 
 using namespace Vulkan;
 
@@ -99,9 +101,8 @@ void TestCacheBits() {
     assert((Shader::ShaderBinarySalt({.srgb_r8 = true}) == 1));
     assert((Shader::ShaderBinarySalt({.srgb_r8g8 = true}) == 2));
     assert((Shader::ShaderBinarySalt({.vertex_b10g11r11 = true}) == 4));
-    // The salts sit above the existing version bits (vk_pipeline_serialization.cpp: 64 x the
-    // recompiler toggles, 6 bits; 1000 x the pipeline salt above PipelineKeyVersion 5).
-    assert(4096u > 64u * 63u + 63u);
+    // The pipeline salt goes above PipelineKeyVersion 5 (1000 x, vk_pipeline_serialization.cpp);
+    // the shader binary version fields are checked in TestShaderBinaryVersionFields.
 
     // The active switches, as Instance sets them.
     IntelCompat::SetActive({.rectlist_gs = true});
@@ -120,6 +121,72 @@ void TestCacheBits() {
     assert(!Shader::IsB10G11R11VertexFallback({}, AmdGpu::DataFormat::Format10_11_11,
                                               AmdGpu::NumberFormat::Float));
     Shader::SetDeviceFallbacks({});
+}
+
+// The shader binary cache version is base + 16 x lighting salt + 64 x recompiler switches + 8192 x
+// device fallbacks (Shader::ComposeShaderBinaryVersion). Every bit of every salt must land on its
+// own bit of the version, so no two settings combinations share a version: before 2026-12-26 the
+// fallbacks were 4096 x, and soft shadows on (64 x 64) equalled the R8 sRGB fallback alone.
+void TestShaderBinaryVersionFields() {
+    using Shader::ComposeShaderBinaryVersion;
+    constexpr std::uint32_t base = 8;  // Serialization::ShaderBinaryVersion
+    constexpr std::uint32_t lighting_salts = 4, toggle_salts = 1u << Shader::Toggles::ShaderBinarySaltBits,
+                            fallback_salts = 1u << Shader::DeviceFallbackSaltBits;
+
+    // Each single bit of each salt sets exactly one version bit, and no two share it.
+    std::uint32_t used = 0;
+    const auto take = [&used](std::uint32_t version) {
+        const std::uint32_t bit = version ^ base;
+        assert(bit != 0 && (bit & (bit - 1)) == 0);  // a single bit
+        assert((used & bit) == 0);                   // not taken by another salt bit
+        assert(bit >= 16);                           // above the base version
+        used |= bit;
+    };
+    for (std::uint32_t b = 1; b < lighting_salts; b <<= 1) {
+        take(LightingTest::ShaderBinaryVersion(base, b));
+    }
+    for (std::uint32_t b = 1; b < toggle_salts; b <<= 1) {
+        take(ComposeShaderBinaryVersion(base, b, 0));
+    }
+    for (std::uint32_t b = 1; b < fallback_salts; b <<= 1) {
+        take(ComposeShaderBinaryVersion(base, 0, b));
+    }
+    // The single-bit salts of the switches themselves.
+    assert(Shader::Toggles::ComposeShaderBinarySalt(false, false, false, true, false, false, true) ==
+           64u);
+    assert((Shader::ShaderBinarySalt({.srgb_r8 = true}) == 1u));
+
+    // Every combination gives its own version.
+    std::vector<bool> seen(1u << 16);
+    for (std::uint32_t l = 0; l < lighting_salts; ++l) {
+        for (std::uint32_t t = 0; t < toggle_salts; ++t) {
+            for (std::uint32_t f = 0; f < fallback_salts; ++f) {
+                const std::uint32_t v =
+                    ComposeShaderBinaryVersion(LightingTest::ShaderBinaryVersion(base, l), t, f);
+                assert(v < seen.size() && !seen[v]);
+                seen[v] = true;
+            }
+        }
+    }
+
+    // The collision this fixes: soft shadows on (no fallback) is never a fallback-only version, with
+    // any lighting salt and any other switches.
+    const std::uint32_t soft = Shader::Toggles::ComposeShaderBinarySalt(false, false, false, true,
+                                                                        false, false, true);
+    for (std::uint32_t l = 0; l < lighting_salts; ++l) {
+        const std::uint32_t lit = LightingTest::ShaderBinaryVersion(base, l);
+        for (std::uint32_t t = 0; t < toggle_salts; ++t) {
+            for (std::uint32_t f = 1; f < fallback_salts; ++f) {
+                assert(ComposeShaderBinaryVersion(lit, t | soft, 0) !=
+                       ComposeShaderBinaryVersion(lit, t & ~soft, f));
+            }
+        }
+    }
+    // Nothing on still gives the plain version, and soft shadows alone keeps 4104 (caches made with
+    // "Softer shadow edges" before this fix stay valid).
+    assert(ComposeShaderBinaryVersion(base, 0, 0) == base);
+    assert(ComposeShaderBinaryVersion(base, soft, 0) == 4104u);
+    assert(ComposeShaderBinaryVersion(base, 0, 1) == 8200u);
 }
 
 void TestB10G11R11() {
@@ -170,6 +237,7 @@ int main() {
     TestResolve();
     TestMarker();
     TestCacheBits();
+    TestShaderBinaryVersionFields();
     TestB10G11R11();
     TestSrgb();
     std::puts("intel-compat-test: ok");

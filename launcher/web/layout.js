@@ -1,5 +1,7 @@
 // The new look's pages (app2.js), made from the pages kzsf_web.py describes (state.pages). Pure: no page, no
-// calls; tests/test_launcher_look.py runs it with Node on the real pages. The rule: every item of every page
+// calls; tests/test_launcher_look.py runs it with Node on the real pages. 1.4 layout (LAUNCHER-REDESIGN-14.md): five
+// main pages (Play, Graphics, Controls, Help & setup, Advanced) and Extras (Trophies, Multiplayer, Cheats); Graphics
+// holds three tabs: Picture, Display & sound, Performance. The rule: every item of every page
 // appears exactly once in the new look, with the same item object (same key, same calls); only where it sits
 // changes. Sections are found by the keys they hold, not by their titles (those are translated).
 'use strict';
@@ -31,24 +33,28 @@ function owlLayout(pages, T) {
     perfSections.push({ ...(shaders || { title: T('sec_shaders') }), items: [...((shaders && shaders.items) || []), ...shareItems] });
   }
   if (storage) perfSections.push(storage);
-  const advancedSections = sections('advanced').filter(s => !moved.has(s));
+  // The engine switches (draw pipe, readbacks): a title that says they are for experts.
+  const advancedSections = sections('advanced').filter(s => !moved.has(s))
+    .map(s => has(s, 'draw_pipe') ? { ...s, title: T('ui_sec_engine') } : s);
   if (maint && maintRest.length) advancedSections.push({ ...maint, items: maintRest });
+  const graphicsTabs = [
+    { id: 'picture', title: T('ui_tab_picture'), sections: sections('graphics').filter(s => s !== vram) },
+    src.display || game ? { id: 'display', title: T('ui_nav_display'),
+      sections: [...sections('display'), ...(game ? [{ ...game, title: T('ui_sec_sound_lang') }] : [])] } : null,
+    perfSections.length ? { id: 'performance', title: T('ui_nav_perf'), sections: perfSections } : null,
+  ].filter(Boolean);
 
+  const graphics = src.graphics ? { ...src.graphics, desc: T('ui_desc_graphics'), sections: [], tabs: graphicsTabs }
+    : graphicsTabs.length ? { id: 'graphics', icon: 'image', title: T('tab_graphics'), sections: [], tabs: graphicsTabs } : null;
   const primary = [
     page('home', { title: T('ui_nav_play'), icon: 'play' }),
-    page('graphics', { desc: T('ui_desc_graphics'), sections: sections('graphics').filter(s => s !== vram) }),
-    page('display', { title: T('ui_nav_display'), desc: T('ui_desc_display'),
-      sections: [...sections('display'), ...(game ? [{ ...game, title: T('ui_sec_sound_lang') }] : [])] }),
+    graphics,
     page('controls', { desc: T('ui_desc_controls') }),
-    perfSections.length ? { id: 'performance', icon: 'gauge', title: T('ui_nav_perf'), desc: T('ui_desc_performance'),
-      sections: perfSections, note: src.graphics && src.graphics.note } : null,
     page('health', { title: T('ui_nav_help'), icon: 'help', desc: T('ui_desc_health') }),
-  ].filter(Boolean);
-  const more = [
-    page('trophies'), page('online'), page('cheats'),
     page('advanced', { desc: T('ui_desc_advanced'), sections: advancedSections }),
   ].filter(Boolean);
-  // A page this file does not know yet (a later version of kzsf_web.py) still shows, under More.
+  const more = [page('trophies'), page('online'), page('cheats')].filter(Boolean);
+  // A page this file does not know yet (a later version of kzsf_web.py) still shows, under Extras.
   const known = new Set(['home', 'graphics', 'display', 'controls', 'health', 'trophies', 'online', 'cheats', 'advanced']);
   for (const p of pages) if (!known.has(p.id)) more.push(p);
   return { primary, more, all: [...primary, ...more] };

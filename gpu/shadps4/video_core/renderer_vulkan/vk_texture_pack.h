@@ -48,6 +48,10 @@ public:
     /// such views are keyed, dumped and replaced from the first level they may sample.
     static u64 Key(const VideoCore::Image& image, u32 base = 0);
 
+    /// RAM (MiB) the selected pack is expected to hold during play, 0 when none is selected (the
+    /// preload leaves this much free: Warmup::PackExpectedRamMiB).
+    static u64 ExpectedRamMiB();
+
     /// Once per frame: applies the setting and uploads finished loads.
     void Tick();
     /// The pack view for a sampled-only binding, or null (no entry, loading, incompatible view).
@@ -84,6 +88,9 @@ private:
     void Evict();
     void Free(Entry& entry);
     void UpdateRoom();
+    void UpdateVideoRoom();
+    /// gow3: whether free RAM allows more loads (Warmup::PackMayLoad), logged when it changes.
+    bool RamAllowsLoading();
     void Dump(VideoCore::Image& image, u32 base);
     vk::ImageView View(Entry& entry, const VideoCore::Image& image,
                        const VideoCore::ImageViewInfo& info);
@@ -99,6 +106,8 @@ private:
     u64 hits = 0, misses = 0, refused = 0, last_report = 0;
     u64 room = 0;
     u64 no_room = 0, shed = 0;
+    bool ram_ok = true;     ///< free RAM allowed loading at the last check
+    u64 done_bytes = 0;     ///< file bytes read and waiting for Upload (under `mutex`)
     const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
     u32 now = 0; ///< seconds since start, updated by Tick
     std::unordered_map<u64, std::shared_ptr<Entry>> entries;

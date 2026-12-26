@@ -51,6 +51,57 @@ static void MemoryRules() {
     Check(KeepPipeline(38000, 19000), "plenty of memory: keep");
     Check(!KeepPipeline(38000, 2000), "RAM short: do not keep");
     Check(!KeepPipeline(13000, 40000), "commit short: do not keep");
+    // The RAM left for the game (issue: 32 GB PC with an RTX 5090 kept pipelines down to 2.4 GB free).
+    Check(KeepRamReserveMiB(31860) == 7965, "32 GB PC: a quarter of its RAM stays free");
+    Check(KeepRamReserveMiB(16000) == 4000 && KeepRamReserveMiB(8000) == KeepRamMiB &&
+              KeepRamReserveMiB(65000) == 8192,
+          "reserve between 2500 and 8192 MiB");
+    Check(!KeepPipeline(30000, 2442, KeepRamReserveMiB(31860)), "the player's 2.4 GB free: stop keeping");
+    Check(KeepPipeline(30000, 9000, KeepRamReserveMiB(31860)), "9 GB free on 32 GB: keep");
+    Check(KeepPipeline(30000, 3000, 1000) && !KeepPipeline(30000, 2400, 1000),
+          "the 1.3 floor still holds under a smaller reserve");
+    // Which limit stopped the keep (measured 2026-12-25 on a 32679 MiB PC, reserve 8169).
+    // A texture pack loads after the preload: its expected RAM stays free too (report 231799: 4K, pack
+    // Best, 4800 kept, free RAM fell to 0.6-1.5 GB in play).
+    Check(PackExpectedRamMiB(18629) == 5203 && PackExpectedRamMiB(0) == 0 && PackExpectedRamMiB(100000) == PackRamMaxMiB,
+          "pack RAM follows the index entries, at most 6 GiB");
+    Check(KeepRamReserveMiB(31860, 0) == KeepRamReserveMiB(31860), "no pack: the reserve is unchanged");
+    Check(KeepRamReserveMiB(31860, 5203) == 7965 + 5203, "32 GB PC with pack Best: 13.2 GB stay free");
+    Check(KeepRamReserveMiB(16000, 5203) == 9203 && KeepRamReserveMiB(8000, 5203) == 5000,
+          "the pack never takes more than 5/8 of the RAM (16 GB: 9.2 GB; 8 GB: capped at 5 GB)");
+    Check(!KeepPipeline(30000, 12000, KeepRamReserveMiB(31860, 5203)) &&
+              KeepPipeline(30000, 14000, KeepRamReserveMiB(31860, 5203)),
+          "with pack Best the keep stops at 13.2 GB free, where it used to go on down to 8 GB");
+    Check(!KeepPipeline(30000, 2442, KeepRamReserveMiB(31860, 5203)), "the 2442 MB player case still stops");
+    Check(CommitStoppedKeep(13662, 16414, KeepRamReserveMiB(32679)), "commit 13.7 GB, RAM 16.4 GB: the page file note");
+    Check(!CommitStoppedKeep(16228, 7808, KeepRamReserveMiB(32679)), "RAM at its reserve: the RAM note");
+    Check(!CommitStoppedKeep(13662, 8500, KeepRamReserveMiB(32679)), "both short: the RAM note");
+    // The texture pack's free-RAM gate, with its two thresholds.
+    Check(PackMayLoad(4000, true) && PackMayLoad(4000, false), "plenty of RAM: load");
+    Check(!PackMayLoad(2000, true) && !PackMayLoad(2000, false), "little RAM: no new loads");
+    Check(PackMayLoad(3000, true) && !PackMayLoad(3000, false), "between the thresholds: keep the state");
+    // The pipeline use file: names with session counts, most used first, junk dropped.
+    {
+        const auto uses = ParseUses("g_0x00000000000000aa\r\n"
+                                    "c_0x00000000000000bb 3\n"
+                                    "g_0x00000000000000aa\n"
+                                    "g_0x00000000000000cc 2\n"
+                                    "x_0x00000000000000dd\n"
+                                    "g_0x00000000000000ee 0\n"
+                                    "g_0x00000000000000ff 1x\n"
+                                    "g_0x0000000000000AB0\n"
+                                    "g_0x12\n"
+                                    "\n");
+        Check(uses.size() == 3, "use file: three valid names");
+        Check(uses.size() == 3 && uses[0] == std::make_pair(std::string("c_0x00000000000000bb"), 3u) &&
+                  uses[1] == std::make_pair(std::string("g_0x00000000000000aa"), 2u) &&
+                  uses[2] == std::make_pair(std::string("g_0x00000000000000cc"), 2u),
+              "use file: counts summed, most used first, ties by name");
+        const std::string text = FormatUses(uses, 2);
+        Check(text == "c_0x00000000000000bb 3\ng_0x00000000000000aa 2\n", "use file: compacted and capped");
+        Check(ParseUses(text) == PipelineUses(uses.begin(), uses.begin() + 2), "use file: round trip");
+        Check(ParseUses("").empty() && FormatUses({}, 10).empty(), "use file: empty");
+    }
     Check(ThreadsForRam(30000, 6) == 6 && ThreadsForRam(8000, 6) == 2 && ThreadsForRam(8000, 1) == 1 &&
               ThreadsForRam(3000, 6) == 1,
           "threads follow the free RAM");

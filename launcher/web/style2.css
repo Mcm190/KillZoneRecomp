@@ -508,6 +508,23 @@ input.text:focus-visible { border-color: var(--accent); }
 }
 
 /* -- window widths -------------------------------------------------------------------------------- */
+/* 1.4 Play page: quick settings, the Benchmark and in-game menu cards (LAUNCHER-REDESIGN-14.md). */
+.quick-settings .card-head { padding-bottom: 4px; }
+/* Short on Play: label, control and the greyed/tight reason; the full help and frame rate notes are on Graphics. */
+.quick-settings .help, .quick-settings .more, .quick-settings .fps-screen { display: none; }
+.quick-settings .row { padding-top: 10px; padding-bottom: 10px; }
+.quick-settings .fps-explain { padding-top: 0; }
+.quick-foot { display: flex; justify-content: flex-end; padding: 6px 16px 14px; }
+.home-duo { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+.home-duo .card { margin-bottom: 0; }
+.mini-card { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 14px; padding: 16px 18px; align-items: start; }
+.mini-icon { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: var(--accent-soft);
+  color: var(--accent-text); }
+.mini-icon svg { width: 18px; height: 18px; }
+.mini-body { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; min-width: 0; }
+.mini-text { font-size: 13px; color: var(--text-2); line-height: 1.45; }
+.mini-text.dim { color: var(--text-3); font-size: 12.5px; }
+@container (max-width: 700px) { .home-duo { grid-template-columns: 1fr; } }
 @media (max-width: 1180px) { :root { --rail: 212px; } }
 @media (max-width: 1000px) {
   :root { --rail: 196px; }
@@ -530,6 +547,8 @@ input.text:focus-visible { border-color: var(--accent); }
   .link { justify-content: center; }
   .version { padding: 0; text-align: center; font-size: 10px; }
 }
+/* The smallest window (960x640): the menu fits without scrolling. */
+@media (max-height: 700px) { .nav-item { min-height: 36px; padding-top: 6px; padding-bottom: 6px; } .nav-group { margin-top: 6px; } }
 @media (min-width: 1500px) { .content { max-width: 1080px; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 /* Go back to OWL 1.2.0 (rollback.js) */

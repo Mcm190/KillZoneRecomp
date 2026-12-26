@@ -1,0 +1,59 @@
+"""The "On Linux" card (launcher/kzsf_linux_notes.py): only on Linux, the same words as README.md "On Linux",
+and the greyed upscaler reasons (kzsf_platform) say the same thing."""
+import sys
+import unittest
+from pathlib import Path
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'launcher'))
+
+import kzsf_linux_notes as notes  # noqa: E402
+import kzsf_platform as plat  # noqa: E402
+
+
+class LinuxNotesTests(unittest.TestCase):
+    def test_nothing_on_windows(self):
+        with mock.patch.object(plat, 'native_linux', return_value=False), \
+                mock.patch.object(plat, 'under_wine', return_value=False):
+            self.assertIsNone(notes.section())
+            self.assertEqual(notes.wizard_note(), '')
+
+    def test_card_on_linux_and_under_proton(self):
+        with mock.patch.object(plat, 'native_linux', return_value=True), \
+                mock.patch.object(plat, 'under_wine', return_value=False):
+            card = notes.section()
+            self.assertEqual(card['title'], 'On Linux')
+            self.assertIn('Linux build', card['help'])
+            self.assertEqual([i['type'] for i in card['items']], ['help'] * 4)
+            self.assertIn('Advanced > On Linux', notes.wizard_note())
+        with mock.patch.object(plat, 'native_linux', return_value=False), \
+                mock.patch.object(plat, 'under_wine', return_value=True):
+            self.assertIn('under Proton', notes.section()['help'])
+
+    def test_spanish_falls_back_to_english(self):
+        self.assertEqual(notes.tr('title', 'es'), 'On Linux')
+        self.assertEqual(notes.group_text('same', 'es'), notes.group_text('same', 'en'))
+
+    def test_readme_says_the_same(self):
+        readme = (ROOT / 'README.md').read_text(encoding='utf-8')
+        start = readme.index('## On Linux')
+        section = ' '.join(readme[start:readme.index('\n## ', start + 5)].split())
+        for group in notes.GROUPS:
+            for line in notes.tr(group)[1:]:
+                if line[:2] in ('1.', '2.', '3.') or 'PROTON_ENABLE_NVAPI' in line:
+                    continue  # the steps are written with the README's own markup
+                self.assertIn(' '.join(line.split()), section, line)
+
+    def test_greyed_reasons_use_the_card_wording(self):
+        card = ' '.join(' '.join(notes.tr(g)) for g in notes.GROUPS)
+        self.assertIn('DLSS and XeSS need Windows DLLs', card)
+        self.assertIn('Windows DLLs', plat.text('dlss'))
+        self.assertIn('Windows DLLs', plat.text('xess'))
+        self.assertIn("FSR 4.1.2 uses AMD's Windows DLLs: it runs with the Windows build under Proton, not in the "
+                      'Linux build', card)
+        self.assertTrue(plat.text('fsr412').startswith("FSR 4.1.2 uses AMD's Windows DLLs"))
+
+
+if __name__ == '__main__':
+    unittest.main()

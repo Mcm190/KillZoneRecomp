@@ -1,4 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
+#ifndef _WIN32
+#define _GNU_SOURCE /* process_vm_readv (owl_platform.h), syscall */
+#endif
 /* OWL 1.4 prototype: GOW3_GIVE_WEAPON=<name> (src/give_weapon.h). The give calls game code, so it
  * runs where the game's own code runs: inside one import the game's job threads call from a known
  * site (the call point, GOW3_GIVE_AT=<symbol>@<caller offset>, default the pad light-bar update),
@@ -15,10 +18,22 @@
 #include <time.h>
 #ifdef _WIN32
 #include <windows.h>
+#else
+#include "owl_platform.h"
+#include <sys/mman.h>
+#include <sys/syscall.h>
+#include <unistd.h>
 #endif
 
 static uintptr_t image_base;
 static char wanted[64];
+/* GOW3_GIVE_WEAPON may name several guns (owl_give_parse_list): one at a time, the next at least
+ * GOW3_GIVE_EVERY seconds (default 12, 3-600) after the last and two seconds after a shot. */
+static const char *wanted_list[OWL_GIVE_NAME_COUNT];
+static unsigned wanted_count;
+static unsigned wanted_next;        /* only the thread holding hook_claimed changes it */
+static uint64_t give_every_us = 12000000;
+static volatile uint64_t last_give_us; /* atomic */
 static int state; /* 0 unknown, 1 on, -1 off */
 static OwlGiveSchedule schedule;
 static volatile uint32_t shot_thread; /* atomic */
@@ -44,7 +59,7 @@ static uint32_t thread_id(void) {
 #ifdef _WIN32
     return (uint32_t)GetCurrentThreadId();
 #else
-    return 0;
+    return (uint32_t)syscall(SYS_gettid);
 #endif
 }
 static int guest_read(uintptr_t address, void *out, size_t size) {
@@ -52,8 +67,7 @@ static int guest_read(uintptr_t address, void *out, size_t size) {
     SIZE_T got = 0;
     return address && ReadProcessMemory(GetCurrentProcess(), (const void *)address, out, size, &got) && got == size;
 #else
-    (void)address; (void)out; (void)size;
-    return 0;
+    return address && owl_guest_read(address, out, size);
 #endif
 }
 
@@ -99,8 +113,10 @@ uintptr_t runtime_give_count_wrap(uint64_t index, const char *name, uintptr_t fu
     memcpy(&target, t + OWL_COUNT_TARGET, 8);
     return target == function ? (uintptr_t)t : function;
 #else
-    (void)index; (void)name; (void)give_hook_wrap; /* Linux: no hooks yet (LINUX-PORT-PLAN step 3) */
-    return function;
+    /* Linux: the give's call point; the GOW3_GIVE_COUNT thunk (it reads the Windows thread id at
+     * gs:[0x48], the guest TCB here) stays Windows only. */
+    (void)index;
+    return give_hook_wrap(name, function);
 #endif
 }
 static void count_shot(uint32_t me) {
@@ -180,10 +196,16 @@ int runtime_give_set_image(uintptr_t base, uint64_t size) {
     image_base = base; /* also for GOW3_GIVE_COUNT's return addresses */
     state = -1;
     if (!e || !e[0]) return 0;
-    const char *name = owl_give_known(e);
-    if (!name) {
-        printf("Give weapon: '%s' is not a campaign weapon name; off\n", e);
+    wanted_count = owl_give_parse_list(e, wanted_list, OWL_GIVE_NAME_COUNT);
+    if (!wanted_count) {
+        printf("Give weapon: '%s' is not a campaign weapon name (or a comma list of them, or all); off\n", e);
         return 0;
+    }
+    const char *name = wanted_list[0];
+    const char *every = getenv("GOW3_GIVE_EVERY");
+    if (every && every[0]) {
+        const long v = strtol(every, NULL, 10);
+        give_every_us = (uint64_t)(v < 3 ? 3 : v > 600 ? 600 : v) * 1000000u;
     }
     if (!owl_give_code_matches((const unsigned char *)base, size)) {
         printf("Give weapon: unavailable (the game code differs from 01.81); off\n");
@@ -195,8 +217,11 @@ int runtime_give_set_image(uintptr_t base, uint64_t size) {
     }
     snprintf(wanted, sizeof(wanted), "%s", name);
     state = 1;
-    printf("Give weapon: %s, once, two seconds after a shot of the player, inside %s",
-           wanted, hook_symbol);
+    if (wanted_count == 1)
+        printf("Give weapon: %s, once, two seconds after a shot of the player, inside %s", wanted, hook_symbol);
+    else
+        printf("Give weapon: %u guns (%s first), one every %llu s, each two seconds after a shot of the player, inside %s",
+               wanted_count, wanted, (unsigned long long)(give_every_us / 1000000u), hook_symbol);
     if (hook_site) printf(" from image+0x%llx", (unsigned long long)hook_site);
     printf(" (%u thunk%s)\n", hook_count, hook_count == 1 ? "" : "s");
     return 1;
@@ -258,9 +283,12 @@ static ABI void give_hook(uintptr_t ret) {
     const uint64_t when = __atomic_load_n(&shot_us, __ATOMIC_ACQUIRE);
     const uint32_t me = thread_id();
     if (!when || now_us() < when || now_us() - when < 2000000) return; /* two seconds after the last shot */
+    const uint64_t last = __atomic_load_n(&last_give_us, __ATOMIC_ACQUIRE);
+    if (last && now_us() - last < give_every_us) return; /* the list: one gun at a time */
     if (__atomic_exchange_n(&hook_claimed, 1, __ATOMIC_ACQ_REL)) return;
     hook_arm(0);
-    schedule.done = 1;
+    if (wanted_next >= wanted_count) return; /* all given: stays claimed */
+    snprintf(wanted, sizeof(wanted), "%s", wanted_list[wanted_next]);
     const OwlGiveApi api = {guest_read, image_base, NULL, game_string_make, game_string_free, game_find,
                             game_method, game_owned, game_add};
     printf("Give weapon: %s on thread %u, inside %s from image+0x%llx\n", wanted, (unsigned)me, hook_symbol,
@@ -269,9 +297,15 @@ static ABI void give_hook(uintptr_t ret) {
     const OwlGiveResult r = owl_give_weapon(&api, wanted);
     printf("Give weapon: %s: %s\n", wanted, owl_give_result_text(r));
     fflush(stdout);
+    if (++wanted_next >= wanted_count) {
+        schedule.done = 1;
+        if (wanted_count > 1) { printf("Give weapon: the list is done (%u guns)\n", wanted_count); fflush(stdout); }
+        return; /* hook_claimed stays 1: nothing more is given */
+    }
+    __atomic_store_n(&last_give_us, now_us(), __ATOMIC_RELEASE);
+    __atomic_store_n(&hook_claimed, 0, __ATOMIC_RELEASE); /* the next shot arms the call point again */
 }
 static uintptr_t give_hook_wrap(const char *name, uintptr_t function) {
-#ifdef _WIN32
     const char *e = getenv("GOW3_GIVE_WEAPON");
     if (!e || !e[0] || !function || hook_count >= HOOK_MAX) return function;
     if (!hook_symbol[0]) {
@@ -283,7 +317,13 @@ static uintptr_t give_hook_wrap(const char *name, uintptr_t function) {
     }
     if (strcmp(runtime_import_name(name), hook_symbol)) return function;
     if (!hook_area) {
+#ifdef _WIN32
         hook_area = VirtualAlloc(NULL, 64 + HOOK_MAX * OWL_HOOK_THUNK, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
+#else
+        void *area = mmap(NULL, 64 + HOOK_MAX * OWL_HOOK_THUNK, PROT_READ | PROT_WRITE | PROT_EXEC,
+                          MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+        hook_area = area == MAP_FAILED ? NULL : area;
+#endif
         if (!hook_area) return function;
         memset(hook_area, 0xff, 8); /* nobody yet */
     }
@@ -296,10 +336,6 @@ static uintptr_t give_hook_wrap(const char *name, uintptr_t function) {
     if (!owl_hook_thunk(t, (uintptr_t)t, 0, function, (uintptr_t)give_hook)) return function; /* any thread */
     ++hook_count;
     return (uintptr_t)t;
-#else
-    (void)name; (void)give_hook;
-    return function;
-#endif
 }
 
 /* The pad read: only the GOW3_GIVE_COUNT log (it runs on another thread than the shots). */

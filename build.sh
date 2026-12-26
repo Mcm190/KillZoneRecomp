@@ -63,6 +63,8 @@ MINGW*|MSYS*)
     # Texture pack source reader for the launcher's "Build texture pack" (static: runs on its own).
     clang++ -std=c++20 -O2 -Wall -static tools/texpack/kz_texextract.cpp -o out/kz_texextract.exe
     echo "Built $PWD/out/gow3-probe.exe"
+    # --test: every *-test target; http-test and rudp-test run through their loopback peers.
+    if [[ ${1:-} == --test ]]; then exec bash tests/run_windows_tests.sh; fi
     exit 0
     ;;
 esac
@@ -164,6 +166,9 @@ if [[ ${1:-} == --test ]]; then
     # Linux port groundwork (owl-tools/research/LINUX-PORT-PLAN.md); also built by CMake on Windows.
     "$CC" -std=c11 -O2 -g -Wall -Wextra -Werror -Isrc tests/test_owl_platform.c -o out/owl-platform-test
     out/owl-platform-test
+    # OWL experiment GOW3_YIELD_SPIN (src/yield_spin.h): the sleep after N yields in a row, off by default.
+    "$CC" -std=c11 -O2 -g -Wall -Wextra -Werror -Isrc tests/test_yield_spin.c -o out/yield-spin-test
+    out/yield-spin-test
     # The free camera's stub run for real (calls visit(view, refresh), aligned, jumps back): Windows and Linux.
     "$CC" -std=c11 -O2 -g -Wall -Wextra -Werror -Isrc tests/test_free_camera_stub.c -o out/free-camera-stub-test
     out/free-camera-stub-test

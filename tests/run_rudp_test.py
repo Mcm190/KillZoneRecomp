@@ -1,5 +1,6 @@
 """Real loopback peer: split headers/bodies, coalesced frames, bad length, EOF."""
 from pathlib import Path
+import os
 import socket
 import struct
 import subprocess
@@ -70,12 +71,14 @@ def serve(server, errors):
 if __name__ == '__main__':
     errors = []
     with socket.socket() as server:
-        server.bind(('127.0.0.1', int(sys.argv[2]) if len(sys.argv) > 2 else 17801))
+        port = int(sys.argv[2]) if len(sys.argv) > 2 else 17801
+        server.bind(('127.0.0.1', port))
         server.listen(4)
         server.settimeout(12)
         thread = threading.Thread(target=serve, args=(server, errors), daemon=True)
         thread.start()
-        result = subprocess.run([str(Path(sys.argv[1]).resolve())], timeout=20)
+        result = subprocess.run([str(Path(sys.argv[1]).resolve())], timeout=20,
+                                env={**os.environ, 'KZSF_TEST_LOOPBACK_PEER': f'127.0.0.1:{port}'})
         if result.returncode == 0:
             thread.join(8)
             assert not thread.is_alive(), 'server did not complete'

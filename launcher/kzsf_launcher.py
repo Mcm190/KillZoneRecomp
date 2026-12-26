@@ -161,9 +161,9 @@ TEXTS = {
         'render_res': 'Resolución de render', 'res_native': '1080p (como en PS4)',
         'ultrawide': 'Ultrawide (beta)', 'ultrawide_off': 'No (16:9)',
         'ultrawide_help': 'Para monitores 21:9 o 32:9: la imagen llena la pantalla y se ve más a los costados '
-                          '(Hor+), con el HUD, los menús y los videos en el centro en 16:9. Usa FSR / DLSS '
-                          '(Escalado → Método); reemplaza la resolución de render. La escena se dibuja con '
-                          'hasta 1080 líneas y FSR / DLSS la llevan a la salida. Se aplica al iniciar.',
+                          '(Hor+), con el HUD, los menús y los videos en el centro en 16:9. Usa el escalador (FSR, DLSS o '
+                          'XeSS: Escalado → Método); reemplaza la resolución de render. La escena se dibuja con '
+                          'hasta 1080 líneas y el escalador la lleva a la salida. Se aplica al iniciar.',
         'render_res_help': 'Más alta = más nítida, más GPU y VRAM. Se aplica al iniciar. 720p es para placas de video '
                            'modestas: el juego mismo dibuja a 1280 × 720 (menos VRAM, imagen más suave, sin '
                            'generación de cuadros).',
@@ -353,16 +353,18 @@ TEXTS = {
                     'el juego usa FSR 4 (v07) o FSR 3.1 como hoy y el registro dice por qué.',
         'res_method_help': 'Solo cambia algo por encima de 1080p. FSR 3.1 (recomendado): el juego renderiza en '
                            '1080p y FSR lleva la imagen a la resolución elegida, con HUD, menús y videos nítidos. '
-                           'DLSS: lo mismo con NVIDIA DLSS (GeForce RTX; en otras placas usa FSR 3.1). Para la escena a '
-                           'la resolución completa, elegí Calidad: Resolución completa (DLAA).',
-        'upscale_quality': 'Calidad de FSR / DLSS',
+                           'DLSS: lo mismo con NVIDIA DLSS (GeForce RTX; en otras placas usa FSR 3.1). XeSS: el escalador de '
+                           'Intel, hecho para Intel Arc y que también corre en otras placas recientes; Auto no lo elige '
+                           '(sin probar en Arc) y sin el libxess.dll de Intel se usa FSR 3.1. FSR 4.1.2 es experimental y '
+                           'está sin probar. Para la escena a la resolución completa, elegí Calidad: Resolución completa (DLAA).',
+        'upscale_quality': 'Calidad del escalado',
         'uq_full': 'Resolución completa (DLAA, la más nítida)', 'uq_native': 'Nativa (escena 1080p)', 'uq_quality': 'Calidad', 'uq_balanced': 'Equilibrado',
         'uq_performance': 'Rendimiento', 'uq_ultra': 'Ultra rendimiento',
-        'upscale_quality_help': 'Con FSR o DLSS (Escalado → Método) o con generación de frames: '
-                                'la escena 3D se renderiza más chica y FSR / DLSS la reconstruyen; HUD, menús y '
+        'upscale_quality_help': 'Con un escalador (FSR, DLSS o XeSS: Escalado → Método) o con generación de '
+                                'frames: la escena 3D se renderiza más chica y el escalador la reconstruye; HUD, menús y '
                                 'videos siguen nítidos. Da FPS si tu placa de video es el límite (GPU modesta, '
                                 '1440p/4K); si el límite es el procesador no suma. Nativa: escena a 1080p. Resolución completa: la '
-                                'escena al tamaño de salida (4K real en 4K), FSR / DLSS solo suavizan bordes; la más nítida y pesada.',
+                                'escena al tamaño de salida (4K real en 4K), el escalador solo suaviza bordes; la más nítida y pesada.',
         'draw_pipe': 'Dibujo en paralelo (2 hilos de GPU)',
         'nowait_writes': 'Copias del juego sin esperar a la GPU',
         'fast_locks': 'Sincronización rápida entre hilos del juego',
@@ -445,6 +447,27 @@ TEXTS = {
                            'simple: junta la actualización en la carpeta del juego (copia sus archivos encima, '
                            'aceptando reemplazar) y deja el campo de la actualización vacío; o mueve la carpeta '
                            'de OWL y la del juego al mismo disco (NTFS), con una ruta corta como C:\\Games\\KZ.',
+        'hint_view_network': 'El juego o su actualización está en un recurso de red, y Windows no puede enlazar una '
+                             'carpeta de red a OWL sin el Modo desarrollador, así que OWL no pudo combinarlos. Lo más fácil: '
+                             'activa el Modo desarrollador (Configuración de Windows > Sistema > Para programadores > Modo '
+                             'desarrollador) y pulsa Jugar otra vez. O copia la carpeta del juego y la de la actualización a '
+                             'un disco de este PC (por ejemplo C:\\Games\\KZ) y elige esas; o copia los archivos de la '
+                             'actualización encima de los del juego en una sola carpeta de este PC y deja vacío el campo de '
+                             'la actualización.',
+        'view_links_detail': 'Primer archivo que no se pudo leer: {file}\nJuego: {game}\nActualización: {update}\nOWL: {out}',
+        'hint_unreadable_view': 'OWL no pudo leer {file}: Windows dice «{reason}» (código {code}). Es un archivo de la '
+                                'carpeta combinada de juego + actualización que OWL arma en su propia carpeta, así que un '
+                                'enlace o una copia suya no se puede leer. Prueba en este orden: 1) junta la actualización '
+                                'en la carpeta del juego (copia sus archivos encima, aceptando reemplazar) y deja vacío el '
+                                'campo de la actualización; 2) mueve el juego, la actualización y OWL al mismo disco NTFS, '
+                                'con nombres de carpeta cortos (por ejemplo C:\\Games\\KZ); 3) si están en OneDrive u otra '
+                                'carpeta en la nube: clic derecho en la carpeta > Mantener siempre en este dispositivo; '
+                                '4) permite la carpeta de OWL en tu antivirus. Si sigue igual, cuéntalo en GitHub con este '
+                                'mensaje, una captura de «Revisar mi equipo» y las direcciones completas de las carpetas.',
+        'hint_unreadable': 'OWL no pudo leer {file}: Windows dice «{reason}» (código {code}). Comprueba que el archivo '
+                           'existe, que no pesa 0 bytes ni está solo en la nube (OneDrive: Mantener siempre en este '
+                           'dispositivo), que tu antivirus permite la carpeta y que ningún otro programa lo usa. '
+                           '«Revisar mi equipo» indica los archivos que faltan.',
         'cant_start': 'No se pudo iniciar el juego:\n{error}',
         'wait_previous': 'Esperando a que se cierre la partida anterior (la tarjeta gráfica libera su memoria)…',
         'fix_folder': 'Primero elegí una carpeta del juego válida (Inicio).',
@@ -526,9 +549,9 @@ TEXTS = {
         'render_res': 'Render resolution', 'res_native': '1080p (as on PS4)',
         'ultrawide': 'Ultrawide (beta)', 'ultrawide_off': 'Off (16:9)',
         'ultrawide_help': 'For 21:9 or 32:9 monitors: the picture fills the screen and shows more at the sides '
-                          '(Hor+), with the HUD, menus and videos in the middle at 16:9. Uses FSR / DLSS '
-                          '(Upscaling → Method); replaces the render resolution. The scene is drawn with up '
-                          'to 1080 lines and FSR / DLSS take it to the output. Applied at start.',
+                          '(Hor+), with the HUD, menus and videos in the middle at 16:9. Uses the upscaler (FSR, DLSS or '
+                          'XeSS: Upscaling → Method); replaces the render resolution. The scene is drawn with up '
+                          'to 1080 lines and the upscaler takes it to the output. Applied at start.',
         'render_res_help': 'Higher = sharper, more GPU and VRAM. Applied at start. 720p is for low-end graphics '
                            'cards: the game itself draws at 1280 × 720 (less VRAM, softer picture, no frame '
                            'generation).',
@@ -665,14 +688,14 @@ TEXTS = {
         'stale_help': 'More FPS. Turn it off if lighting or objects look wrong.',
         'deferred_readback': 'Deferred GPU readbacks',
         'deferred_help': 'Fewer waits. Turn it off if textures or shadows look wrong.',
-        'upscale_quality': 'FSR / DLSS quality',
+        'upscale_quality': 'Upscaling quality',
         'uq_full': 'Full resolution (DLAA, sharpest)', 'uq_native': 'Native (1080p scene)', 'uq_quality': 'Quality', 'uq_balanced': 'Balanced',
         'uq_performance': 'Performance', 'uq_ultra': 'Ultra performance',
-        'upscale_quality_help': 'With FSR or DLSS (Upscaling → Method) or frame generation: the 3D '
-                                'scene renders smaller and FSR / DLSS rebuild it; HUD, menus and videos stay sharp. '
+        'upscale_quality_help': 'With an upscaler (FSR, DLSS or XeSS: Upscaling → Method) or frame generation: '
+                                'the 3D scene renders smaller and the upscaler rebuilds it; HUD, menus and videos stay sharp. '
                                 'More FPS when your graphics card is the limit (modest GPU, 1440p/4K); no gain '
                                 'when the CPU is. Native: the scene at 1080p. Full resolution: the scene at the '
-                                'output size (true 4K at 4K), FSR / DLSS only smooth edges; sharpest and heaviest.',
+                                'output size (true 4K at 4K), the upscaler only smooths edges; sharpest and heaviest.',
         'graphics_preset': 'Graphics preset',
         'graphics_preset_help': 'Auto picks one for your graphics card ({gpu}). Changing one of its options makes it Custom.',
         'gp_labels': ['Auto', 'Low', 'Medium', 'High', 'Ultra', 'Custom'],
@@ -722,8 +745,10 @@ TEXTS = {
                     'or if it fails, the game uses FSR 4 (v07) or FSR 3.1 as today and the log says why.',
         'res_method_help': 'Only matters above 1080p. FSR 3.1 (recommended): the game renders at 1080p and FSR '
                            'takes the image to the chosen resolution, with sharp HUD, menus and videos. DLSS: the '
-                           'same with NVIDIA DLSS (GeForce RTX; other cards get FSR 3.1). For the scene at the full '
-                           'resolution, pick Quality: Full resolution (DLAA).',
+                           'same with NVIDIA DLSS (GeForce RTX; other cards get FSR 3.1). XeSS: Intel\'s upscaler, made for '
+                           'Intel Arc and running on other recent cards too; Auto does not pick it (not tested on Arc), '
+                           'and without Intel\'s libxess.dll the game uses FSR 3.1. FSR 4.1.2 is experimental and untested. '
+                           'For the scene at the full resolution, pick Quality: Full resolution (DLAA).',
         'draw_pipe': 'Parallel drawing (2 GPU threads)',
         'nowait_writes': 'Game copies without waiting for the GPU',
         'fast_locks': 'Fast synchronization between game threads',
@@ -804,6 +829,26 @@ TEXTS = {
                            'merge the update into the game folder (copy its files over the game\'s, accepting '
                            'replace) and leave the update field empty; or move the OWL folder and the game folder '
                            'to the same NTFS drive, on a short path such as C:\\Games\\KZ.',
+        'hint_view_network': 'The game or its update is on a network share, and Windows cannot link a network folder '
+                             'to OWL without Developer Mode, so OWL could not combine them. Easiest: turn on Developer '
+                             'Mode (Windows Settings > System > For developers > Developer Mode) and press Play again. Or '
+                             'copy the game folder and the update folder to a drive in this PC (for example C:\\Games\\KZ) '
+                             'and choose those; or copy the update\'s files over the game\'s in one folder on this PC and '
+                             'leave the update field empty.',
+        'view_links_detail': 'First file that could not be read: {file}\nGame: {game}\nUpdate: {update}\nOWL: {out}',
+        'hint_unreadable_view': 'OWL could not read {file}: Windows says "{reason}" (code {code}). It is a file of the '
+                                'combined game + update folder OWL builds inside its own folder, so a link or copy of it '
+                                'cannot be read. Try, in this order: 1) merge the update into the game folder (copy its '
+                                'files over the game\'s, accepting replace) and leave the update field empty; 2) move the '
+                                'game, the update and OWL to the same NTFS drive with short folder names (for example '
+                                'C:\\Games\\KZ); 3) if they are in OneDrive or another cloud folder: right-click the folder > '
+                                'Always keep on this device; 4) allow OWL\'s folder in your antivirus. If it still fails, '
+                                'report it on GitHub with this message, a screenshot of "Check my setup" and the full '
+                                'addresses of the folders.',
+        'hint_unreadable': 'OWL could not read {file}: Windows says "{reason}" (code {code}). Check that the file '
+                           'exists, is not 0 bytes and is not only in the cloud (OneDrive: Always keep on this device), '
+                           'that your antivirus allows the folder and that no other program is using it. "Check my '
+                           'setup" lists missing files.',
         'cant_start': 'The game could not start:\n{error}',
         'wait_previous': 'Waiting for the previous game to finish closing (the graphics card is giving its memory back)…',
         'fix_folder': 'Choose a valid game folder first (Home).',
@@ -848,16 +893,21 @@ def crash_hint(run_dir):
                 hint += '\n\n' + (tr('hint_language_fatal', language=language_name(folder)) if folder
                                    else tr('hint_data_file'))
             return hint
+    unreadable = unreadable_file(text)
+    if unreadable:
+        file, reason, code = unreadable
+        return tr('hint_unreadable_view' if is_view_path(file) else 'hint_unreadable', file=file, reason=reason, code=code)
     checks = (
         ('hint_memory', ('of guest memory', 'page file large enough')),
         ('hint_vram', ('ErrorOutOfDeviceMemory', 'OutOfDeviceMemory', 'out of video memory')),
         ('hint_device_lost', ('ErrorDeviceLost', 'DeviceLost', 'Device lost')),
         ('hint_gpu_assert', ('GPU library assertion failed',)),
+        ('hint_view_network', ('is on a network share',)),
         ('hint_view_links', ('cannot be read through links',)),
     )
     for key, needles in checks:
         if any(needle in text for needle in needles):
-            return tr(key)
+            return tr(key) + view_links_detail(text, key)
     # The runtime's own "unsupported import" stop goes to game.log, not errors.log.
     try:
         log = (Path(run_dir) / 'game.log').read_text(encoding='utf-8', errors='replace')[-100000:]
@@ -866,6 +916,37 @@ def crash_hint(run_dir):
     if 'first unsupported PS4 import' in log and '#dlcldr' in log:
         return tr('hint_dlcldr')
     return ''
+
+
+UNREADABLE_LINE = re.compile(r'''prepare failed: \[(?:Errno|WinError) (\d+)\] (.*?): (['"])(.+)\3\s*$''', re.M)
+VIEW_LINKS_LINE = re.compile(r'cannot be read through links in the OWL folder: (.*?)\. Game folder: (.*?); update '
+                             r'folder: (.*?); OWL folder: (.*?)\. Drives')
+
+
+def unreadable_file(text):
+    """(file, reason, code) from errors.log's "prepare failed: [Errno 22] Invalid argument: 'file'" line (the
+    last one), or None. The file is shown as a person reads it (the log writes it as a Python string)."""
+    found = UNREADABLE_LINE.findall(text)
+    if not found:
+        return None
+    code, reason, _, file = found[-1]
+    return file.replace('\\\\', '\\'), reason.strip(), code
+
+
+def is_view_path(file):
+    """Whether a file lies in the combined game + update folder (OWL's out\\gu-xxxx)."""
+    return re.search(r'[\\/]out[\\/]gu-[^\\/]+[\\/]', file) is not None
+
+
+def view_links_detail(text, key):
+    """The folders and the first unreadable file named by run.py's "cannot be read through links" line."""
+    if key not in ('hint_view_links', 'hint_view_network'):
+        return ''
+    found = VIEW_LINKS_LINE.findall(text)
+    if not found:
+        return ''
+    file, game, update, out = found[-1]
+    return '\n\n' + tr('view_links_detail', file=file, game=game, update=update, out=out)
 
 
 def game_ended_text(code, run_dir):

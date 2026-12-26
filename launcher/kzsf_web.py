@@ -30,6 +30,7 @@ import kzsf_pads
 import kzsf_shaders
 import kzsf_genpad
 import kzsf_platform
+import kzsf_linux_notes  # the "On Linux" card (Advanced, first setup)
 import kzsf_steam
 import kzsf_support
 import kzsf_rollback
@@ -55,7 +56,7 @@ WEB_TEXTS = {
         'pad_detected': 'Conectado: {name}.', 'pad_none': 'No hay un mando conectado.',
         'pad_hover_help': 'Pasa el puntero por una acción para ver su botón, o por un botón para ver sus acciones.',
         'nav_home': 'Inicio', 'sec_display': 'Pantalla', 'sec_upscaling': 'Escalado',
-        'sec_upscaling_sub': 'FSR, DLSS y modos de calidad', 'sec_image': 'Calidad de imagen',
+        'sec_upscaling_sub': 'FSR, DLSS, XeSS y modos de calidad', 'sec_image': 'Calidad de imagen',
         'sec_effects': 'Efectos', 'sec_shaders': 'Shaders', 'sec_perf': 'Rendimiento',
         'sec_launcher': 'Launcher', 'sec_maint': 'Mantenimiento', 'sec_player': 'Jugador', 'sec_game': 'Juego',
         'sec_mouse': 'Mouse', 'sec_prompts': 'Interfaz', 'sec_pad': 'Mando', 'sec_pad_extra': 'Ajustes del mando',
@@ -177,8 +178,9 @@ WEB_TEXTS = {
         'res_method_xess': 'Intel XeSS (cualquier placa reciente)',
         'res_method_fsr412': 'AMD FSR 4.1.2 con el SDK de AMD (experimental, sin probar)',
         'res_method_native': 'ninguno, resolución nativa (FSR 3.1 puede perder la placa en las Radeon RX 5000/6000)',
-        'res_method_help': 'Sugerido para tu placa: {pick}. DLSS en una placa que no lo tiene, o FSR 4 en una '
-                           'Radeon anterior, pasa a FSR 3.1.',
+        'res_method_help': 'Sugerido para tu placa: {pick}. DLSS en una placa que no lo tiene, FSR 4 en una '
+                           'Radeon anterior o XeSS sin el libxess.dll de Intel pasan a FSR 3.1. FSR 4.1.2 '
+                           '(experimental, sin probar) sin los archivos de AMD pasa a FSR 4.',
         'upscale_quality': 'Calidad del escalado',
         'upscale_quality_help': 'Resolución completa dibuja la escena 3D a la resolución de salida (4K real en 4K): '
                                 'la más nítida y la más pesada. Nativa la dibuja en 1080p. Calidad, Equilibrado y '
@@ -209,8 +211,8 @@ WEB_TEXTS = {
                              '(también en paredes lejanas, menos bloques): bordes más suaves, algo más de trabajo de GPU. Pruébalo con Calidad de sombras Alta o '
                              'Ultra. Se aplica al reiniciar el juego; la primera vez se recompilan dos shaders.',
         'smaa': 'Suavizado de bordes SMAA',
-        'smaa_help': 'Suaviza los bordes dentados cuando no hay escalador (resolución de salida 1080p). DLSS y '
-                     'FSR ya los suavizan.',
+        'smaa_help': 'Suaviza los bordes dentados cuando no hay escalador (resolución de salida 1080p). Los '
+                     'escaladores (FSR, DLSS, XeSS) ya los suavizan.',
         'fsr1': 'Escalado FSR 1 a la pantalla',
         'fsr1_help': 'Solo si la resolución de salida es menor que la de tu pantalla (por ejemplo 1080p en un '
                      'monitor 4K): más nítido que el estirado común.',
@@ -264,12 +266,11 @@ WEB_TEXTS = {
                              'por ahora).',
         # The new look (web/app2.js, web/style2.css); "ui_" keys are its own.
         'ui_look': 'Aspecto del launcher', 'ui_look_labels': ['Clásico', 'Nuevo'],
-        'ui_look_help': 'Nuevo: el diseño más simple (Jugar, Gráficos, Pantalla y sonido, Controles, Rendimiento, '
-                        'Ayuda). Clásico: el diseño anterior, con todo en su lugar de siempre. Los dos cambian las mismas opciones.',
+        'ui_look_help': 'Nuevo: el diseño más simple (Jugar, Gráficos, Controles, Ayuda y revisión, Avanzado). Clásico: el diseño anterior, con todo en su lugar de siempre. Los dos cambian las mismas opciones.',
         'ui_classic_view': 'Vista clásica',
         'ui_nav_play': 'Jugar', 'ui_nav_display': 'Pantalla y sonido', 'ui_nav_perf': 'Rendimiento',
         'ui_nav_help': 'Ayuda y revisión', 'ui_nav_more': 'Más', 'ui_sec_sound_lang': 'Sonido e idioma',
-        'ui_desc_graphics': 'Preset de calidad, escalado, generación de cuadros y opciones de imagen.',
+        'ui_desc_graphics': 'Imagen (preset, escalado, generación de cuadros), pantalla y sonido, y rendimiento (memoria de video, shaders).',
         'ui_desc_display': 'Modo de ventana, resolución, FPS, HDR, sonido e idioma del juego.',
         'ui_desc_controls': 'Teclado, mouse y mando.',
         'ui_desc_performance': 'Memoria de video, preparación de shaders y tu lista de shaders.',
@@ -289,6 +290,15 @@ WEB_TEXTS = {
         'ui_st_shaders_ok': 'Shaders preparados antes de jugar', 'ui_st_shaders_off': 'Preparación de shaders apagada',
         'ui_setup_first': 'Elegí la carpeta del juego para jugar',
         'ui_checks_passed': '{n} revisiones sin problemas',
+        'ui_nav_extras': 'Extras', 'ui_tab_picture': 'Imagen', 'ui_sec_engine': 'Motor (para expertos)',
+        'ui_quick_title': 'Ajustes rápidos',
+        'ui_quick_sub': 'Los que más se cambian. Todo lo demás está en Gráficos.',
+        'ui_quick_all': 'Todos los ajustes de gráficos',
+        'ui_bench_text': 'Prueba algunas configuraciones en esta PC y muestra cuál mantiene los FPS estables, '
+                         'con tus resultados guardados.',
+        'ui_bench_open': 'Abrir el benchmark',
+        'ui_ingame_title': 'Menú dentro del juego',
+        'ui_ingame_text': 'Ahí podés cambiar el escalado y las opciones de imagen mientras jugás.',
         'ui_game_files': 'Archivos del juego', 'ui_tools': 'Herramientas',
         'ui_pad_hint': 'Mando: cruceta para moverte, A para elegir, B para volver, LB / RB para cambiar de página.',
     },
@@ -298,7 +308,7 @@ WEB_TEXTS = {
         'pad_detected': 'Connected: {name}.', 'pad_none': 'No controller connected.',
         'pad_hover_help': 'Point at an action to see its button, or at a button to see its actions.',
         'nav_home': 'Home', 'sec_display': 'Display', 'sec_upscaling': 'Upscaling',
-        'sec_upscaling_sub': 'FSR, DLSS and quality modes', 'sec_image': 'Image quality',
+        'sec_upscaling_sub': 'FSR, DLSS, XeSS and quality modes', 'sec_image': 'Image quality',
         'sec_effects': 'Effects', 'sec_shaders': 'Shaders', 'sec_perf': 'Performance',
         'sec_launcher': 'Launcher', 'sec_maint': 'Maintenance', 'sec_player': 'Player', 'sec_game': 'Game',
         'sec_compat': 'Compatibility',
@@ -418,8 +428,9 @@ WEB_TEXTS = {
         'res_method_xess': 'Intel XeSS (any recent graphics card)',
         'res_method_fsr412': "AMD FSR 4.1.2 through AMD's SDK (experimental, untested)",
         'res_method_native': 'none, native resolution (FSR 3.1 can lose the card on Radeon RX 5000/6000)',
-        'res_method_help': 'Suggested for your graphics card: {pick}. DLSS on a card without it, or FSR 4 on '
-                           'an older Radeon, falls back to FSR 3.1.',
+        'res_method_help': 'Suggested for your graphics card: {pick}. DLSS on a card without it, FSR 4 on an '
+                           'older Radeon, or XeSS without Intel\'s libxess.dll falls back to FSR 3.1. FSR 4.1.2 '
+                           '(experimental, untested) without AMD\'s files falls back to FSR 4.',
         'upscale_quality': 'Upscaling quality',
         'upscale_quality_help': 'Full resolution draws the 3D scene at the output resolution (true 4K at 4K): '
                                 'sharpest, heaviest. Native draws it at 1080p. Quality, Balanced and Performance '
@@ -450,7 +461,7 @@ WEB_TEXTS = {
                              'when the game restarts; two shaders compile again the first time.',
         'smaa': 'SMAA edge smoothing',
         'smaa_help': 'Smooths jagged edges when no upscaler runs (output resolution 1080p). '
-                     'DLSS and FSR already smooth edges.',
+                     'The upscalers (FSR, DLSS, XeSS) already smooth edges.',
         'fsr1': 'FSR 1 scaling to the screen',
         'fsr1_help': 'Only when the output resolution is lower than your screen (for example 1080p on a 4K '
                      'monitor): sharper than plain stretching.',
@@ -501,12 +512,12 @@ WEB_TEXTS = {
                              'for now).',
         # The new look (web/app2.js, web/style2.css); "ui_" keys are its own.
         'ui_look': 'Launcher look', 'ui_look_labels': ['Classic', 'New'],
-        'ui_look_help': 'New: the simpler layout (Play, Graphics, Display & sound, Controls, Performance, Help). '
+        'ui_look_help': 'New: the simpler layout (Play, Graphics, Controls, Help & setup, Advanced). '
                         'Classic: the earlier layout, with everything where it always was. Both change the same settings.',
         'ui_classic_view': 'Classic view',
         'ui_nav_play': 'Play', 'ui_nav_display': 'Display & sound', 'ui_nav_perf': 'Performance',
         'ui_nav_help': 'Help & setup', 'ui_nav_more': 'More', 'ui_sec_sound_lang': 'Sound & language',
-        'ui_desc_graphics': 'Quality preset, upscaling, frame generation and image options.',
+        'ui_desc_graphics': 'Picture (preset, upscaling, frame generation), display and sound, and performance (video memory, shaders).',
         'ui_desc_display': 'Window mode, resolution, frame rate, HDR, sound and the game\'s language.',
         'ui_desc_controls': 'Keyboard, mouse and controller.',
         'ui_desc_performance': 'Video memory, shader preparation and your shader list.',
@@ -526,6 +537,15 @@ WEB_TEXTS = {
         'ui_st_shaders_ok': 'Shaders prepared before play', 'ui_st_shaders_off': 'Shader preparation off',
         'ui_setup_first': 'Choose your game folder to play',
         'ui_checks_passed': '{n} checks passed',
+        'ui_nav_extras': 'Extras', 'ui_tab_picture': 'Picture', 'ui_sec_engine': 'Engine (for experts)',
+        'ui_quick_title': 'Quick settings',
+        'ui_quick_sub': 'The ones most players change. Everything else is under Graphics.',
+        'ui_quick_all': 'All graphics settings',
+        'ui_bench_text': 'Tries a few setups on this PC and shows which one keeps a steady frame rate, with your '
+                         'saved results.',
+        'ui_bench_open': 'Open the benchmark',
+        'ui_ingame_title': 'In-game menu',
+        'ui_ingame_text': 'You can change upscaling and image options there while you play.',
         'ui_game_files': 'Game files', 'ui_tools': 'Tools',
         'ui_pad_hint': 'Controller: D-pad to move, A to choose, B to go back, LB / RB to change page.',
     },
@@ -937,8 +957,11 @@ class Api(kzsf_wave2_api.Wave2Api):
                    [t('game_language_auto')] + [l[2] for l in languages], 'game_language_help'),
             slider('music_volume', 'music_volume', 0, 100, 5, '%', 'music_volume_help', default=100),
             select('sound_output', 'sound_output', c.SOUND_OUTPUTS, t('sound_outputs'), 'sound_output_help')]}
+        linux_card = kzsf_linux_notes.section(c.LANG)  # None on Windows
         advanced = {'id': 'advanced', 'icon': 'sliders', 'title': t('tab_advanced'), 'warning': t('advanced_help'),
                     'sections': [
+            # Linux only (native or Proton): what differs from Windows and how to start from Steam.
+            *([linux_card] if linux_card else []),
             game_section,
             {'title': t('sec_shaders'), 'items': [
                 toggle('precompile', 'precompile', 'precompile_help'),

@@ -6,6 +6,27 @@ to build.
 
 ## OWL 1.4 (in progress)
 
+- Launcher: **a game + update folder that cannot be read says which file and what to do** (GitHub issue #24: RecompLauncher,
+  a separate update folder, "error code 1", `prepare failed: [Errno 22] Invalid argument: ...\gu-xxxx\sce_module\libc.prx`).
+  The combined view is now checked by reading its key files whole (as the preparation does) and by the plain path the
+  preparation uses; when that fails, or a link cannot even be made, the small folders are copied instead of linked;
+  a folder past MAX_PATH is no longer linked as a file. Windows can also refuse every junction and symlink a
+  standard user made (Windows "redirection trust": a read through them fails with the same Errno 22); the view is now
+  probed by a second process, started the way the preparation is, and is made again with real folders and hard
+  links only (1.8 s for 6500 files; next to the game when the game is on another drive). If it still fails, the crash window names the file, the
+  Windows reason, the three folders and four things to try (merge the update into the game folder, one NTFS drive with
+  short folders, OneDrive "Always keep on this device", antivirus). Any other "prepare failed" with an unreadable
+  file gets a plain hint with that file. The cause on the reporter's PC is not proven.
+- Launcher: **game or update on a network share** (RecompLauncher, `\\\\UNRAID\\roms\\...`, "Won't launch", `Errno 22` on
+  `sce_module\libc.prx`): Windows makes a junction to a share without an error and then fails every read through it.
+  OWL no longer makes one; it uses a symbolic link when it can (Developer Mode), else copies the small folders and builds the
+  combined folder on the share itself, else says plainly: Developer Mode, a local drive, or one merged folder. Check my
+  setup warns about it.
+- Launcher: **a small Windows page file is named** in the low-memory note and in Check my setup when it makes the
+  shader warm-up run lighter or not at all (GitHub issue #5: 16 GB RAM, 2.9 GB page file, 9.3 GB of free commit).
+
+- Game: **less stutter on 32 GB PCs with a big shader cache** (a player's RTX 5090 PC kept shaders until only 2.4 GB of RAM was free). The startup shader preload now leaves a quarter of the RAM free for the game (2.5 to 8 GB), and keeps the shaders you use most first: the game notes which pipelines it draws with (`owl-pipeline-use.txt` in the shader cache) and the next start preloads those first. The texture pack copies at most 64 MB per frame (was 256 MB), reads at most 128 MB ahead, and loads no new textures while less than 2.5 GB of RAM is free. When memory is tight the log says so in plain words ("OWL note: RAM is tight ..."), with what helps, and the launcher shows it near Play after that run.
+
 - Launcher: **a language the game cannot use is set aside** (GitHub issue #28: a European copy, CUSA00002,
   Windows in Spanish; the campaign stopped with "error code 3" on `cache:lumps/spanish/...speech.core`).
   When a run ends with the game's own "could not load the data file cache:lumps/<language>/..." message,
@@ -30,6 +51,14 @@ to build.
   5:0; 5-second windows with p99 over 20 ms after the first turn 10 of 21 -> 2 of 20; worst frame at 5:0 98 -> 31 ms.
   The first camera turn after a load still has one 30-45 ms frame. `gpu/shim/gow3_streamout_ring.h`, unit test
   `tests/test_streamout_ring.cpp`; details `owl-tools/research/FOV150-ISSUE22.md`.
+
+- Game: **the stream-out fence no longer waits for most of a frame** (issue #22, follow-up). The command buffer the
+  frame's draws go into was submitted only at the fence after a capture, so the GPU started that work late and the
+  fence waited for all of it. It is now also submitted every 256 draws (`GOW3_SUBMIT_DRAWS`, 0: as before). 2:2 at
+  FOV 150, native 1080p on this test PC: 6.4 -> 0.4 ms per fence wait, frames over 25 ms 37 -> 4 in 55 s of turning,
+  58.2 -> 59.7 FPS. Frame generation 2x unchanged (30 game FPS shown at 60, p99 33.4 ms).
+- Diagnostics: the *GPU busy* line adds each frame's GPU time (99th percentile and worst frame); with
+  `GOW3_FRAME_STATS=1` each Stall line names the busiest threads of that frame and `GOW3_STALL_MS` sets the threshold.
 
 - DualSense: **adaptive triggers per weapon model** (optional; triggers stay off by default). *Trigger feel* has a
   third choice, *Per weapon model* (`adaptive_trigger_style=model`): owl-1.4's class feel, refined per gun from a
@@ -65,6 +94,8 @@ to build.
   (1 or 0, over the mode). On GeForce and Radeon nothing changes with Automatic (same pipeline and shader cache
   versions). On Intel the first start rebuilds the shader cache. game.log shows `Intel compatibility:` lines.
   Not tested on Intel hardware yet; the shaders pass `spirv-val` (tests/check_intel_spirv.sh).
+  The Intel shader fallbacks have their own bits in the shader cache version (8192 x, above the recompiler
+  switches), so "Softer shadow edges" on and an Intel fallback never share a version.
 - Launcher: **a settings line near the top of game.log** (`Settings: upscaler ..., frame generation ..., SMAA ...,
   HDR ..., Intel compatibility ...`), under the `OWL` version line, so a report shows what the start asked for.
 
@@ -87,6 +118,12 @@ to build.
   needs the Windows build under Proton. Unit tests: `tests/test_ffx_sdk.py` (download, hashes, environment) and
   `ffx-sdk-loader-test` (loader and fallback, against fake DLLs). AMD's MIT headers: `gpu/third_party/ffx-sdk`.
 
+- Launcher: **the upscaler texts name XeSS and FSR 4.1.2 too.** The Upscaling section, its quality and
+  method help, the Ultrawide help and the SMAA help spoke of FSR and DLSS only. They now say XeSS is Intel's
+  upscaler, made for Intel Arc and running on other recent cards through its general (DP4a) path, that Auto
+  never picks it (tested on a GeForce RTX 4090, not yet on Arc) and that the game uses FSR 3.1 without
+  Intel's libxess.dll; FSR 4.1.2 is labelled experimental and untested, and falls back to FSR 4 without AMD's
+  files. "FSR / DLSS quality" is now "Upscaling quality". English and Spanish.
 - Game: **HDR output together with frame generation.** Until now HDR output was switched off while frame
   generation was on. Now the game and the generated frames are made in SDR (the only format the DLSS and FSR 3.1
   generators take), and the HDR expansion runs afterwards on the real frame and on every generated frame, so a

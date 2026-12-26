@@ -43,8 +43,10 @@ class LanguageFatalTests(unittest.TestCase):
                              f'Game fatal error: {MESSAGE}\n', **kwargs)
 
     def spanish_windows(self):
+        # The launcher imports ctypes on Windows only: a stand-in module, so the test also runs on Linux.
+        windll = mock.MagicMock(**{'kernel32.GetUserDefaultUILanguage.return_value': 0x0c0a})
         return mock.patch.object(core, 'WINDOWS', True), mock.patch.object(
-            core.ctypes, 'windll', create=True, **{'kernel32.GetUserDefaultUILanguage.return_value': 0x0c0a})
+            core, 'ctypes', mock.MagicMock(windll=windll), create=True)
 
     def test_the_message_names_its_language(self):
         self.assertEqual(core.language_of_message(MESSAGE), 'spanish')
