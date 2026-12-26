@@ -2,6 +2,7 @@
  * pad states, and a scripted pad file (GOW3_PAD_FILE) through sample(). */
 #define _GNU_SOURCE
 #include "../src/runtime_pad.c"
+#include "../src/swipe_trace.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -183,6 +184,15 @@ int main(void) {
         CHECK(swipe_finger(&swipe_flick,3,0,&x,&y) && x>=100 && x<=200); /* touches down at the near end */
         CHECK(!swipe_finger(&swipe_flick,3,SWIPE_US,&x,&y));
         CHECK(swipe_finger(&swipe_flick,1,SWIPE_US-1,&x,&y) && y<=942 && x>=955 && x<=965);
+    }
+    {   /* Swipe trace helpers (src/swipe_trace.h, GOW3_SWIPE_TRACE diagnostic) */
+        Gow3SwipeFrame f={0};
+        CHECK(!gow3_swipe_frame_interesting(&f));
+        f.was_touching=1; CHECK(gow3_swipe_frame_interesting(&f));
+        f.was_touching=0; f.vy=-3.0f; CHECK(gow3_swipe_frame_interesting(&f));
+        uint64_t seen[2]; unsigned n=0;
+        CHECK(gow3_swipe_note_reader(seen,&n,2,0x10) && !gow3_swipe_note_reader(seen,&n,2,0x10));
+        CHECK(gow3_swipe_note_reader(seen,&n,2,0x20) && !gow3_swipe_note_reader(seen,&n,2,0x30) && n==2);
     }
     remove(path);
     puts("PASS: touchpad swipes without a touchpad");
