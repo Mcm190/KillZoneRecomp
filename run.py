@@ -24,6 +24,36 @@ if WINDOWS:
 PORT = Path(__file__).resolve().parent
 
 
+# The copy OWL's patches and file lists were made with: the US release 01.81 (CUSA00190).
+US_TITLE_ID = 'CUSA00190'
+US_EBOOT_SHA256 = '434e9ac17a2b31fd2e62e7b1f8e2df03b56ee49ca95c5685b0b74431290b2e9f'
+
+
+def game_copy(game, env):
+    """Which copy of the game this is: GOW3_GAME_TITLE_ID (param.sfo) and GOW3_GAME_EBOOT_SHA256 for the
+    runtime, which names the copy in its messages about game files that are missing or cannot be read
+    (runtime_game_version_note); the line for game.log."""
+    import hashlib
+    try:
+        from patches import game_title_id
+        title = game_title_id(game) or ''
+    except (ImportError, OSError, ValueError):
+        title = ''
+    digest = hashlib.sha256()
+    try:
+        with open(Path(game) / 'eboot.bin', 'rb') as f:
+            for block in iter(lambda: f.read(1 << 20), b''):
+                digest.update(block)
+        sha = digest.hexdigest()
+    except OSError:
+        sha = ''
+    env['GOW3_GAME_TITLE_ID'], env['GOW3_GAME_EBOOT_SHA256'] = title, sha
+    if (title or US_TITLE_ID) == US_TITLE_ID and (sha or US_EBOOT_SHA256) == US_EBOOT_SHA256:
+        return f'Game copy: {title or "title unknown"}, eboot.bin {sha[:8] or "unreadable"} (the US 01.81 one OWL is made for)'
+    return (f'Game copy: {title or "title unknown"}, eboot.bin {sha[:8] or "unreadable"}. This build is for the US 01.81 '
+            f'version ({US_TITLE_ID}, eboot.bin {US_EBOOT_SHA256[:8]}); the EU version CUSA00002 is not confirmed.')
+
+
 def fail(message):
     print(message, file=sys.stderr)
     sys.exit(1)
@@ -228,6 +258,7 @@ def main():
             fail(str(error))
         game = update_view
         print(f'Game and update combined from {env["GOW3_PATCH_DIR"]}', flush=True)
+    print(game_copy(game, env), flush=True)
     original_game = game.resolve()
     game = Path(run_script('mods.py', game, '--out', out,
                            '--mods-dir', env.get('GOW3_MODS_DIR', data / 'mods'),

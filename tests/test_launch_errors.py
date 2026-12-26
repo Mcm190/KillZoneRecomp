@@ -144,9 +144,9 @@ class CheckedViewTests(unittest.TestCase):
             with self.assertRaises(ValueError) as caught:
                 self.checked()
         text = str(caught.exception)
-        self.assertIn('cannot be read through links', text)  # the phrase the launcher's hint looks for
+        self.assertIn('Windows could not make the link', text)  # a phrase the launcher's hint looks for
         self.assertIn('libc.prx', text)
-        self.assertIn('Errno 22', text)
+        self.assertIn('error 22', text)
         for folder in (self.base, self.update, self.out):
             self.assertIn(str(folder), text)
         self.assertIn('What to do', text)
@@ -339,7 +339,7 @@ class NetworkShareTests(unittest.TestCase):
             self.assertEqual((view / 'sce_module/libc.prx').read_text(), 'libc')
             self.assertEqual((view / 'localcachepink/lumps/english/a.core').read_text(), 'x' * 400)
             self.assertEqual((view / 'eboot.bin').read_text(), 'update')
-            self.assertTrue(any('next to the game' in m for m in messages), messages)
+            self.assertTrue(any('instead of the OWL folder' in m for m in messages), messages)
         finally:
             game_update.remove_view(view)
         self.assertFalse(view.parent.exists())  # the folder next to the game goes with the view
@@ -351,7 +351,7 @@ class NetworkShareTests(unittest.TestCase):
             with self.assertRaises(ValueError) as caught:
                 game_update.create_checked_view(self.base, self.update, self.out, log=lambda m: None)
         text = str(caught.exception)
-        self.assertIn('cannot be read through links', text)
+        self.assertIn('Windows could not make the link', text)
         self.assertIn('network share', text)
         self.assertIn('\\\\localhost', text)
         self.assertIn('Developer Mode', text)

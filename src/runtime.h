@@ -74,6 +74,9 @@ void runtime_file_configure(const char *app0, const char *user);
 int runtime_file_mount(const char *guest, const char *host);
 void runtime_file_unmount(const char *guest);
 int runtime_file_translate(const char *guest, char *out, size_t size);
+/* "" for the US 01.81 copy (CUSA00190), else a sentence naming this copy (GOW3_GAME_TITLE_ID, GOW3_GAME_EBOOT_SHA256). */
+const char *runtime_game_version_note(void);
+int runtime_file_host_size(const char *host, int64_t *size); /* 0 and the size, or -1 when not there */
 int64_t runtime_file_open(const char *path, int flags, int mode);
 int64_t runtime_file_close(int fd);
 int64_t runtime_file_read(int fd, void *buffer, uint64_t size);

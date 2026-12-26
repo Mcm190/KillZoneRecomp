@@ -17,6 +17,10 @@ to build.
   Windows reason, the three folders and four things to try (merge the update into the game folder, one NTFS drive with
   short folders, OneDrive "Always keep on this device", antivirus). Any other "prepare failed" with an unreadable
   file gets a plain hint with that file. The cause on the reporter's PC is not proven.
+- Game + update view: **long paths and exFAT** (issue #24): links are made through the `\\\\?\\` form, so folders past 260
+  characters are linked as folders (and junctions, made with the file-system call, read back) even with Windows' long paths
+  off; an OWL folder on exFAT/FAT32 (no links) builds the view in the temporary folder, with a warning in Check my setup;
+  the game names a missing or unreadable file with its path, and says when the copy is not the US 01.81 one (EU disc).
 - Launcher: **game or update on a network share** (RecompLauncher, `\\\\UNRAID\\roms\\...`, "Won't launch", `Errno 22` on
   `sce_module\libc.prx`): Windows makes a junction to a share without an error and then fails every read through it.
   OWL no longer makes one; it uses a symbolic link when it can (Developer Mode), else copies the small folders and builds the

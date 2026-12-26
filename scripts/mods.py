@@ -125,31 +125,101 @@ def apply_preset(preset, available):
 LINKED = {}
 
 
-def make_link(link, target, is_dir=None, junction=True):
-    """Links `link` to `target`. is_dir: whether the target is a folder when the caller knows better than
-    target.is_dir() (a plain path past MAX_PATH reads as "not a folder" without long paths, and a folder
-    linked as a file link cannot be opened: Errno 22). junction=False: a folder that cannot be linked by a
-    symlink is refused (a junction cannot point at a network share: it is created, and every read through it
-    fails with Errno 22)."""
-    if is_dir is None:
-        is_dir = target.is_dir()
+def windows_long(path):
+    """path as text in the \\\\?\\ form (Windows), which file calls accept past 260 characters
+    even with the LongPathsEnabled policy off; network paths become \\\\?\\UNC\\. Elsewhere
+    the plain text."""
+    text = str(path)
+    if os.name != 'nt' or text.startswith('\\\\?\\') or text.startswith('\\\\.\\'):
+        return text
+    text = os.path.abspath(text)
+    if text.startswith('\\\\'):
+        return '\\\\?\\UNC\\' + text[2:]
+    return '\\\\?\\' + text
+
+
+def windows_nt_target(path):
+    """The NT form (\\??\\C:\\...) a junction stores for a folder given in any form. Issue #24:
+    _winapi.CreateJunction puts \\??\\ before a \\\\?\\ path as it is, and every file read
+    through such a junction fails with "[Errno 22] Invalid argument"."""
+    text = windows_long(path)
+    while text.startswith('\\\\?\\\\\\?\\'):
+        text = text[4:]
+    if text.startswith('\\\\?\\UNC\\') or text.startswith('\\\\.\\'):
+        raise OSError(22, 'a junction cannot point to a network folder', str(path))
+    return '\\??\\' + text[4:]
+
+
+def create_junction(link, target):
+    """A junction at link to the folder target, for paths of any length and form (Windows). Unlike
+    _winapi.CreateJunction it takes \\\\?\\ paths, so neither path is limited to 260 characters.
+    Drives that cannot hold one (exFAT, FAT32: no reparse points) raise OSError, with no folder left."""
+    import ctypes
+    from ctypes import wintypes
+    substitute = windows_nt_target(target)
+    printed = substitute[4:]
+    names = (substitute + '\0' + printed + '\0').encode('utf-16-le')
+    # REPARSE_DATA_BUFFER, MountPointReparseBuffer: tag, data length, reserved, then the offsets and
+    # lengths (bytes) of the substitute and print names, then both names with their terminators.
+    sub_bytes, print_bytes = len(substitute) * 2, len(printed) * 2
+    body = (sub_bytes + 2 + print_bytes + 2)
+    import struct
+    data = struct.pack('<IHHHHHH', 0xA0000003, 8 + body, 0, 0, sub_bytes, sub_bytes + 2, print_bytes) + names
+    if len(data) > 16 * 1024:
+        raise OSError(36, 'the folder path is too long for a junction', str(target))
+    kernel32 = ctypes.WinDLL('kernel32', use_last_error=True)
+    kernel32.CreateFileW.restype = wintypes.HANDLE
+    kernel32.CreateFileW.argtypes = (wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wintypes.LPVOID,
+                                     wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE)
+    kernel32.DeviceIoControl.argtypes = (wintypes.HANDLE, wintypes.DWORD, wintypes.LPVOID, wintypes.DWORD,
+                                         wintypes.LPVOID, wintypes.DWORD, ctypes.POINTER(wintypes.DWORD),
+                                         wintypes.LPVOID)
+    kernel32.CloseHandle.argtypes = (wintypes.HANDLE,)
+    where = windows_long(link)
+    os.mkdir(where)
+    handle = kernel32.CreateFileW(where, 0x40000000, 0, None, 3, 0x02000000 | 0x00200000, None)
+    if handle in (None, wintypes.HANDLE(-1).value):
+        error = ctypes.get_last_error()
+        os.rmdir(where)
+        raise ctypes.WinError(error)
     try:
-        link.symlink_to(target, target_is_directory=is_dir)
+        buffer = ctypes.create_string_buffer(data, len(data))
+        returned = wintypes.DWORD()
+        if not kernel32.DeviceIoControl(handle, 0x000900A4, buffer, len(data), None, 0, ctypes.byref(returned), None):
+            error = ctypes.get_last_error()
+            kernel32.CloseHandle(handle)
+            handle = None
+            os.rmdir(where)
+            raise OSError(error, f'the drive cannot hold a junction ({ctypes.FormatError(error).strip()})', str(link))
+    finally:
+        if handle is not None:
+            kernel32.CloseHandle(handle)
+
+
+def make_link(link, target, is_dir=None, junction=True):
+    """A link at link to target: a symlink, or on Windows without the symlink privilege a junction
+    (folders) or a hard link (files; a copy across drives). Whether target is a folder is read
+    through its \\\\?\\ form: a plain path past 260 characters reads as missing when Windows'
+    LongPathsEnabled policy is off, and a folder would get a file link (issue #24). is_dir: the caller's
+    answer when it knows better. junction=False: a folder that cannot be linked by a symlink is refused (a
+    junction cannot point at a network share: it is created, and every read through it fails with Errno 22)."""
+    folder = Path(windows_long(target)).is_dir() if is_dir is None else is_dir
+    try:
+        link.symlink_to(target, target_is_directory=folder)
         return
     except OSError:
         if os.name != 'nt':
             raise
-    if is_dir and not junction:
+    if folder and not junction:
         raise OSError(1, 'a symbolic link to this folder needs Developer Mode (a junction cannot point at a '
                       'network share)', str(target))
-    if is_dir:
-        import _winapi
-        _winapi.CreateJunction(str(target), str(link))
+    if folder:
+        create_junction(link, target)
     else:
         try:
-            os.link(target, link)
+            os.link(windows_long(target), windows_long(link))
         except OSError:
-            shutil.copy2(target, link)
+            shutil.copy2(windows_long(target), windows_long(link))
     LINKED[str(link)] = target
 
 
