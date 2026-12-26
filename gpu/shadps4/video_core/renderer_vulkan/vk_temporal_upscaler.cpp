@@ -516,8 +516,9 @@ bool TemporalUpscaler::EnsureResources(u32 w, u32 h, u32 ow, u32 oh, bool hdr) {
                 UpscalerFallback::Action::MarkSmallerScene) {
                 marker_written = UpscalerFallback::WriteMarker(std::getenv("GOW3_GPU_USER_DIR"), w, h,
                                                               "upscaler context creation failed");
-                std::printf("Upscaler: the %ux%u scene does not fit this card; the next start draws a smaller one%s\n",
-                            w, h, marker_written ? "" : " (the note could not be written)");
+                std::printf("Upscaler: no upscaler could start for the %ux%u scene (the card's video memory is full); "
+                            "the next start with these settings draws a smaller scene%s\n",
+                            w, h, marker_written ? " (scene_fallback.json)" : " (the note could not be written)");
                 std::fflush(stdout);
             }
             return false;

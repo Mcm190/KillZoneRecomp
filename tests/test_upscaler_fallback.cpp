@@ -23,7 +23,11 @@ int main() {
     assert(OnContextFailure(true, 1920, 1080, false) == Action::Continue);   // nothing smaller to ask for
 
     const std::string text = MarkerJson(3840, 2160, 2560, 1440, "why");
-    assert(text == "{\"from\": \"3840x2160\", \"scene\": \"2560x1440\", \"why\": \"why\"}\n");
+    assert(text == "{\"from\": \"3840x2160\", \"scene\": \"2560x1440\", \"budget\": \"auto\", \"why\": \"why\"}\n");
+    assert(MarkerJson(3840, 2160, 2560, 1440, "why", "6144").find("\"budget\": \"6144\"") != std::string::npos);
+    // The budget as the note records it: digits only, anything else (unset, empty, "auto", junk) is "auto".
+    assert(BudgetText(nullptr) == "auto" && BudgetText("") == "auto" && BudgetText("auto") == "auto");
+    assert(BudgetText("6144") == "6144" && BudgetText("61x4") == "auto" && BudgetText("\"") == "auto");
 
     // The note lands in the folder it is given, and only where there is a folder.
     assert(!WriteMarker(nullptr, 3840, 2160, "x") && !WriteMarker("", 3840, 2160, "x"));

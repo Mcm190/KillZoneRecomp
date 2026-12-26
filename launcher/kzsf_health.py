@@ -315,6 +315,13 @@ TEXTS = {
         'protondlss_failed': 'La última partida pidió DLSS pero NGX no arrancó con Proton ({reason}); el juego usó FSR 3.1.',
         'protondlss_fix': 'En Steam: Propiedades del juego > Opciones de lanzamiento: PROTON_ENABLE_NVAPI=1 %command% '
                           '(driver de NVIDIA 570 o más nuevo).',
+        'scenefb_title': 'Escena más chica',
+        'scenefb_detail': 'La última vez ningún escalador pudo arrancar con una escena de {big}: la memoria de video '
+                          'de la placa estaba llena. Por eso, con la misma resolución y el mismo presupuesto de memoria '
+                          'de video, el juego ahora dibuja la escena a {small}.',
+        'scenefb_fix': 'No hace falta hacer nada. Para volver a probar {big}, tocá el botón (el juego puede volver a '
+                       'cerrarse). Bajar el presupuesto de memoria de video en Gráficos también puede ayudar.',
+        'scenefb_retry': 'Probar {big} de nuevo',
         'cpu_counts': '{cores} núcleos / {threads} hilos',
         'cpu_threads': '{threads} hilos',
         'cpu_memory': '{ram} GB de RAM, {free} GB de memoria virtual libre',
@@ -603,6 +610,13 @@ TEXTS = {
         'protondlss_failed': 'The last game asked for DLSS but NGX did not start under Proton ({reason}); the game used FSR 3.1.',
         'protondlss_fix': "In Steam: the game's Properties > Launch options: PROTON_ENABLE_NVAPI=1 %command% "
                           '(NVIDIA driver 570 or newer).',
+        'scenefb_title': 'Smaller scene',
+        'scenefb_detail': "Last time no upscaler could start with a {big} scene: the card's video memory was full. "
+                          'So with the same resolution and video memory budget, the game now draws the scene at '
+                          '{small}.',
+        'scenefb_fix': 'Nothing to do. To try {big} again, press the button (the game may close again). A lower '
+                       'video memory budget under Graphics can also help.',
+        'scenefb_retry': 'Try {big} again',
         'cpu_counts': '{cores} cores / {threads} threads',
         'cpu_threads': '{threads} threads',
         'cpu_memory': '{ram} GB RAM, {free} GB free virtual memory',
@@ -1794,6 +1808,19 @@ def check_proton_dlss(ctx):
     return ctx.check('protondlss', WARN, ctx.t('protondlss_failed', reason=found[1]), ctx.t('protondlss_fix'))
 
 
+def check_scene_fallback(ctx):
+    """Issue #18: the last start found the card too full to create any upscaler for its scene (above 1080p) and
+    left scripts/scene_fallback.py's note, so starts with the same scene size and budget draw a smaller scene.
+    Shown while the note is there; the button deletes it."""
+    import scene_fallback
+    note = scene_fallback.read(ctx.core.PS4_DIR)
+    if not note:
+        return None
+    return ctx.check('scenefb', WARN, ctx.t('scenefb_detail', big=note['from'], small=note['scene']),
+                     ctx.t('scenefb_fix', big=note['from']), 'scene_fallback_clear',
+                     ctx.t('scenefb_retry', big=note['from']))
+
+
 def check_cpu_info(ctx):
     """The processor and memory, as information (what players paste into issues)."""
     return ctx.check('cpuinfo', OK, cpu_line(ctx.core))
@@ -1811,7 +1838,7 @@ def check_cpu(ctx):
 CHECKS = (check_version, check_files, check_lang, check_langs, check_savedlang, check_hooks, check_update_copy,
           check_dlc, check_dlcldr, check_update_view, check_path_length, check_names,
           check_writable, check_onedrive, check_drive, check_gpu, check_vram, check_fsr, check_disk, check_paths, check_memory, check_warmup, check_webview, check_layers, check_cpu, check_cpu_info,
-          check_linux_gpu, check_proton_dlss)
+          check_linux_gpu, check_proton_dlss, check_scene_fallback)
 # The ones that can answer 'problem': the quiet pass before PLAY.
 PROBLEM_CHECKS = (check_version, check_files, check_update_copy, check_writable, check_gpu, check_disk)
 # play_warning also runs this one: its warning (never a problem) is shown before PLAY, once, and PLAY still works.
@@ -1912,6 +1939,9 @@ def perform(core, action, settings, graphics):
         core.save_graphics({'render_resolution': 'native'})
     elif action == 'texture_pack_off':
         core.save_graphics({'texture_pack': '0'})
+    elif action == 'scene_fallback_clear':
+        import scene_fallback
+        scene_fallback.clear(core.PS4_DIR)
     elif action == 'open_folder':
         core.open_folder(core.PORT_DIR)
     elif action == 'webview2':

@@ -2073,6 +2073,9 @@ def game_env(settings, graphics, needs_update):
         'GOW3_MOUSE_LOOK': '1' if settings.get('mouse_look', True) else '0',
         # "FPS log:" lines in game.log every 5 s (kzsf_report.benchmark), while the overlay shows.
         'GOW3_FPS_LOG': os.environ.get('GOW3_FPS_LOG', '1'),
+        # Issue #18: when no upscaler can start for a scene above 1080p (the card is full), the next start with
+        # the same choice draws a smaller scene (scripts/scene_fallback.py; Check my setup shows it, and undoes it).
+        'GOW3_UPSCALER_FALLBACK': os.environ.get('GOW3_UPSCALER_FALLBACK', '1'),
         # An "Apply and restart" in the game ends it with code 75: game_ended starts it again.
         'GOW3_LAUNCHER_RESTART': '1',
         'GOW3_DISCORD': '1' if DISCORD_ID and settings.get('discord_rpc', True) else '0',
