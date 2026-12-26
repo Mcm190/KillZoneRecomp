@@ -145,6 +145,33 @@ int main(int argc, char **argv) {
     static const char botzone_lf[] =
         "<gum>\n<script id=\"addplaylistscript\">\n<![CDATA[\nfunction Create()\nend\n]]>\n</script>\n</gum>\n";
     check_page("botzone (LF)", botzone_lf, "addplaylistscript", BZ_BOTZONE, &cfg, NULL);
+    /* GOW3_BOTZONE_MODES: names of the page's missions; unset or empty = the page's own choice. */
+    unsigned modes = 99;
+    CHECK(botzone_modes_parse(NULL, &modes) && modes == 0);
+    CHECK(botzone_modes_parse("", &modes) && modes == 0);
+    CHECK(botzone_modes_parse("body_count", &modes) && modes == 1u);
+    CHECK(botzone_modes_parse("capture_and_hold,search_and_safeguard", &modes) && modes == ((1u << 3) | (1u << 7)));
+    CHECK(!botzone_modes_parse("deathmatch", &modes));
+    CHECK(!botzone_modes_parse("body_count,", &modes));
+    CHECK(!botzone_modes_parse(",body_count", &modes));
+    CHECK(!botzone_modes_parse("body_count,,capture_and_hold", &modes));
+    CHECK(!botzone_modes_parse("body_coun", &modes));
+    {
+        const char *problem = NULL;
+        char *plain = botzone_auto_patch(botzone_lf, "addplaylistscript", BZ_BOTZONE, &cfg, &problem);
+        CHECK(plain && !strstr(plain, "ToggleMission") && !strstr(plain, "playlist_missions"));
+        free(plain);
+        BotzoneAuto with = cfg;
+        CHECK(botzone_modes_parse("capture_and_hold,body_count", &with.modes));
+        check_page("botzone with missions (LF)", botzone_lf, "addplaylistscript", BZ_BOTZONE, &with, NULL);
+        char *patched = botzone_auto_patch(botzone_lf, "addplaylistscript", BZ_BOTZONE, &with, &problem);
+        CHECK(patched && strstr(patched, "local want = {body_count = true, capture_and_hold = true}"));
+        CHECK(patched && strstr(patched, "gPlaylist:ToggleMission(tonumber(kind))"));
+        /* the missions are set before Create(), inside the same function */
+        CHECK(patched && strstr(patched, "ToggleMission") < strstr(patched, "\t\tCreate()"));
+        CHECK(patched && strstr(patched, "SetMaxBotCount(11)") < strstr(patched, "playlist_missions"));
+        free(patched);
+    }
     static const char spawn[] =
         "<gum>\n<script id=\"spawnselectscript\">\n<![CDATA[\nfunction SetReadyToSpawn(inEvent)\nend\n"
         "function AcceptLoadout()\nend\n]]>\n</script>\n</gum>\n";

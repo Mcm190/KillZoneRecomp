@@ -37,6 +37,7 @@ param(
     [int[]]$Tiles = @(1, 2, 3, 4, 5, 6, 7, 8, 9, 10),
     [double]$Minutes = 4,
     [int]$Bots = 11,
+    [string]$Modes = '',        # GOW3_BOTZONE_MODES: only these mission types (body_count,capture_and_hold,...); empty: the page's own
     [int]$StartTimeout = 600,
     [string]$Out = '',
     [string]$Python = 'C:\Users\buser\AppData\Local\Programs\Python\Python311\python.exe',
@@ -146,6 +147,7 @@ try {
         if (Test-Path $backup) { Copy-Item $backup $save -Recurse -Force }
         $env:GOW3_BOTZONE_AUTO = "$tile"
         $env:GOW3_BOTZONE_BOTS = "$Bots"
+        if ($Modes) { $env:GOW3_BOTZONE_MODES = $Modes } else { Remove-Item Env:GOW3_BOTZONE_MODES -ErrorAction SilentlyContinue }
         $env:GOW3_GUM_TRACE = '1'
         $env:GOW3_FPS_LOG = '1'
         if ($TexturePack) { Remove-Item Env:GOW3_TEXTURE_PACK -ErrorAction SilentlyContinue } else { $env:GOW3_TEXTURE_PACK = '0' }
@@ -220,7 +222,7 @@ try {
 }
 finally {
     Stop-Game
-    Remove-Item Env:GOW3_BOTZONE_AUTO, Env:GOW3_BOTZONE_BOTS, Env:GOW3_GUM_TRACE, Env:GOW3_TEXTURE_PACK, Env:GOW3_PAD_FILE, Env:GOW3_GIVE_WEAPON, Env:GOW3_GIVE_EVERY -ErrorAction SilentlyContinue
+    Remove-Item Env:GOW3_BOTZONE_AUTO, Env:GOW3_BOTZONE_BOTS, Env:GOW3_GUM_TRACE, Env:GOW3_TEXTURE_PACK, Env:GOW3_PAD_FILE, Env:GOW3_GIVE_WEAPON, Env:GOW3_GIVE_EVERY, Env:GOW3_BOTZONE_MODES -ErrorAction SilentlyContinue
     Remove-Item $pad -ErrorAction SilentlyContinue
     if (Test-Path $save) { Remove-Item $save -Recurse -Force }
     if (Test-Path $backup) { Copy-Item $backup $save -Recurse -Force }

@@ -311,12 +311,42 @@ static char *read_file(const char *path) {
  *                            (1-11, default 11), then the page's own Create() (RunOffline)
  *   warzone/spawnselect.gum  after 3 s: the page's own SetReadyToSpawn(); after 6 s, when still
  *                            not ready, AcceptLoadout() (the disabled-loadout dialog)
+ * GOW3_BOTZONE_MODES=<names> (optional): only those mission types on in the playlist, by the page's
+ * own gPlaylist:ToggleMission (the names of the page's playlist_missions: body_count, search_and_retrieve,
+ * search_and_destroy, capture_and_hold, capture_and_connect, capture_and_secure,
+ * infiltrate_and_retrieve, search_and_safeguard); unset, the page's own choice stays.
  * Unset (every player): nothing changes. Each insertion needs its anchors exactly once; if one is
  * missing the page is served as the game has it and the log says why. */
 enum { BZ_MENU, BZ_BOTZONE, BZ_SPAWN };
 #define BZ_MAX_TILES 16
 
-typedef struct { int count, tiles[BZ_MAX_TILES], bots; } BotzoneAuto;
+typedef struct { int count, tiles[BZ_MAX_TILES], bots; unsigned modes; } BotzoneAuto;
+
+/* The mission types of warzone/botzone.gum's playlist_missions, in the page's order. */
+static const char *const bz_mode_names[] = {"body_count", "search_and_retrieve", "search_and_destroy",
+                                            "capture_and_hold", "capture_and_connect", "capture_and_secure",
+                                            "infiltrate_and_retrieve", "search_and_safeguard"};
+#define BZ_MODE_COUNT ((int)(sizeof(bz_mode_names) / sizeof(*bz_mode_names)))
+
+/* "capture_and_hold,body_count" -> bit mask in bz_mode_names order; NULL or "" -> 0 (the page's own
+ * choice); 1 on success, 0 for an unknown name or an empty item. */
+static int botzone_modes_parse(const char *modes, unsigned *out) {
+    *out = 0;
+    if (!modes || !*modes) return 1;
+    for (const char *p = modes; *p;) {
+        const char *e = strchr(p, ',');
+        const size_t n = e ? (size_t)(e - p) : strlen(p);
+        int found = -1;
+        for (int i = 0; i < BZ_MODE_COUNT; ++i)
+            if (strlen(bz_mode_names[i]) == n && !strncmp(p, bz_mode_names[i], n)) found = i;
+        if (found < 0) return 0;
+        *out |= 1u << found;
+        if (!e) break;
+        p = e + 1;
+        if (!*p) return 0;
+    }
+    return 1;
+}
 
 /* "6" or "1,2,10": 1 on success (count >= 1), 0 for anything else (empty, a 0, more than 16). */
 static int botzone_auto_parse(const char *tiles, const char *bots, BotzoneAuto *out) {
@@ -404,10 +434,31 @@ static char *botzone_auto_patch(const char *original, const char *script_id, int
                 "\t\t\tlocal on = maps:GetData(\"level[\"..i..\"]/enabled/bool()\") == \"true\"%s"
                 "\t\t\tif on ~= (i == want) then gPlaylist:ToggleLevel(tonumber(id)) end%s"
                 "\t\tend%s"
-                "\t\tgPlaylist:GetSettings():SetMaxBotCount(%d)%s"
-                "\t\tCreate()%s"
-                "\tend%s",
-                nl, nl, nl, nl, nl, nl, nl, nl, nl, cfg->bots, nl, nl, nl);
+                "\t\tgPlaylist:GetSettings():SetMaxBotCount(%d)%s",
+                nl, nl, nl, nl, nl, nl, nl, nl, nl, cfg->bots, nl);
+        if (cfg->modes) {
+            /* Wanted missions on first, then the others off, so the playlist never has none. */
+            appendf(&out, &len, &cap, "\t\tpcall(function()%s\t\t\tlocal missions = gRoot:GetTag(\"playlist_missions\")%s"
+                                      "\t\t\tlocal want = {", nl, nl);
+            for (int i = 0, first = 1; i < BZ_MODE_COUNT; ++i)
+                if (cfg->modes & (1u << i)) { appendf(&out, &len, &cap, "%s%s = true", first ? "" : ", ", bz_mode_names[i]); first = 0; }
+            appendf(&out, &len, &cap, "}%s\t\t\tlocal names = {", nl);
+            for (int i = 0; i < BZ_MODE_COUNT; ++i) appendf(&out, &len, &cap, "%s\"%s\"", i ? ", " : "", bz_mode_names[i]);
+            appendf(&out, &len, &cap,
+                    "}%s"
+                    "\t\t\tfor pass = 1, 2 do%s"
+                    "\t\t\t\tfor _, name in ipairs(names) do%s"
+                    "\t\t\t\t\tlocal kind = missions:GetData(name .. \"/type/text()\")%s"
+                    "\t\t\t\t\tlocal state = missions:GetData(name .. \"/enabled/text()\")%s"
+                    "\t\t\t\t\tlocal on = state == \"true\" or state == \"1\"%s"
+                    "\t\t\t\t\tlocal wanted = want[name] == true%s"
+                    "\t\t\t\t\tif kind ~= nil and kind ~= \"\" and on ~= wanted and wanted == (pass == 1) then gPlaylist:ToggleMission(tonumber(kind)) end%s"
+                    "\t\t\t\tend%s"
+                    "\t\t\tend%s"
+                    "\t\tend)%s",
+                    nl, nl, nl, nl, nl, nl, nl, nl, nl, nl, nl);
+        }
+        appendf(&out, &len, &cap, "\t\tCreate()%s\tend%s", nl, nl);
         snprintf(timer_text, sizeof(timer_text),
                  "\t<timer id=\"owl_botzone_timer\" countdown=\"4000\" on-timer-end=\"script(%s,OwlBotzoneStart)\"/>%s",
                  script_id, nl);
@@ -454,11 +505,20 @@ static const BotzoneAuto *botzone_auto(void) {
     BotzoneAuto cfg = bz_cfg;
     if (state < 0) {
         const char *tiles = getenv("GOW3_BOTZONE_AUTO"), *bots = getenv("GOW3_BOTZONE_BOTS");
+        const char *modes = getenv("GOW3_BOTZONE_MODES");
         state = botzone_auto_parse(tiles, bots, &cfg);
+        if (state && !botzone_modes_parse(modes, &cfg.modes)) {
+            printf("Botzone auto: GOW3_BOTZONE_MODES=%s not understood (names of the page's missions, comma "
+                   "separated): the page's own missions\n", modes);
+            cfg.modes = 0;
+        }
         if (state) {
             printf("Botzone auto: on (GOW3_BOTZONE_AUTO, test runs): tiles");
             for (int i = 0; i < cfg.count; ++i) printf("%s%d", i ? "," : " ", cfg.tiles[i]);
-            printf(", %d bots\n", cfg.bots);
+            printf(", %d bots", cfg.bots);
+            for (int i = 0, first = 1; i < BZ_MODE_COUNT; ++i)
+                if (cfg.modes & (1u << i)) { printf("%s%s", first ? ", missions " : ",", bz_mode_names[i]); first = 0; }
+            printf("\n");
         } else if ((tiles && *tiles) || (bots && *bots)) {
             printf("Botzone auto: off: GOW3_BOTZONE_AUTO=%s / GOW3_BOTZONE_BOTS=%s not understood "
                    "(tiles 1-32, comma separated, at most 16; bots 1-11)\n", tiles ? tiles : "", bots ? bots : "");
