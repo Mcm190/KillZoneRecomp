@@ -90,6 +90,9 @@ struct Values {
     /// (game_menu_open, from src/probe.c): faster, the game's tab strip hides or clips the labels
     /// of its tabs. Gameplay, loading screens and a lower limit are left alone. GOW3_CAP_MENU_FPS.
     std::atomic<int> cap_menu_fps{1};
+    /// OWL 1.4: the same session runs the game at 60 while no 3D scene is up (a prerendered movie,
+    /// a 2D screen; Gow3Pacing::FlatFrames), outside loading screens. GOW3_CAP_MOVIE_FPS.
+    std::atomic<int> cap_movie_fps{1};
     std::atomic<bool> game_menu_open{false};
     /// NVIDIA Reflex (VK_NV_low_latency2): 0 off, 1 on, 2 on with boost. GOW3_REFLEX.
     std::atomic<int> reflex{0};

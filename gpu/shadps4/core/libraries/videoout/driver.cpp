@@ -798,6 +798,7 @@ void VideoOutDriver::PresentThread(std::stop_token token) {
     bool was_uncapped = false;
     bool awaiting_scene = false; // a loading screen started and no 3D scene came since
     auto scene_at = std::chrono::steady_clock::time_point{}; // the last flip with a 3D scene
+    Gow3Pacing::FlatFrames flat_frames; // no 3D scene for a second: a movie or a 2D screen
 
     // A request is about to be flipped: loading detection, statistics, then the flip.
     const auto show = [&](Request request) {
@@ -827,6 +828,7 @@ void VideoOutDriver::PresentThread(std::stop_token token) {
             awaiting_scene = false;
             scene_at = now;
         }
+        flat_frames.Flip(now, request.draws);
         Gow3Pacing::scene_free_flips.store(
             awaiting_scene ? Gow3Pacing::scene_free_flips.load(std::memory_order_relaxed) + 1 : 0,
             std::memory_order_relaxed);
@@ -886,22 +888,34 @@ void VideoOutDriver::PresentThread(std::stop_token token) {
     // and the player's limit (the menu's live one included) is back the moment the menu closes.
     // Only with a 3D scene in the last second: every menu draws one (the main menu's backdrop, the
     // paused level), while the game also flags its prerendered movies (the chapter 1 intro, a
-    // few draws a frame) as a menu view; those keep the player's limit.
+    // few draws a frame) as a menu view.
+    // gow3 (OWL 1.4): movies and other screens without a 3D scene (cap_movie_fps) run at 60 as well:
+    // unlimited they ran at 2,000-2,800 FPS for nothing (Gow3Pacing::UncappedSessionCap).
     constexpr u32 menu_fps = Gow3Graphics::EngineFps;
-    const auto menu_capped = [&] {
+    const auto session_cap = [&] {
         const auto& s = Gow3Settings::Get();
-        return uncapped && s.cap_menu_fps.load(std::memory_order_relaxed) != 0 &&
-               s.game_menu_open.load(std::memory_order_relaxed) && !loading.Active() &&
-               std::chrono::steady_clock::now() - scene_at < std::chrono::seconds(1);
+        const auto now = std::chrono::steady_clock::now();
+        return Gow3Pacing::UncappedSessionCap(
+            uncapped, loading.Active(), s.cap_menu_fps.load(std::memory_order_relaxed) != 0,
+            s.game_menu_open.load(std::memory_order_relaxed), now - scene_at < std::chrono::seconds(1),
+            s.cap_movie_fps.load(std::memory_order_relaxed) != 0, flat_frames.Flat(now));
     };
-    bool was_menu_capped = false;
+    bool was_menu_capped = false, was_movie_capped = false;
 
     while (!token.stop_requested()) {
         const bool lifted = Gow3Pacing::loading_uncapped;
-        const bool menu_cap = !lifted && menu_capped();
+        const auto cap = lifted ? Gow3Pacing::SessionCap::None : session_cap();
+        const bool menu_cap = cap == Gow3Pacing::SessionCap::Menu;
+        const bool movie_cap = cap == Gow3Pacing::SessionCap::Flat;
         u32 wanted_limit = lifted ? 0 : current_limit();
-        if (menu_cap && (wanted_limit == 0 || wanted_limit > menu_fps)) {
+        if ((menu_cap || movie_cap) && (wanted_limit == 0 || wanted_limit > menu_fps)) {
             wanted_limit = menu_fps;
+        }
+        if (movie_cap != was_movie_capped) {
+            was_movie_capped = movie_cap;
+            std::printf("Movie FPS cap: %s\n", movie_cap ? "on (no 3D scene for a second: a movie or a 2D "
+                                                              "screen; the game runs at 60 FPS)"
+                                                            : "off (the player's frame limit)");
         }
         if (menu_cap != was_menu_capped) {
             was_menu_capped = menu_cap;
