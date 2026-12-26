@@ -4,6 +4,8 @@
  *   for every weapon (as before) or one feel per weapon class (src/pad_weapon.h): a break for
  *   single shots, a heavy wall for shotguns and launchers, a buzz that follows the shots of an
  *   automatic weapon, and a light pull on L2 for aiming.
+ * - "Per weapon model" (style 2): the same, refined per gun model from a table
+ *   (src/pad_trigger_table.h) that user/dualsense-triggers.ini can change while playing.
  * - Player lights (the five under the touchpad): the player number (SDL's own, untouched), the
  *   magazine, or the health the game itself shows on the light bar.
  * The weapon comes from the loader's hook on the game's shot (probe.c, player shots only); the
@@ -13,11 +15,14 @@
 #include "runtime_pad_ds5.h"
 #include "pad_dualsense.h"
 #include "pad_weapon.h"
+#include "pad_trigger_table.h"
+#include "runtime.h"
 #include "gpu/gow3gpu.h"
 #include <SDL3/SDL.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #ifdef _WIN32
 #include <windows.h>
 #endif
@@ -35,7 +40,7 @@ void runtime_ds5_weapon_fired(uintptr_t ejector) {
     __atomic_add_fetch(&fired_shots, 1, __ATOMIC_RELEASE);
 }
 int runtime_ds5_wants_weapon(void) {
-    return (gow3gpu_adaptive_triggers() > 0 && gow3gpu_adaptive_trigger_style() == 1) || gow3gpu_player_lights() == 1;
+    return (gow3gpu_adaptive_triggers() > 0 && gow3gpu_adaptive_trigger_style() >= 1) || gow3gpu_player_lights() == 1;
 }
 void runtime_ds5_note_r2(int held) { __atomic_store_n(&r2_down, held != 0, __ATOMIC_RELAXED); }
 void runtime_ds5_game_light(uint32_t rgb) {
@@ -115,6 +120,43 @@ static void track_weapon(int r2_held, uint64_t now, int *firing_hz) {
     }
 }
 
+/* Style 2: the built-in table, with user/dualsense-triggers.ini over it, read again when the file
+ * changes (checked once a second), so the feel can be tuned while playing. */
+static OwlTriggerTable trigger_table;
+static void refresh_trigger_table(uint64_t now) {
+    static int loaded;
+    static uint64_t checked_us;
+    static long long seen_mtime = -1, seen_size = -1;
+    if (loaded && now - checked_us < 1000000) return;
+    checked_us = now;
+    char path[600];
+    snprintf(path, sizeof(path), "%s/dualsense-triggers.ini", runtime_file_user_dir());
+    struct stat st;
+    const int exists = stat(path, &st) == 0;
+    const long long mtime = exists ? (long long)st.st_mtime : -1, size = exists ? (long long)st.st_size : -1;
+    if (loaded && mtime == seen_mtime && size == seen_size) return;
+    seen_mtime = mtime; seen_size = size;
+    owl_trigger_table_defaults(&trigger_table);
+    int used = 0, bad[8], bad_count = 0;
+    if (exists && size > 0 && size <= 65536) {
+        FILE *f = fopen(path, "rb");
+        if (f) {
+            static char text[65536];
+            const size_t n = fread(text, 1, sizeof(text), f);
+            fclose(f);
+            used = owl_trigger_table_parse(&trigger_table, text, n, bad, 8, &bad_count);
+        }
+    }
+    if (exists || loaded) {
+        printf("Runtime: DualSense trigger table: %d built-in rows; %s: %s, %d lines used", OWL_TRIGGER_CLASS_ROWS + OWL_TRIGGER_MODEL_ROWS,
+               path, exists ? (size > 65536 ? "too big, not read" : "read") : "none", used);
+        for (int i = 0; i < bad_count && i < 8; ++i) printf(i ? ", %d" : "; lines not understood: %d", bad[i]);
+        printf(bad_count > 8 ? " ...\n" : "\n");
+        fflush(stdout);
+    }
+    loaded = 1;
+}
+
 static void send(SDL_Gamepad *g, const uint8_t *packet, const char *what) {
     const bool ok = SDL_SendGamepadEffect(g, packet, DS_EFFECTS_SIZE);
     static int logged;
@@ -124,27 +166,35 @@ static void send(SDL_Gamepad *g, const uint8_t *packet, const char *what) {
     }
 }
 
-static void apply_triggers(SDL_Gamepad *g, SDL_JoystickID id, int level, int style, int firing_hz) {
-    static SDL_JoystickID sent_id;
-    static uint8_t sent[DS_EFFECTS_SIZE];
-    static int sent_any, said_style = -1, said_level = -1;
+static void apply_triggers(SDL_Gamepad *g, SDL_JoystickID id, int level, int style, int firing_hz, uint64_t now) {
+    static OwlTriggerSender sender; /* pad id 0 = none (SDL ids start at 1) */
+    static int said_style = -1, said_level = -1;
+    static char said_row[OWL_TRIGGER_KEY_SIZE + 16] = "-";
     uint8_t packet[DS_EFFECTS_SIZE];
-    if (style == 1 && level > 0) {
+    if (style >= 1 && level > 0) {
         uint8_t right[DS_TRIGGER_SIZE], left[DS_TRIGGER_SIZE];
-        owl_trigger_blocks(weapon_state.weapon, level, firing_hz, right, left);
+        if (style == 2) {
+            refresh_trigger_table(now);
+            const char *row = owl_table_trigger_blocks(&trigger_table, weapon_state.info.ammo_name, weapon_state.weapon,
+                                                       level, firing_hz, right, left);
+            const char *shown = row ? row : owl_weapon_class_names[weapon_state.weapon];
+            if (strcmp(shown, said_row)) {
+                snprintf(said_row, sizeof(said_row), "%s", shown);
+                printf("Runtime: DualSense trigger row: %s%s\n", shown, row ? "" : " (class)");
+            }
+        } else {
+            owl_trigger_blocks(weapon_state.weapon, level, firing_hz, right, left);
+        }
         ds_triggers_packet(packet, right, left);
     } else {
         ds_trigger_packet(packet, level);
     }
-    if (id != sent_id) { sent_id = id; sent_any = 0; } /* a new pad starts with free triggers */
-    if (!sent_any && level <= 0) { memcpy(sent, packet, sizeof(sent)); sent_any = 1; return; }
-    if (sent_any && !memcmp(sent, packet, sizeof(sent))) return;
-    send(g, packet, style == 1 ? "triggers per weapon" : "triggers even");
-    memcpy(sent, packet, sizeof(sent));
-    sent_any = 1;
+    if (!owl_trigger_should_send(&sender, (int)id, packet, level)) return;
+    send(g, packet, style == 2 ? "triggers per weapon model" : style == 1 ? "triggers per weapon" : "triggers even");
     if (style != said_style || level != said_level) {
         said_style = style; said_level = level;
-        printf("Runtime: DualSense triggers: level %d%s\n", level, style == 1 && level > 0 ? ", per weapon" : "");
+        printf("Runtime: DualSense triggers: level %d%s\n", level,
+               level > 0 ? (style == 2 ? ", per weapon model" : style == 1 ? ", per weapon" : "") : "");
     }
 }
 
@@ -189,14 +239,15 @@ void runtime_ds5_update(void *gamepad, int level, uint64_t now_us) {
     SDL_Gamepad *g = gamepad;
     if (!g || SDL_GetGamepadType(g) != SDL_GAMEPAD_TYPE_PS5) return;
     const SDL_JoystickID id = SDL_GetGamepadID(g);
-    const int style = gow3gpu_adaptive_trigger_style() == 1 ? 1 : 0;
+    const int chosen = gow3gpu_adaptive_trigger_style();
+    const int style = chosen == 1 || chosen == 2 ? chosen : 0;
     const int lights = gow3gpu_player_lights();
     int firing_hz = 0;
-    if ((style == 1 && level > 0) || lights == 1) {
+    if ((style >= 1 && level > 0) || lights == 1) {
         const int r2_held = __atomic_load_n(&r2_down, __ATOMIC_RELAXED) ||
                             SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > 8000;
         track_weapon(r2_held, now_us, &firing_hz);
     }
-    apply_triggers(g, id, level, style, firing_hz);
+    apply_triggers(g, id, level, style, firing_hz, now_us);
     apply_lights(g, id, lights >= 0 && lights <= 2 ? lights : 0, now_us);
 }

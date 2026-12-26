@@ -107,9 +107,15 @@ static void require_loaded(void) {
     require_provider();
     if (!refs) { fputs("STOP: AppContent called before module load\n",stderr); exit(21); }
 }
+static unsigned host_started; /* initialized by runtime_content_dlcldr_start, the game's own init still to come */
 static ABI int32_t content_init(const unsigned char *init,unsigned char *boot) {
     require_loaded();
     if (!init || !boot) return PARAMETER;
+    if (initialized && host_started) { /* a build that also initializes by itself: the first call succeeds */
+        host_started=0;
+        for (unsigned i=0;i<32;++i) if (init[i]) return PARAMETER;
+        memset(boot,0,40); return 0;
+    }
     if (initialized) return BUSY;
     /* Only the reserved-zero init profile is implemented. */
     for (unsigned i=0;i<32;++i) if (init[i]) return PARAMETER;
@@ -117,6 +123,20 @@ static ABI int32_t content_init(const unsigned char *init,unsigned char *boot) {
     if (addon_count) printf("Runtime: AppContent initialized; offline profile, %u add-on(s) available\n",addon_count);
     else puts("Runtime: AppContent initialized; offline base-game profile, no mounted add-ons");
     return 0;
+}
+/* dlcldr.prx (issues #5, #19, #129; PKG extractor builds of eboot.bin): such an eboot loads
+ * /app0/dlcldr.prx itself (sceKernelLoadStartModule) in place of the Sysmodule 0xb4 load and
+ * sceAppContentInitialize calls of the other build, and imports its AppParamGetInt wrapper from it
+ * (4qL3yyKEXoM#dlcldr: same call site and arguments as 99b82IKXpH4#libSceAppContent). The module
+ * itself cannot be linked (TLS and initializers), so its start is done here: the provider is
+ * loaded and initialized, as the module start would. UNVERIFIED on the real eboot. */
+void runtime_content_dlcldr_start(void) {
+    require_provider();
+    if (!module_refs[0xb4]) ++module_refs[0xb4];
+    refs=module_refs[0xb4];
+    if (!initialized) host_started=1;
+    initialized=1;
+    puts("Runtime: dlcldr.prx started by the host: AppContent loaded and initialized");
 }
 static void require_initialized(void) {
     require_loaded();
@@ -204,6 +224,7 @@ uintptr_t runtime_content_resolve(const char *name) {
     if (!strcmp(name,"eR2bZFAAU0Q#libSceSysmodule")) return (uintptr_t)module_unload;
     if (!strcmp(name,"R9lA82OraNs#libSceAppContent")) return (uintptr_t)content_init;
     if (!strcmp(name,"99b82IKXpH4#libSceAppContent")) return (uintptr_t)param_int;
+    if (!strcmp(name,"4qL3yyKEXoM#dlcldr")) return (uintptr_t)param_int; /* see runtime_content_dlcldr_start */
     if (!strcmp(name,"xnd8BJzAxmk#libSceAppContent")) return (uintptr_t)addon_list;
     return 0;
 }

@@ -140,6 +140,26 @@ static void play_swipe(PadData *d) {
     ++d->touch_count;
 }
 
+/* A controller SDL has no mapping for (a generic DirectInput pad, a console-pad adapter) is not a gamepad to the
+ * game: named once in the log, with the numbers the launcher's "Set up a controller" page matches it by. */
+static void report_unmapped(void) {
+    static char seen[8][40]; static int seen_count;
+    int count=0;
+    SDL_JoystickID *ids=SDL_GetJoysticks(&count);
+    for (int i=0;i<count;++i) {
+        if (SDL_IsGamepad(ids[i])) continue;
+        char guid[40]="";
+        SDL_GUIDToString(SDL_GetJoystickGUIDForID(ids[i]),guid,sizeof(guid));
+        int known=0;
+        for (int k=0;k<seen_count;++k) known|=!strcmp(seen[k],guid);
+        if (known || seen_count==8) continue;
+        snprintf(seen[seen_count++],sizeof(seen[0]),"%s",guid);
+        const char *name=SDL_GetJoystickNameForID(ids[i]);
+        printf("Runtime: pad not recognised: name=%s vid=%04x pid=%04x guid=%s (set it up in the launcher: Controller > Set up a controller)\n",
+               name ? name : "unknown",SDL_GetJoystickVendorForID(ids[i]),SDL_GetJoystickProductForID(ids[i]),guid);
+    }
+    SDL_free(ids);
+}
 /* Opens the first gamepad SDL knows about; called under lock. */
 static SDL_Gamepad *current_gamepad(void) {
     if (!sdl_ready) sdl_ready = SDL_WasInit(SDL_INIT_GAMEPAD) ? 1 : SDL_InitSubSystem(SDL_INIT_GAMEPAD) ? 1 : -1;
@@ -153,6 +173,7 @@ static SDL_Gamepad *current_gamepad(void) {
             if (gamepad) { ++connected_count; printf("Runtime: gamepad connected: %s\n",SDL_GetGamepadName(gamepad)); }
         }
         SDL_free(ids);
+        if (!gamepad) report_unmapped();
     }
     return gamepad;
 }
@@ -1197,11 +1218,64 @@ static void read_inject(void) {
  * "replay" in GOW3_PAD_FILE (scripted tests repeat a route the player ran once). Lines: ms buttons
  * lx ly rx ry l2 r2, written when the state changes. */
 typedef struct { uint32_t ms, buttons; uint8_t axes[4], l2, r2; } PadSample;
+/* GOW3_PAD_RECORD_AUTO=<file> (set by the launcher's "Record my controller input", crash replay): every
+ * session is recorded from its first sample in the same lines, buttons and sticks only (nothing else is
+ * read). A stick or trigger step under REC_STEP is not written, and the file stops at REC_CAP, so a long
+ * session stays small; the launcher keeps the last 5 and can put the newest in the support file. */
+enum { REC_STEP=3, REC_CAP=900*1024 };
+typedef struct { FILE *file; uint64_t start; PadSample last; size_t bytes; int full; } PadRecorder;
+static int rec_axis_moved(uint8_t was, uint8_t now) {
+    const int diff=was>now ? was-now : now-was;
+    return diff>=REC_STEP || (diff && (now==0 || now==255)); /* the ends are exact: a released trigger reads 0 */
+}
+/* Writes `s` unless it adds nothing; 1 when a line was written. coarse: ignore steps under REC_STEP. */
+static int padrec_add(PadRecorder *r, const PadSample *s, int coarse) {
+    if (!r->file) return 0;
+    int moved=s->buttons!=r->last.buttons;
+    if (!coarse) moved|=memcmp(s->axes,r->last.axes,4)!=0 || s->l2!=r->last.l2 || s->r2!=r->last.r2;
+    else {
+        for (int i=0;i<4;++i) moved|=rec_axis_moved(r->last.axes[i],s->axes[i]);
+        moved|=rec_axis_moved(r->last.l2,s->l2) || rec_axis_moved(r->last.r2,s->r2);
+    }
+    if (!moved) return 0;
+    if (coarse && r->bytes>=REC_CAP) {
+        fputs("# stopped: size limit\n",r->file);
+        fclose(r->file); r->file=NULL; r->full=1;
+        return 0;
+    }
+    r->last=*s;
+    const int n=fprintf(r->file,"%u %u %u %u %u %u %u %u\n",s->ms,s->buttons,s->axes[0],s->axes[1],s->axes[2],
+                        s->axes[3],s->l2,s->r2);
+    if (n>0) r->bytes+=(size_t)n;
+    fflush(r->file);
+    return 1;
+}
+static PadSample pad_sample_of(const PadData *d, uint64_t start) {
+    return (PadSample){(uint32_t)((now_us()-start)/1000),d->buttons,
+                       {d->left_x,d->left_y,d->right_x,d->right_y},d->l2,d->r2};
+}
+static PadRecorder auto_rec;
+static void record_auto(const PadData *d) {
+    static const char *path; static int checked;
+    if (!checked) {
+        path=getenv("GOW3_PAD_RECORD_AUTO"); checked=1;
+        if (path && *path && (auto_rec.file=fopen(path,"w"))) {
+            auto_rec.start=now_us();
+            memset(&auto_rec.last,0xff,sizeof(auto_rec.last));
+            fputs("# OWL pad recording: ms buttons lx ly rx ry l2 r2 (buttons and sticks only)\n",auto_rec.file);
+            printf("Runtime: pad input recorded to %s\n",path);
+        }
+    }
+    if (!auto_rec.file) return;
+    const PadSample s=pad_sample_of(d,auto_rec.start);
+    padrec_add(&auto_rec,&s,1);
+}
 static FILE *record_file;
 static uint64_t record_start;
 static PadSample record_last;
 static void record_sample(const PadData *d) {
     static const char *path; static int checked, f9_was_down;
+    record_auto(d);
     if (!checked) { path=getenv("GOW3_PAD_RECORD"); checked=1; }
     if (!path || !*path || !sdl_ready) return;
     const bool *k=SDL_GetKeyboardState(NULL);
@@ -1228,6 +1302,28 @@ static void record_sample(const PadData *d) {
     fflush(record_file);
 }
 static PadSample *replay; static size_t replay_count, replay_next;
+/* The samples of a recording (lines "ms buttons lx ly rx ry l2 r2"; "#" lines and blanks are skipped);
+ * 0 when there is none. *out is malloc'ed. */
+static size_t load_pad_recording(const char *path, PadSample **out) {
+    *out=NULL;
+    FILE *f=path ? fopen(path,"r") : NULL;
+    if (!f) return 0;
+    PadSample *list=NULL; size_t count=0, cap=0; char line[160];
+    while (fgets(line,sizeof(line),f)) {
+        unsigned v[8];
+        if (sscanf(line,"%u %u %u %u %u %u %u %u",&v[0],&v[1],&v[2],&v[3],&v[4],&v[5],&v[6],&v[7])!=8) continue;
+        if (count==cap) {
+            PadSample *bigger=realloc(list,(cap=cap ? cap*2 : 1024)*sizeof(*list));
+            if (!bigger) break;
+            list=bigger;
+        }
+        list[count++]=(PadSample){v[0],v[1],{(uint8_t)v[2],(uint8_t)v[3],(uint8_t)v[4],(uint8_t)v[5]},
+                                  (uint8_t)v[6],(uint8_t)v[7]};
+    }
+    fclose(f);
+    *out=list;
+    return count;
+}
 static void replay_sample(PadData *d) {
     if (!replay_armed) return;
     if (!replay_start) {
@@ -1235,14 +1331,7 @@ static void replay_sample(PadData *d) {
         if (!loaded) {
             loaded=1;
             const char *path=getenv("GOW3_PAD_REPLAY");
-            FILE *f=path ? fopen(path,"r") : NULL;
-            PadSample s; unsigned v[8]; size_t cap=0;
-            while (f && fscanf(f,"%u %u %u %u %u %u %u %u",&v[0],&v[1],&v[2],&v[3],&v[4],&v[5],&v[6],&v[7])==8) {
-                s=(PadSample){v[0],v[1],{(uint8_t)v[2],(uint8_t)v[3],(uint8_t)v[4],(uint8_t)v[5]},(uint8_t)v[6],(uint8_t)v[7]};
-                if (replay_count==cap && !(replay=realloc(replay,(cap=cap ? cap*2 : 1024)*sizeof(*replay)))) break;
-                replay[replay_count++]=s;
-            }
-            if (f) fclose(f);
+            replay_count=load_pad_recording(path,&replay);
             printf("Runtime: pad replay of %zu samples from %s\n",replay_count,path ? path : "(unset)");
         }
         replay_start=now_us();
@@ -1440,4 +1529,104 @@ int runtime_pad_describe(void) {
     }
     if (ready) SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
     return g!=NULL;
+}
+
+/* probe --gamepad-learn: the launcher's "Set up a controller" page asks SDL itself what a pad's controls are called
+ * (its raw button / axis / hat numbers are what a mapping needs; a browser numbers them differently). One JSON object per
+ * line on `out`: {"event":"pad",...} when a joystick shows up, then "button", "hat" and "axis" when a control is
+ * pressed (an axis only after it moved half its range away from where it rested), {"event":"gone",...}. */
+enum { LEARN_PADS=8, LEARN_AXES=32 };
+typedef struct { SDL_JoystickID id; SDL_Joystick *js; int axes; int16_t rest[LEARN_AXES]; uint8_t out[LEARN_AXES]; } LearnPad;
+static LearnPad learn_pads[LEARN_PADS];
+static void learn_json_string(FILE *out, const char *text) {
+    fputc('"',out);
+    for (const unsigned char *c=(const unsigned char *)(text ? text : "");*c;++c) {
+        if (*c=='"' || *c=='\\') fprintf(out,"\\%c",*c);
+        else if (*c<0x20) fputc(' ',out);
+        else fputc(*c,out);
+    }
+    fputc('"',out);
+}
+static LearnPad *learn_find(SDL_JoystickID id) {
+    for (int i=0;i<LEARN_PADS;++i) if (learn_pads[i].js && learn_pads[i].id==id) return &learn_pads[i];
+    return NULL;
+}
+static void learn_added(FILE *out, SDL_JoystickID id) {
+    if (learn_find(id)) return;
+    LearnPad *p=NULL;
+    for (int i=0;i<LEARN_PADS && !p;++i) if (!learn_pads[i].js) p=&learn_pads[i];
+    SDL_Joystick *js=p ? SDL_OpenJoystick(id) : NULL;
+    if (!js) return;
+    memset(p,0,sizeof(*p));
+    p->id=id; p->js=js;
+    p->axes=SDL_GetNumJoystickAxes(js);
+    if (p->axes>LEARN_AXES) p->axes=LEARN_AXES;
+    for (int a=0;a<p->axes;++a) p->rest[a]=SDL_GetJoystickAxis(js,a);
+    char guid[40]="";
+    SDL_GUIDToString(SDL_GetJoystickGUID(js),guid,sizeof(guid));
+    fprintf(out,"{\"event\":\"pad\",\"id\":%u,\"name\":",(unsigned)id);
+    learn_json_string(out,SDL_GetJoystickName(js));
+    fprintf(out,",\"guid\":\"%s\",\"vid\":%u,\"pid\":%u,\"axes\":%d,\"buttons\":%d,\"hats\":%d,\"mapped\":%s}\n",guid,
+            SDL_GetJoystickVendor(js),SDL_GetJoystickProduct(js),SDL_GetNumJoystickAxes(js),SDL_GetNumJoystickButtons(js),
+            SDL_GetNumJoystickHats(js),SDL_IsGamepad(id) ? "true" : "false");
+}
+/* Handles one SDL event; 1 when it was a joystick event of interest. */
+static int learn_event(FILE *out, const SDL_Event *e) {
+    switch (e->type) {
+    case SDL_EVENT_JOYSTICK_ADDED: learn_added(out,e->jdevice.which); return 1;
+    case SDL_EVENT_JOYSTICK_REMOVED: {
+        LearnPad *p=learn_find(e->jdevice.which);
+        if (p) { SDL_CloseJoystick(p->js); p->js=NULL; }
+        fprintf(out,"{\"event\":\"gone\",\"id\":%u}\n",(unsigned)e->jdevice.which);
+        return 1;
+    }
+    case SDL_EVENT_JOYSTICK_BUTTON_DOWN:
+        fprintf(out,"{\"event\":\"button\",\"id\":%u,\"index\":%d}\n",(unsigned)e->jbutton.which,e->jbutton.button);
+        return 1;
+    case SDL_EVENT_JOYSTICK_HAT_MOTION:
+        if (!e->jhat.value) return 0;
+        fprintf(out,"{\"event\":\"hat\",\"id\":%u,\"index\":%d,\"value\":%d}\n",(unsigned)e->jhat.which,e->jhat.hat,e->jhat.value);
+        return 1;
+    case SDL_EVENT_JOYSTICK_AXIS_MOTION: {
+        LearnPad *p=learn_find(e->jaxis.which);
+        const int a=e->jaxis.axis;
+        if (!p || a>=p->axes) return 0;
+        const int moved=e->jaxis.value-p->rest[a];
+        if (!p->out[a] && (moved>16384 || moved<-16384)) {
+            p->out[a]=1;
+            fprintf(out,"{\"event\":\"axis\",\"id\":%u,\"index\":%d,\"value\":%.3f,\"rest\":%.3f}\n",(unsigned)e->jaxis.which,a,
+                    e->jaxis.value/32767.0,p->rest[a]/32767.0);
+            return 1;
+        }
+        if (p->out[a] && moved<8192 && moved>-8192) p->out[a]=0;   /* back near rest: the next push counts again */
+        return 0;
+    }
+    default: return 0;
+    }
+}
+/* Reads the events waiting (up to wait_ms for the first); returns how many were written. */
+int runtime_pad_learn_step(FILE *out, int wait_ms) {
+    SDL_Event e;
+    int written=0;
+    if (wait_ms>0 ? SDL_WaitEventTimeout(&e,wait_ms) : SDL_PollEvent(&e)) {
+        do written+=learn_event(out,&e); while (SDL_PollEvent(&e));
+    }
+    fflush(out);
+    return written;
+}
+int runtime_pad_learn_start(void) {
+    SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS,"1");   /* no window here: events must come anyway */
+    return SDL_InitSubSystem(SDL_INIT_JOYSTICK | SDL_INIT_EVENTS) ? 1 : 0;
+}
+void runtime_pad_learn_stop(void) {
+    for (int i=0;i<LEARN_PADS;++i) if (learn_pads[i].js) { SDL_CloseJoystick(learn_pads[i].js); learn_pads[i].js=NULL; }
+    SDL_QuitSubSystem(SDL_INIT_JOYSTICK);
+}
+int runtime_pad_learn(void) {
+    if (!runtime_pad_learn_start()) { puts("{\"event\":\"error\",\"text\":\"SDL could not start\"}"); return 1; }
+    /* The launcher stops it; a forgotten one ends by itself after ten minutes. */
+    const uint64_t end=now_us()+600ull*1000000ull;
+    while (now_us()<end) runtime_pad_learn_step(stdout,200);
+    runtime_pad_learn_stop();
+    return 0;
 }

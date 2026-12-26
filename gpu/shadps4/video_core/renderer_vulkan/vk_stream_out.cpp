@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <bit>
 #include <chrono>
+#include <cstdlib>
 #include <cstdio>
 #include <cstring>
 #include <mutex>
@@ -12,6 +13,7 @@
 #include <vector>
 
 #include "core/memory.h"
+#include "gow3_streamout_ring.h"
 #include "gow3_toggles.h"
 #include "video_core/renderer_vulkan/vk_stream_out.h"
 #include "video_core/amdgpu/pm4_cmds.h"
@@ -28,7 +30,11 @@ namespace Vulkan {
 namespace {
 
 constexpr u64 CounterBytes = 4 * sizeof(u32);
-constexpr u64 ReadbackBytes = 8ull << 20;
+/// gow3: the write-back ring, 8 MiB (GOW3_STREAMOUT_RING_MB for tests; gow3_streamout_ring.h).
+u64 ReadbackBytes() {
+    static const u64 bytes = Gow3StreamOutRing::BytesFrom(std::getenv("GOW3_STREAMOUT_RING_MB"));
+    return bytes;
+}
 
 /// Reads `size` bytes of guest memory, or false when they are not mapped.
 bool ReadGuest(Core::MemoryManager* memory, VAddr address, void* out, u64 size) {
@@ -222,7 +228,8 @@ StreamOut::StreamOut(const Instance& instance_, Runtime& runtime_,
     // Offsets start at the beginning of each buffer, as after a GPU reset.
     runtime.FillBuffer(counters.get(), 0, CounterBytes, 0);
     if (StreamOutWanted() && StreamOutWriteback()) {
-        readback = std::make_unique<VideoCore::Buffer>(instance, 0, ReadbackBytes,
+        readback_ring.bytes = ReadbackBytes();
+        readback = std::make_unique<VideoCore::Buffer>(instance, 0, ReadbackBytes(),
                                                        VideoCore::MemoryType::HostCached,
                                                        "Stream-out readback");
     }
@@ -457,24 +464,16 @@ void StreamOut::Finish(const XfbDraw& draw) {
             const auto& w = written[i];
             // What this capture can have written: from the offset the game set to the end.
             const u64 size = w.size - w.start;
-            if (size == 0 || size > ReadbackBytes / 4) {
+            if (size == 0 || size > Gow3StreamOutRing::MaxCaptureBytes) {
                 continue;
             }
-            if (readback_head + size > ReadbackBytes) {
-                readback_head = 0;
-            }
-            const u64 at = readback_head;
-            readback_head = (readback_head + size + 255) & ~u64{255};
-            constexpr u64 PartBytes = ReadbackBytes / 8;
-            bool waited = false;
-            for (u64 part = at / PartBytes; part <= (at + size - 1) / PartBytes; ++part) {
-                const u64 tick = readback_ticks[part];
-                if (tick != 0 && !scheduler.IsFree(tick)) {
-                    scheduler.Wait(tick); // flushes first when the tick is the current one
-                    waited = true;
-                }
-                readback_ticks[part] = scheduler.CurrentTick();
-            }
+            bool waited = false, flushed = false;
+            const u64 at = readback_ring.Take(
+                size, [&](u64 tick) { return scheduler.IsFree(tick); },
+                [&](u64 tick) { scheduler.Wait(tick); }, // flushes first when it is the current tick
+                [&] { scheduler.Flush(); }, [&] { return scheduler.CurrentTick(); }, &waited,
+                &flushed);
+            ring_flushes += flushed;
             if (waited) {
                 scheduler.PopPendingOperations(); // their write-backs read the bytes first
             }
@@ -571,8 +570,9 @@ void StreamOut::Finish(const XfbDraw& draw) {
                     writebacks_done.fetch_add(1, std::memory_order_release);
                 });
             if (++writebacks == 1) {
-                std::printf("Stream-out: captures are copied back to guest memory "
-                            "(GOW3_STREAMOUT_WRITEBACK=0: off)\n");
+                std::printf("Stream-out: captures are copied back to guest memory through a %llu MiB "
+                            "ring (GOW3_STREAMOUT_WRITEBACK=0: off)\n",
+                            static_cast<unsigned long long>(ReadbackBytes() >> 20));
                 std::fflush(stdout);
             }
         }

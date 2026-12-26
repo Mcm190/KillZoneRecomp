@@ -31,6 +31,7 @@ import kzsf_dlc
 import kzsf_fps
 import kzsf_fsr4
 import kzsf_ffx
+import kzsf_genpad
 import kzsf_health
 import kzsf_paths
 import kzsf_previous
@@ -85,6 +86,8 @@ FFX_DIR = kzsf_ffx.folder(PORT_DIR)
 # Intel XeSS: Intel's libxess.dll, shipped in bin\ (Intel's licence in licenses\, never in git), or the
 # 'xess_dir' setting (kzsf_xess.py); the game reads GOW3_XESS_DIR.
 KEEP_LOGS = 10
+KEEP_PAD_RECORDINGS = 5          # controller recordings (logs/<run>/pad-input.txt, B45 crash replay)
+PAD_RECORDING = 'pad-input.txt'
 NO_WINDOW = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
 
 DONATE_URL = 'https://paypal.me/buser2'  # Buser's PayPal (OWL)
@@ -223,7 +226,7 @@ TEXTS = {
         'adaptive_triggers': 'Gatillos adaptativos',
         'adaptive_trigger_levels': ['No', 'Suaves', 'Medios', 'Fuertes'],
         'adaptive_trigger_style': 'Sensación de los gatillos',
-        'adaptive_trigger_styles': ['Pareja (todas las armas)', 'Según el arma'],
+        'adaptive_trigger_styles': ['Pareja (todas las armas)', 'Según el arma', 'Según el modelo de arma'],
         'player_lights': 'Luces de jugador',
         'player_lights_modes': ['Número de jugador', 'Munición', 'Salud'],
         'dualsense_help': 'Para un DualSense, por cable o Bluetooth. Los gatillos adaptativos ponen resistencia en L2 y '
@@ -231,7 +234,9 @@ TEXTS = {
                           'igual con todas las armas; «Según el arma» hace que R2 se sienta como el arma que llevas (un '
                           'clic en armas de tiro a tiro, un tirón firme en escopetas y lanzacohetes, una vibración '
                           'mientras dispara una automática) y que L2 tire un poco al apuntar. Reconoce un arma nueva '
-                          'tras su primer disparo. Las luces de jugador (las lucecitas bajo el panel táctil) pueden '
+                          'tras su primer disparo. «Según el modelo de arma» va un paso más: cada arma tiene su propio '
+                          'ajuste (el revólver, la minigun, el disparo cargado del LSR44...), y puedes cambiarlo mientras '
+                          'juegas en user\\dualsense-triggers.ini. Las luces de jugador (las lucecitas bajo el panel táctil) pueden '
                           'mostrar tu cargador o tu salud: las cinco encendidas = lleno. Solo cambian cómo se siente y '
                           'se ilumina el mando, nunca el juego. También puedes cambiarlo jugando (Insert → Controller).',
         'vibration': 'Vibración',
@@ -248,6 +253,11 @@ TEXTS = {
                                 'cortos. Desactivado (por defecto): la vista sigue al mouse 1:1.',
         'mouse_aim_assist_help': 'El juego frena la vista y sigue a los enemigos cerca de la mira. Desactivada por '
                                  'defecto con el mouse.',
+        'pad_record': 'Grabar mis botones y sticks (para repetir un cierre del juego)',
+        'pad_record_help': 'Guarda en tu PC, junto al log de cada partida, qué botones y sticks usaste (solo '
+                           'números: nada de nombres, carpetas ni cuentas). Se conservan las últimas 5 partidas. '
+                           'Nunca se envía: si quieres, la agregas tú al archivo de soporte, y quien te ayuda puede '
+                           'repetir tu ruta para encontrar el cierre.',
         'pad_look_ramp_help': 'El juego suaviza el comienzo de cada giro. Activado (por defecto): como en PS4. '
                               'Desactivado: la vista responde al stick al instante.',
         'pad_aim_assist_help': 'El juego frena la vista y sigue a los enemigos cerca de la mira. Activada por '
@@ -421,6 +431,11 @@ TEXTS = {
                           'Avanzado → Idioma del juego.',
         'hint_gpu_assert': 'Falló una comprobación del renderizador. Si se repite en el mismo lugar, '
                            'reportalo en GitHub con los dos archivos de log.',
+        'hint_dlcldr': 'El eboot.bin de esta carpeta no es el 01.81 para el que se hizo OWL (es de los que dejan '
+                       'algunos extractores de PKG y piden dlcldr.prx), y el juego se cerró con el error 20. Usa el '
+                       'eboot.bin 01.81 de tu propio volcado (clic derecho > Propiedades: 30.105.638 bytes). Si '
+                       'sigue igual, cuéntalo en GitHub con una captura de «Revisar mi equipo», el tamaño de '
+                       'eboot.bin y la lista de archivos de la carpeta del juego.',
         'hint_view_links': 'OWL no pudo leer el juego y su actualización a través de enlaces en su carpeta. Lo más '
                            'simple: junta la actualización en la carpeta del juego (copia sus archivos encima, '
                            'aceptando reemplazar) y deja el campo de la actualización vacío; o mueve la carpeta '
@@ -570,14 +585,16 @@ TEXTS = {
         'adaptive_triggers': 'Adaptive triggers',
         'adaptive_trigger_levels': ['Off', 'Light', 'Medium', 'Strong'],
         'adaptive_trigger_style': 'Trigger feel',
-        'adaptive_trigger_styles': ['Even (every weapon)', 'Per weapon'],
+        'adaptive_trigger_styles': ['Even (every weapon)', 'Per weapon', 'Per weapon model'],
         'player_lights': 'Player lights',
         'player_lights_modes': ['Player number', 'Ammo', 'Health'],
         'dualsense_help': 'For a DualSense, wired or Bluetooth. Adaptive triggers add resistance to L2 and R2; they stay '
                           'off until you turn them on. Trigger feel: "Even" feels the same with every gun; "Per weapon" '
                           'makes R2 feel like the gun in your hands (a click for single shots, a firm pull for shotguns '
                           'and launchers, a buzz while an automatic fires) and gives L2 a light pull when you aim. It '
-                          'picks up a new gun after its first shot. Player lights (the little lights under the touchpad) '
+                          'picks up a new gun after its first shot. "Per weapon model" goes one step further: each gun '
+                          'gets its own setting (the revolver, the minigun, the LSR44\'s charged shot...), and you can '
+                          'change it while you play in user\\dualsense-triggers.ini. Player lights (the little lights under the touchpad) '
                           'can show your magazine or your health: all five lit = full. These only change how the '
                           'controller feels and lights up, never the game. You can also change them while playing '
                           '(Insert → Controller).',
@@ -594,6 +611,11 @@ TEXTS = {
                                 'Off (default): the view follows the mouse 1:1.',
         'mouse_aim_assist_help': 'The game slows the view and follows enemies near the crosshair. Off by default '
                                  'for the mouse.',
+        'pad_record': 'Record my buttons and sticks (to replay a crash)',
+        'pad_record_help': 'Saves on your PC, next to each session\'s log, which buttons and sticks you used '
+                           '(numbers only: no names, folders or accounts). The last 5 sessions are kept. It is '
+                           'never sent: you can add it to the support file yourself, and a helper can replay your '
+                           'route to find the crash.',
         'pad_look_ramp_help': 'The game eases every turn in. On (default): as on PS4. Off: the view answers the '
                               'stick at once.',
         'pad_aim_assist_help': 'The game slows the view and follows enemies near the crosshair. On by default for '
@@ -765,6 +787,11 @@ TEXTS = {
                           'copy is from another region, choose its language in Advanced → Game language.',
         'hint_gpu_assert': 'A renderer check failed. If it happens again at the same place, report it '
                            'on GitHub with both log files.',
+        'hint_dlcldr': 'The eboot.bin in this folder is not the 01.81 one OWL was made for (it is the kind some PKG '
+                       'extractors leave, which asks for dlcldr.prx), and the game closed with error 20. Use the '
+                       '01.81 eboot.bin from your own dump (right-click > Properties: 30,105,638 bytes). If it still '
+                       'fails, report it on GitHub with a screenshot of "Check my setup", the size of eboot.bin and '
+                       'a list of the files in the game folder.',
         'hint_view_links': 'OWL could not read the game and its update through links in its folder. Simplest fix: '
                            'merge the update into the game folder (copy its files over the game\'s, accepting '
                            'replace) and leave the update field empty; or move the OWL folder and the game folder '
@@ -821,6 +848,13 @@ def crash_hint(run_dir):
     for key, needles in checks:
         if any(needle in text for needle in needles):
             return tr(key)
+    # The runtime's own "unsupported import" stop goes to game.log, not errors.log.
+    try:
+        log = (Path(run_dir) / 'game.log').read_text(encoding='utf-8', errors='replace')[-100000:]
+    except OSError:
+        log = ''
+    if 'first unsupported PS4 import' in log and '#dlcldr' in log:
+        return tr('hint_dlcldr')
     return ''
 
 
@@ -1213,7 +1247,7 @@ LAUNCHER_DEFAULTS = {'game_dir': '', 'update_dir': '', 'dlc_dirs': [], 'language
                      'res_method': 'upscale', 'discord_rpc': True, 'pad_dead_zone': 0,
                      'pad_look': True, 'pad_look_sens': 100, 'pad_look_curve': 16,
                      'mouse_look_ramp': False, 'mouse_aim_assist': False, 'mouse_ads': 100, 'mouse_sprint_turn': 100,
-                     'pad_look_ramp': True, 'pad_aim_assist': True, 'pad_ads': 100, 'pad_sprint_turn': 100,
+                     'pad_look_ramp': True, 'pad_record': True, 'pad_aim_assist': True, 'pad_ads': 100, 'pad_sprint_turn': 100,
                      'light_strip': 'game', 'light_strip_color': '200,30,20',
                      'pad_speaker': 100, 'music_volume': 100, 'sound_output': 'auto', 'fov': 100, 'quick_menu': True, 'quick_menu_hint': True,
                      'owl_menu': True, 'third_person': False, 'trophy_popups': True, 'menu_combo': 0, 'prompt_style': 0, 'upscale_quality': 'native', 'game_language': 'auto',
@@ -1249,7 +1283,7 @@ LIGHT_STRIPS = ('game', 'custom', 'off')
 LIGHT_PRESETS = ('200,30,20', '0,90,255', '255,255,255')  # light_strip_presets' colours
 # DualSense (src/runtime_pad_ds5.c, gow3_settings.cpp): settings.ini values, in the order of their texts.
 ADAPTIVE_TRIGGER_LEVELS = ('0', '1', '2', '3')
-TRIGGER_STYLES = ('even', 'weapon')
+TRIGGER_STYLES = ('even', 'weapon', 'model')
 PLAYER_LIGHTS = ('player', 'ammo', 'health')
 
 
@@ -1877,6 +1911,25 @@ def adopt_region_saves():
                 shutil.rmtree(target, ignore_errors=True)
 
 
+def prune_pad_recordings(keep=KEEP_PAD_RECORDINGS):
+    """Only the newest `keep` runs keep their controller recording (the log folders stay: KEEP_LOGS)."""
+    try:
+        runs = sorted((p for p in LOGS_DIR.iterdir() if p.is_dir()), key=lambda p: p.name, reverse=True)
+    except OSError:
+        return
+    kept = 0
+    for run in runs:
+        file = run / PAD_RECORDING
+        if not file.is_file():
+            continue
+        kept += 1
+        if kept > keep:
+            try:
+                file.unlink()
+            except OSError:
+                pass
+
+
 def prune_logs():
     try:
         runs = sorted((p for p in LOGS_DIR.iterdir() if p.is_dir()), key=lambda p: p.name)
@@ -1901,6 +1954,8 @@ def game_env(settings, graphics, needs_update):
         'GOW3_KEY_MAP': map_spec(settings['key_map'], 0),
         'GOW3_PAD_MAP': map_spec(settings['pad_map'], 1),
         'PYTHONIOENCODING': 'utf-8',
+        # Pads SDL has no mapping for, set up by the player (kzsf_genpad.py): SDL reads this file at start.
+        **({'SDL_GAMECONTROLLERCONFIG_FILE': pad_file} if (pad_file := kzsf_genpad.sdl_config_file(sys.modules[__name__])) else {}),
         'KZSF_OWL_VERSION': OWL_VERSION,   # run.py writes it at the top of game.log
         # Sensitivity, fast turns, invert Y, FOV, dead zone, controller speaker and the quick
         # menu: the game reads them from gow3.ini (SHARED_SETTINGS), live.
@@ -2134,6 +2189,12 @@ def launch_game(settings, graphics, needs_update, notify=None):
     prune_logs()
     adopt_region_saves()
     env = game_env(settings, graphics, needs_update)
+    if settings.get('pad_record', True):
+        # Crash replay (B45): this run's buttons and sticks, numbers only, next to its log; the last 5 stay.
+        prune_pad_recordings(KEEP_PAD_RECORDINGS - 1)
+        env['GOW3_PAD_RECORD_AUTO'] = str(run_dir / PAD_RECORDING)
+    else:
+        env.pop('GOW3_PAD_RECORD_AUTO', None)
     out = open(run_dir / 'game.log', 'w', encoding='utf-8')
     err = open(run_dir / 'errors.log', 'w', encoding='utf-8')
     for line in kzsf_paths.fallback_texts(sys.modules[__name__], settings):

@@ -616,12 +616,14 @@ void PadMapping() {
 // "Vibration and triggers" table.
 void DualSenseRows() {
     auto& s = Gow3Settings::Get();
-    static const char* const style_labels[] = {"Even (every weapon)", "Per weapon"};
+    static const char* const style_labels[] = {"Even (every weapon)", "Per weapon", "Per weapon model"};
     ImGui::BeginDisabled(s.adaptive_triggers.load() <= 0);
     ChoiceRow("Trigger feel", s.adaptive_trigger_style, style_labels, nullptr, Gow3Settings::TriggerStyleCount,
               "Even: the same smooth pull on L2 and R2. Per weapon: R2 follows your gun (a break for single "
               "shots, a heavy wall for shotguns and launchers, a buzz with an automatic's shots) and L2 pulls "
-              "lightly for aiming. A new gun's feel starts with its first shot.");
+              "lightly for aiming. Per weapon model: the same, tuned per gun (the revolver, the minigun, the LSR44's "
+              "charged shot...); user/dualsense-triggers.ini can change it while you play. A new gun's feel starts "
+              "with its first shot.");
     ImGui::EndDisabled();
     static const char* const light_labels[] = {"Player number", "Ammo", "Health"};
     ChoiceRow("Player lights", s.player_lights, light_labels, nullptr, Gow3Settings::PlayerLightsCount,
@@ -2514,7 +2516,8 @@ std::vector<OwlRow> OwlSettingsRows(int page, const OwlIni& ini) {
                 When::Live, T("Resistance on L2 / R2 while aiming and shooting (DualSense).",
                               "Resistencia en L2 / R2 al apuntar y disparar (DualSense)."));
         setting("adaptive_trigger_style", "even", T("Trigger feel", "Sensaci\xc3\xb3n de los gatillos"),
-                {{"even", T("Even (every weapon)", "Pareja (todas las armas)")}, {"weapon", T("Per weapon", "Por arma")}},
+                {{"even", T("Even (every weapon)", "Pareja (todas las armas)")}, {"weapon", T("Per weapon", "Por arma")},
+                 {"model", T("Per weapon model", "Por modelo de arma")}},
                 When::Live, T("The same feel for every weapon, or one per weapon.", "La misma sensaci\xc3\xb3n para todas las armas, o una por arma."));
         setting("player_lights", "player", T("Player lights", "Luces de jugador"),
                 {{"player", T("Player number", "N\xc3\xbamero de jugador")}, {"ammo", T("Ammo", "Munici\xc3\xb3n")}, {"health", T("Health", "Salud")}},

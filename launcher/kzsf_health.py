@@ -166,6 +166,13 @@ TEXTS = {
         'dlcldr_title': 'Archivo dlcldr.prx',
         'dlcldr': 'Hay un dlcldr.prx suelto en la carpeta del juego (lo deja algún extractor). OWL lo oculta al '
                   'juego: no tienes que hacer nada.',
+        'dlcldr_other_eboot': 'El eboot.bin de esta carpeta no es el 01.81 para el que se hizo OWL (es de los que dejan '
+                              'algunos extractores de PKG, y carga dlcldr.prx). OWL 1.4 intenta arrancarlo, pero no '
+                              'está verificado: puede cerrarse al empezar con el error 20.',
+        'dlcldr_other_eboot_fix': 'Si se cierra, usa el eboot.bin 01.81 de tu propio volcado (clic derecho > Propiedades: '
+                                  'tiene que medir 30.105.638 bytes; SHA-256 {want}...). Si sigue igual, cuéntalo en '
+                                  'GitHub con una captura de esta ventana, el tamaño de eboot.bin y la lista de '
+                                  'archivos de la carpeta del juego (Explorador > Ver > Detalles).',
 
         'pathlen_title': 'Longitud de las rutas',
         'pathlen_ok': 'La ruta más larga del juego tiene {n} caracteres.',
@@ -174,6 +181,32 @@ TEXTS = {
         'pathlen_port': 'La carpeta de OWL tiene una ruta muy larga ({n} caracteres): la caché de shaders puede '
                         'fallar.',
         'pathlen_fix': 'Mueve la carpeta a una ruta corta, por ejemplo C:\\Games\\KZ.',
+        'pathlen_ok_update': 'La ruta más larga tiene {n} caracteres (carpeta del juego {game}, carpeta de la '
+                             'actualización {update}, vista combinada de OWL {view}).',
+        'pathlen_long_where': 'La ruta más larga, en {where}, tiene {n} caracteres, más del límite de Windows ({max}). '
+                              'OWL lo soporta, pero muchas herramientas de copia y extracción no, y pierden archivos. '
+                              '(Juego {game}, actualización {update}, vista combinada {view}.)',
+        'pathlen_long_view': 'La vista combinada de juego + actualización que OWL arma en su carpeta llega a {n} '
+                             'caracteres, más del límite de Windows ({max}). OWL pide rutas largas a Windows, pero una '
+                             'carpeta de OWL más corta es más segura. (Juego {game}, actualización {update}.)',
+        'pathlen_in_game': 'la carpeta del juego', 'pathlen_in_update': 'la carpeta de la actualización',
+        'pathlen_in_view': 'la vista combinada de OWL',
+        'pathlen_fix_update': 'Mueve la carpeta de OWL, el juego y la actualización a rutas cortas en un mismo disco, '
+                              'por ejemplo C:\\Games\\KZ.',
+        'view_title': 'Juego + actualización',
+        'view_place': '{path} ({where}, {n} caracteres)',
+        'view_ok': 'OWL armó la vista de juego + actualización y leyó eboot.bin y un archivo de cada carpeta '
+                   'enlazada. Juego: {game}. Actualización: {update}. Carpeta de OWL: {owl}.',
+        'view_copied': 'Los enlaces de juego + actualización no se pueden leer en este disco; OWL copia las carpetas '
+                       'chicas (unos 200 MB) en cada inicio y así funciona, pero tarda más. Juego: {game}. '
+                       'Actualización: {update}. Carpeta de OWL: {owl}.',
+        'view_fail': 'El juego no se puede leer a través de la vista de juego + actualización ({error}). El juego no '
+                     'va a arrancar así. Juego: {game}. Actualización: {update}. Carpeta de OWL: {owl}.',
+        'view_fix': 'Una de dos: 1) Une la actualización con el juego: abre la carpeta de la actualización, '
+                    'selecciona todo (menú ⋯ → Seleccionar todo), copia, abre la carpeta del juego, pega y elige "Reemplazar los '
+                    'archivos". Después el launcher ya no usa la carpeta de la actualización. 2) O mueve el juego, '
+                    'la actualización y OWL a un mismo disco NTFS con una ruta corta, por ejemplo C:\\Games\\KZ, y '
+                    'vuelve a elegir las carpetas en el launcher.',
 
         'names_title': 'Caracteres especiales',
         'names_ok': 'Las carpetas y el usuario de Windows no tienen caracteres especiales.',
@@ -417,6 +450,13 @@ TEXTS = {
         'dlcldr_title': 'dlcldr.prx file',
         'dlcldr': 'There is a stray dlcldr.prx in the game folder (some extractors leave it). OWL hides it from the '
                   'game: nothing to do.',
+        'dlcldr_other_eboot': 'The eboot.bin in this folder is not the 01.81 one OWL was made for (it is the kind '
+                              'some PKG extractors leave, and it loads dlcldr.prx). OWL 1.4 tries to start it, but '
+                              'that is not verified: it may close at startup with error 20.',
+        'dlcldr_other_eboot_fix': 'If it closes, use the 01.81 eboot.bin from your own dump (right-click > Properties: '
+                                  'it should be 30,105,638 bytes; SHA-256 {want}...). If it still fails, report it '
+                                  'on GitHub with a screenshot of this window, the size of eboot.bin and a list of '
+                                  'the files in the game folder (File Explorer > View > Details).',
 
         'pathlen_title': 'Path length',
         'pathlen_ok': 'The longest path in the game folder has {n} characters.',
@@ -424,6 +464,31 @@ TEXTS = {
                         'handles it, but many copy and extraction tools do not, and lose files.',
         'pathlen_port': 'The OWL folder has a very long path ({n} characters): the shader cache can fail.',
         'pathlen_fix': 'Move the folder to a short path, for example C:\\Games\\KZ.',
+        'pathlen_ok_update': 'The longest path has {n} characters (game folder {game}, update folder {update}, OWL\'s '
+                             'combined view {view}).',
+        'pathlen_long_where': 'The longest path, in {where}, has {n} characters, past the Windows limit ({max}). OWL '
+                              'handles it, but many copy and extraction tools do not, and lose files. (Game {game}, '
+                              'update {update}, combined view {view}.)',
+        'pathlen_long_view': 'The game + update view OWL builds in its folder reaches {n} characters, past the Windows '
+                             'limit ({max}). OWL asks Windows for long paths there, but a shorter OWL folder is safer. '
+                             '(Game {game}, update {update}.)',
+        'pathlen_in_game': 'the game folder', 'pathlen_in_update': 'the update folder',
+        'pathlen_in_view': 'OWL\'s combined view',
+        'pathlen_fix_update': 'Move the OWL folder, the game and the update to short paths on one drive, for example '
+                              'C:\\Games\\KZ.',
+        'view_title': 'Game + update',
+        'view_place': '{path} ({where}, {n} characters)',
+        'view_ok': 'OWL built the game + update view and read eboot.bin and one file from each linked folder. '
+                   'Game: {game}. Update: {update}. OWL folder: {owl}.',
+        'view_copied': 'The game + update links cannot be read on this drive; OWL copies the small folders (about '
+                       '200 MB) at every start, which works but takes longer. Game: {game}. Update: {update}. '
+                       'OWL folder: {owl}.',
+        'view_fail': 'The game cannot be read through the game + update view ({error}). The game will not start like '
+                     'this. Game: {game}. Update: {update}. OWL folder: {owl}.',
+        'view_fix': 'Either: 1) Merge the update into the game: open the update folder, select everything (the ⋯ menu → '
+                    'Select all), copy, open the game folder, paste and choose "Replace the files". The launcher then no longer '
+                    'needs the update folder. 2) Or move the game, the update and OWL to one NTFS drive with a short '
+                    'path, for example C:\\Games\\KZ, and choose the folders again in the launcher.',
 
         'names_title': 'Special characters',
         'names_ok': 'The folders and your Windows user name have no special characters.',
@@ -844,8 +909,30 @@ def check_update_copy(ctx):
     return ctx.check('update', OK, ctx.t('update_ok', ver=game['version']))
 
 
+# The eboot.bin of the PKG-extractor builds that load dlcldr.prx (issues #5 and #19, #129): same size
+# class and code layout as the 01.81 one, but a different hash and not supported before OWL 1.4.
+EBOOT_DLCLDR_SHA256 = 'ed2ca08db822e7d9d4cd35de5934241e53ebf47297e4b21aa23c268e2f50e06a'
+
+
+def eboot_sha256(path):
+    import hashlib
+    digest = hashlib.sha256()
+    try:
+        with open(path, 'rb') as f:
+            for block in iter(lambda: f.read(1 << 20), b''):
+                digest.update(block)
+    except OSError:
+        return ''
+    return digest.hexdigest()
+
+
 def check_dlcldr(ctx):
     if ctx.game_dir and (Path(ctx.game_dir) / 'dlcldr.prx').is_file():
+        game = ctx.game()
+        eboot = Path(game['update']) / 'eboot.bin' if game['update'] else Path(ctx.game_dir) / 'eboot.bin'
+        if eboot_sha256(eboot) == EBOOT_DLCLDR_SHA256:
+            return ctx.check('dlcldr', WARN, ctx.t('dlcldr_other_eboot'),
+                             ctx.t('dlcldr_other_eboot_fix', want=ctx.core.EBOOT_0181_SHA256[:8]))
         return ctx.check('dlcldr', OK, ctx.t('dlcldr'))
     return None
 
@@ -863,9 +950,99 @@ def check_path_length(ctx):
     # The names the release should have: a path too long for a copy tool is missing from the folder.
     longest = max([longest] + [len(name) for name, _ in load_manifest()])
     length = len(os.path.abspath(ctx.game_dir)) + 1 + longest
-    if length >= MAX_PATH:
-        return ctx.check('pathlen', WARN, ctx.t('pathlen_long', n=length, max=MAX_PATH), ctx.t('pathlen_fix'))
-    return ctx.check('pathlen', OK, ctx.t('pathlen_ok', n=length))
+    update = ctx.game()['update']
+    if not update:
+        if length >= MAX_PATH:
+            return ctx.check('pathlen', WARN, ctx.t('pathlen_long', n=length, max=MAX_PATH), ctx.t('pathlen_fix'))
+        return ctx.check('pathlen', OK, ctx.t('pathlen_ok', n=length))
+    # Issue #24: with a separate update folder the game reads its files through OWL's combined view
+    # (user/out/gu-xxxxxxxx, game_update.create_view): the update folder and that view count too.
+    own = {}
+    for folder in ('localcachepink/lumps', 'localcachepink/streams', 'prx'):
+        own.update(scan(update, folder))
+    lengths = {'game': length,
+               'update': len(os.path.abspath(update)) + 1 + max((len(name) for name in own), default=len('eboot.bin')),
+               'view': view_path_length(ctx.core) + 1 + longest}
+    where = max(lengths, key=lengths.get)
+    parts = dict(game=lengths['game'], update=lengths['update'], view=lengths['view'])
+    if lengths[where] >= MAX_PATH:
+        key = 'pathlen_long_view' if where == 'view' else 'pathlen_long_where'
+        return ctx.check('pathlen', WARN, ctx.t(key, n=lengths[where], max=MAX_PATH, where=ctx.t('pathlen_in_' + where),
+                                                **parts), ctx.t('pathlen_fix_update'))
+    return ctx.check('pathlen', OK, ctx.t('pathlen_ok_update', n=lengths[where], **parts))
+
+
+# The combined view's folder name: game_update.create_view makes it with tempfile.mkdtemp(prefix='gu-'),
+# 'gu-' plus 8 random characters.
+VIEW_NAME_LENGTH = 11
+
+
+def view_root(core):
+    """Where a start makes the game + update view (run.py: GOW3_DATA_DIR/out, the launcher sets USER_DIR)."""
+    return Path(core.USER_DIR) / 'out'
+
+
+def view_path_length(core):
+    """Characters of a view's own folder, user/out/gu-xxxxxxxx."""
+    return len(os.path.abspath(str(view_root(core)))) + 1 + VIEW_NAME_LENGTH
+
+
+def file_system(path):
+    """('E:', 'NTFS') for the drive of path; ('', '') when it cannot be told (not Windows, a network share)."""
+    if os.name != 'nt' or not path:
+        return '', ''
+    drive = os.path.splitdrive(os.path.abspath(str(path)))[0]
+    if len(drive) != 2:
+        return drive, ''
+    name = ctypes.create_unicode_buffer(32)
+    try:
+        ok = ctypes.windll.kernel32.GetVolumeInformationW(drive + '\\', None, 0, None, None, None, name, 32)
+    except (OSError, AttributeError):
+        ok = 0
+    return drive.upper(), name.value if ok else ''
+
+
+def _place(ctx, path):
+    """'E:\\Games\\Update (E: exFAT, 23 characters)' for the texts."""
+    drive, fs = file_system(path)
+    text = os.path.abspath(str(path))
+    where = ' '.join(x for x in (drive, fs) if x) or '?'
+    return ctx.t('view_place', path=text, where=where, n=len(text))
+
+
+def check_update_view(ctx):
+    """Issue #24: with a separate update folder, each start lays the update over the game in OWL's folder
+    (links, run.py -> game_update.create_checked_view). This builds that view now, in a scratch folder of
+    user/out, and reads eboot.bin and one file through each linked folder, so a drive whose links cannot be
+    read (\"[Errno 22]\", exFAT or FAT32 drives, some network or cloud folders) is found before the first start."""
+    game = ctx.game()
+    if not ctx.game_dir or not game['ok'] or not game['needs_update'] or not game['update']:
+        return None
+    import game_update
+    base, update = ctx.game_dir, game['update']
+    scratch = view_root(ctx.core) / 'health-view'
+    places = dict(game=_place(ctx, base), update=_place(ctx, update), owl=_place(ctx, view_root(ctx.core)))
+    fix = ctx.t('view_fix')
+    notes = []
+    view = None
+    try:
+        view = game_update.create_checked_view(base, update, scratch, log=notes.append)
+    except (ValueError, OSError) as error:
+        first = str(error).split(': ', 1)[-1] if isinstance(error, ValueError) else f'{type(error).__name__}: {error}'
+        return ctx.check('view', WARN, ctx.t('view_fail', error=first, **places), fix)
+    finally:
+        if view is not None:
+            try:
+                game_update.remove_view(view)
+            except OSError:
+                pass
+        try:
+            scratch.rmdir()
+        except OSError:
+            pass
+    if notes:  # the links failed, the copies worked: each start copies the small folders again
+        return ctx.check('view', WARN, ctx.t('view_copied', **places), fix)
+    return ctx.check('view', OK, ctx.t('view_ok', **places))
 
 
 def check_names(ctx):
@@ -1559,7 +1736,7 @@ def check_cpu(ctx):
 # Running them.
 
 CHECKS = (check_version, check_files, check_lang, check_langs, check_savedlang, check_hooks, check_update_copy,
-          check_dlc, check_dlcldr, check_path_length, check_names,
+          check_dlc, check_dlcldr, check_update_view, check_path_length, check_names,
           check_writable, check_onedrive, check_drive, check_gpu, check_vram, check_fsr, check_disk, check_paths, check_memory, check_warmup, check_webview, check_layers, check_cpu, check_cpu_info)
 # The ones that can answer 'problem': the quiet pass before PLAY.
 PROBLEM_CHECKS = (check_version, check_files, check_update_copy, check_writable, check_gpu, check_disk)
@@ -1574,7 +1751,8 @@ def run_checks(context, checks=CHECKS):
         try:
             result = check(context)
         except Exception as error:  # noqa: BLE001
-            cid = {check_update_copy: 'update', check_path_length: 'pathlen', check_writable: 'write'}.get(
+            cid = {check_update_copy: 'update', check_path_length: 'pathlen', check_writable: 'write',
+                   check_update_view: 'view'}.get(
                 check, check.__name__[len('check_'):])
             result = context.check(cid, WARN, context.t('failed', error=f'{type(error).__name__}: {error}'))
         if result is not None:

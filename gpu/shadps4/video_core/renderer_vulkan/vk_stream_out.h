@@ -17,6 +17,7 @@
 // default since the captures are copied back to guest memory for the CPU (StreamOutWriteback).
 #pragma once
 
+#include "gow3_streamout_ring.h"
 #include <array>
 #include <atomic>
 #include <cstdlib>
@@ -165,13 +166,11 @@ private:
     Core::MemoryManager* memory;
     std::unique_ptr<VideoCore::Buffer> counters; ///< four u32 byte offsets (Vulkan's counters)
     /// gow3: host-visible ring the captures are copied into on their way back to guest memory
-    /// (StreamOutWriteback); 8 MiB is a few hundred frames of Killzone's captures, and each
-    /// copy is written back within the frame its GPU work completes.
+    /// (StreamOutWriteback): 8 MiB, and each copy is written back as soon as its GPU work
+    /// completes. readback_ring places the copies (gow3_streamout_ring.h, issue #22).
     std::unique_ptr<VideoCore::Buffer> readback;
-    u64 readback_head = 0;
-    /// Tick of the last copy into each eighth of the ring: a lap that comes back to a part whose
-    /// write-backs have not run yet waits for them instead of overwriting their bytes.
-    std::array<u64, 8> readback_ticks{};
+    Gow3StreamOutRing::Ring readback_ring{8ull << 20};
+    u64 ring_flushes = 0; ///< submissions made for a capture (issue #22), diagnostics only
     std::unordered_map<u64, Layout> layouts;     ///< by copy shader hash
     struct Written {
         VAddr guest;

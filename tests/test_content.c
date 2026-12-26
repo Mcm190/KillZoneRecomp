@@ -26,9 +26,24 @@ int main(int argc,char **argv) {
     Key key=GET(Key,"XTWR0UXvcgs#libSceAppContent");
     assert(load && loaded && unload && init && param && list && mount && key);
     assert(!runtime_content_resolve("g8cM39EUZ6o#libkernel"));
+    /* The dlcldr.prx build of eboot.bin (issues #5/#19/#129): AppParamGetInt comes from dlcldr. */
+    assert(runtime_content_resolve("4qL3yyKEXoM#dlcldr")==runtime_content_resolve("99b82IKXpH4#libSceAppContent"));
     if (argc>1 && !strcmp(argv[1],"--missing")) { load(0xb4); return 99; }
     const uint32_t profile[]={1,13,0x80000000,0,7};
     runtime_content_configure(profile);
+    if (argc>1 && !strcmp(argv[1],"--dlcldr")) {
+        /* The host start of dlcldr.prx loads and initializes AppContent: the wrapper import works at once. */
+        Param wrapper=GET(Param,"4qL3yyKEXoM#dlcldr");
+        unsigned char initial[32]={0}, boot[40];
+        runtime_content_dlcldr_start();
+        runtime_content_dlcldr_start(); /* twice is harmless */
+        int32_t value=-1;
+        assert(wrapper(0,&value)==0 && (uint32_t)value==profile[0]);
+        assert(loaded(0xb4)==0 && init(initial,boot)==0); /* a build that also calls init: once is fine */
+        assert((uint32_t)init(initial,boot)==0x80d90003);
+        assert(unload(0xb4)==0);
+        puts("PASS: dlcldr host start"); return 0;
+    }
     if (argc>1 && !strcmp(argv[1],"--unknown")) {
         /* Other system modules are host-provided: reference counted, independent. */
         assert((uint32_t)loaded(0xb5)==0x805a1001);

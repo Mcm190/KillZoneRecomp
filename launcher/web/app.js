@@ -71,8 +71,12 @@ function previewApi() {
     play: () => ({ playing: true }),
     support_prepare: () => s.support,
     support_show: () => ({}),
+    support_pad: (on) => ({ support: Object.assign({}, s.support.support, { pad: Object.assign({}, s.support.support.pad, { on: !!on }) }) }),
     support_create: () => ({ text: s.texts.sf_done.replace('{name}', s.support.support.name_hint).replace('{where}', s.support.support.where) }),
     support_cancel: () => ({}),
+    genpad_state: () => ({ pads: [] }),
+    steam_add: () => ({ text: 'Added to Steam (preview).' }),
+    steam_templates: () => ({ text: 'Templates installed (preview).' }),
     health_run: () => { setTimeout(() => window.kz.event('health', s.health), 50); },
     cache_confirm_text: () => s.texts.clear_confirm,
     clear_cache: () => ({ ok: true }),
@@ -646,19 +650,27 @@ async function supportFile() {
   if (!r) return;
   if (r.error) return message(r.error);
   if (!r.support) return;
-  const v = r.support;
+  let v = r.support;
   for (;;) {
     const body = h('div.support-dialog', h('div.card-title', T('sf_title')),
       h('p', fmt(T('sf_intro'), { where: v.where })),
       h('div.support-list-title', h('b', T('sf_in_title')), ' ', v.size),
       h('ul.support-list', v.files.map(f => h('li', h('b', f.name), ' ', f.what))),
       v.missing.length ? h('ul.support-list.missing', v.missing.map(m => h('li', m))) : null,
+      v.pad && v.pad.available ? h('p', v.pad.help) : null,
       v.shortened ? h('p', T('sf_too_big_note')) : null,
       h('p', T('sf_out_title')), h('p', T('sf_check')),
       h('div.support-list-title', h('b', T('sf_steps_title'))),
       h('div.support-steps', fmt(T('sf_steps'), { name_hint: v.name_hint })));
-    const choice = await modal(body, [{ label: T('sf_cancel'), value: 'cancel' }, { label: T('sf_see'), value: 'see' },
-      { label: T('sf_create'), value: 'create', primary: true }], true);
+    const buttons = [{ label: T('sf_cancel'), value: 'cancel' }, { label: T('sf_see'), value: 'see' }];
+    if (v.pad && v.pad.available) buttons.push({ label: v.pad.label, value: 'pad' });
+    buttons.push({ label: T('sf_create'), value: 'create', primary: true });
+    const choice = await modal(body, buttons, true);
+    if (choice === 'pad') {
+      const again = await api().support_pad(!v.pad.on);
+      if (again && again.support) v = again.support; else if (again && again.error) await message(again.error);
+      continue;
+    }
     if (choice === 'see') { await api().support_show(); continue; }
     if (choice !== 'create') { api().support_cancel(); return; }
     ui.supportBusy = true; renderPage();
@@ -1108,6 +1120,14 @@ async function action(id) {
     case 'create_shortcut': {
       const r = await api().create_shortcut();
       if (r && r.error) message(r.error); else if (r) toast(r.text);
+      return;
+    }
+    case 'genpad_open':
+      return owlGenpad();   // web/genpad.js
+    case 'steam_add':
+    case 'steam_templates': {
+      const r = await api()[id]();
+      if (r && r.error) message(r.error); else if (r) message(r.text);
       return;
     }
     case 'rollback':

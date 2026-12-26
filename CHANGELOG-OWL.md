@@ -6,6 +6,31 @@ to build.
 
 ## OWL 1.4 (in progress)
 
+- Game and launcher: **crash replay** (optional recording of your controller input). The game writes the buttons and sticks of each session (numbers only) next to its log, the last 5 are kept, and *Create support file* has a button to add the newest one (never in by itself); a helper can replay it with `GOW3_PAD_REPLAY`. On by default, local only, off in Controller > *Record my buttons and sticks*. `docs/crash-replay.md`, tests `tests/test_pad_record.c`, `tests/test_crash_replay.py`.
+
+- Launcher: **Add to Steam** and **Steam Input templates** (Settings). *Add to Steam* puts the game in your Steam library as a non-Steam shortcut with pictures made from your own game folder; *Install* copies three Steam Input layouts, among them one for the Steam Deck that puts the OWL drone's four commands on the rear buttons (idea: Hiliston's Steam Deck edition, GPL-2.0). Not yet tried inside Steam. `docs/steam-input/`, `launcher/kzsf_steam.py`, `tests/test_steam.py`.
+
+- Game and launcher: **controllers SDL has no mapping for** (generic, DirectInput, adapters). The game names them in `game.log`; Controller > *Set up a controller* asks for each button in plain words and saves the map to `user\pad-mappings.txt`, read at the next start. Tested with a virtual pad only, no real generic pad yet. `docs/controller-setup.md`, `launcher/kzsf_genpad.py`, `tests/test_genpad.py`, `tests/test_pad_learn.c`.
+
+- Game: **fewer frame drops when turning at a wide field of view** (GitHub issue #22: FOV 150, chapter 2 woods).
+  The stream-out captures the game reads back (Killzone's GS keeps the triangles near a point; decals use them)
+  made the GPU thread stop and wait for the GPU about once a frame: each capture after the first in a command
+  buffer flushed it and waited for the GPU to finish, 3-12 ms each, more of them the more is in view. Now it only
+  submits the command buffer (the game still gets each capture as soon as the GPU has made it); a wait is left only
+  where a lap of the ring would overwrite copies not yet written back. 4090 + 5800X3D, the reporter's settings
+  (4K, DLSS Performance, limit 60): stream-out waits 48-59 -> 3-13 ms per second at FOV 150 in 2:2, 93 -> 44 at
+  5:0; 5-second windows with p99 over 20 ms after the first turn 10 of 21 -> 2 of 20; worst frame at 5:0 98 -> 31 ms.
+  The first camera turn after a load still has one 30-45 ms frame. `gpu/shim/gow3_streamout_ring.h`, unit test
+  `tests/test_streamout_ring.cpp`; details `owl-tools/research/FOV150-ISSUE22.md`.
+
+- DualSense: **adaptive triggers per weapon model** (optional; triggers stay off by default). *Trigger feel* has a
+  third choice, *Per weapon model* (`adaptive_trigger_style=model`): owl-1.4's class feel, refined per gun from a
+  table (the M6 revolver's long pull, the minigun's heavy wall and buzz, the LSR44's charged shot, the VC30's hard
+  break, the StA-14's crisp click...), and `user\dualsense-triggers.ini` can change any row while you play (read
+  again on save; bad lines skipped and logged by number). Guns without their own row feel exactly as with *Per
+  weapon* (tested byte for byte). The built-in rows are first guesses; the feel is not yet tuned on a pad.
+  `src/pad_trigger_table.h`, unit test `tests/test_pad_trigger_table.c`, details in `docs/dualsense_triggers.md`.
+
 - Game: **shipped shader list +257 variants and +457 pipelines** (now 10,076 variants and 13,168 pipelines) from the developer's Botzone runs: Offline Botzone on each of the 10 base multiplayer maps, 4 minutes each, started with no input by the test-only `GOW3_BOTZONE_AUTO` switch (`tools/botzone_sweep.ps1`). 315 of the new pipelines use a shader that only multiplayer maps have; the other 142 use shaders the campaign shares (weapons, characters). Same list format, recipes only; `ship-locations.tsv` grew by the rows they need.
 
 - Game: **Softer shadow edges** (experimental, off by default; Graphics tab, in-game OWL page, `soft_shadows=1`, or 
@@ -16,6 +41,7 @@ to build.
   when the game starts. Not yet compared on screen. Details: `owl-tools/research/SHADOW-FILTER-14.md`.
 
 - Game: **shipped shader list +386 variants and +555 pipelines** (now 9,819 variants and 12,711 pipelines) from the list @Admiralbison sent on GitHub (issue #21, OWL 1.3.0). Almost all of the new recipes belong to multiplayer / Botzone maps. Same list format, recipes only; the shipped `ship-locations.tsv` grew by the rows they need.
+- Game: **shipped shader list +279 variants and +771 pipelines more** (now 10,355 variants and 13,939 pipelines), from the lists @Admiralbison (issue #23) and @MonoPhantom (issue #25) sent on GitHub (OWL 1.3.0). Issue #21 (@Admiralbison) was already in the list. Both new lists hold campaign and multiplayer / Botzone recipes. Recipes only; the shipped `ship-locations.tsv` grew by the rows they need.
 
 - Game: **Intel compatibility** for Intel Arc and Core Ultra graphics (GitHub issue #14: black picture on a
   Core Ultra iGPU). Four switches go around driver paths that may draw nothing on Intel: vertex input without

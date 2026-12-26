@@ -41,7 +41,7 @@ enum LightStrip : int { LightStripGame = 0, LightStripCustom = 1, LightStripOff 
 inline constexpr uint32_t LightStripDefaultColor = 0xC81E14; ///< 0xRRGGBB, a Helghast red
 /// OWL, DualSense (src/runtime_pad_ds5.c): the adaptive triggers' feel (the same even pull, or one
 /// per weapon class) and what the five player lights under the touchpad show.
-enum TriggerStyle : int { TriggerStyleEven = 0, TriggerStyleWeapon = 1, TriggerStyleCount };
+enum TriggerStyle : int { TriggerStyleEven = 0, TriggerStyleWeapon = 1, TriggerStyleModel = 2, TriggerStyleCount };
 enum PlayerLights : int { PlayerLightsPlayer = 0, PlayerLightsAmmo = 1, PlayerLightsHealth = 2, PlayerLightsCount };
 
 /// Live output resolutions: the upscaler's output and the UI host targets.
@@ -161,7 +161,7 @@ struct Values {
     std::atomic<int> music_volume{100};       ///< music percent; 100: the game's own setting (issue #4)
     std::atomic<int> sound_output{0};         ///< OWL: 0 auto, 1 stereo, 2 7.1 surround (runtime_audio.c)
     std::atomic<int> adaptive_triggers{0};    ///< OWL, DualSense: 0 off, 1 light, 2 medium, 3 strong
-    std::atomic<int> adaptive_trigger_style{TriggerStyleEven}; ///< OWL, DualSense: even or per weapon
+    std::atomic<int> adaptive_trigger_style{TriggerStyleEven}; ///< OWL, DualSense: even, per weapon class, per weapon model
     std::atomic<int> player_lights{PlayerLightsPlayer};        ///< OWL, DualSense: player number, ammo, health
     std::atomic<int> light_strip{LightStripGame};
     std::atomic<uint32_t> light_strip_color{LightStripDefaultColor}; ///< 0xRRGGBB
