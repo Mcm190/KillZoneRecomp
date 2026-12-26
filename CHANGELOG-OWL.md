@@ -6,6 +6,8 @@ to build.
 
 ## OWL 1.4 (in progress)
 
+- Game: **less stutter on 32 GB PCs with a big shader cache** (a player's RTX 5090 PC kept shaders until only 2.4 GB of RAM was free). The startup shader preload now leaves a quarter of the RAM free for the game (2.5 to 8 GB), and keeps the shaders you use most first: the game notes which pipelines it draws with (`owl-pipeline-use.txt` in the shader cache) and the next start preloads those first. The texture pack copies at most 64 MB per frame (was 256 MB), reads at most 128 MB ahead, and loads no new textures while less than 2.5 GB of RAM is free. When memory is tight the log says so in plain words ("OWL note: RAM is tight ..."), with what helps, and the launcher shows it near Play after that run.
+
 - Launcher: **a language the game cannot use is set aside** (GitHub issue #28: a European copy, CUSA00002,
   Windows in Spanish; the campaign stopped with "error code 3" on `cache:lumps/spanish/...speech.core`).
   When a run ends with the game's own "could not load the data file cache:lumps/<language>/..." message,

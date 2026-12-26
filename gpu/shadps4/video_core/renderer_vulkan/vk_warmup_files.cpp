@@ -256,12 +256,82 @@ bool IsLowCommit(u64 free_commit_mib) {
     return free_commit_mib < LowCommitMiB;
 }
 
-bool KeepPipeline(u64 free_commit_mib, u64 free_ram_mib) {
-    return free_commit_mib > KeepCommitMiB && free_ram_mib > KeepRamMiB;
+u64 KeepRamReserveMiB(u64 total_ram_mib) {
+    return std::clamp<u64>(total_ram_mib / 4, KeepRamMiB, 8192);
+}
+
+bool KeepPipeline(u64 free_commit_mib, u64 free_ram_mib, u64 ram_reserve_mib) {
+    return free_commit_mib > KeepCommitMiB && free_ram_mib > std::max(ram_reserve_mib, KeepRamMiB);
+}
+
+bool CommitStoppedKeep(u64 free_commit_mib, u64 free_ram_mib, u64 ram_reserve_mib) {
+    constexpr u64 Margin = 1024; // the counters move a little between the stop and the note
+    return free_commit_mib <= KeepCommitMiB + Margin &&
+           free_ram_mib > std::max(ram_reserve_mib, KeepRamMiB) + Margin;
 }
 
 u32 ThreadsForRam(u64 free_ram_mib, u32 wanted) {
     return free_ram_mib < 6000 ? 1u : free_ram_mib < 10000 ? std::min(wanted, 2u) : wanted;
+}
+
+bool PackMayLoad(u64 free_ram_mib, bool loading) {
+    return free_ram_mib > (loading ? PackStopRamMiB : PackResumeRamMiB);
+}
+
+static bool IsRecordName(std::string_view name) {
+    if (name.size() != 20 || (name[0] != 'g' && name[0] != 'c') || name.substr(1, 3) != "_0x") {
+        return false;
+    }
+    return std::all_of(name.begin() + 4, name.end(), [](char c) {
+        return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
+    });
+}
+
+PipelineUses ParseUses(std::string_view text) {
+    std::unordered_map<std::string, u32> sessions;
+    while (!text.empty()) {
+        const auto end = text.find('\n');
+        std::string_view line = text.substr(0, end);
+        text = end == std::string_view::npos ? std::string_view{} : text.substr(end + 1);
+        if (!line.empty() && line.back() == '\r') {
+            line.remove_suffix(1);
+        }
+        const auto space = line.find(' ');
+        const std::string_view name = line.substr(0, space);
+        if (!IsRecordName(name)) {
+            continue;
+        }
+        u32 count = 1;
+        if (space != std::string_view::npos) {
+            const auto digits = line.substr(space + 1);
+            u32 value = 0;
+            const auto [ptr, ec] = std::from_chars(digits.data(), digits.data() + digits.size(), value);
+            if (ec != std::errc{} || ptr != digits.data() + digits.size() || value == 0) {
+                continue;
+            }
+            count = value;
+        }
+        u32& total = sessions[std::string(name)];
+        total = total > ~0u - count ? ~0u : total + count;
+    }
+    PipelineUses out(sessions.begin(), sessions.end());
+    std::sort(out.begin(), out.end(), [](const auto& a, const auto& b) {
+        return a.second != b.second ? a.second > b.second : a.first < b.first;
+    });
+    return out;
+}
+
+std::string FormatUses(const PipelineUses& uses, size_t max_names) {
+    std::string out;
+    const size_t count = std::min(uses.size(), max_names);
+    out.reserve(count * 24);
+    for (size_t i = 0; i < count; ++i) {
+        out += uses[i].first;
+        out += ' ';
+        out += std::to_string(uses[i].second);
+        out += '\n';
+    }
+    return out;
 }
 
 bool IsTopUp(std::string_view old_stamp, std::string_view stamp) {

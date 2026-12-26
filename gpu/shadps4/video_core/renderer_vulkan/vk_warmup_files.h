@@ -97,9 +97,32 @@ inline constexpr u64 LowCommitMiB = 12000;  ///< less free commit than this: no 
 inline constexpr u64 KeepCommitMiB = 14000; ///< preloaded pipelines stay alive while more is free
 inline constexpr u64 KeepRamMiB = 2500;     ///< ... and more free RAM than this (below it Windows would page)
 bool IsLowCommit(u64 free_commit_mib);
-bool KeepPipeline(u64 free_commit_mib, u64 free_ram_mib);
+/// The free RAM the preload leaves for the game in a level: a quarter of the PC's RAM, at least
+/// KeepRamMiB and at most 8 GiB (32 GB PC: 7965 MiB). A player's 32 GB PC with an RTX 5090 kept
+/// pipelines down to the old 2500 MiB floor (2 MiB each there) and played with 2.4 GB free.
+u64 KeepRamReserveMiB(u64 total_ram_mib);
+bool KeepPipeline(u64 free_commit_mib, u64 free_ram_mib, u64 ram_reserve_mib = KeepRamMiB);
+/// After a preload that stopped keeping: whether Windows' commit limit (RAM + page file), not the free
+/// RAM, stopped it (free commit near KeepCommitMiB while the RAM is well above its reserve), so the
+/// player's note names the page file instead of telling them RAM is tight with 16 GB free.
+bool CommitStoppedKeep(u64 free_commit_mib, u64 free_ram_mib, u64 ram_reserve_mib);
 /// Warm-up threads for the free RAM: each building pipeline holds driver memory.
 u32 ThreadsForRam(u64 free_ram_mib, u32 wanted);
+/// Whether the texture pack may read and upload more images with this much free RAM (MiB): each load
+/// holds the file and a staging copy in system memory. Stops under PackStopRamMiB and starts again
+/// above PackResumeRamMiB (`loading` is the current state), so it does not flip every second.
+inline constexpr u64 PackStopRamMiB = 2560, PackResumeRamMiB = 3584;
+bool PackMayLoad(u64 free_ram_mib, bool loading);
+
+/// Which pipelines the player's game used (owl-pipeline-use.txt in the pipeline cache folder): one line
+/// "<record name> [sessions]" per pipeline; a session appends a pipeline's name once, the first time it
+/// is drawn with. Read most used first (sessions, then name); names that are not record names
+/// ("g_0x" / "c_0x" and 16 hex digits) are dropped.
+using PipelineUses = std::vector<std::pair<std::string, u32>>;
+PipelineUses ParseUses(std::string_view text);
+/// The compacted file text: at most `max_names` lines, most used first.
+std::string FormatUses(const PipelineUses& uses, size_t max_names);
+inline constexpr size_t MaxUseNames = 32768;
 
 /// Whether a cache stamped `old_stamp` ("list <hash> binary <n> game <version>") was seeded by an
 /// older or newer list than `stamp` for the same build and game: the cache then only needs the
