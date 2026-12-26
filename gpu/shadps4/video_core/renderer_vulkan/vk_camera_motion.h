@@ -30,6 +30,12 @@ public:
                  VideoCore::TextureCache& texture_cache, Runtime& runtime);
     ~CameraMotion();
     void InvalidateHistory() { current.valid = previous.valid = false; }
+    /// GOW3_FG_STATS: which part of Ready() is missing.
+    [[nodiscard]] bool CurrentValid() const noexcept { return current.valid; }
+    [[nodiscard]] bool PreviousValid() const noexcept { return previous.valid; }
+    /// A 3D scene (its camera or its G-buffer depth) since the last display pass.
+    [[nodiscard]] bool SceneSinceDisplayPass() const noexcept { return frame_has_camera || depth_id; }
+    [[nodiscard]] bool FrameHasCamera() const noexcept { return frame_has_camera; }
     void SetObjectMotion(ObjectMotion* motion) noexcept {
         object_motion = motion;
     }
