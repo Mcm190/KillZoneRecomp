@@ -11,8 +11,8 @@ Every step resumes where it stopped.
 
 Linux (native build): texconv is built from DirectXTex's source with OWL and ships in bin/ (there is no
 official Linux texconv to download); realesrgan-ncnn-vulkan comes from the same official release as on
-Windows, its Ubuntu archive, pinned the same way. Until that hash is pinned (REALESRGAN_LINUX) the button
-says so instead of running. owl-tools/linux/AI-TEXTURES-LINUX-PLAN.md has the plan.
+Windows, its Ubuntu archive, pinned the same way (REALESRGAN_LINUX). BC7 is encoded on the CPU there
+(no DirectCompute): close to the Windows pack, but slow (owl-tools/linux/AI-TEXTURES-LINUX-PLAN.md).
 """
 import functools
 import hashlib
@@ -32,10 +32,11 @@ TEXCONV = ('https://github.com/microsoft/DirectXTex/releases/download/may2026/te
 REALESRGAN = ('https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/'
               'realesrgan-ncnn-vulkan-20220424-windows.zip',
               'abc02804e17982a3be33675e4d471e91ea374e65b70167abc09e31acb412802d')
-# The same release's Linux build. The SHA-256 is pinned when the file has been checked (None: not yet,
-# download_tools refuses rather than run an unchecked file).
+# The same release's Linux build, pinned 2026-12-26 on BuserMachine (46,931,474 bytes, the release's
+# asset size; GitHub publishes no digest for this 2022 release). None would make download_tools refuse.
 REALESRGAN_LINUX = ('https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/'
-                    'realesrgan-ncnn-vulkan-20220424-ubuntu.zip', None)
+                    'realesrgan-ncnn-vulkan-20220424-ubuntu.zip',
+                    'e5aa6eb131234b87c0c51f82b89390f5e3e642b7b70f2b9bbe95b6a285a40c96')
 
 PRESETS = ('quick', 'balanced', 'best')
 EXTRACT_MARK = 'ok patches'
