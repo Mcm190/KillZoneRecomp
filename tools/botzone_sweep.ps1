@@ -163,7 +163,9 @@ try {
         $result = 'ok'
         $map = ''
         $keysAtSpawn = $null
-        if (-not (Wait-Log $log 'Botzone auto: on' 120)) { $result = 'the game did not take GOW3_BOTZONE_AUTO (an older build?)' }
+        # The page that prints it comes after the blocking warm-up: from an empty cache that took over 120 s
+        # on a busy PC (coverage 3, 26 Dec 2026), so the start timeout, not 120 s.
+        if (-not (Wait-Log $log 'Botzone auto: on' $StartTimeout)) { $result = 'the game did not take GOW3_BOTZONE_AUTO (an older build, or the warm-up outlasted -StartTimeout)' }
         elseif (-not (Wait-Log $log 'game opened warzone/botzone\.gum' $StartTimeout)) { $result = 'the Botzone page never opened (main menu timer)' }
         else {
             $level = Wait-Log $log 'Botzone auto: map levels\.multi_player\.([a-z0-9_]+)' 240
