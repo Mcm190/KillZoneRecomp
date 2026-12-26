@@ -133,6 +133,7 @@ class LookSettingTests(PageBase):
             self.assertEqual([o[1] for o in item['options']], labels)
 
 
+@mock.patch('kzsf_platform.native_linux', new=lambda: False)  # the Windows choices (Linux: test_linux_platform)
 class RecommendTests(PageBase):
     def test_a_big_rtx_card(self):
         r = self.api().get_state()['recommend']

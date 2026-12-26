@@ -529,6 +529,7 @@ class HealthTests(unittest.TestCase):
 
     # -- Radeon RX 5000/6000 and FSR 3.1 (Lesca #102, #107, #41, #68, #73, #80) ----------------
 
+    @mock.patch('kzsf_platform.native_linux', new=lambda: False)  # the Windows choices (Linux: test_linux_platform)
     def test_card_names_decide_the_automatic_upscaler(self):
         for name, method in (('AMD Radeon RX 6600', 'native'), ('AMD Radeon RX 6700 XT', 'native'),
                              ('AMD Radeon(TM) RX 5700 XT', 'native'), ('Radeon RX 6800M', 'native'),

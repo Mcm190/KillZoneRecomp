@@ -34,6 +34,7 @@ import kzsf_ffx
 import kzsf_genpad
 import kzsf_health
 import kzsf_paths
+import kzsf_platform
 import kzsf_previous
 import kzsf_report
 import kzsf_rollback
@@ -1404,7 +1405,7 @@ def auto_preset(card=None):
     upper = name.upper()
     method = ('native' if is_radeon_rdna12(name) else 'dlss' if 'RTX' in upper else
               'fsr4' if re.search(r'RX\s*9\d{3}', upper) else 'upscale')
-    if method == 'dlss' and sys.platform != 'win32':
+    if method == 'dlss' and kzsf_platform.native_linux():
         method = 'upscale'  # the native Linux build has no DLSS (LINUX-PLAN.md 9.5; the Proton build keeps it)
     # The limits are in launcher/data/vram_tiers.json (kzsf_vram), the same table that greys out options.
     preset = kzsf_vram.preset_for(mb) if mb else 'medium'

@@ -93,9 +93,9 @@ class Page(unittest.TestCase):
 
 class Auto(unittest.TestCase):
     def test_auto_takes_fsr31_on_a_geforce_on_linux_only(self):
-        with mock.patch.object(core.sys, 'platform', 'win32'):
+        with mock.patch.object(plat.sys, 'platform', 'win32'):
             self.assertEqual(core.auto_preset((RTX, 24564))[1], 'dlss')
-        with mock.patch.object(core.sys, 'platform', 'linux'):
+        with mock.patch.object(plat.sys, 'platform', 'linux'):
             self.assertEqual(core.auto_preset((RTX, 24564))[1], 'upscale')
             self.assertEqual(core.auto_preset((RADEON, 16304))[1], 'fsr4')
 

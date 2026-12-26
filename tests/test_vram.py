@@ -124,6 +124,7 @@ class BudgetTests(unittest.TestCase):
         self.assertEqual(vram.budget_mb('4096', vram.detect([])), (4096, 'chosen'))
 
 
+@mock.patch('kzsf_platform.native_linux', new=lambda: False)  # the Windows choices (Linux: test_linux_platform)
 class TableTests(unittest.TestCase):
     def test_the_shipped_table_is_valid(self):
         table = vram.load_table(vram.TABLE_FILE)
@@ -328,6 +329,7 @@ class HealthTests(unittest.TestCase):
         self.assertIn('fsr3', result.detail)
 
 
+@mock.patch('kzsf_platform.native_linux', new=lambda: False)  # the Windows choices (Linux: test_linux_platform)
 class PageTests(unittest.TestCase):
     """The Graphics page the window and the browser launcher both draw (kzsf_web.Api): same object, same calls."""
 
