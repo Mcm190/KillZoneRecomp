@@ -7,6 +7,7 @@
 #include <cstdlib>
 
 #include "ffx_vk_fsr3_3_1_5_bridge.h"
+#include "gow3_fg_stats.h"
 #include "gow3_settings.h"
 #include "video_core/host_shaders/frame_gen_inputs_comp.h"
 #include "video_core/host_shaders/frame_gen_ui_comp.h"
@@ -175,6 +176,7 @@ vk::ImageView FrameGenerator::BeginCapture(vk::CommandBuffer cmdbuf, vk::ImageVi
         return {};
     }
     CreatePipeline();
+    Gow3FgStats::Add(Gow3FgStats::Captures);
     // A free slot, else the oldest one the presenter is not using.
     int pick = -1;
     for (int i = 0; i < int(SlotCount); ++i) {
@@ -366,7 +368,9 @@ void FrameGenerator::TagDisplay(VAddr address) {
             newest = i;
         }
     }
+    Gow3FgStats::Add(Gow3FgStats::Tags);
     if (newest < 0) {
+        Gow3FgStats::Add(Gow3FgStats::TagsEmpty);
         return;
     }
     // An older frame tagged with the same buffer was never shown: free its slot.
@@ -385,6 +389,31 @@ void FrameGenerator::Select(VAddr address) {
         if (slots[i].state == SlotState::Tagged && slots[i].display == address &&
             (selected < 0 || slots[i].sequence > slots[selected].sequence)) {
             selected = i;
+        }
+    }
+    if (Gow3FgStats::Enabled()) {
+        int tagged = 0, newer = 0;
+        for (const auto& slot : slots) {
+            tagged += slot.state == SlotState::Tagged;
+            newer += selected >= 0 && slot.state != SlotState::Free &&
+                     slot.sequence > slots[selected].sequence;
+        }
+        if (selected < 0) {
+            Gow3FgStats::Add(!address ? Gow3FgStats::MissNoAddress
+                             : tagged ? Gow3FgStats::MissOtherBuffer
+                                      : Gow3FgStats::MissNoneTagged);
+            static int shown_misses = 0;
+            if (shown_misses < 8) {
+                ++shown_misses;
+                std::printf("Frame generation stats: miss for %#llx, slots", (unsigned long long)address);
+                for (const auto& slot : slots) {
+                    std::printf(" [%d seq %llu buf %#llx]", int(slot.state),
+                                (unsigned long long)slot.sequence, (unsigned long long)slot.display);
+                }
+                std::printf(" next %llu\n", (unsigned long long)next_sequence);
+            }
+        } else if (newer) {
+            Gow3FgStats::Add(Gow3FgStats::TaggedAhead);
         }
     }
     static bool reported = false;
@@ -484,6 +513,9 @@ u32 FrameGenerator::Generate(vk::CommandBuffer cmdbuf, vk::Image color, vk::Imag
         last_provider = provider;
         reset = true;
     }
+    if (provider != Gow3Settings::FrameGenOff && slot_index < 0) {
+        Gow3FgStats::Add(Gow3FgStats::NoSlot);
+    }
     if (provider == Gow3Settings::FrameGenOff || slot_index < 0 || outputs.empty() || !width ||
         !height) {
         // A frame without the game's scene (menu, movie, loading): start over afterwards.
@@ -501,6 +533,7 @@ u32 FrameGenerator::Generate(vk::CommandBuffer cmdbuf, vk::Image color, vk::Imag
     // FSR 3.1 interpolates from the previous frame it was given: only consecutive frames.
     if (slot.sequence != last_generated_sequence + 1 || !slot.motion_valid) {
         reset = true;
+        Gow3FgStats::Add(Gow3FgStats::SequenceReset);
     }
     last_generated_sequence = slot.sequence;
     // FSR 3.1 keeps the previous input: it cannot switch between frames with and without UI.
@@ -567,6 +600,7 @@ u32 FrameGenerator::Generate(vk::CommandBuffer cmdbuf, vk::Image color, vk::Imag
         generated = GenerateFsr3(cmdbuf, slot, color, color_usage, width, height, outputs[0],
                                  frame_ms);
     }
+    Gow3FgStats::Add(Gow3FgStats::Generated, generated);
     if (generated) {
         reset = false;
         // Presented after this submission: the writes go to the transfer that copies them.

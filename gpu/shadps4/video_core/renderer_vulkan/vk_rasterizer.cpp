@@ -7,6 +7,7 @@
 #include <vector>
 #include <xxhash.h>
 #include "video_core/renderer_vulkan/ui_composition.h"
+#include "gow3_fg_stats.h"
 #include "gow3_settings.h"
 #include "gow3_toggles.h"
 #include "video_core/renderer_vulkan/vk_frame_capture.h"
@@ -1256,8 +1257,41 @@ void Rasterizer::DrawRecord(const GraphicsPipeline* pipeline, const PreparedDraw
     }
     // gow3: the pass copying a finished frame to a display buffer; the previous draw's
     // target is that frame.
-    if (camera_motion->Enabled() && regs.color_buffers[0] &&
-        FrameCapture::IsDisplayBuffer(regs.color_buffers[0].Address())) {
+    const VAddr display_address =
+        regs.color_buffers[0] && FrameCapture::IsDisplayBuffer(regs.color_buffers[0].Address())
+            ? regs.color_buffers[0].Address()
+            : 0;
+    // Killzone also draws into the next display buffer without a pixel shader (about 15
+    // depth/stencil draws a frame, after the copy of the finished frame): they are not the
+    // display pass. Each of them used to start a frame and clear the camera history, so most
+    // frames had no previous camera: no FSR dispatch and no frame generation capture (about 1.27
+    // shown per game frame with FSR 3.1 2x). GOW3_DISPLAY_DEPTH_DRAWS=1: they count again.
+    static const bool depth_draws_count = [] {
+        const char* v = std::getenv("GOW3_DISPLAY_DEPTH_DRAWS");
+        return v && v[0] == '1';
+    }();
+    const bool display_pass = display_address && (taa_ps || depth_draws_count);
+    if (Gow3FgStats::Enabled() && display_address && camera_motion->Enabled()) {
+        // In the level (a camera found 20 000 display draws after the start): 150 display draws.
+        static u32 seen = 0, traced = 0;
+        static VAddr last_traced = 0;
+        if (++seen > 20000 && traced < 150 &&
+            (traced || (camera_motion->CurrentValid() && camera_motion->SceneSinceDisplayPass()))) {
+            ++traced;
+            const auto* vs = pipeline->GetStages()[u32(Shader::SwStage::Vertex)];
+            std::printf("Display draw trace: %#llx%s, vs %#llx ps %#llx, %u indices, camera %d "
+                        "depth %d since last, display pass %d, viewport %.0fx%.0f\n",
+                        (unsigned long long)display_address,
+                        display_address == last_traced ? " (same)" : " (new)",
+                        (unsigned long long)(vs ? vs->pgm_hash : 0),
+                        (unsigned long long)(taa_ps ? taa_ps->pgm_hash : 0), regs.num_indices,
+                        int(camera_motion->FrameHasCamera()), int(bool(camera_motion->Depth())),
+                        int(display_pass), regs.viewports[0].xscale * 2.0f,
+                        regs.viewports[0].yscale * 2.0f);
+        }
+        last_traced = display_address;
+    }
+    if (camera_motion->Enabled() && display_pass) {
         scene_started = false;
         if (upscaler->Enabled()) {
             upscaler->OnDisplayPass();
@@ -1273,9 +1307,8 @@ void Rasterizer::DrawRecord(const GraphicsPipeline* pipeline, const PreparedDraw
         static const char* scene_debug = std::getenv("GOW3_SCENE_DEBUG");
         scene_debug_frame = scene_debug && std::remove(scene_debug) == 0;
         scene_targets->debug = scene_debug_frame;
-    } else if (regs.color_buffers[0] &&
-               FrameCapture::IsDisplayBuffer(regs.color_buffers[0].Address()) &&
-               regs.color_buffers[0].Address() != last_display_buffer) {
+    } else if (display_address && !camera_motion->Enabled() &&
+               display_address != last_display_buffer) {
         // Without an upscaler: still count the frame (GOW3_GPU_PROFILE, GOW3_BUFFER_STATS),
         // once per display buffer since the HUD draws into it as well.
         // ponytail: assumes flips rotate display buffers; a single-buffer game counts one frame.

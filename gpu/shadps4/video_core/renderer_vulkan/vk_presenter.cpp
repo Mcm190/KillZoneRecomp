@@ -17,6 +17,7 @@
 #include "gow3_pacing.h"
 #include "gow3_present_choice.h"
 #include "gow3_settings.h"
+#include "gow3_fg_stats.h"
 #include "gow3_frame_gen_live.h"
 #include "gow3_frame_pool.h"
 #include "common/thread.h"
@@ -1034,6 +1035,10 @@ Frame* Presenter::PrepareFrame(const Libraries::VideoOut::BufferAttributeGroup& 
             fg_timer->Stamp(cmdbuf, 0);
         }
         EnsureGenerated(frame, frame_generator->GeneratedCount(), fg_hdr);
+        Gow3FgStats::Add(Gow3FgStats::Prepared);
+        if (!frame->generated[0].image) {
+            Gow3FgStats::Add(Gow3FgStats::NoImages);
+        }
         // The picture before the UI, composed like the frame (equal outside the UI).
         vk::Image hudless{};
         vk::ImageView hudless_view{};
@@ -1427,7 +1432,9 @@ void Presenter::Present(Frame* frame, bool is_reusing_frame, bool is_game_frame)
         std::scoped_lock lock{free_mutex};
         return free_queue.empty();
     };
+    Gow3FgStats::Add(Gow3FgStats::Offered, generated);
     if (generated && behind()) {
+        Gow3FgStats::Add(Gow3FgStats::DroppedBefore, generated);
         generated = 0;
     }
     // gow3: GOW3_PRESENT_TIMING=1: where this thread's time goes per game frame (gow3_present_choice.h).
@@ -1459,6 +1466,7 @@ void Presenter::Present(Frame* frame, bool is_reusing_frame, bool is_game_frame)
     for (; shown < generated; ++shown) {
         if (shown > 0) {
             if (behind()) {
+                Gow3FgStats::Add(Gow3FgStats::DroppedMid, generated - shown);
                 break;
             }
             wait_until(start + step * shown);
@@ -1467,9 +1475,15 @@ void Presenter::Present(Frame* frame, bool is_reusing_frame, bool is_game_frame)
                                               ? frame->generated_hdr[shown].image
                                               : frame->generated[shown].image;
         if (!PresentImage(frame, generated_image, false)) {
+            Gow3FgStats::Add(Gow3FgStats::PresentFailed, generated - shown);
             break;
         }
         count_present();
+    }
+    Gow3FgStats::Add(Gow3FgStats::Shown, shown);
+    if (!is_reusing_frame && is_game_frame) {
+        Gow3FgStats::Add(Gow3FgStats::GameFrames);
+        Gow3FgStats::MaybePrint();
     }
     if (shown && !behind()) {
         wait_until(start + step * shown);

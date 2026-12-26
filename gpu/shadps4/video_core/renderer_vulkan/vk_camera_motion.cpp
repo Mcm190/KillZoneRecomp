@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "gow3_fg_stats.h"
 #include "gow3_toggles.h"
 
 #include "video_core/host_shaders/camera_motion_comp.h"
@@ -287,6 +288,7 @@ void CameraMotion::OnKillzoneConstants(const float* data) {
     // clip z = m22 * vz + m23, w = -vz; with z = -vz: depth = -m22 + m23 / z.
     camera.proj = {data[16], data[21], -data[26], data[30]};
     camera.valid = true;
+    Gow3FgStats::Add(Gow3FgStats::CameraAccepted);
     const std::array<u32, 2> size{u32(data[114]), u32(data[115])};
     if (!frame_has_camera) {
         previous = current; // the last frame's world camera
@@ -362,7 +364,11 @@ void CameraMotion::OnDisplayPass(VideoCore::ImageId frame) {
     if (debug_overlay && frame && depth_id && current.valid && previous.valid) {
         Overlay(frame);
     }
-    if (!frame_has_camera) InvalidateHistory();
+    Gow3FgStats::Add(Gow3FgStats::DisplayPasses);
+    if (!frame_has_camera) {
+        Gow3FgStats::Add(Gow3FgStats::DisplayNoCamera);
+        InvalidateHistory();
+    }
     frame_has_camera = false;
     if (depth_id) last_depth_id = depth_id;
     depth_id = {};
