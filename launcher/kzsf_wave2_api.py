@@ -16,6 +16,7 @@ import kzsf_bench
 import kzsf_fps
 import kzsf_health
 import kzsf_keep
+import kzsf_linux_notes
 import kzsf_tune
 import kzsf_undo
 import kzsf_wizard
@@ -87,6 +88,7 @@ class Wave2Api:
                                 self._w2_running())
         view['can_test'] = tune_enabled() and self._w2_game_ok()
         view['can_undo'] = kzsf_undo.has_copy(c, UNDO_NAME)
+        view['platform_note'] = kzsf_linux_notes.wizard_note(c.LANG)  # '' on Windows
         view['health_items'] = [{k: i.get(k, '') for k in ('title', 'detail', 'fix', 'status')}
                                 for i in (self._health or {}).get('items', []) if i.get('status') != 'ok']
         return view

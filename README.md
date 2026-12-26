@@ -133,6 +133,45 @@ OWL runs on Windows PCs with a Vulkan 1.3 graphics card. So far it has been test
 
 Your saves and settings live in `user\` next to the launcher, and updates never touch them.
 
+## On Linux
+
+OWL 1.4 runs on Linux two ways: the **Linux build**, or the **Windows build under Proton**. Everything below was
+checked on a Radeon RX 9070 XT with Bazzite (OWL 1.4 work in progress); the launcher shows the same notes in
+*Advanced → On Linux*.
+
+**Same as Windows**
+- The game's menus and the OWL tab in its Options open as on Windows.
+- Cheats, the free camera, photo mode and the experimental third-person camera.
+- Field of view, the frame limits, and the 60 FPS caps for menus and movies.
+- Video memory handling for 8 GB cards (checked by limiting a 16 GB card), and the shader warm-up when a chapter
+  starts.
+- Sound (through PipeWire), FSR 4 and FSR 3.1 upscaling up to 4K, AMD Anti-Lag 2, Botzone.
+- FSR 4.1.2, with the Windows build of OWL under Proton.
+
+**Different, and why**
+- DLSS and XeSS need Windows DLLs, so the Linux build lists FSR; the greyed choices say why.
+- FSR 4.1.2 uses AMD's Windows DLLs: it runs with the Windows build under Proton, not in the Linux build.
+- NVIDIA cards: use the Windows build under Proton for now (DLSS needs it). The Linux build on NVIDIA is
+  experimental.
+- The AI texture pack cannot be built on Linux yet: its tools are Windows programs.
+- HDR needs the game started from Steam (gamescope, for example Game Mode).
+
+**Not tested yet**
+- DualSense and other controllers on Linux.
+- Steam Deck.
+- NVIDIA cards (the Linux build, and the Windows build under Proton).
+- Frame generation: on Linux it adds fewer frames in some places than on Windows; a fix is waiting for its
+  Windows check.
+- Long sessions, save sync, and loading an AI texture pack built on Windows.
+
+**Start it from Steam or Game Mode**
+1. Close Steam completely (Steam menu → Exit).
+2. In the launcher, *Advanced → Add to Steam*: OWL is added as a non-Steam game with its picture.
+3. Open Steam (or switch to Game Mode) and start **Killzone Shadow Fall (OWL)** from your library.
+
+With the Windows build under Proton on an NVIDIA card, set the game's launch options to
+`PROTON_ENABLE_NVAPI=1 %command%` (*Check my setup* reminds you when DLSS did not start).
+
 ## How OWL was made
 
 - **The base:** Lesca's port runs the game's own PS4 code natively on the PC's CPU and translates its
