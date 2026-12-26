@@ -9,7 +9,8 @@ A run folder is the -Out of tools\\shader_coverage.ps1 (runs.tsv, ch<C>-<S>.game
 tools\\botzone_sweep.ps1 (tiles.tsv, tile<N>.game.log), started on an EMPTY cache with the shipped list
 (tools\\coverage_gate.ps1 does that for each chapter and map). Per run:
 
-  play_min         minutes of play: one-second FPS lines from the first level frame (150+ draws) on
+  play_min         minutes of play: the frames of the FPS lines (frames x average frame time) from the first
+                   level frame (150+ draws) on; Botzone: the sweep's own play_s from the spawn page when it has one
   compiles         pipelines compiled while playing: cache keys gained from the level (chapter: the level
                    detected; Botzone: the spawn page) to the end. With an empty cache every listed pipeline
                    was written by the start-up seed, so each new key is one the list did not have.
@@ -43,6 +44,7 @@ def play_window(lines):
             start = i
             break
     out = dict(play_s=0, waits=0, wait_ms=0, worst_ms=0, skipped=0, seeded=0)
+    ms = 0.0
     for line in lines:
         m = SEED.search(line)
         if m:
@@ -56,8 +58,11 @@ def play_window(lines):
             out['waits'] += int(m.group(2))
             out['wait_ms'] += int(m.group(3))
             out['worst_ms'] = max(out['worst_ms'], int(m.group(4)))
-        elif FPS.search(line):
-            out['play_s'] += 1
+        else:
+            f = FPS.search(line)
+            if f:  # one line per few seconds: its frames x its average frame time
+                ms += int(f.group(4)) * float(f.group(2))
+    out['play_s'] = int(round(ms / 1000.0))
     return out
 
 
@@ -114,6 +119,8 @@ def collect(folder):
             if lines is None:
                 continue
             w = play_window(lines)
+            if to_int(r.get('play_s')) > 0:  # the sweep counts keys from the spawn page: same window
+                w['play_s'] = to_int(r.get('play_s'))
             before = to_int(r.get('keys_before_spawn')) - w['seeded']
             rows.append(row(tag, r.get('map', '?'), w, to_int(r.get('new_keys_in_play')), max(0, before)))
     return rows

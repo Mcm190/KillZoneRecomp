@@ -38,6 +38,11 @@ class GateTests(unittest.TestCase):
         self.assertEqual((w['waits'], w['wait_ms'], w['worst_ms'], w['skipped'], w['play_s']), (5, 150, 50, 3, 2))
         self.assertEqual(w['seeded'], 12000)
 
+    def test_play_seconds_from_frames(self):
+        # FPS lines come every few seconds: 300 frames at 16.67 ms is 5 s, not 1.
+        lines = ['400 draws/frame'] + ['FPS log: 60.0 FPS, frame 16.67 ms avg, 16.77 ms 99th percentile, 300 frames'] * 24
+        self.assertEqual(coverage_gate.play_window(lines)['play_s'], 120)
+
     def test_no_level_no_play(self):
         w = coverage_gate.play_window(['12 draws/frame', 'FPS log: 60.0 FPS, frame 16.67 ms avg, 17.00 ms 99th '
                                        'percentile, 60 frames'])
@@ -55,7 +60,8 @@ class GateTests(unittest.TestCase):
         self.assertEqual((tile['place'], tile['compiles'], tile['before_play']), ('mp_06', 7, 10))
         t = coverage_gate.total(rows)
         self.assertEqual((t['compiles'], t['waits'], t['worst_ms'], t['place']), (47, 10, 50, '2 runs'))
-        self.assertEqual((t['play_s'], t['per_min']), (4, round(47 / (4 / 60.0), 1)))  # from seconds, not rounded minutes
+        self.assertEqual(tile['play_s'], 120)  # the sweep's own play seconds from the spawn page
+        self.assertEqual((t['play_s'], t['per_min']), (122, round(47 / (122 / 60.0), 1)))  # from seconds, not rounded minutes
 
     def test_per_minute(self):
         w = dict(play_s=120, waits=2, wait_ms=500, worst_ms=300, skipped=0, seeded=0)
