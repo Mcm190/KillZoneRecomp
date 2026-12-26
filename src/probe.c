@@ -411,6 +411,33 @@ static int swipe_trap(CONTEXT *c, const void *address) {
     c->Rip=(uintptr_t)image+swipe_site+1;
     return 1;
 }
+/* The OWL command selection (swipe_trace.h): entry and exit int3s, both replay their mov. */
+static uint64_t owl_select_entry=UINT64_MAX, owl_select_exit=UINT64_MAX;
+static int owl_select_entered;
+static int owl_select_trap(CONTEXT *c, const void *address) {
+    if (owl_select_entry!=UINT64_MAX && address==image+owl_select_entry) {
+        owl_select_entered=1;
+        c->Rbx=*(const DWORD64 *)(uintptr_t)(c->Rax+0x130); /* replay "mov rbx,[rax+0x130]" */
+        c->Rip=(uintptr_t)image+owl_select_entry+7;
+        return 1;
+    }
+    if (owl_select_exit==UINT64_MAX || address!=image+owl_select_exit) return 0;
+    const uintptr_t control=(uintptr_t)c->R14;
+    int highlight=0, chosen=0;
+    cheat_read(control+0x794,&highlight,4);
+    cheat_read(control+0x790,&chosen,4);
+    const int down=(int)(c->R12&0xff), count=owl_select_entered?(int)(unsigned)c->R13:-1;
+    static int last[4]={-9,-9,-9,-9};
+    if ((down!=last[0] || count!=last[1] || highlight!=last[2] || chosen!=last[3]) &&
+        InterlockedIncrement(&swipe_lines)<=2000)
+        printf("Swipe trace: OWL command UI %s, finger down %d, commands %d, highlighted %d, chosen %d\n",
+               owl_select_entered?"active":"inactive",down,count,highlight,chosen);
+    last[0]=down; last[1]=count; last[2]=highlight; last[3]=chosen;
+    owl_select_entered=0;
+    *(unsigned char *)(control+0x799)=(unsigned char)c->R12; /* replay "mov [r14+0x799],r12b" */
+    c->Rip=(uintptr_t)image+owl_select_exit+7;
+    return 1;
+}
 /* DR0 hit (a trap: Rip is after the access). Logs each new reader outside the detector. */
 static int swipe_step(CONTEXT *c) {
     if (swipe_site==UINT64_MAX || !(c->Dr6&1)) return 0;
@@ -439,7 +466,8 @@ static LONG CALLBACK vectored_fault(EXCEPTION_POINTERS *info) {
                                        damage_trap(info->ContextRecord,record->ExceptionAddress) ||
                                        aim_trap(info->ContextRecord,record->ExceptionAddress) ||
                                        weapon_trap(info->ContextRecord,record->ExceptionAddress) ||
-                                       swipe_trap(info->ContextRecord,record->ExceptionAddress)))
+                                       swipe_trap(info->ContextRecord,record->ExceptionAddress) ||
+                                       owl_select_trap(info->ContextRecord,record->ExceptionAddress)))
         return EXCEPTION_CONTINUE_EXECUTION;
     if (code==EXCEPTION_SINGLE_STEP && swipe_step(info->ContextRecord)) return EXCEPTION_CONTINUE_EXECUTION;
     if (code==EXCEPTION_BREAKPOINT && isa_table) {
@@ -806,6 +834,18 @@ static void install_swipe_trace(Segment *segments, uint64_t count, uint64_t size
     swipe_site = at;
     image[at] = 0xcc;
     printf("Swipe trace: detector at image+0x%" PRIx64 "\n", at);
+    const uint64_t entry = gow3_signature_find(image, size, &gow3_owl_select_entry_site);
+    const uint64_t exit_at = gow3_signature_find(image, size, &gow3_owl_select_exit_site);
+    if (entry == GOW3_OWL_SELECT_ENTRY && exit_at == GOW3_OWL_SELECT_EXIT && mapped(segments, count, entry, 7) &&
+        mapped(segments, count, exit_at, 7)) {
+        owl_select_entry = entry;
+        owl_select_exit = exit_at;
+        image[entry] = 0xcc;
+        image[exit_at] = 0xcc;
+        printf("Swipe trace: OWL command selection at image+0x%" PRIx64 " / 0x%" PRIx64 "\n", entry, exit_at);
+    } else {
+        printf("Swipe trace: OWL command selection not found in this eboot.bin\n");
+    }
 #else
     (void)segments; (void)count; (void)size;
 #endif
