@@ -23,6 +23,16 @@ int main() {
     assert(KeepBlocks(false, 32) == 32 && KeepBlocks(true, 32) == 4 && KeepBlocks(true, 2) == 2);
     assert(IdleFrames(false, 3000) == 3000 && IdleFrames(true, 3000) == 120 && IdleFrames(true, 60) == 60);
 
+    // The host prewarm leaves 3.5 GiB of RAM free: all of 2 GiB on a roomy PC, less on a 16 GB one.
+    assert(PrewarmHostBytes(2 * GiB, 20 * GiB) == 2 * GiB);
+    assert(PrewarmHostBytes(2 * GiB, 5 * GiB + 512 * MiB) == 2 * GiB);
+    assert(PrewarmHostBytes(2 * GiB, 4 * GiB) == 4 * GiB - 3584 * MiB);   // 512 MiB
+    assert(PrewarmHostBytes(2 * GiB, 3584 * MiB + 255 * MiB) == 0);       // under the minimum: none
+    assert(PrewarmHostBytes(2 * GiB, GiB) == 0);
+    assert(PrewarmHostBytes(2 * GiB, UNKNOWN) == 2 * GiB);
+    const uint64_t ram_now = FreeRamBytes();
+    assert(ram_now == UNKNOWN || ram_now > 16 * MiB);
+
     const uint64_t free_now = FreeCommitBytes();
     assert(free_now == UNKNOWN || free_now > 16 * MiB);
     std::puts("PASS: host memory policy");
