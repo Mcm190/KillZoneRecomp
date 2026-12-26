@@ -5,9 +5,13 @@ neither dump is modified. Whatever the update does not touch is linked as a whol
 or a junction / hard link on Windows without the symlink privilege, see mods.make_link), so
 a 47 GB game costs a handful of links. Names are matched without regard to case.
 """
+import json
 import os
 from pathlib import Path
 import shutil
+import stat
+import subprocess
+import sys
 import tempfile
 
 from mods import is_link, remove_link
@@ -20,6 +24,8 @@ from mods import make_link as link_to
 # movies stay links). The copies are made in the view, never in the dumps.
 COPY_LIMIT = 256 << 20
 copy_limit = 0  # set by create_view for one view
+tree_mode = False  # set by create_view for one view: real folders and hard links, no link of any other kind
+TREE_SOURCES = {}  # hard link made in tree mode -> the file it was made from
 
 
 def tree_size(path, limit):
@@ -45,6 +51,9 @@ def make_link(link, target):
     target is copied instead."""
     text = str(target)
     plain = Path(text[4:]) if text.startswith('\\\\?\\') else target
+    if tree_mode:
+        link_tree(link, target)
+        return
     # Folder or file: asked of the target in its own (long) form. A plain path past MAX_PATH reads as
     # "not a folder" on a PC without long paths, and a folder linked as a file link cannot be opened.
     is_dir = Path(target).is_dir()
@@ -55,6 +64,28 @@ def make_link(link, target):
             shutil.copy2(target, link)
         return
     link_to(link, plain, is_dir=is_dir)
+
+
+def link_tree(link, target):
+    """A real folder holding hard links to the files of target (no junction, no symlink): what still works
+    when Windows refuses to follow links made by a standard user (error 448 / Errno 22, issue #24). A file on
+    another drive is copied when it is small; a big one cannot be linked, and the view fails."""
+    target, link = Path(target), Path(link)
+    if target.is_dir():
+        link.mkdir()
+        for child in sorted(target.iterdir(), key=lambda entry: entry.name):
+            link_tree(link / child.name, child)
+        return
+    try:
+        os.link(target, link)
+    except OSError as error:
+        size = target.stat().st_size
+        if size > COPY_LIMIT:
+            raise OSError(error.errno, f'{error.strerror}: a hard link needs the game and OWL on the same drive '
+                          f'({size >> 20} MB file)', str(target)) from error
+        shutil.copy2(target, link)
+        return
+    TREE_SOURCES[str(link)] = target
 
 
 def overlay(source, dest):
@@ -89,7 +120,22 @@ def remove(path):
             remove(child)
         path.rmdir()
     else:
-        path.unlink()
+        try:
+            path.unlink()
+        except PermissionError:
+            source = TREE_SOURCES.get(str(path))
+            if source is None:
+                raise
+            # A hard link to a read-only file cannot be deleted until the (shared) attribute is cleared;
+            # it is put back on the file in the dump afterwards.
+            mode = os.stat(path).st_mode
+            os.chmod(path, mode | stat.S_IWRITE)
+            path.unlink()
+            try:
+                os.chmod(source, mode)
+            except OSError:
+                pass
+        TREE_SOURCES.pop(str(path), None)
 
 
 def long_path(path):
@@ -102,15 +148,18 @@ def long_path(path):
     return Path('\\\\?\\' + text)
 
 
-def create_view(base, update, out, copy=False):
+def create_view(base, update, out, copy=False, tree=False):
     """The folder holding base with update over it, made in out; the caller removes it. With copy
-    the small files and folders are copied instead of linked (see COPY_LIMIT)."""
-    global copy_limit
+    the small files and folders are copied instead of linked (see COPY_LIMIT); with tree every folder is a
+    real one and every file a hard link (see link_tree)."""
+    global copy_limit, tree_mode
     copy_limit = COPY_LIMIT if copy else 0
+    tree_mode = tree
     try:
         return _create_view(base, update, out)
     finally:
         copy_limit = 0
+        tree_mode = False
 
 
 def _create_view(base, update, out):
@@ -139,8 +188,13 @@ def _create_view(base, update, out):
 def remove_view(path):
     """Deletes a view made by create_view (the dumps stay untouched)."""
     path = long_path(path)
-    if path.exists():
+    if path.exists() or is_link(path):
         remove(path)
+    if path.parent.name == ALTERNATIVE_FOLDER:  # the view made next to the game: take its folder along when empty
+        try:
+            path.parent.rmdir()
+        except OSError:
+            pass
 
 
 FULL_READ = 64 << 20  # files up to this size are read whole by the check, as the preparation reads them
@@ -187,22 +241,25 @@ def view_problems(view):
     starts with, and one file inside each linked folder (the game reads those through the links)."""
     plain_view, view = Path(view), long_path(view)
     problems = []
-    names = {entry.name.casefold(): entry for entry in view.iterdir()}
     probes = [view / 'eboot.bin']
     if os.name == 'nt':  # the preparation opens these by the plain path: a path past MAX_PATH fails there only
         probes += [plain_view / 'eboot.bin', plain_view / 'sce_sys/param.sfo', plain_view / 'sce_module/libc.prx']
-    for sub in ('sce_sys/param.sfo', 'sce_module/libc.prx'):
-        folder, name = sub.split('/')
-        entry = names.get(folder)
-        if entry is not None and entry.is_dir():
-            inner = {child.name.casefold(): child for child in entry.iterdir()}
-            probes.append(inner.get(name, entry / name))
-    for entry in names.values():
-        if entry.is_dir() and is_link(entry):
-            found = first_file(entry)
-            if found:
-                probes.append(found)
-    seen = set()
+    try:  # a folder behind a link this process may not follow fails here, not only when a file is opened
+        names = {entry.name.casefold(): entry for entry in view.iterdir()}
+        for sub in ('sce_sys/param.sfo', 'sce_module/libc.prx'):
+            folder, name = sub.split('/')
+            entry = names.get(folder)
+            if entry is not None and entry.is_dir():
+                inner = {child.name.casefold(): child for child in entry.iterdir()}
+                probes.append(inner.get(name, entry / name))
+        for entry in names.values():
+            if entry.is_dir() and is_link(entry):
+                found = first_file(entry)
+                if found:
+                    probes.append(found)
+    except OSError as error:
+        problems.append((str(error.filename or view), error))
+    seen = {str(path).removeprefix('\\\\?\\').casefold() for path, _ in problems}
     for path in probes:
         error = readable(path)
         key = str(path).removeprefix('\\\\?\\').casefold()
@@ -249,31 +306,98 @@ HELP = ('What to do: put the game and the update in one folder (copy the update\
         'blocks OWL\'s folder can cause this too.')
 
 
+ALTERNATIVE_FOLDER = '.owl-view'
+
+
+def alternative_out(base, out):
+    """A folder for a view next to the game, when the game and OWL's out folder are on different drives (a hard
+    link needs the same drive); else None. The view is removed after the run, with this folder."""
+    if os.name != 'nt':
+        return None
+    drive = lambda path: os.path.splitdrive(os.path.abspath(str(path)))[0].casefold()  # noqa: E731
+    if not drive(base) or drive(base).startswith('\\\\') or drive(base) == drive(out):
+        return None
+    return Path(base).resolve().parent / ALTERNATIVE_FOLDER
+
+
+def child_problems(view):
+    """The probe of view_problems made by another process started the way run.py starts prepare.py: a
+    mitigation or an antivirus rule can apply to that process and not to this one. [(path, OSError)]; an
+    empty list when the probe itself cannot run."""
+    command = [sys.executable, *(['--script'] if getattr(sys, 'frozen', False) else []),
+               str(Path(__file__).resolve()), '--probe', str(view)]
+    flags = getattr(subprocess, 'CREATE_NO_WINDOW', 0) if os.name == 'nt' else 0
+    try:
+        result = subprocess.run(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, text=True,
+                                encoding='utf-8', timeout=120, creationflags=flags)
+        found = json.loads(result.stdout.strip().splitlines()[-1])
+    except (OSError, subprocess.SubprocessError, ValueError, IndexError):
+        return []  # the probe could not run at all (not a finding about the view)
+    return [(path, OSError(code, reason, path)) for path, code, reason in found]
+
+
+def first_error(error):
+    """(file, error) of an OSError (the file it names, else '?')."""
+    return str(getattr(error, 'filename', None) or '?'), error
+
+
+def explain(error):
+    """An OSError in a few plain words: 'Invalid argument' with its codes ('Errno 22', 'Windows error 123')."""
+    codes = [f'Errno {error.errno}'] if getattr(error, 'errno', None) is not None else []
+    if getattr(error, 'winerror', None):
+        codes.append(f'Windows error {error.winerror}')
+    return f'{error.strerror or error} ({", ".join(codes)})' if codes else str(error)
+
+
+HELP = ('What to do: put the game and the update in one folder (copy the update\'s files over the game\'s, '
+        'accepting replace) and leave the update folder empty in the launcher; or move the game, the update '
+        'and OWL to one NTFS drive with short folder names (for example C:\\Games\\KZ). Folders kept in '
+        'OneDrive or another cloud folder must be set to "Always keep on this device"; an antivirus that '
+        'blocks OWL\'s folder can cause this too.')
+
+
 def create_checked_view(base, update, out, log=print):
-    """create_view plus a check that its files can be read. When the links do not work (or cannot even be
-    made), the view is made again with its small files and folders copied; when that fails too,
-    ValueError names what could not be read, the three folders and what to do."""
+    """create_view plus a check that its files can be read, here and by a second process (the way the
+    preparation runs). When that fails, or a link cannot even be made, the view is made again: with its small
+    files and folders copied; then with real folders and hard links only (Windows can refuse every junction
+    and symlink made by a standard user: Errno 22 / error 448); then, when the game is on another drive, the
+    same next to the game. If none can be read, ValueError names what could not be read, the three folders
+    and what to do."""
+    attempts = [('', out, False, False),
+                ('copying the small folders into the view', out, True, False),
+                ('making real folders with hard links instead of links', out, False, True)]
+    other = alternative_out(base, out)
+    if other is not None:
+        attempts.append(('making that view next to the game folder, on its drive', other, False, True))
     problems = []
-    try:
-        view = create_view(base, update, out)
-        problems = view_problems(view)
-        if not problems:
-            return view
-        remove_view(view)
-    except OSError as error:  # a link or junction the file system refuses; create_view removed its view
-        problems = [first_error(error)]
-    first = problems[0]
-    log(f'Game and update: {first[0]} cannot be read through its link ({explain(first[1])}); copying the small '
-        f'folders into the view ({volumes(base, update, out)})')
-    try:
-        view = create_view(base, update, out, copy=True)
-        problems = view_problems(view)
-        if not problems:
-            return view
-        remove_view(view)
-    except OSError as error:
-        problems = [first_error(error)]
+    for what, where, copy, tree in attempts:
+        if what:
+            log(f'Game and update: {problems[0][0]} cannot be read through its link ({explain(problems[0][1])}); '
+                f'{what} ({volumes(base, update, out)})')
+        view = None
+        try:
+            view = create_view(base, update, where, copy=copy, tree=tree)
+            problems = view_problems(view) + child_problems(view)
+            if not problems:
+                return view
+        except OSError as error:  # a link or junction the file system refuses; create_view removed its view
+            problems = [first_error(error)]
+        if view is not None:
+            try:
+                remove_view(view)
+            except OSError:
+                pass
     raise ValueError('The game and its update cannot be read through links in the OWL folder: '
                      f'{problems[0][0]} ({explain(problems[0][1])}). Game folder: {base}; update folder: {update}; '
                      f'OWL folder: {out}. Drives: {volumes(base, update, out)}; '
                      f'path lengths {len(str(base))}/{len(str(update))}/{len(str(out))}. {HELP}')
+
+
+if __name__ == '__main__':
+    # python game_update.py --probe <view>: one JSON line, the unreadable files [[path, errno, reason], ...]
+    if len(sys.argv) == 3 and sys.argv[1] == '--probe':
+        try:
+            found = view_problems(sys.argv[2])
+        except OSError as error:
+            found = [(str(error.filename or sys.argv[2]), error)]
+        print(json.dumps([[path, error.errno or 0, error.strerror or str(error)] for path, error in found]))

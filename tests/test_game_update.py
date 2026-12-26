@@ -88,15 +88,34 @@ class GameUpdateTests(unittest.TestCase):
         self.assertTrue(is_link(view / 'EXEC'))
         self.assertEqual((view / 'sce_module/libc.prx').read_text(), 'update libc')
 
-    def test_unreadable_links_are_replaced_by_copies_of_the_small_folders(self):
+    def test_a_huge_folder_that_cannot_be_linked_is_made_of_hard_links(self):
         self.make_dump_files()
         self.messages = []
         with mock.patch.object(game_update, 'readable', self.through_links):
-            # the huge folder stays a link (the check then fails there), every small one is copied
+            # the huge folder stays a link in copy mode (the check fails there), every small one is copied;
+            # the next view has real folders and hard links only, which no link policy can refuse
             with mock.patch.object(game_update, 'COPY_LIMIT', 100):
                 write(self.base / 'BIG/file.bin', 'x' * 500)
-                with self.assertRaises(ValueError) as caught:
-                    self.checked()
+                view = self.checked()
+        self.assertEqual(len(self.messages), 2)
+        self.assertIn('hard links', self.messages[1])
+        self.assertFalse(is_link(view / 'BIG'))
+        self.assertEqual((view / 'BIG/file.bin').read_text(), 'x' * 500)
+        self.assertEqual((view / 'sce_module/libc.prx').read_text(), 'update libc')
+        (view / 'BIG/file.bin').unlink()  # removing the view's link leaves the dump's file
+        game_update.remove_view(view)
+        self.assertEqual((self.base / 'BIG/file.bin').read_text(), 'x' * 500)
+        self.assertEqual(list(self.out.iterdir()), [])
+
+    def test_unreadable_links_and_no_hard_links_stop_with_a_plain_message(self):
+        self.make_dump_files()
+        self.messages = []
+        with mock.patch.object(game_update, 'readable', self.through_links), \
+                mock.patch.object(game_update.os, 'link', side_effect=OSError(18, 'Invalid cross-device link')), \
+                mock.patch.object(game_update, 'COPY_LIMIT', 100):
+            write(self.base / 'BIG/file.bin', 'x' * 500)
+            with self.assertRaises(ValueError) as caught:
+                self.checked()
         self.assertIn('BIG', str(caught.exception))
         self.assertIn('cannot be read through links', str(caught.exception))
         self.assertEqual(list(self.out.iterdir()), [])  # no view left behind

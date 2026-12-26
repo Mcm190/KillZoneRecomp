@@ -2,7 +2,10 @@
 #24 "prepare failed: [Errno 22] Invalid argument: ...\\gu-xxxx\\sce_module\\libc.prx" (the combined game + update
 folder), and #5 "error 20" on a PC whose free commit (RAM + page file) is under the shader warm-up's need."""
 from paths import ROOT  # noqa: F401  (puts scripts/ on the path)
+import os
 import shutil
+import stat
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -121,11 +124,11 @@ class CheckedViewTests(unittest.TestCase):
         real = game_update.create_view
         calls = []
 
-        def create_view(base, update, out, copy=False):
+        def create_view(base, update, out, copy=False, tree=False):
             calls.append(copy)
             if not copy:
                 raise OSError(22, 'Invalid argument', str(self.base / 'sce_module'))
-            return real(base, update, out, copy=copy)
+            return real(base, update, out, copy=copy, tree=tree)
 
         with mock.patch.object(game_update, 'create_view', create_view):
             view = self.checked()
@@ -148,6 +151,133 @@ class CheckedViewTests(unittest.TestCase):
             self.assertIn(str(folder), text)
         self.assertIn('What to do', text)
         self.assertIn('Always keep on this device', text)
+
+
+class TreeViewTests(unittest.TestCase):
+    """Real folders and hard links: no junction or symlink for a policy to refuse."""
+
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.root, True)
+        self.base, self.update, self.out = self.root / 'base', self.root / 'update', self.root / 'out'
+        write(self.base / 'eboot.bin', 'base')
+        write(self.base / 'sce_module/libc.prx', 'libc')
+        write(self.base / 'localcachepink/lumps/english/a.core', 'lump')
+        write(self.update / 'eboot.bin', 'update')
+        write(self.update / 'sce_sys/param.sfo', 'sfo')
+        title = mock.patch('patches.game_title_id', return_value='CUSA00190')
+        title.start()
+        self.addCleanup(title.stop)
+
+    def test_every_folder_is_real_and_every_file_a_hard_link(self):
+        view = game_update.create_view(self.base, self.update, self.out, tree=True)
+        for folder in ('sce_module', 'localcachepink', 'localcachepink/lumps/english'):
+            self.assertTrue((view / folder).is_dir())
+            self.assertFalse((view / folder).is_symlink())
+            self.assertFalse(mods.is_link(view / folder))
+        self.assertEqual((view / 'localcachepink/lumps/english/a.core').read_text(), 'lump')
+        self.assertEqual((view / 'eboot.bin').read_text(), 'update')  # the update's file over the game's
+        self.assertTrue(os.path.samefile(view / 'sce_module/libc.prx', self.base / 'sce_module/libc.prx'))
+        self.assertEqual(game_update.view_problems(view), [])
+        game_update.remove_view(view)
+        self.assertEqual(list(self.out.iterdir()), [])
+        self.assertEqual((self.base / 'localcachepink/lumps/english/a.core').read_text(), 'lump')  # the dump is whole
+        self.assertEqual((self.base / 'eboot.bin').read_text(), 'base')
+
+    def test_a_read_only_file_of_the_dump_keeps_its_attribute(self):
+        target = self.base / 'sce_module/libc.prx'
+        os.chmod(target, stat.S_IREAD)
+        self.addCleanup(os.chmod, target, stat.S_IWRITE | stat.S_IREAD)
+        view = game_update.create_view(self.base, self.update, self.out, tree=True)
+        game_update.remove_view(view)
+        self.assertEqual(list(self.out.iterdir()), [])
+        self.assertFalse(os.stat(target).st_mode & stat.S_IWRITE)  # still read-only in the dump
+        self.assertEqual(target.read_text(), 'libc')
+
+    def test_a_file_that_cannot_be_linked_is_copied_when_small_and_refused_when_big(self):
+        with mock.patch.object(game_update.os, 'link', side_effect=OSError(18, 'Invalid cross-device link')):
+            view = game_update.create_view(self.base, self.update, self.out, tree=True)
+            self.assertEqual((view / 'sce_module/libc.prx').read_text(), 'libc')  # copied
+            self.assertFalse(os.path.samefile(view / 'sce_module/libc.prx', self.base / 'sce_module/libc.prx'))
+            game_update.remove_view(view)
+            with mock.patch.object(game_update, 'COPY_LIMIT', 2):
+                with self.assertRaises(OSError) as caught:
+                    game_update.create_view(self.base, self.update, self.out, tree=True)
+        self.assertIn('same drive', str(caught.exception))
+        self.assertEqual(list(self.out.iterdir()), [])  # the half-made view is gone
+
+    def test_the_view_next_to_the_game_only_when_the_drives_differ(self):
+        with mock.patch.object(game_update.os, 'name', 'nt'):
+            same = game_update.alternative_out('D:\\Games\\KZ\\game', 'D:\\OWL\\user\\out')
+            other = game_update.alternative_out('D:\\Games\\KZ\\game', 'C:\\OWL\\user\\out')
+            network = game_update.alternative_out('\\\\nas\\games\\kz', 'C:\\OWL\\user\\out')
+        self.assertIsNone(same)
+        self.assertIsNone(network)
+        self.assertEqual(other.name, '.owl-view')
+        self.assertEqual(other.parent.name, 'KZ')
+
+
+@unittest.skipUnless(os.name == 'nt', 'Windows redirection trust')
+class RefusedLinksTests(unittest.TestCase):
+    """The setup of issue #24 made real: a child process that refuses links made by a standard user (what turns a
+    read through a junction into [Errno 22] Invalid argument), no symlink privilege, a separate update folder."""
+
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.root, True)
+        self.base, self.update, self.out = self.root / 'base', self.root / 'update', self.root / 'out'
+        write(self.base / 'eboot.bin', 'base')
+        write(self.base / 'sce_sys/param.sfo', 'sfo')
+        write(self.base / 'sce_module/libc.prx', 'libc')
+        write(self.base / 'localcachepink/lumps/english/a.core', 'x' * 400)
+        write(self.update / 'eboot.bin', 'update')
+        title = mock.patch('patches.game_title_id', return_value='CUSA00190')
+        title.start()
+        self.addCleanup(title.stop)
+        # No symlink privilege (Developer Mode off): junctions for folders, hard links for files.
+        refuse = mock.patch.object(Path, 'symlink_to', side_effect=OSError(1314, 'A required privilege is not held'))
+        refuse.start()
+        self.addCleanup(refuse.stop)
+        # Every probe process started by the view code refuses links, as the reporter's preparation did.
+        real_run = subprocess.run
+        shim = str(Path(__file__).with_name('redirection_shim.py'))
+
+        def run(command, *args, **kwargs):
+            return real_run([command[0], shim, *command[1:]], *args, **kwargs)
+
+        patch = mock.patch.object(game_update.subprocess, 'run', run)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def refuses_links(self):
+        """True when this Windows really refuses (skips the test on a build without the mitigation)."""
+        with mock.patch('patches.game_title_id', return_value='CUSA00190'):
+            view = game_update.create_view(self.base, self.update, self.out)
+        try:
+            return bool(game_update.child_problems(view))
+        finally:
+            game_update.remove_view(view)
+
+    def test_the_old_view_fails_exactly_like_the_report_and_the_checked_one_works(self):
+        if not self.refuses_links():
+            self.skipTest('this Windows build does not refuse links made by a standard user')
+        with mock.patch.object(game_update, 'COPY_LIMIT', 100):  # the lumps are "big": a junction when copying
+            view = game_update.create_view(self.base, self.update, self.out)
+            problems = game_update.child_problems(view)
+            self.assertTrue(problems)
+            self.assertEqual(problems[0][1].errno, 22)   # [Errno 22] Invalid argument, as in the report
+            self.assertIn('libc.prx', ' '.join(path for path, _ in problems))
+            game_update.remove_view(view)
+            messages = []
+            view = game_update.create_checked_view(self.base, self.update, self.out, log=messages.append)
+            self.assertEqual(game_update.child_problems(view), [])
+            self.assertEqual((view / 'sce_module/libc.prx').read_text(), 'libc')
+            self.assertEqual((view / 'localcachepink/lumps/english/a.core').read_text(), 'x' * 400)
+            self.assertEqual((view / 'eboot.bin').read_text(), 'update')
+            self.assertTrue(any('hard links' in message for message in messages), messages)
+            game_update.remove_view(view)
+        self.assertEqual((self.base / 'sce_module/libc.prx').read_text(), 'libc')  # the dump is whole
+        self.assertEqual(list(self.out.iterdir()), [])
 
 
 class LauncherHintTests(unittest.TestCase):
