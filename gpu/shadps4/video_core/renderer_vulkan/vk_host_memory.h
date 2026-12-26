@@ -20,6 +20,26 @@ inline constexpr uint64_t UNKNOWN = UINT64_MAX;
 /// UNKNOWN when the system does not say.
 uint64_t FreeCommitBytes();
 
+/// Free physical RAM in bytes (Windows: available = free + standby; Linux: MemAvailable); UNKNOWN when not said.
+uint64_t FreeRamBytes();
+
+/// RAM left free for the game (and the texture pack, which stops loading under 2.5 GB and resumes at
+/// 3.5 GB) while the loading screen fills the host staging ring with zeroed pages.
+inline constexpr uint64_t PREWARM_RAM_KEEP_MB = 3584;
+/// What the host prewarm may fill to, from the free RAM: the full target when the PC has the room (a
+/// 32 GB PC), less on a PC with little RAM (a 16 GB one), nothing under MIN_PREWARM_MB. The ring only
+/// saves allocation stalls during the load: a smaller one costs a little load time, never a pixel.
+inline constexpr uint64_t MIN_PREWARM_MB = 256;
+constexpr uint64_t PrewarmHostBytes(uint64_t target_bytes, uint64_t free_ram_bytes) {
+    if (free_ram_bytes == UINT64_MAX) {
+        return target_bytes; // unknown: as before
+    }
+    const uint64_t keep = PREWARM_RAM_KEEP_MB * MiB;
+    const uint64_t room = free_ram_bytes > keep ? free_ram_bytes - keep : 0;
+    const uint64_t bytes = room < target_bytes ? room : target_bytes;
+    return bytes < MIN_PREWARM_MB * MiB ? 0 : bytes;
+}
+
 /// GOW3_HOST_LOW_MB: low when the free commit is under this many MiB. 0 never; unset 2048.
 /// A large value (100000) makes the low-memory paths run on any PC, for testing.
 uint64_t LowThresholdMb(const char* env);

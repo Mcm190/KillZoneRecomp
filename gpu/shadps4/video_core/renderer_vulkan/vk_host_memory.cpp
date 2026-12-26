@@ -37,6 +37,29 @@ uint64_t FreeCommitBytes() {
 #endif
 }
 
+uint64_t FreeRamBytes() {
+#ifdef _WIN32
+    MEMORYSTATUSEX status{};
+    status.dwLength = sizeof(status);
+    return GlobalMemoryStatusEx(&status) ? uint64_t(status.ullAvailPhys) : UNKNOWN;
+#else
+    FILE* file = std::fopen("/proc/meminfo", "r");
+    if (!file) {
+        return UNKNOWN;
+    }
+    uint64_t available = 0;
+    char line[160];
+    while (std::fgets(line, sizeof(line), file)) {
+        unsigned long long kb = 0;
+        if (std::sscanf(line, "MemAvailable: %llu kB", &kb) == 1) {
+            available = kb;
+        }
+    }
+    std::fclose(file);
+    return available ? available * 1024 : UNKNOWN;
+#endif
+}
+
 uint64_t LowThresholdMb(const char* env) {
     if (!env || !*env) {
         return DEFAULT_LOW_MB;

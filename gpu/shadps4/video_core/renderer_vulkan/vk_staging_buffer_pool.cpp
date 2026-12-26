@@ -373,6 +373,14 @@ void StagingBufferPool::RefreshHostMemory() {
     // The host prewarm needs its own size twice over above the low-memory threshold.
     host_roomy = free_commit != HostMemory::UNKNOWN &&
                  free_commit > low_threshold_mb * 1_MB + 2 * prewarm_blocks * BLOCK_SIZE;
+    // gow3 (RAM job): the zeroed host pages are resident RAM too. A PC with a big page file but
+    // little RAM (16 GB) filled 2 GiB of it at every loading screen, on top of the level's own
+    // streaming; the ring now fills only as far as the free RAM leaves room (full on a 32 GB PC).
+    const char* ram_env = std::getenv("GOW3_STAGING_HOST_PREWARM_RAM");
+    host_prewarm_target = ram_env && ram_env[0] == '0'
+                              ? prewarm_blocks * BLOCK_SIZE
+                              : HostMemory::PrewarmHostBytes(prewarm_blocks * BLOCK_SIZE,
+                                                             HostMemory::FreeRamBytes());
 }
 
 void StagingBufferPool::Prewarm() {
@@ -387,7 +395,8 @@ void StagingBufferPool::Prewarm() {
     const u64 device_target = std::min(target, device_prewarm_bytes);
     Ring& host = rings[u32(MemoryType::HostUncached)];
     const u64 host_bytes = RingBytes(host);
-    const bool host_wants = !host_low && host_roomy && host_bytes < target;
+    const u64 host_target = std::min(target, host_prewarm_target);
+    const bool host_wants = !host_low && host_roomy && host_bytes < host_target;
     Ring& device = rings[u32(MemoryType::DeviceLocal)];
     const u64 device_bytes = RingBytes(device);
     const u64 device_size =
@@ -403,7 +412,7 @@ void StagingBufferPool::Prewarm() {
     Gow3Stats::Timer timer{Gow3Stats::t_staging};
     if (host_turn) {
         Gow3Stats::staging_created.fetch_add(1, std::memory_order_relaxed);
-        const u64 size = std::min(prewarm_block_size, target - host_bytes);
+        const u64 size = std::min(prewarm_block_size, host_target - host_bytes);
         auto& block = host.blocks.emplace_back(Block{
             .buffer = std::make_unique<VideoCore::StreamBuffer>(
                 instance, scheduler, MemoryType::HostUncached, Common::AlignUp(size, BLOCK_SIZE)),

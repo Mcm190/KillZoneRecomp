@@ -111,6 +111,7 @@ private:
     /// gow3: flip of the last big block released, per ring (one per flip: freeing 1.5 GiB of
     /// them in one call held a frame ~100 ms, 30 s after the level start).
     std::array<u32, NUM_TYPES> last_big_release_flip{};
+    u64 host_prewarm_target = 0; ///< gow3: bytes the host prewarm may fill to (free RAM, HostMemory::PrewarmHostBytes)
     bool host_roomy = false;  ///< gow3: free commit leaves room for the host prewarm
     bool prewarm_logged = false;
     bool was_quiet = false;   ///< gow3: the last TickFrame was in a prewarm stretch
