@@ -1549,7 +1549,18 @@ static ABI int32_t pad_vibration(int32_t handle, const uint8_t *param) {
     SDL_Gamepad *g=current_gamepad();
     /* The menu's vibration strength scales the game's motors (0: off). */
     const unsigned percent=(unsigned)gow3gpu_vibration_percent();
-    if (g) SDL_RumbleGamepad(g,(uint16_t)(param[0]*257u*percent/100u),(uint16_t)(param[1]*257u*percent/100u),1000);
+    if (g) {
+        const bool ok=SDL_RumbleGamepad(g,(uint16_t)(param[0]*257u*percent/100u),(uint16_t)(param[1]*257u*percent/100u),1000);
+        /* The first nonzero request per pad, and every refusal up to a few: proof rumble reaches the
+         * driver (checked on Linux with a DualSense and an 8BitDo, where a test cannot feel it). */
+        static SDL_JoystickID logged_id; static unsigned refusals;
+        const SDL_JoystickID id=SDL_GetGamepadID(g);
+        if ((param[0] || param[1]) && percent && ((ok && id!=logged_id) || (!ok && refusals<4))) {
+            if (ok) logged_id=id; else ++refusals;
+            printf("Runtime: rumble %u/%u at %u%% to %s%s\n",param[0],param[1],percent,SDL_GetGamepadName(g),
+                   ok ? "" : " (not supported)");
+        }
+    }
     pthread_mutex_unlock(&lock);
     return 0;
 }
