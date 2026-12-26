@@ -18,6 +18,7 @@
 #include "gow3_present_choice.h"
 #include "gow3_settings.h"
 #include "gow3_frame_gen_live.h"
+#include "gow3_frame_pool.h"
 #include "common/thread.h"
 #include "gow3_graphics.h"
 #include "video_core/renderer_vulkan/vk_temporal_upscaler.h"
@@ -328,9 +329,18 @@ Presenter::Presenter(Frontend::WindowSDL& window_, AmdGpu::Liverpool* liverpool_
     const u32 num_images = swapchain.GetImageCount();
     const vk::Device device = instance.GetDevice();
 
-    // Create presentation frames.
-    present_frames.resize(num_images);
-    for (u32 i = 0; i < num_images; i++) {
+    // Create presentation frames. gow3 (issue #11): GOW3_FG_POOL_EXTRA=N adds N frames to the pool
+    // with frame generation (default 0: the swapchain's image count); a pool that runs empty drops
+    // the generated frame.
+    const u32 pool_size = Gow3FramePool::PoolSize(
+        num_images, Gow3Settings::Get().frame_gen != Gow3Settings::FrameGenOff,
+        int(EmulatorSettingsImpl::Number("GOW3_FG_POOL_EXTRA", 0)));
+    if (pool_size != num_images) {
+        std::printf("Frame generation: %u presenter frames (%u swapchain images + %u extra, "
+                    "GOW3_FG_POOL_EXTRA)\n", pool_size, num_images, pool_size - num_images);
+    }
+    present_frames.resize(pool_size);
+    for (u32 i = 0; i < pool_size; i++) {
         Frame& frame = present_frames[i];
         frame.id = i;
         auto fence = Check<"create present done fence">(
