@@ -11,6 +11,7 @@
 #include <shared_mutex>
 #include <thread>
 #include <unordered_map>
+#include <unordered_set>
 #include <fstream>
 #include <map>
 #ifdef _WIN32
@@ -1119,8 +1120,7 @@ void PipelineCache::WarmUp(const std::function<void(u32, u32, const char*)>& pro
     // is compiled again in game, for this session's buffers) but hold the render state of a
     // pipeline the player uses: the newest copy of each is kept.
     std::unordered_map<u64, std::vector<std::string>> motion_records;
-    Storage::DataBase::Instance().ForEachNamedBlob(
-        Storage::BlobType::PipelineKey, [&](std::string_view name, std::vector<u8>&& data) {
+    const auto visit = [&](std::string_view name, std::vector<u8>&& data) {
             ++num_total_pipelines;
             report();
             const auto read_started = std::chrono::steady_clock::now();
@@ -1161,6 +1161,36 @@ void PipelineCache::WarmUp(const std::function<void(u32, u32, const char*)>& pro
             } else {
                 stale.emplace_back(name);
             }
+        };
+    // gow3: the pipelines the player's game used most come first, so that they are the ones kept
+    // when memory runs short (Warmup::KeepGate); then the rest of the store in its own order.
+    std::unordered_set<std::string> visited;
+    const bool track_uses = !EmulatorSettings.IsPipelineCacheArchived();
+    if (track_uses) {
+        const auto uses = Warmup::LoadUses(Storage::DataBase::Instance().Folder());
+        u32 sessions = 0;
+        for (const auto& [name, count] : uses) {
+            std::vector<u8> data;
+            Storage::DataBase::Instance().Load(Storage::BlobType::PipelineKey, name, data);
+            if (data.empty()) {
+                continue;
+            }
+            visited.insert(name);
+            sessions = std::max(sessions, count);
+            visit(name, std::move(data));
+        }
+        if (!visited.empty()) {
+            std::printf("Pipeline warm-up: %zu pipelines the game used before go first (used in up "
+                        "to %u sessions)\n",
+                        visited.size(), sessions);
+        }
+    }
+    Storage::DataBase::Instance().ForEachNamedBlob(
+        Storage::BlobType::PipelineKey, [&](std::string_view name, std::vector<u8>&& data) {
+            if (!visited.empty() && visited.contains(std::string(name))) {
+                return;
+            }
+            visit(name, std::move(data));
         });
 
     if (pool) {
@@ -1208,6 +1238,10 @@ void PipelineCache::WarmUp(const std::function<void(u32, u32, const char*)>& pro
                     g_warmup_filled.load(), num_pipelines - g_warmup_filled.load());
     }
     Warmup::LogMemory("after the pipeline preload");
+    if (g_warmup_filled) {
+        Warmup::LogTightMemory(num_pipelines - g_warmup_filled.load(), num_pipelines,
+                               g_warmup_filled.load());
+    }
     LOG_INFO(Render, "Preloaded {} pipelines", num_pipelines);
     ReportPipelineBinaryCache();
     // Each session saves a motion pipeline again under a new permutation: older copies go.

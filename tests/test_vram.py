@@ -470,6 +470,40 @@ class WarmupTests(unittest.TestCase):
         self.assertEqual(health.warmup_mode(40000, 2501), 'keep')
         self.assertEqual(health.warmup_mode(11000, 99999), 'skip')
 
+    def test_ram_reserve_follows_the_pcs_ram(self):
+        # Mirrors KeepRamReserveMiB: a quarter of the RAM, 2500..8192 MiB (a 32 GB PC kept down to 2.4 GB free).
+        self.assertEqual(health.warmup_ram_reserve(None), 2500)
+        self.assertEqual(health.warmup_ram_reserve(8000), 2500)
+        self.assertEqual(health.warmup_ram_reserve(31860), 7965)
+        self.assertEqual(health.warmup_ram_reserve(65000), 8192)
+        self.assertEqual(health.warmup_mode(40000, 7965, 31860), 'light')
+        self.assertEqual(health.warmup_mode(40000, 7966, 31860), 'keep')
+
+    def test_last_run_tight_ram_note(self):
+        import tempfile
+        from pathlib import Path
+        from types import SimpleNamespace
+        with tempfile.TemporaryDirectory() as tmp:
+            old, new = Path(tmp, '2026-12-24_10-00-00'), Path(tmp, '2026-12-25_10-00-00')
+            old.mkdir(); new.mkdir()
+            (old / 'game.log').write_text('OWL note: RAM is tight: 1000 MB free of 31860 MB after\n', encoding='utf-8')
+            (new / 'game.log').write_text('Settings: x\nOWL note: RAM is tight: 2442 MB free of 31860 MB after the '
+                                          'shader preload\nOWL note: RAM is tight: only 2300 MB free, so the\n',
+                                          encoding='utf-8')
+            self.assertEqual(health.last_run_tight_ram(tmp), 2.2)   # the newest run, its lowest figure
+            (new / 'game.log').write_text('nothing tight\n', encoding='utf-8')
+            self.assertIsNone(health.last_run_tight_ram(tmp))       # only the newest run counts
+            status = {'ram': 32000, 'commit_limit': 60000, 'commit_free': 40000, 'ram_free': 20000}
+            (new / 'game.log').write_text('OWL note: RAM is tight: 2442 MB free of 31860 MB\n', encoding='utf-8')
+            for lang, word in (('en', 'Balanced'), ('es', 'Equilibrado')):
+                c = SimpleNamespace(LANG=lang, LOGS_DIR=Path(tmp))
+                with mock.patch('guest_memory.memory_status', return_value=status):
+                    note = health.warmup_note(c)
+                self.assertIn('2.4', note)
+                self.assertIn(word, note)
+                self.assertNotIn('\n', note)
+        self.assertIsNone(health.last_run_tight_ram(Path(tmp) / 'missing'))
+
     def with_memory(self, commit_free, ram_free=16000, lang='en'):
         status = {'ram': 32000, 'commit_limit': 60000, 'commit_free': commit_free, 'ram_free': ram_free}
         return mock.patch.multiple('guest_memory', memory_status=lambda: status), mock.patch.object(core, 'LANG', lang)
