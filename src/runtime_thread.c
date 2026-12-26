@@ -15,6 +15,8 @@
 #include <setjmp.h>
 #include <errno.h>
 #include <unistd.h>
+#include <time.h>
+#include "yield_spin.h"
 #ifdef _WIN32
 #include <windows.h>
 #else
@@ -415,7 +417,55 @@ static ABI __attribute__((noreturn)) void thread_exit(void *value) {
     /* No host unwinder: guest frames have no registered FDEs. */
     exit_longjmp(t);
 }
-static ABI int32_t thread_yield(void) { sched_yield(); return 0; }
+/* scePthreadYield. OWL experiment GOW3_YIELD_SPIN (src/yield_spin.h, off unless set): a thread that
+ * yields N times in a row sleeps briefly instead; a "Yield spin:" line counts yields and sleeps every 10 s. */
+static YieldSpinConfig yield_spin;
+static int yield_spin_mode; /* 0 not read yet, 1 off, 2 on */
+static __thread YieldSpinState yield_spin_state;
+static uint64_t yield_spin_yields, yield_spin_sleeps, yield_spin_report;
+static uint64_t yield_spin_now(void) {
+    struct timespec t; clock_gettime(CLOCK_MONOTONIC,&t);
+    return (uint64_t)t.tv_sec*1000000000u+(uint64_t)t.tv_nsec;
+}
+static void yield_spin_sleep(uint64_t ns) {
+#ifdef _WIN32
+    compat_sleep_ns(ns);
+#else
+    struct timespec t={.tv_sec=(time_t)(ns/1000000000),.tv_nsec=(long)(ns%1000000000)};
+    while (nanosleep(&t,&t) && errno==EINTR) {}
+#endif
+}
+static int yield_spin_read(void) {
+    YieldSpinConfig c;
+    const int mode=yield_spin_parse(getenv("GOW3_YIELD_SPIN"),&c) ? 2 : 1;
+    if (mode==2) yield_spin=c;
+    int expected=0;
+    if (!__atomic_compare_exchange_n(&yield_spin_mode,&expected,mode,0,__ATOMIC_ACQ_REL,__ATOMIC_ACQUIRE)) return expected;
+    if (mode==2) {
+        __atomic_store_n(&yield_spin_report,yield_spin_now(),__ATOMIC_RELAXED);
+        printf("Yield spin: EXPERIMENT on: after %u yields in a row (each within %u us) a thread sleeps %u us (GOW3_YIELD_SPIN)\n",
+               c.after,c.window_us,c.sleep_us);
+    }
+    return mode;
+}
+static ABI int32_t thread_yield(void) {
+    int mode=__atomic_load_n(&yield_spin_mode,__ATOMIC_ACQUIRE);
+    if (__builtin_expect(!mode,0)) mode=yield_spin_read();
+    if (mode!=2) { sched_yield(); return 0; }
+    const uint64_t now=yield_spin_now(), ns=yield_spin_step(&yield_spin,&yield_spin_state,now);
+    __atomic_add_fetch(&yield_spin_yields,1,__ATOMIC_RELAXED);
+    if (ns) { __atomic_add_fetch(&yield_spin_sleeps,1,__ATOMIC_RELAXED); yield_spin_sleep(ns); }
+    else sched_yield();
+    uint64_t last=__atomic_load_n(&yield_spin_report,__ATOMIC_RELAXED);
+    if (now-last>=UINT64_C(10000000000) &&
+        __atomic_compare_exchange_n(&yield_spin_report,&last,now,0,__ATOMIC_RELAXED,__ATOMIC_RELAXED)) {
+        const uint64_t y=__atomic_exchange_n(&yield_spin_yields,0,__ATOMIC_RELAXED),
+                       s=__atomic_exchange_n(&yield_spin_sleeps,0,__ATOMIC_RELAXED);
+        printf("Yield spin: %.1f s: %llu yields, %llu sleeps (%.0f yields/s)\n",(now-last)/1e9,
+               (unsigned long long)y,(unsigned long long)s,y/((now-last)/1e9));
+    }
+    return 0;
+}
 static ABI int32_t thread_get_prio(GuestThread *t,int *prio) {
     if (!find_thread(t)) return ERR(3);
     if (!prio) return ERR(22);
