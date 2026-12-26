@@ -16,6 +16,7 @@
 #include "video_core/renderer_vulkan/vk_scheduler.h"
 #include "video_core/texture_cache/blit_helper.h"
 #include "video_core/texture_cache/image.h"
+#include "video_core/texture_cache/image_alloc_retry.h"
 
 #include <vk_mem_alloc.h>
 
@@ -194,20 +195,48 @@ void UniqueImage::Create(const vk::ImageCreateInfo& image_ci) {
     const VkImageCreateInfo image_ci_unsafe = static_cast<VkImageCreateInfo>(image_ci);
     VkImage unsafe_image{};
     VmaAllocationInfo alloc_info{};
-    VkResult result = vmaCreateImage(allocator, &image_ci_unsafe, &alloc_ci, &unsafe_image,
-                                     &allocation, &alloc_info);
-    // Over Windows' VRAM budget (it moves with the other programs open): let the driver page to
-    // system memory instead of closing the game.
-    if (result == VK_ERROR_OUT_OF_DEVICE_MEMORY) {
-        VmaAllocationCreateInfo retry_ci = alloc_ci;
-        retry_ci.flags &= ~VMA_ALLOCATION_CREATE_WITHIN_BUDGET_BIT;
-        result = vmaCreateImage(allocator, &image_ci_unsafe, &retry_ci, &unsafe_image, &allocation,
-                                &alloc_info);
+    VkResult result = VK_SUCCESS;
+    // Inside the driver's budget first; over it when that is refused (Windows' budget moves with the
+    // other programs open: let the driver page to system memory instead of closing the game); and
+    // only then (issue #18, 4K on an 8 GB card) give back idle staging blocks and idle images, wait
+    // for the GPU and try both once more. Before, a second refusal was the end of the game.
+    bool rescued = false;
+    const auto outcome = ImageAllocRetry::Allocate(
+        [&](bool within_budget) {
+            VmaAllocationCreateInfo try_ci = alloc_ci;
+            if (!within_budget) {
+                try_ci.flags &= ~VMA_ALLOCATION_CREATE_WITHIN_BUDGET_BIT;
+            }
+            result = ImageAllocRetry::ForcedFailure()
+                         ? VK_ERROR_OUT_OF_DEVICE_MEMORY
+                         : vmaCreateImage(allocator, &image_ci_unsafe, &try_ci, &unsafe_image,
+                                          &allocation, &alloc_info);
+            return ImageAllocRetry::Step{result == VK_SUCCESS, result == VK_ERROR_OUT_OF_DEVICE_MEMORY};
+        },
+        [&] {
+            const auto& rescue = ImageAllocRetry::Rescue();
+            if (!rescue) {
+                return false;
+            }
+            rescued = true;
+            const u64 freed = rescue();
+            std::printf("VRAM: image %ux%u refused twice: gave back %llu MiB of idle staging and images, "
+                        "trying again\n",
+                        image_ci.extent.width, image_ci.extent.height, (unsigned long long)freed);
+            std::fflush(stdout);
+            return true;
+        });
+    if (outcome != ImageAllocRetry::Outcome::Within) {
         static std::atomic<u32> reports{0};
         if (reports.fetch_add(1, std::memory_order_relaxed) < 20) {
-            std::printf("VRAM: image %ux%u refused by the budget; over it %s\n",
-                        image_ci.extent.width, image_ci.extent.height,
-                        result == VK_SUCCESS ? "instead" : "failed too");
+            const char* what = outcome == ImageAllocRetry::Outcome::OverBudget ? "over it instead"
+                               : outcome == ImageAllocRetry::Outcome::RecoveredWithin
+                                   ? "inside it after giving memory back"
+                               : outcome == ImageAllocRetry::Outcome::RecoveredOver
+                                   ? "over it after giving memory back"
+                                   : (rescued ? "failed after giving memory back" : "failed too");
+            std::printf("VRAM: image %ux%u refused by the budget; %s\n", image_ci.extent.width,
+                        image_ci.extent.height, what);
         }
     }
     ASSERT_MSG(result == VK_SUCCESS, "Failed allocating image with error {}",

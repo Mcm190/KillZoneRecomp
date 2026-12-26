@@ -30,4 +30,19 @@ inline uint64_t DeviceMb(uint64_t requested_mb, uint64_t budget_mb, const char* 
     return std::min(requested_mb, std::max<uint64_t>(MIN_MB, budget_mb / 16));
 }
 
+/// Cap (MiB) of the device staging ring while it grows during a level load, 0 = none. The ring
+/// grew to 1856 MiB (116 blocks) at the chapter 2 load peak of an 8 GB budget (nothing else
+/// stopped it until usage reached 75 % of the budget) and the texture cache then had to evict
+/// 800-1300 images per report. Under BIG_CARD_MB: 1/6 of the budget, between 256 and 1024 MiB.
+/// override_env: GOW3_STAGING_DEVICE_CAP_MB (a number in MiB, 0 = no cap, wins).
+inline uint64_t DeviceCapMb(uint64_t budget_mb, const char* override_env) {
+    if (override_env && override_env[0] != '\0') {
+        return std::strtoull(override_env, nullptr, 10);
+    }
+    if (budget_mb == 0 || budget_mb >= BIG_CARD_MB) {
+        return 0;
+    }
+    return std::clamp<uint64_t>(budget_mb / 6, 256, 1024);
+}
+
 } // namespace Vulkan::StagingPrewarm
