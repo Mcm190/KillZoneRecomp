@@ -1,4 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
+#ifndef _WIN32
+#define _GNU_SOURCE /* process_vm_readv (owl_platform.h), syscall */
+#endif
 /* OWL 1.4 prototype: GOW3_GIVE_WEAPON=<name> (src/give_weapon.h). The give calls game code, so it
  * runs where the game's own code runs: inside one import the game's job threads call from a known
  * site (the call point, GOW3_GIVE_AT=<symbol>@<caller offset>, default the pad light-bar update),
