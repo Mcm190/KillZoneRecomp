@@ -79,7 +79,17 @@ static ABI void callback_with_early_data(int context,int event,int result,void *
     assert(private_poll_wait(udp_poll,events,1,0)==0);
     ++connected;
 }
+#define KZSF_STR2(x) #x
+#define KZSF_STR(x) KZSF_STR2(x)
 int main(void) {
+    /* The contexts below connect to the TCP peer of tests/run_rudp_test.py, which sets this
+     * variable. A probe connection would use up one of the peer's five scripted sessions, so the
+     * variable is the check. Without it: skip (77) instead of an assert. */
+    if (!getenv("KZSF_TEST_LOOPBACK_PEER")) {
+        puts("rudp-test: SKIPPED: needs the loopback RUDP peer on 127.0.0.1:" KZSF_STR(KZSF_RUDP_TEST_PORT)
+             "; run it as python tests/run_rudp_test.py out/gpu/rudp-test.exe (tests/run_windows_tests.sh does)");
+        return 77;
+    }
     _putenv_s("KZSF_PRIVATE_HTTP",""); assert(!runtime_rudp_resolve("sceRudpInit"));
     _putenv_s("KZSF_PRIVATE_HTTP","http://127.0.0.1:17800.evil"); assert(!runtime_rudp_resolve("sceRudpInit"));
     _putenv_s("KZSF_PRIVATE_HTTP","http://127.0.0.1:17800");
