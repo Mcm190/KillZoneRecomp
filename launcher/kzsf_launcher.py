@@ -24,6 +24,7 @@ import runpy
 import shutil
 import subprocess
 import platform
+import re
 import sys
 import time
 
@@ -408,6 +409,9 @@ TEXTS = {
         'hint_device_lost': 'El driver de video reinició la GPU (dispositivo perdido). Actualizá el driver; '
                             'si sigue pasando, desactivá la generación de frames y FSR 4/DLSS.',
         'hint_game_fatal': 'El juego se detuvo con este error: {message}',
+        'hint_language_fatal': 'El juego no puede usar los archivos del idioma {language} de esta copia (pasa con '
+                               'algunas copias europeas). OWL deja ese idioma de lado y en el próximo inicio usa '
+                               'otro idioma de tu copia, si tiene (Avanzado → Idioma del juego).',
         'hint_data_file': 'Falta o está dañado un archivo del juego. Volvé a extraer el juego (y la '
                           'actualización) en una carpeta corta, por ejemplo C:\\Juegos\\KZ: algunos extractores '
                           'saltean los archivos de nombre largo. Si tu copia es de otra región, elegí su idioma en '
@@ -754,6 +758,9 @@ TEXTS = {
         'hint_device_lost': 'The graphics driver reset the GPU (device lost). Update the driver; if it '
                             'keeps happening, turn off frame generation and FSR 4/DLSS.',
         'hint_game_fatal': 'The game stopped with this error: {message}',
+        'hint_language_fatal': 'The game cannot use the {language} files of this copy (this happens with some '
+                               'European copies). OWL sets that language aside and, at the next start, uses another '
+                               'language of your copy if it has one (Advanced → Game language).',
         'hint_data_file': 'A game file is missing or damaged. Extract the game (and its update) again into a '
                           'short folder such as C:\\Games\\KZ: some extractors skip files with long names. If your '
                           'copy is from another region, choose its language in Advanced → Game language.',
@@ -808,7 +815,9 @@ def crash_hint(run_dir):
             message = line[len('Game fatal error: '):].strip()[:300]
             hint = tr('hint_game_fatal', message=message)
             if 'cache:lumps' in message or 'data file' in message:
-                hint += '\n\n' + tr('hint_data_file')
+                folder = language_of_message(message)
+                hint += '\n\n' + (tr('hint_language_fatal', language=language_name(folder)) if folder
+                                   else tr('hint_data_file'))
             return hint
     checks = (
         ('hint_memory', ('of guest memory', 'page file large enough')),
@@ -1029,13 +1038,78 @@ def incomplete_languages(game_dir, update_dir=''):
     return [entry[0] for entry in GAME_LANGUAGES if entry[0] in found and not found[entry[0]]]
 
 
+# A language whose files the game refused (issue #28, a European copy: "Game fatal error: could not load
+# the data file cache:lumps/spanish/..."): set aside, so the next start uses another language of the copy.
+LANGUAGE_FATAL = re.compile(r'cache:lumps/([A-Za-z]+)/')
+BAD_LANGUAGE_DAYS = 7  # a refusal older than this is not held against the language (the copy may have been replaced)
+
+
+def language_of_message(message):
+    """The GAME_LANGUAGES folder a game fatal error message names (cache:lumps/<folder>/...), or ''."""
+    found = LANGUAGE_FATAL.search(message or '')
+    folder = found.group(1).casefold() if found else ''
+    return folder if any(entry[0] == folder for entry in GAME_LANGUAGES) else ''
+
+
+def language_name(folder):
+    return next((entry[2] for entry in GAME_LANGUAGES if entry[0] == folder), folder.title())
+
+
+def refused_language(run_dir):
+    """The language folder the game stopped on in this run (errors.log: Game fatal error about a data file
+    under cache:lumps/<language>/), or ''."""
+    try:
+        text = (Path(run_dir) / 'errors.log').read_text(encoding='utf-8', errors='replace')[-200000:]
+    except OSError:
+        return ''
+    for line in text.splitlines():
+        if line.startswith('Game fatal error: '):
+            return language_of_message(line)
+    return ''
+
+
+def note_language_crash(settings, logs_dir=None, now=None):
+    """Before a start: when the newest run stopped on a file of one language folder, that language is added
+    to settings['bad_languages'] (game_language_id then leaves it out). The list belongs to one game copy and
+    one Game language choice; a changed folder or choice (the player trying again, maybe with files copied
+    afresh) empties it, and the run it was made from never counts again (settings['bad_languages_for'] =
+    [copy, choice, last run looked at]). The language folder it names, or ''."""
+    key = f"{settings.get('game_dir', '')}|{settings.get('update_dir', '')}".casefold()
+    choice = str(settings.get('game_language', 'auto'))
+    try:
+        run = sorted(p for p in Path(logs_dir or LOGS_DIR).iterdir() if p.is_dir())[-1]
+        age = (now or time.time()) - (run / 'errors.log').stat().st_mtime
+    except (OSError, IndexError):
+        run, age = None, 0
+    seen = settings.get('bad_languages_for')
+    if not (isinstance(seen, list) and len(seen) == 3):  # never kept: the run before this start counts
+        seen = [key, choice, '']
+        settings['bad_languages'] = []
+    elif seen[:2] != [key, choice]:  # another copy or choice: afresh, and the run before it does not count
+        settings['bad_languages'] = []
+        settings['bad_languages_for'] = [key, choice, run.name if run else '']
+        return ''
+    bad = settings.setdefault('bad_languages', [])
+    if run is None or run.name == seen[2]:
+        return ''
+    settings['bad_languages_for'] = [key, choice, run.name]
+    folder = refused_language(run)
+    if folder and age < BAD_LANGUAGE_DAYS * 86400 and folder not in bad:
+        bad.append(folder)
+    return folder
+
+
 def game_language_id(settings):
     """The PS4 language id for settings['game_language'] ('auto': Windows' language when the dump has
     it, else English, else the first one it has; only complete languages count, and a saved one that
-    is not falls back the same way)."""
+    is not falls back the same way). A language the game refused (settings['bad_languages']) is left
+    out while another one is left."""
     available = game_languages(settings.get('game_dir'), settings.get('update_dir'))
     if not available:
         return 1
+    bad = settings.get('bad_languages') if isinstance(settings.get('bad_languages'), list) else []
+    if any(entry[0] not in bad for entry in available):
+        available = [entry for entry in available if entry[0] not in bad]
     chosen = settings.get('game_language', 'auto')
     for folder, ident, _, _ in available:
         if folder == chosen:
@@ -1223,6 +1297,7 @@ LAUNCHER_DEFAULTS = {'game_dir': '', 'update_dir': '', 'dlc_dirs': [], 'language
                      'light_strip': 'game', 'light_strip_color': '200,30,20',
                      'pad_speaker': 100, 'music_volume': 100, 'sound_output': 'auto', 'fov': 100, 'quick_menu': True, 'quick_menu_hint': True,
                      'owl_menu': True, 'third_person': False, 'trophy_popups': True, 'menu_combo': 0, 'prompt_style': 0, 'upscale_quality': 'native', 'game_language': 'auto',
+                     'bad_languages': [], 'bad_languages_for': [],  # note_language_crash (issue #28)
                      'graphics_preset': 'custom', 'overlays_off': False, 'launcher_browser': False,
                      'intel_compat': 'auto',  # Graphics > Compatibility (issue #14): GOW3_INTEL_COMPAT
                      'frame_gen_multiplier': '2',
@@ -1636,6 +1711,9 @@ def launcher_types(data):
     out = dict(data)
     for key in ('game_dir', 'update_dir', 'language'):
         if key in out and not isinstance(out[key], str):
+            out.pop(key)
+    for key in ('bad_languages', 'bad_languages_for'):
+        if key in out and not (isinstance(out[key], list) and all(isinstance(v, str) for v in out[key])):
             out.pop(key)
     if 'dlc_dirs' in out:
         dirs = out['dlc_dirs']
@@ -2121,6 +2199,7 @@ def launch_game(settings, graphics, needs_update, notify=None):
     if WINDOWS and not os.environ.get('KZSF_NO_PREVIOUS_WAIT'):
         kzsf_previous.wait_for_previous(notify=(lambda: notify(tr('wait_previous'))) if notify else None)
     save_graphics(graphics)
+    refused = note_language_crash(settings)  # before this run's folder exists: the run before it
     save_launcher(settings)  # the controls the game reads from gow3.ini (SHARED_SETTINGS)
     kzsf_undo.snapshot(sys.modules[__name__])
     run_dir = LOGS_DIR / time.strftime('%Y-%m-%d_%H-%M-%S')
@@ -2140,6 +2219,9 @@ def launch_game(settings, graphics, needs_update, notify=None):
         out.write(f'Folders: {line}\n')
     # What this start asks for in one line (kzsf_fps.start_line), for reports like issue #14.
     out.write(kzsf_fps.start_line(settings, graphics, kzsf_fps.refresh_hz(sys.modules[__name__])) + '\n')
+    if settings.get('bad_languages'):
+        out.write('Game language: set aside after the game stopped on its files: ' + ', '.join(settings['bad_languages'])
+                  + (f' (the last run: {refused})' if refused else '') + '\n')
     out.flush()
     try:
         process = subprocess.Popen(run_command(), cwd=str(PORT_DIR), env=env, stdin=subprocess.DEVNULL,
