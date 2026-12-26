@@ -6,7 +6,9 @@
 # Each step is (tokens, milliseconds held). Weapon swap is a 0.12 s Triangle tap: a 0.4 s press never
 # switches (owl-tools/research/WEAPON-CLASSES-14.md, give check 3). Never Options or the touchpad
 # (pause menu, photo mode).
-$script:CombatSteps = @(
+# The name is long on purpose: PowerShell names ignore case, and a caller's own $combatSteps counter
+# (shader_coverage.ps1 had one, 26 Dec 2026) overwrote this table, so the fight sent nothing.
+$script:OwlCombatPadSteps = @(
     @('r2', 1200), @('l2 r2', 1200), @('rx=40 r2', 700), @('rx=215 r2', 700), @('ly=0 r2', 1000),
     @('lx=0 r2', 600), @('lx=255 r2', 600), @('', 300), @('r1', 120), @('', 1500),
     @('triangle', 120), @('', 700), @('r2', 900), @('ry=90 r2', 500), @('ry=170 r2', 500),
@@ -27,20 +29,19 @@ function Invoke-CombatLoop([string]$PadFile, [double]$Seconds, [scriptblock]$Foc
     $end = (Get-Date).AddSeconds($Seconds)
     $steps = 0
     $last = -1
+    $table = @($script:OwlCombatPadSteps)
+    if ($table.Count -lt 2 -or @($table | Where-Object { -not ($_ -is [array] -and $_.Count -eq 2) }).Count) {
+        throw 'combat_pad.ps1: the step table is not (tokens, ms) pairs (overwritten by the caller?)'
+    }
     while ((Get-Date) -lt $end) {
-        foreach ($step in $script:CombatSteps) {
+        foreach ($step in $table) {
             if ((Get-Date) -ge $end) { break }
             if ($Alive -and -not (& $Alive)) { [IO.File]::WriteAllText($PadFile, ''); return $steps }
             if ($Focus -and ($steps % 9) -eq 0) { & $Focus | Out-Null }
             $text = Get-CombatText $step[0] $last
             [IO.File]::WriteAllText($PadFile, $text)
             $last = $text.Length
-            # A step that is not (tokens, ms) would stop the whole run (C1a, 26 Dec 2026: a null
-            # -Milliseconds ended a chapter run in its fight): hold it 300 ms and say so instead.
-            $ms = 300
-            if ($step -is [array] -and $step.Count -ge 2 -and $null -ne $step[1]) { $ms = [int]$step[1] }
-            else { Write-Warning "combat step $steps is not (tokens, ms): '$step'" }
-            Start-Sleep -Milliseconds $ms
+            Start-Sleep -Milliseconds ([int]$step[1])
             $steps++
         }
     }

@@ -229,7 +229,7 @@ try {
             $inLevel = $false
         }
         $keysLevel = Cache-Count
-        $keysWait = $keysLevel; $keysStay = $keysLevel; $keysCombat = $keysLevel; $stayS = 0; $combatS = 0; $combatSteps = 0
+        $keysWait = $keysLevel; $keysStay = $keysLevel; $keysCombat = $keysLevel; $stayS = 0; $combatS = 0; $fightSteps = 0
         if (-not $inLevel) { Say "$tag : the level never loaded (menu steps missed or the game ended)" }
         else { Start-Sleep $LoadSeconds; $keysWait = Cache-Count }
         $stayFrom = Get-Date
@@ -243,10 +243,10 @@ try {
         if ($inLevel) { $stayS = [int]((Get-Date) - $stayFrom).TotalSeconds; $keysStay = Cache-Count }
         if ($inLevel -and $Combat -gt 0 -and (Game-Processes)) {
             $fightFrom = Get-Date
-            $combatSteps = Invoke-CombatLoop $pad $Combat { Focus-Game } { [bool](Game-Processes) }
+            $fightSteps = Invoke-CombatLoop $pad $Combat { Focus-Game } { [bool](Game-Processes) }
             $combatS = [int]((Get-Date) - $fightFrom).TotalSeconds
             $keysCombat = Cache-Count
-            Say "$tag : fought $combatS s ($combatSteps steps): $($keysCombat - $keysStay) new shader keys"
+            Say "$tag : fought $combatS s ($fightSteps steps): $($keysCombat - $keysStay) new shader keys"
         } else { $keysCombat = $keysStay }
         $alive = [bool](Game-Processes) -and $inLevel
         Copy-Item "$log\game.log" "$Out\$tag.game.log" -Force
@@ -258,7 +258,7 @@ try {
         $seeded = if ($seedLine) { [int]$seedLine.Matches[0].Groups[1].Value } else { 0 }
         $levelLine = Select-String -Path "$log\game.log" -Pattern 'levels\.single_player\.([a-z0-9_]+)\.' | Select-Object -First 1
         $levelName = if ($levelLine) { $levelLine.Matches[0].Groups[1].Value } else { '?' }
-        "$tag`t$levelName`t$keysBefore`t$keysLevel`t$keysWait`t$keysStay`t$stayS`t$keysCombat`t$combatS`t$combatSteps`t$seeded`t$alive" | Add-Content -Encoding ascii $runsFile
+        "$tag`t$levelName`t$keysBefore`t$keysLevel`t$keysWait`t$keysStay`t$stayS`t$keysCombat`t$combatS`t$fightSteps`t$seeded`t$alive" | Add-Content -Encoding ascii $runsFile
         Say ("$tag : game alive at the end: $alive; new shader keys this run: {0}; last {1}; {2}" -f ($keysNow - $keysBefore),
              $(if ($fps) { $fps.Line } else { 'no FPS line' }), $(if ($waits) { $waits.Line.Substring(0, [Math]::Min(150, $waits.Line.Length)) } else { 'no shader line' }))
         if (-not $KeepRunning) { Stop-Game }
