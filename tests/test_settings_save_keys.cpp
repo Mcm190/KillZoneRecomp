@@ -148,6 +148,23 @@ int main() {
     CHECK(Gow3Settings::Get().cap_menu_fps.load() == 0);
     _putenv_s("GOW3_CAP_MENU_FPS", "");
 
+    // cap_movie_fps (60 FPS while no 3D scene is up: movies, 2D screens): on by default, written by
+    // every save, off with 0 in the file, and GOW3_CAP_MOVIE_FPS overrides the file.
+    Gow3Settings::Load();
+    CHECK(Gow3Settings::Get().cap_movie_fps.load() == 1);
+    Gow3Settings::Save();
+    CHECK(Count(ReadBinary(path), "cap_movie_fps=1" EOL) == 1);
+    {
+        std::ofstream out(path, std::ios::binary);
+        out << "cap_movie_fps=0\r\n";
+    }
+    Gow3Settings::Load();
+    CHECK(Gow3Settings::Get().cap_movie_fps.load() == 0);
+    _putenv_s("GOW3_CAP_MOVIE_FPS", "1");
+    Gow3Settings::Load();
+    CHECK(Gow3Settings::Get().cap_movie_fps.load() == 1);
+    _putenv_s("GOW3_CAP_MOVIE_FPS", "");
+
     std::remove(path);
     std::printf("settings save keys test: all passed\n");
     return 0;

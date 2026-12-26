@@ -227,4 +227,46 @@ private:
 /// Presents of game frames (generated ones included), filled by the presenter.
 inline Intervals presents;
 
+/// gow3 (OWL 1.4): the 60 FPS caps of a session above 60 FPS (vblank 480: the launcher's 120 / 144 /
+/// 240 / unlimited). Menu (cap_menu_fps): a game menu is open over a 3D scene. Flat (cap_movie_fps):
+/// no flip in the last second had more than flat_max_draws draws, outside a loading screen: a
+/// prerendered movie (3-9 draws a frame) or a 2D screen. Such a frame costs almost nothing, so
+/// unlimited it ran at 2,000-2,800 FPS and ~300 W for the whole movie (the chapter 2 opening: ~100 s,
+/// the GPU from 46 to 93 C). Gameplay draws hundreds a frame and keeps the player's limit; a
+/// loading screen keeps fast_loading's lift.
+enum class SessionCap { None, Menu, Flat };
+inline constexpr std::uint32_t flat_max_draws = 24;
+inline constexpr auto flat_after = std::chrono::seconds(1);
+
+inline SessionCap UncappedSessionCap(bool uncapped, bool loading, bool cap_menu, bool menu_open,
+                                     bool scene_recent, bool cap_flat, bool flat) {
+    if (!uncapped || loading) {
+        return SessionCap::None;
+    }
+    if (cap_flat && flat) {
+        return SessionCap::Flat;
+    }
+    if (cap_menu && menu_open && scene_recent) {
+        return SessionCap::Menu;
+    }
+    return SessionCap::None;
+}
+
+/// Fed once per flip: Flat() once no flip had more than flat_max_draws draws for flat_after
+/// (from the start too: the screens before the first 3D scene count as flat).
+class FlatFrames {
+public:
+    void Flip(Clock::time_point now, std::uint32_t draws) {
+        if (draws > flat_max_draws) {
+            busy_at = now;
+        }
+    }
+    bool Flat(Clock::time_point now) const {
+        return now - busy_at >= flat_after;
+    }
+
+private:
+    Clock::time_point busy_at{};
+};
+
 } // namespace Gow3Pacing
