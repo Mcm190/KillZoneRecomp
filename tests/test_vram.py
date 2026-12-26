@@ -476,6 +476,11 @@ class WarmupTests(unittest.TestCase):
         self.assertEqual(health.warmup_ram_reserve(8000), 2500)
         self.assertEqual(health.warmup_ram_reserve(31860), 7965)
         self.assertEqual(health.warmup_ram_reserve(65000), 8192)
+        # A selected texture pack adds its expected RAM (up to 5/8 of the RAM); no pack changes nothing.
+        self.assertEqual(health.warmup_ram_reserve(31860, 0), 7965)
+        self.assertEqual(health.warmup_ram_reserve(31860, 5203), 13168)
+        self.assertEqual(health.warmup_ram_reserve(16000, 5203), 9203)
+        self.assertEqual(health.warmup_ram_reserve(8000, 5203), 5000)
         self.assertEqual(health.warmup_mode(40000, 7965, 31860), 'light')
         self.assertEqual(health.warmup_mode(40000, 7966, 31860), 'keep')
 

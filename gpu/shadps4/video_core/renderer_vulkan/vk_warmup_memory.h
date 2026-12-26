@@ -122,13 +122,19 @@ inline bool LowMemory() {
 
 /// The free RAM the preload leaves for the game (KeepRamReserveMiB of this PC's RAM).
 /// GOW3_WARMUP_RAM_RESERVE_MB=N overrides (tests, A/B; 2500 is the 1.3 rule).
+inline std::atomic<u64> g_pack_expected_mib{0};
+/// The selected texture pack's expected RAM (PackExpectedRamMiB), set before the preload keeps anything.
+inline void SetPackExpectedMiB(u64 mib) {
+    g_pack_expected_mib.store(mib);
+}
+
 inline u64 RamReserveMiB() {
     static const u64 reserve = [] {
         const char* env = std::getenv("GOW3_WARMUP_RAM_RESERVE_MB");
         if (env && *env) {
             return std::max<u64>(std::strtoull(env, nullptr, 10), KeepRamMiB);
         }
-        return KeepRamReserveMiB(CurrentMemoryUse().total_ram_mib);
+        return KeepRamReserveMiB(CurrentMemoryUse().total_ram_mib, g_pack_expected_mib.load());
     }();
     return reserve;
 }

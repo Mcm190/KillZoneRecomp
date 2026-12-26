@@ -98,9 +98,15 @@ inline constexpr u64 KeepCommitMiB = 14000; ///< preloaded pipelines stay alive 
 inline constexpr u64 KeepRamMiB = 2500;     ///< ... and more free RAM than this (below it Windows would page)
 bool IsLowCommit(u64 free_commit_mib);
 /// The free RAM the preload leaves for the game in a level: a quarter of the PC's RAM, at least
-/// KeepRamMiB and at most 8 GiB (32 GB PC: 7965 MiB). A player's 32 GB PC with an RTX 5090 kept
+/// KeepRamMiB and at most 8 GiB (32 GB PC: 7965 MiB); a selected texture pack, which loads after the
+/// preload, adds its expected residency (`pack_ram_mib`) so the preload leaves room for it, up to 5/8 of the RAM.
+/// A player's 32 GB PC with an RTX 5090 kept
 /// pipelines down to the old 2500 MiB floor (2 MiB each there) and played with 2.4 GB free.
-u64 KeepRamReserveMiB(u64 total_ram_mib);
+u64 KeepRamReserveMiB(u64 total_ram_mib, u64 pack_ram_mib = 0);
+/// RAM (MiB) a selected texture pack is expected to hold once the game runs, from its index entries:
+/// 4K with the "Best" pack (18,629 entries) kept 5.2 GB resident (RTX 4090 test PC); at most 6 GiB.
+inline constexpr u64 PackRamKiBPerEntry = 286, PackRamMaxMiB = 6144;
+u64 PackExpectedRamMiB(u64 index_entries);
 bool KeepPipeline(u64 free_commit_mib, u64 free_ram_mib, u64 ram_reserve_mib = KeepRamMiB);
 /// After a preload that stopped keeping: whether Windows' commit limit (RAM + page file), not the free
 /// RAM, stopped it (free commit near KeepCommitMiB while the RAM is well above its reserve), so the
