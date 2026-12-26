@@ -164,6 +164,9 @@ if [[ ${1:-} == --test ]]; then
     # Linux port groundwork (owl-tools/research/LINUX-PORT-PLAN.md); also built by CMake on Windows.
     "$CC" -std=c11 -O2 -g -Wall -Wextra -Werror -Isrc tests/test_owl_platform.c -o out/owl-platform-test
     out/owl-platform-test
+    # The free camera's stub run for real (calls visit(view, refresh), aligned, jumps back): Windows and Linux.
+    "$CC" -std=c11 -O2 -g -Wall -Wextra -Werror -Isrc tests/test_free_camera_stub.c -o out/free-camera-stub-test
+    out/free-camera-stub-test
     c++ -std=c++20 -O2 -g -Wall -Wextra -Werror -UNDEBUG -Igpu/shadps4 tests/test_proc_memory.cpp -o out/proc-memory-test
     out/proc-memory-test
     "$CC" -std=c11 -O2 -g -Wall -Wextra -Werror -mbmi -mlzcnt -mmovbe -I. -Isrc tests/test_isa_emulate.c out/isa_emulate.o -o out/isa-emulate-test

@@ -1047,11 +1047,19 @@ static void install_scene_resolution(Segment *segments, uint64_t count, uint64_t
            width, height, rect, live ? ", live quality changes" : "");
 }
 
-#ifdef _WIN32
 /* Free camera (src/free_camera_hook.h): F9 or the menu's switch detaches the player view's
  * camera, F10 puts it back where the game's camera is. The pose starts at the game's and the
  * game's pad stays neutral meanwhile (runtime_pad_free_camera). A different view object (a new
- * level, a cutscene camera) ends it. */
+ * level, a cutscene camera) ends it. Windows and Linux (the guest reads and writes are
+ * cheat_read/cheat_write; only the clock differs: free_camera_seconds). */
+#ifndef _WIN32
+/* Monotonic seconds (Linux; Windows keeps QueryPerformanceCounter below). */
+static double free_camera_seconds(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (double)ts.tv_sec + (double)ts.tv_nsec * 1e-9;
+}
+#endif
 static Gow3FreeCamera free_camera;
 static uintptr_t free_camera_view;
 /* OWL photo mode (F8, owl-photo-mode-plan.md): free camera on, the world frozen, the HUD hidden;
@@ -1145,7 +1153,11 @@ static void third_person_visit(uintptr_t view, float *pose, uintptr_t camera, in
         }
     }
 }
+#ifdef _WIN32
 static LARGE_INTEGER free_camera_time;
+#else
+static double free_camera_time; /* 0: no visit yet */
+#endif
 /* camera: 0xd92a00's first argument, passed only through the third-person trampoline. */
 static ABI void free_camera_visit(uintptr_t view, uintptr_t refresh, uintptr_t camera) {
     float move[3], look[4], speed;
@@ -1156,16 +1168,28 @@ static ABI void free_camera_visit(uintptr_t view, uintptr_t refresh, uintptr_t c
     {   /* GOW3_PHOTO_TEST="on,off": seconds after the first camera visit (scripted tests). */
         static int test_state = -1;
         static float on_at, off_at;
+#ifdef _WIN32
         static LARGE_INTEGER first;
+#else
+        static double first;
+#endif
         if (test_state < 0) {
             const char *e = getenv("GOW3_PHOTO_TEST");
             test_state = e && sscanf(e, "%f,%f", &on_at, &off_at) == 2 ? 0 : 3;
+#ifdef _WIN32
             QueryPerformanceCounter(&first);
+#else
+            first = free_camera_seconds();
+#endif
         }
         if (test_state < 2) {
+#ifdef _WIN32
             LARGE_INTEGER t, f;
             QueryPerformanceCounter(&t); QueryPerformanceFrequency(&f);
             const float s = (float)(t.QuadPart - first.QuadPart) / f.QuadPart;
+#else
+            const float s = (float)(free_camera_seconds() - first);
+#endif
             if (test_state == 0 && s >= on_at) { keys |= 4; test_state = 1; }
             else if (test_state == 1 && s >= off_at) { keys |= 4; test_state = 2; }
         }
@@ -1173,11 +1197,17 @@ static ABI void free_camera_visit(uintptr_t view, uintptr_t refresh, uintptr_t c
     if (keys & 4) photo_mode_set(!photo.on);
     else if (photo.on && flag && !*flag) photo_mode_set(0); /* F9 or the menu ended the free camera */
     if (photo.on) photo_freeze();
+#ifdef _WIN32
     LARGE_INTEGER now, frequency;
     QueryPerformanceCounter(&now);
     QueryPerformanceFrequency(&frequency);
     float seconds = free_camera_time.QuadPart ? (float)(now.QuadPart - free_camera_time.QuadPart) / frequency.QuadPart : 0;
     free_camera_time = now;
+#else
+    const double now = free_camera_seconds();
+    float seconds = free_camera_time > 0 ? (float)(now - free_camera_time) : 0;
+    free_camera_time = now;
+#endif
     if (seconds < 0 || seconds > 0.1f) seconds = 0.1f;
     float *pose = (float *)(view + 0x10);
     if (view != free_camera_view) {
@@ -1228,7 +1258,6 @@ static ABI void free_camera_visit(uintptr_t view, uintptr_t refresh, uintptr_t c
     runtime_pad_free_camera(free_camera.active);
     ((ABI void (*)(uintptr_t))refresh)(view);
 }
-#endif
 
 /* Issue #4: the game's settings writer stores "musicvolume" as a float at [[global]+0x7a8]+0x213c
  * (speech +0x2140, sfx +0x2144). Its menu's music slider stops at 50 %: OWL's Music setting
@@ -1252,9 +1281,7 @@ static void install_music_volume(Segment *segments, uint64_t count, uint64_t siz
     /* Registered when the game code starts (music_volume_start): until then the game's data
      * segment is not mapped yet and the menu, drawn during startup, would read unmapped memory. */
     music_volume_slot = (uintptr_t *)(image + global + 0x7a8);
-#ifdef _WIN32
-    photo_settings_global = global;
-#endif
+    photo_settings_global = global; /* photo mode's HUD switch (Windows and Linux) */
     printf("Music volume: live setting ready (game settings at image+0x%" PRIx64 ")\n", global);
 }
 #ifdef _WIN32
@@ -1318,7 +1345,6 @@ static void music_volume_start(void) {
 #endif
 }
 
-#ifdef _WIN32
 /* The three model-view sites (src/thirdperson_hook.h) and the visit trampoline; returns the
  * visit the free camera's stub calls (the plain visit when third person is unavailable). */
 static uintptr_t install_third_person(Segment *segments, uint64_t count, uint64_t size, uintptr_t visit) {
@@ -1357,10 +1383,8 @@ static uintptr_t install_third_person(Segment *segments, uint64_t count, uint64_
            fabsf(third_person.side), third_person.side < 0 ? "left" : "right", third_person.converge, at[0], at[1], at[2]);
     return (uintptr_t)trampoline;
 }
-#endif
 
 static void install_free_camera(Segment *segments, uint64_t count, uint64_t size) {
-#ifdef _WIN32
     {   /* Photo mode's time scale: GetGameTimeScale's body. */
         static const Gow3Signature time_site = {"48 8d 05 ?? ?? ?? ?? 48 8b 00 c5 fa 10 80 d4 00 00 00 c3", 0};
         const uint64_t t = gow3_signature_find(image, size, &time_site);
@@ -1393,9 +1417,6 @@ static void install_free_camera(Segment *segments, uint64_t count, uint64_t size
     }
     gow3_cheat_status(GOW3_CHEAT_FREE_CAMERA);
     printf("Free camera: ready (F9 toggle, F10 recenter; camera at image+0x%" PRIx64 ")\n", at);
-#else
-    (void)segments; (void)count; (void)size;
-#endif
 }
 
 /* Hor+ for outputs wider than 16:9 (src/ultrawide_hook.h): the aspect of the output the launcher
