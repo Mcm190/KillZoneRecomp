@@ -1431,7 +1431,7 @@ static void *music_volume_thread(void *unused) {
 #endif
     (void)unused;
     float reported = -1.0f, own = -1.0f; /* own: the game's value before OWL's slider took over */
-    int overriding = 0;
+    int overriding = 0, logged = -1; /* logged: the OWL value last named in the log */
     for (;;) {
         Sleep(100);
         uintptr_t object = 0, vtable = 0;
@@ -1444,9 +1444,15 @@ static void *music_volume_thread(void *unused) {
             if (!overriding) { own = now; overriding = 1; }
             const float value = want / 100.0f;
             if (now != value) cheat_write(object + 0x213c, &value, 4);
+            if (want != logged) {
+                logged = want;
+                printf("Music volume: OWL's %d%% in place of the game's own %.2f (set %.2f)\n", want, own, value);
+            }
         } else if (overriding) {
             overriding = 0; /* back to the game's own setting */
+            logged = -1;
             if (own >= 0.0f) cheat_write(object + 0x213c, &own, 4);
+            printf("Music volume: back to the game's own setting %.2f\n", own);
         } else if (now != reported) {
             reported = now;
             printf("Music volume: the game's own setting is %.2f\n", now);
