@@ -32,7 +32,7 @@ def kernels():
     """(offsets, scale) of Original() and Wide(), read from the C++ header the pass uses."""
     text = TAPS.read_text(encoding='utf-8')
     found = {}
-    for name in ('Original', 'Wide'):
+    for name in ('Original', 'Wide', 'OriginalNear', 'OriginalFar'):
         m = re.search(r'constexpr Kernel %s\(\) \{\s*return Kernel\{\{([^}]*)\}, (\d+), ([^}]+)\};' % name, text)
         offsets = [int(x) for x in m.group(1).split(',')]
         n = int(m.group(2))
@@ -78,11 +78,18 @@ class Kernels(unittest.TestCase):
         self.assertAlmostEqual(k['Original'][1], 0.04)  # 0x3d23d70a, the constant of the game's shader
         self.assertEqual(k['Wide'][0], [-3, -1, 1, 3])
         self.assertAlmostEqual(k['Wide'][1], 1 / 49)
+        # Cascades 1 and 4: the game's 3x3 (2x2 gathers at -1, 1, 1/9 = 0x3de38e39) widened to the 5x5
+        self.assertEqual(k['OriginalNear'][0], [-1, 1])
+        self.assertAlmostEqual(k['OriginalNear'][1], 1 / 9)
+        self.assertEqual(k['OriginalFar'], ([0], 1.0))  # cascades 2 and 3: one bilinear compare
+        self.assertRegex(TAPS.read_text(encoding='utf-8'), r'WideFar\(\) \{\s*return OriginalNear\(\);')
+        self.assertRegex(TAPS.read_text(encoding='utf-8'),
+                         r'WideNear\(\) \{\s*return Original\(\);')
 
     def test_recipes_are_box_filters(self):
         k = kernels()
         rng = random.Random(14)
-        for name, width in (('Original', 5), ('Wide', 7)):
+        for name, width in (('Original', 5), ('Wide', 7), ('OriginalNear', 3), ('OriginalFar', 1)):
             offsets, scale = k[name]
             self.assertAlmostEqual(scale * width * width, 1.0, places=6)
             for _ in range(100):
@@ -197,9 +204,11 @@ class RebuiltShaders(unittest.TestCase):
                 self.assertEqual(code, 0, message)
                 code, message, text_b = self.disassemble(b)
                 self.assertEqual(code, 0, message)
-                # sixteen new gathers, the nine old ones go (a few stay while a leftover register still reads them)
+                # cascade 0: nine gathers give way to sixteen (+7); cascades 1 and 4: four to nine each (+5, +5);
+                # cascades 2 and 3: one to four each (+3, +3) = +23 at best; a few old ones stay while a leftover
+                # register still reads them (+26 seen); the loop must never emit more than 16 + 9 + 9 + 4 + 4
                 more = text_b.count('OpImageDrefGather') - text_a.count('OpImageDrefGather')
-                self.assertTrue(16 - 9 <= more <= 16, more)
+                self.assertTrue(23 <= more <= 42, more)
                 self.assertNotEqual(text_a, text_b)
 
 
