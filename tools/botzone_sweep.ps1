@@ -46,6 +46,8 @@ param(
     [switch]$Combat,
     [string[]]$SkipMaps = @(),
     [switch]$FromGrid,
+    [string]$Give = '',         # with -Combat: GOW3_GIVE_WEAPON (campaign gun names, a comma list, or all)
+    [int]$GiveEvery = 0,        # GOW3_GIVE_EVERY; 0: spread the guns over the fought part of the match
     [int]$PassiveSeconds = 0,   # with -Combat: stand this long first, then fight the rest (both in tiles.tsv)
     [double]$StopAfterMinutes = 0  # do not start another tile after this many minutes (screen blocks)
 )
@@ -148,6 +150,10 @@ try {
         $env:GOW3_FPS_LOG = '1'
         if ($TexturePack) { Remove-Item Env:GOW3_TEXTURE_PACK -ErrorAction SilentlyContinue } else { $env:GOW3_TEXTURE_PACK = '0' }
         if ($Combat) { [IO.File]::WriteAllText($pad, ''); $env:GOW3_PAD_FILE = $pad } else { Remove-Item Env:GOW3_PAD_FILE -ErrorAction SilentlyContinue }
+        if ($Combat -and $Give) {
+            $env:GOW3_GIVE_WEAPON = $Give
+            $env:GOW3_GIVE_EVERY = "$(if ($GiveEvery -gt 0) { $GiveEvery } else { Get-GiveEvery $Give ($Minutes * 60 - $PassiveSeconds) })"
+        } else { Remove-Item Env:GOW3_GIVE_WEAPON, Env:GOW3_GIVE_EVERY -ErrorAction SilentlyContinue }
         $before = Newest-Log
         $keysBefore = Cache-Count
         Start-Process -FilePath "$GameDir\Killzone Shadow Fall OWL.exe" -ArgumentList '--play' -WorkingDirectory $GameDir
@@ -212,7 +218,7 @@ try {
 }
 finally {
     Stop-Game
-    Remove-Item Env:GOW3_BOTZONE_AUTO, Env:GOW3_BOTZONE_BOTS, Env:GOW3_GUM_TRACE, Env:GOW3_TEXTURE_PACK, Env:GOW3_PAD_FILE -ErrorAction SilentlyContinue
+    Remove-Item Env:GOW3_BOTZONE_AUTO, Env:GOW3_BOTZONE_BOTS, Env:GOW3_GUM_TRACE, Env:GOW3_TEXTURE_PACK, Env:GOW3_PAD_FILE, Env:GOW3_GIVE_WEAPON, Env:GOW3_GIVE_EVERY -ErrorAction SilentlyContinue
     Remove-Item $pad -ErrorAction SilentlyContinue
     if (Test-Path $save) { Remove-Item $save -Recurse -Force }
     if (Test-Path $backup) { Copy-Item $backup $save -Recurse -Force }

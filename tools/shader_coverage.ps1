@@ -36,7 +36,7 @@ param(
     [int]$Retries = 2,
     [int]$Combat = 0,          # seconds of scripted fighting after the stay or flight (0: none)
     [string]$Give = '',        # GOW3_GIVE_WEAPON for the runs: a campaign weapon name, a comma list, or all
-    [int]$GiveEvery = 12,
+    [int]$GiveEvery = 12,      # 0: spread the guns over the -Combat seconds (Get-GiveEvery, tools\combat_pad.ps1)
     [switch]$KeepRunning,
     [string]$MenuProbe = '',   # tokens (up,down,dup,ddown,cross..) sent on the campaign page, a screenshot after each, then the run ends
     [switch]$MenuShots   # a screenshot of the primary screen after each menu step, into -Out (to see where the menu walk goes wrong)
@@ -188,7 +188,7 @@ try {
         $env:GOW3_PAD_FILE = $pad
         $env:GOW3_FPS_LOG = '1'
         if ($Fly) { $env:GOW3_FLY_ROUTE = $Fly; $env:GOW3_FLY_DELAY = "$FlyDelay" } else { Remove-Item Env:GOW3_FLY_ROUTE, Env:GOW3_FLY_DELAY -ErrorAction SilentlyContinue }
-        if ($Give) { $env:GOW3_GIVE_WEAPON = $Give; $env:GOW3_GIVE_EVERY = "$GiveEvery" } else { Remove-Item Env:GOW3_GIVE_WEAPON, Env:GOW3_GIVE_EVERY -ErrorAction SilentlyContinue }
+        if ($Give) { $env:GOW3_GIVE_WEAPON = $Give; $env:GOW3_GIVE_EVERY = "$(if ($GiveEvery -gt 0) { $GiveEvery } else { Get-GiveEvery $Give $Combat })" } else { Remove-Item Env:GOW3_GIVE_WEAPON, Env:GOW3_GIVE_EVERY -ErrorAction SilentlyContinue }
         $before = Newest-Log
         $keysBefore = Cache-Count
         Start-Process -FilePath "$GameDir\Killzone Shadow Fall OWL.exe" -ArgumentList '--play' -WorkingDirectory $GameDir
