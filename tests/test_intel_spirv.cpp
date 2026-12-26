@@ -5,11 +5,13 @@
 //   rect-*-gs           the geometry-shader RectList path (GOW3_INTEL_RECTLIST_GS)
 //   unpack-srgb.spv     a fragment shader using the B10G11R11 unpack, the sRGB fallback decode
 //                       and the linear-to-sRGB encode (the IR helpers of ir/reinterpret.h)
+//   float-guard*.spv    the float output guard and its mark mode (issue #29)
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <string>
 #include "shader_recompiler/backend/spirv/emit_spirv.h"
+#include "shader_recompiler/device_fallbacks.h"
 #include "shader_recompiler/backend/spirv/emit_spirv_quad_rect.h"
 #include "shader_recompiler/ir/ir_emitter.h"
 #include "shader_recompiler/ir/reinterpret.h"
@@ -92,6 +94,48 @@ int main(int argc, char** argv) {
         profile.support_int64 = true;
         Backend::Bindings bindings{};
         if (!Write(dir / "unpack-srgb.spv",
+                   Backend::SPIRV::EmitSPIRV(profile, runtime, program, bindings))) {
+            return 1;
+        }
+        ++written;
+    }
+
+    // Issue #29: the float output guard (mode 1, clamp) and its mark mode (2) on a B10G11R11
+    // target: out = guard(frag x, y, x * y, 1).
+    for (const u32 mode : {1u, 2u}) {
+        Info info{};
+        info.hw_stage = HwStage::Fragment;
+        info.sw_stage = SwStage::Fragment;
+        RuntimeInfo runtime{};
+        runtime.Initialize(info.hw_stage, info.sw_stage);
+        runtime.hw.fs.color_buffers[0].num_format = AmdGpu::NumberFormat::Float;
+        runtime.hw.fs.color_buffers[0].data_format = AmdGpu::DataFormat::Format10_11_11;
+        Common::ObjectPool<IR::Inst> pool;
+        IR::Block block(pool);
+        IR::IREmitter ir(block);
+        info.loads.Set(IR::Attribute::FragCoord, 0);
+        info.loads.Set(IR::Attribute::FragCoord, 1);
+        const IR::F32 x{ir.GetAttribute(IR::Attribute::FragCoord, 0)};
+        const IR::F32 y{ir.GetAttribute(IR::Attribute::FragCoord, 1)};
+        std::array<IR::F32, 4> components{x, y, ir.FPMul(x, y), ir.Imm32(1.0f)};
+        IR::ApplyFloatExportGuard(
+            ir, components, mode,
+            FloatGuardLimit(AmdGpu::DataFormat::Format10_11_11, AmdGpu::NumberFormat::Float));
+        for (u32 component = 0; component < 4; ++component) {
+            info.stores.Set(IR::Attribute::RenderTarget0, component);
+            ir.SetAttribute(IR::Attribute::RenderTarget0, components[component], component);
+        }
+        ir.Epilogue();
+        IR::Program program(info);
+        program.blocks.push_back(&block);
+        program.syntax_list.push_back(
+            {.data = {.block = &block}, .type = IR::AbstractSyntaxNode::Type::Block});
+        program.syntax_list.push_back({.type = IR::AbstractSyntaxNode::Type::Return});
+        Profile profile{};
+        profile.supported_spirv = 0x00010600;
+        profile.support_int64 = true;
+        Backend::Bindings bindings{};
+        if (!Write(dir / (mode == 1 ? "float-guard.spv" : "float-guard-mark.spv"),
                    Backend::SPIRV::EmitSPIRV(profile, runtime, program, bindings))) {
             return 1;
         }

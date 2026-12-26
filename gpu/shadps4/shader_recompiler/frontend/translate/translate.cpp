@@ -17,6 +17,8 @@
 #include "video_core/amdgpu/resource.h"
 
 #include <algorithm>
+#include <atomic>
+#include <cstdio>
 #include <numbers>
 #include <magic_enum/magic_enum.hpp>
 
@@ -1184,9 +1186,23 @@ void Translator::EmitFetch(const GcnInst& inst) {
         const auto buffer = attrib.GetSharp(info);
         // gow3 (issue #14, Intel compatibility): a B10G11R11 attribute the GPU cannot fetch is
         // bound as R32_UINT (vk_graphics_pipeline.cpp GetVertexInputs): unpack the word here.
+        const bool unpack_b10g11r11 = IsB10G11R11VertexFallback(
+            ActiveDeviceFallbacks(), buffer.GetDataFmt(), buffer.GetNumberFmt());
+        if (unpack_b10g11r11) {
+            // Issue #29: which shaders take this path (the first few), for test logs from GPUs
+            // we cannot run.
+            static std::atomic<int> logged{0};
+            if (logged.fetch_add(1, std::memory_order_relaxed) < 8) {
+                std::printf("Intel compatibility: B10G11R11 vertex attribute unpacked in the shader "
+                            "(vs %016llx, attribute %u, stride %u)\n",
+                            static_cast<unsigned long long>(info.pgm_hash),
+                            static_cast<unsigned>(attrib.semantic),
+                            static_cast<unsigned>(buffer.GetStride()));
+                std::fflush(stdout);
+            }
+        }
         const auto values =
-            IsB10G11R11VertexFallback(ActiveDeviceFallbacks(), buffer.GetDataFmt(),
-                                      buffer.GetNumberFmt())
+            unpack_b10g11r11
                 ? IR::UnpackB10G11R11(ir, ir.BitCast<IR::U32>(ir.GetAttribute(attr, 0)))
                 : ir.CompositeConstruct(ir.GetAttribute(attr, 0), ir.GetAttribute(attr, 1),
                                         ir.GetAttribute(attr, 2), ir.GetAttribute(attr, 3));

@@ -96,6 +96,14 @@ to build.
   Not tested on Intel hardware yet; the shaders pass `spirv-val` (tests/check_intel_spirv.sh).
   The Intel shader fallbacks have their own bits in the shader cache version (8192 x, above the recompiler
   switches), so "Softer shadow edges" on and an Intel fallback never share a version.
+  Fifth switch, **float output guard** (GitHub issue #29: white dots in the main menu on an Arc A750 with the
+  first Intel test build): colour exports to float render targets (B10G11R11, 16- and 32-bit float) write 0 for
+  NaN and the format's largest value for +-Inf, found from the bits. On with Intel compatibility (Intel only by
+  default); `GOW3_INTEL_FLOAT_GUARD=1|0|mark`. *mark* (a test on any GPU) turns a pixel magenta when it exports
+  NaN or Inf. `GOW3_INTEL_FORCE_FALLBACKS=1` (test only) runs the sRGB and B10G11R11 shader paths also on a GPU
+  that can use those formats. New game.log lines: `Intel compatibility: B10G11R11 vertex attribute unpacked ...`
+  (the first shaders that take that path), `Intel compatibility: float output guard ...`, and `Image format: first
+  ... image ... needs ... that this GPU lacks` (the first image of each format the GPU cannot use as asked).
 - Launcher: **a settings line near the top of game.log** (`Settings: upscaler ..., frame generation ..., SMAA ...,
   HDR ..., Intel compatibility ...`), under the `OWL` version line, so a report shows what the start asked for.
 

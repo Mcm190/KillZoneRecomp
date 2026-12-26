@@ -404,21 +404,26 @@ bool Instance::CreateDevice() {
         const auto made_unorm = [&](vk::Format format) {
             return GetSupportedFormat(format, color_image) != format;
         };
+        // GOW3_INTEL_FORCE_FALLBACKS=1 (test only): the shader paths also where the GPU can use
+        // the format, so a GPU without these limits runs what an Arc card runs (issue #29).
+        const bool force = IntelCompat::ForceFallbacksFromEnvironment();
         vertex_b10g11r11_fallback =
             intel_compat.vertex_b10g11r11 &&
-            !IsFormatSupported(vk::Format::eB10G11R11UfloatPack32,
-                               vk::FormatFeatureFlagBits2::eVertexBuffer);
+            (force || !IsFormatSupported(vk::Format::eB10G11R11UfloatPack32,
+                                         vk::FormatFeatureFlagBits2::eVertexBuffer));
         Shader::SetDeviceFallbacks(Shader::DeviceFallbacks{
-            .srgb_r8 = intel_compat.srgb_decode && made_unorm(vk::Format::eR8Srgb),
-            .srgb_r8g8 = intel_compat.srgb_decode && made_unorm(vk::Format::eR8G8Srgb),
+            .srgb_r8 = intel_compat.srgb_decode && (force || made_unorm(vk::Format::eR8Srgb)),
+            .srgb_r8g8 =
+                intel_compat.srgb_decode && (force || made_unorm(vk::Format::eR8G8Srgb)),
             .vertex_b10g11r11 = vertex_b10g11r11_fallback,
+            .float_guard = intel_compat.float_guard,
         });
         const auto& fallbacks = Shader::ActiveDeviceFallbacks();
         std::printf("%s\n",
                     IntelCompat::Marker(intel_mode, properties.vendorID, intel_compat).c_str());
         if (intel_compat.Any()) {
             std::printf("Intel compatibility: vertex input %s, rectangles by %s, sRGB in shader "
-                        "R8 %s / R8G8 %s, B10G11R11 vertex unpack %s\n",
+                        "R8 %s / R8G8 %s, B10G11R11 vertex unpack %s, float output guard %s%s\n",
                         intel_compat.vertex_input_static ? "static (dynamic state off)"
                                                          : "dynamic state",
                         intel_compat.rectlist_gs
@@ -427,7 +432,11 @@ bool Instance::CreateDevice() {
                             : "tessellation",
                         fallbacks.srgb_r8 ? "yes" : "not needed",
                         fallbacks.srgb_r8g8 ? "yes" : "not needed",
-                        fallbacks.vertex_b10g11r11 ? "yes" : "not needed");
+                        fallbacks.vertex_b10g11r11 ? "yes" : "not needed",
+                        fallbacks.float_guard == IntelCompat::FloatGuardMark ? "mark (NaN/Inf magenta)"
+                        : fallbacks.float_guard                              ? "on"
+                                                                             : "off",
+                        force ? " (fallbacks forced: GOW3_INTEL_FORCE_FALLBACKS)" : "");
         }
     }
     vertex_input_dynamic_state =
