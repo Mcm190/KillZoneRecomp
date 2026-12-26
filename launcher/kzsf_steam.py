@@ -288,6 +288,23 @@ def make_art(game_dir, grid_dir, appid):
     return written
 
 
+def launch_program(core):
+    """(program, launch options) of the shortcut. Windows: this launcher's .exe, as before. Linux and the Steam
+    Deck: the AppImage when the launcher runs from one, else the folder's kzsf.sh (Deck/Linux folder package),
+    else python3 with launcher/kzsf_launcher.py (a source checkout)."""
+    if sys.platform == 'win32':
+        exe = Path(sys.executable) if getattr(sys, 'frozen', False) else Path(core.PORT_DIR) / 'Killzone Shadow Fall.exe'
+        return exe, LAUNCH_OPTIONS
+    appimage = os.environ.get('APPIMAGE', '')
+    if appimage and Path(appimage).is_file():
+        return Path(appimage), LAUNCH_OPTIONS
+    script = Path(core.PORT_DIR) / 'kzsf.sh'
+    if script.is_file():
+        return script, LAUNCH_OPTIONS
+    launcher = Path(core.PORT_DIR) / 'launcher' / 'kzsf_launcher.py'
+    return Path(shutil.which('python3') or sys.executable), f'"{launcher}" {LAUNCH_OPTIONS}'
+
+
 def add_to_steam(core, settings, root=None, running=None):
     """Adds the game to every Steam account. Returns the text to show; SteamError when it can't be done."""
     root = Path(root) if root else steam_root()
@@ -298,9 +315,11 @@ def add_to_steam(core, settings, root=None, running=None):
         raise SteamError(tr(core, 'steam_no_users'))
     if (steam_running if running is None else running)():
         raise SteamError(tr(core, 'steam_running'))
-    exe = Path(sys.executable) if getattr(sys, 'frozen', False) else Path(core.PORT_DIR) / 'Killzone Shadow Fall.exe'
+    exe, options = launch_program(core)
     icon = Path(core.PORT_DIR) / 'launcher' / 'kzsf.ico'
-    entry = shortcut_entry(exe, NAME, core.PORT_DIR, icon if icon.is_file() else '')
+    if sys.platform != 'win32' and not icon.is_file():
+        icon = Path(core.PORT_DIR) / 'launcher' / 'kzsf.png'  # the Linux packages ship the PNG only
+    entry = shortcut_entry(exe, NAME, core.PORT_DIR, icon if icon.is_file() else '', options)
     added_any, art_files = False, 0
     for user in users:
         appid, added = add_shortcut(user / 'config' / 'shortcuts.vdf', entry)
