@@ -8,6 +8,11 @@
 3. tools/texpack/build_pack.py (run inside the launcher executable, --script) upscales them into
    user/texpack/<pack name>, the folder the game's Texture pack option lists.
 Every step resumes where it stopped.
+
+Linux (native build): texconv is built from DirectXTex's source with OWL and ships in bin/ (there is no
+official Linux texconv to download); realesrgan-ncnn-vulkan comes from the same official release as on
+Windows, its Ubuntu archive, pinned the same way. Until that hash is pinned (REALESRGAN_LINUX) the button
+says so instead of running. owl-tools/linux/AI-TEXTURES-LINUX-PLAN.md has the plan.
 """
 import functools
 import hashlib
@@ -27,6 +32,10 @@ TEXCONV = ('https://github.com/microsoft/DirectXTex/releases/download/may2026/te
 REALESRGAN = ('https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/'
               'realesrgan-ncnn-vulkan-20220424-windows.zip',
               'abc02804e17982a3be33675e4d471e91ea374e65b70167abc09e31acb412802d')
+# The same release's Linux build. The SHA-256 is pinned when the file has been checked (None: not yet,
+# download_tools refuses rather than run an unchecked file).
+REALESRGAN_LINUX = ('https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/'
+                    'realesrgan-ncnn-vulkan-20220424-ubuntu.zip', None)
 
 PRESETS = ('quick', 'balanced', 'best')
 EXTRACT_MARK = 'ok patches'
@@ -42,12 +51,26 @@ def tools_dir(port_dir):
     return Path(port_dir) / 'tools'
 
 
+def _windows():
+    return sys.platform == 'win32'
+
+
+def _exe(name):
+    return name + '.exe' if _windows() else name
+
+
 def texconv_path(port_dir):
-    return tools_dir(port_dir) / 'texconv' / 'texconv.exe'
+    if _windows():
+        return tools_dir(port_dir) / 'texconv' / 'texconv.exe'
+    return Path(port_dir) / 'bin' / 'texconv'   # built with OWL (DirectXTex source, MIT), not downloaded
 
 
 def upscaler_path(port_dir):
-    return tools_dir(port_dir) / 'realesrgan' / 'realesrgan-ncnn-vulkan.exe'
+    return tools_dir(port_dir) / 'realesrgan' / _exe('realesrgan-ncnn-vulkan')
+
+
+def extractor_path(port_dir):
+    return Path(port_dir) / 'bin' / _exe('kz_texextract')
 
 
 def _download(url, sha256, dest, progress, stop):
@@ -80,10 +103,16 @@ def download_tools(port_dir, progress, stop):
     """progress(text_key, done, total)."""
     tools = tools_dir(port_dir)
     if not texconv_path(port_dir).exists():
+        if not _windows():
+            raise OSError(f'{texconv_path(port_dir)} is missing (it comes with OWL for Linux)')
         _download(*TEXCONV, texconv_path(port_dir), lambda d, t: progress('texpack_dl_texconv', d, t), stop)
     if not upscaler_path(port_dir).exists():
+        source = REALESRGAN if _windows() else REALESRGAN_LINUX
+        if not source[1]:
+            raise OSError('the AI upscaler for Linux is not checked yet: texture packs cannot be built on Linux '
+                          'with this version')
         archive = tools / 'realesrgan.zip'
-        _download(*REALESRGAN, archive, lambda d, t: progress('texpack_dl_upscaler', d, t), stop)
+        _download(*source, archive, lambda d, t: progress('texpack_dl_upscaler', d, t), stop)
         target = tools / 'realesrgan'
         shutil.rmtree(target, ignore_errors=True)
         target.mkdir(parents=True)
@@ -98,13 +127,15 @@ def download_tools(port_dir, progress, stop):
                 with z.open(info) as src, open(dest, 'wb') as out:
                     shutil.copyfileobj(src, out)
         # Some archives wrap everything in one folder: lift it.
-        exe = next(target.rglob('realesrgan-ncnn-vulkan.exe'), None)
+        exe = next(target.rglob(upscaler_path(port_dir).name), None)
         if exe and exe.parent != target:
             for item in exe.parent.iterdir():
                 shutil.move(str(item), str(target / item.name))
         archive.unlink(missing_ok=True)
         if not upscaler_path(port_dir).exists():
-            raise OSError('realesrgan-ncnn-vulkan.exe not found in the download')
+            raise OSError(f'{upscaler_path(port_dir).name} not found in the download')
+        if not _windows():
+            upscaler_path(port_dir).chmod(0o755)   # zipfile keeps no permissions
 
 
 def _run(cmd, on_line, stop, cwd=None):
@@ -129,7 +160,7 @@ def build(core, game_dir, preset, progress, stop):
     port = Path(core.PORT_DIR)
     work = Path(core.USER_DIR) / 'texpack-work'
     source = work / 'source'
-    extractor = port / 'bin' / 'kz_texextract.exe'
+    extractor = extractor_path(port)
     script = port / 'tools' / 'texpack' / 'build_pack.py'
     if not (Path(game_dir) / 'localcachepink' / 'lumps').is_dir():
         raise OSError('the game folder has no localcachepink\\lumps')
