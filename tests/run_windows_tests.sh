@@ -9,6 +9,13 @@ cd -- "$(dirname -- "$0")/.."
 # shellcheck source=../msys2-env.sh
 source ./msys2-env.sh
 build=${GOW3_TEST_BUILD:-out/gpu}
+# Windows programs find their temp folder through TMP/TEMP (GetTempPath, tmpfile). MSYS2 programs
+# started from another MSYS runtime (Git Bash running build.sh, which puts C:/msys64/usr/bin first,
+# so `bash` and `timeout` are MSYS2's) pass them on as POSIX /tmp or not at all. Then services,
+# pad-learn, pad-record, isa-stub, np-probe, pipeline-binary-cache and thread-times fail. Give
+# them the Windows form.
+TMP=$(cygpath -w "${TMPDIR:-/tmp}") TEMP=$(cygpath -w "${TMPDIR:-/tmp}")
+export TMP TEMP
 python=${PYTHON:-}
 if [[ -z $python ]]; then
     for candidate in python python3 py; do
@@ -32,8 +39,7 @@ for target in "${targets[@]}"; do
             if [[ -z $python ]]; then skipped+=("$target (no Python for its loopback peer)"); continue; fi
             command=("$python" "tests/run_${target%-test}_test.py" "$exe") ;;
     esac
-    # A watchdog instead of MSYS2 timeout(1): that one starts Windows programs without TMP and TEMP,
-    # so services, pad-learn, pad-record, isa-stub and others cannot create their temp files.
+    # A watchdog instead of timeout(1), which has the same TMP/TEMP problem as above.
     "${command[@]}" > "out/$target.log" 2>&1 &
     pid=$!
     { sleep 300; kill "$pid" 2>/dev/null; } &
