@@ -328,10 +328,24 @@ TEXTS = {
                         'funcione. Cerrar otros programas ayuda. (Es una instantánea: el juego vuelve a comprobarlo al iniciar, '
                         'después de usar unos 3 GB para arrancar.)',
         'warmup_fix': 'Cierra otros programas (navegador, otros juegos) antes de jugar.',
+        'warmup_pagefile': 'El archivo de paginación de Windows es pequeño ({pagefile} GB) y la memoria libre de Windows '
+                           'cuenta RAM + archivo de paginación: con uno más grande el juego tiene más margen. Configuración '
+                           '> Sistema > Acerca de > Configuración avanzada del sistema > Opciones avanzadas > Rendimiento > '
+                           'Configuración > Opciones avanzadas > Memoria virtual: Cambiar; marca «Administrar '
+                           'automáticamente el tamaño del archivo de paginación de todas las unidades» (o pon un tamaño '
+                           'de al menos 16000 MB en una unidad con espacio libre) y reinicia el PC.',
         'warmup_tight_last': 'La última vez la RAM quedó justa mientras jugabas ({free} GB libres): OWL dejó menos '
                              'shaders listos y el pack de texturas esperó, lo que puede dar tirones. Ayuda cerrar '
                              'otros programas (navegador, Discord, otros launchers y sus overlays) o elegir el pack '
                              'de texturas Equilibrado.',
+        'network_title': 'Juego en un recurso de red',
+        'network_warn': 'El juego o su actualización está en un recurso de red ({shares}) y este PC no puede crear '
+                        'enlaces simbólicos (Modo desarrollador desactivado): OWL quizá no pueda combinar el juego '
+                        'con su actualización (prueba una copia en el propio recurso, que no todos los NAS permiten) y se '
+                        'cierre al empezar.',
+        'network_fix': 'Activa el Modo desarrollador (Configuración de Windows > Sistema > Para programadores), o copia el '
+                       'juego y la actualización a un disco de este PC (por ejemplo C:\\Games\\KZ), o junta la '
+                       'actualización en la carpeta del juego y deja vacío el campo de la actualización.',
         'memory_title': 'Memoria virtual de Windows',
         'memory_ok': 'Hay {free} GB libres de memoria virtual (RAM + archivo de paginación): suficiente.',
         'memory_low': 'Solo hay {free} GB libres de memoria virtual de Windows (RAM + archivo de paginación) y el '
@@ -620,9 +634,21 @@ TEXTS = {
                         'Closing other programs helps. (A snapshot: the game checks again when it starts, after it has used '
                         'about 3 GB to start up.)',
         'warmup_fix': 'Close other programs (browser, other games) before playing.',
+        'warmup_pagefile': 'The Windows page file is small ({pagefile} GB) and the free memory Windows counts is RAM + '
+                           'page file: a bigger one gives the game more room. Settings > System > About > Advanced system '
+                           'settings > Advanced > Performance Settings > Advanced > Virtual memory > Change; tick '
+                           '"Automatically manage paging file size for all drives" (or set a size of at least 16000 MB '
+                           'on a drive with free space) and restart the PC.',
         'warmup_tight_last': 'Last time RAM was tight while you played ({free} GB free): OWL kept fewer shaders ready '
                              'and the texture pack waited, which can stutter. Closing other programs (browser, Discord, '
                              'other launchers and their overlays) or choosing the Balanced texture pack helps.',
+        'network_title': 'Game on a network share',
+        'network_warn': 'The game or its update is on a network share ({shares}) and this PC cannot make symbolic links '
+                        '(Developer Mode is off): OWL may be unable to combine the game with its update (it tries a '
+                        'copy on the share itself, which not every NAS allows) and close at start.',
+        'network_fix': 'Turn on Developer Mode (Windows Settings > System > For developers), or copy the game and the '
+                       'update to a drive in this PC (for example C:\\Games\\KZ), or merge the update into the game '
+                       'folder and leave the update field empty.',
         'memory_title': 'Windows virtual memory',
         'memory_ok': '{free} GB of virtual memory (RAM + page file) free: enough.',
         'memory_low': 'Only {free} GB of Windows virtual memory (RAM + page file) is free and the game needs about '
@@ -1277,12 +1303,28 @@ def last_run_tight_ram(logs_dir):
     return None
 
 
+PAGEFILE_SMALL_MB = 8192  # a page file under this leaves the commit limit close to the RAM (issue #5: 2.9 GB)
+
+
+def pagefile_advice(core):
+    """The page-file sentence for the warm-up notes when Windows' page file is small (commit limit - RAM), else ''.
+    A small one is why the free commit stays under what the warm-up wants on a 16 GB PC."""
+    import guest_memory
+    status = guest_memory.memory_status()
+    if not status or not status.get('commit_limit') or not status.get('ram'):
+        return ''
+    pagefile = status['commit_limit'] - status['ram']
+    if pagefile >= PAGEFILE_SMALL_MB:
+        return ''
+    return tr(core, 'warmup_pagefile', pagefile=round(max(pagefile, 0) / 1024, 1))
+
+
 def warmup_note(core):
     """The text for the launcher page near Play: '' when the memory is fine or unknown. A low-memory snapshot
     comes first; else the last run's "RAM is tight" line, if it had one."""
     state = warmup_state(core)
     if state and state[0] != 'keep':
-        return tr(core, 'warmup_' + state[0], free=state[1])
+        return ' '.join(filter(None, (tr(core, 'warmup_' + state[0], free=state[1]), pagefile_advice(core))))
     logs = getattr(core, 'LOGS_DIR', None)
     free = last_run_tight_ram(logs) if logs else None
     return tr(core, 'warmup_tight_last', free=free) if free is not None else ''
@@ -1294,7 +1336,26 @@ def check_warmup(ctx):
     state = warmup_state(ctx.core)
     if not state or state[0] == 'keep':
         return None
-    return ctx.check('warmup', WARN, ctx.t('warmup_' + state[0], free=state[1]), ctx.t('warmup_fix'))
+    return ctx.check('warmup', WARN, ctx.t('warmup_' + state[0], free=state[1]),
+                     ' '.join(filter(None, (ctx.t('warmup_fix'), pagefile_advice(ctx.core)))))
+
+
+def check_network(ctx):
+    """A game or update folder on a network share with a separate update, on a PC that cannot make symbolic links:
+    the combined folder needs links to the share, and Windows only follows symbolic ones (a junction to a share
+    reads as Errno 22). Nothing when links work or when no separate update is set."""
+    game, update = str(ctx.settings.get('game_dir') or ''), str(ctx.settings.get('update_dir') or '')
+    if not update:
+        return None
+    shares = sorted({p.split('\\')[2] for p in (game, update) if p.startswith('\\\\') and not p.startswith('\\\\?\\')
+                     and len(p.split('\\')) > 2})
+    if not shares:
+        return None
+    import tempfile
+    import mods
+    if mods.symlinks_work(tempfile.gettempdir()):
+        return None
+    return ctx.check('network', WARN, ctx.t('network_warn', shares=', '.join('\\\\' + s for s in shares)), ctx.t('network_fix'))
 
 
 def check_memory(ctx):
@@ -1849,7 +1910,7 @@ def check_cpu(ctx):
 
 CHECKS = (check_version, check_files, check_lang, check_langs, check_savedlang, check_hooks, check_update_copy,
           check_dlc, check_dlcldr, check_update_view, check_path_length, check_names,
-          check_writable, check_onedrive, check_drive, check_gpu, check_vram, check_fsr, check_disk, check_paths, check_memory, check_warmup, check_webview, check_layers, check_cpu, check_cpu_info,
+          check_writable, check_onedrive, check_drive, check_gpu, check_vram, check_fsr, check_disk, check_paths, check_network, check_memory, check_warmup, check_webview, check_layers, check_cpu, check_cpu_info,
           check_linux_gpu, check_proton_dlss)
 # The ones that can answer 'problem': the quiet pass before PLAY.
 PROBLEM_CHECKS = (check_version, check_files, check_update_copy, check_writable, check_gpu, check_disk)

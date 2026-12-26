@@ -125,14 +125,24 @@ def apply_preset(preset, available):
 LINKED = {}
 
 
-def make_link(link, target):
+def make_link(link, target, is_dir=None, junction=True):
+    """Links `link` to `target`. is_dir: whether the target is a folder when the caller knows better than
+    target.is_dir() (a plain path past MAX_PATH reads as "not a folder" without long paths, and a folder
+    linked as a file link cannot be opened: Errno 22). junction=False: a folder that cannot be linked by a
+    symlink is refused (a junction cannot point at a network share: it is created, and every read through it
+    fails with Errno 22)."""
+    if is_dir is None:
+        is_dir = target.is_dir()
     try:
-        link.symlink_to(target, target_is_directory=target.is_dir())
+        link.symlink_to(target, target_is_directory=is_dir)
         return
     except OSError:
         if os.name != 'nt':
             raise
-    if target.is_dir():
+    if is_dir and not junction:
+        raise OSError(1, 'a symbolic link to this folder needs Developer Mode (a junction cannot point at a '
+                      'network share)', str(target))
+    if is_dir:
         import _winapi
         _winapi.CreateJunction(str(target), str(link))
     else:
