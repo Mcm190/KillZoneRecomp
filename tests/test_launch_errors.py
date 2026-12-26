@@ -46,7 +46,7 @@ class LinkKindTests(unittest.TestCase):
         self.addCleanup(shutil.rmtree, root, True)
         write(root / 'base/sce_module/libc.prx', 'x')
         calls = []
-        with mock.patch.object(game_update, 'link_to', lambda link, target, is_dir=None: calls.append(is_dir)):
+        with mock.patch.object(game_update, 'link_to', lambda link, target, is_dir=None, junction=True: calls.append(is_dir)):
             game_update.make_link(root / 'link', game_update.long_path(root / 'base/sce_module'))
             game_update.make_link(root / 'link2', game_update.long_path(root / 'base/sce_module/libc.prx'))
         self.assertEqual(calls, [True, False])
@@ -212,7 +212,7 @@ class TreeViewTests(unittest.TestCase):
             other = game_update.alternative_out('D:\\Games\\KZ\\game', 'C:\\OWL\\user\\out')
             network = game_update.alternative_out('\\\\nas\\games\\kz', 'C:\\OWL\\user\\out')
         self.assertIsNone(same)
-        self.assertIsNone(network)
+        self.assertEqual(str(network).replace('/', '\\'), '\\\\nas\\games\\.owl-view')  # hard links work on the share itself
         self.assertEqual(other.name, '.owl-view')
         self.assertEqual(other.parent.name, 'KZ')
 
@@ -280,6 +280,97 @@ class RefusedLinksTests(unittest.TestCase):
         self.assertEqual(list(self.out.iterdir()), [])
 
 
+def unc_of(path):
+    """The \\\\localhost\\X$\\... form of a local path (the administrative share), or None when it is not reachable."""
+    drive, rest = os.path.splitdrive(str(path))
+    unc = f'\\\\localhost\\{drive[0]}${rest}'
+    return unc if os.path.isdir(unc) else None
+
+
+@unittest.skipUnless(os.name == 'nt', 'Windows network paths')
+class NetworkShareTests(unittest.TestCase):
+    """Issue #24 / "Won't launch at ALL" (game and update on \\\\UNRAID\\roms\\...Update.&.DLCs..., no symlink privilege): a
+    junction to a network share is created without an error and every read through it fails with Errno 22."""
+
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.root, True)
+        unc_root = unc_of(self.root)
+        if not unc_root:
+            self.skipTest('no administrative share to stand in for a network share')
+        names = 'Killzone.Shadow.Fall.USA.+.Update.&.DLCs.PS4'
+        self.local_base, self.local_update = self.root / names / 'CUSA00190', self.root / names / 'CUSA00190-patch'
+        write(self.local_base / 'eboot.bin', 'base')
+        write(self.local_base / 'sce_sys/param.sfo', 'sfo')
+        write(self.local_base / 'sce_module/libc.prx', 'libc')
+        write(self.local_base / 'localcachepink/lumps/english/a.core', 'x' * 400)
+        write(self.local_update / 'eboot.bin', 'update')
+        self.base = Path(unc_root) / names / 'CUSA00190'
+        self.update = Path(unc_root) / names / 'CUSA00190-patch'
+        self.out = self.root / 'owl' / 'user' / 'out'
+        title = mock.patch('patches.game_title_id', return_value='CUSA00190')
+        title.start()
+        self.addCleanup(title.stop)
+
+    def no_symlinks(self):
+        return mock.patch.object(Path, 'symlink_to', side_effect=OSError(1314, 'A required privilege is not held'))
+
+    def test_windows_makes_a_junction_to_a_share_and_then_cannot_read_through_it(self):
+        import _winapi
+        link = self.root / 'junction'
+        _winapi.CreateJunction(str(self.base / 'sce_module'), str(link))  # no error
+        self.addCleanup(os.rmdir, link)
+        with self.assertRaises(OSError) as caught:
+            (link / 'libc.prx').read_bytes()
+        self.assertEqual(caught.exception.errno, 22)  # [Errno 22] Invalid argument, the report
+
+    def test_no_junction_is_made_for_a_share(self):
+        with self.no_symlinks(), self.assertRaises(OSError) as caught:
+            mods.make_link(self.root / 'x', self.base / 'sce_module', is_dir=True, junction=False)
+        self.assertIn('Developer Mode', str(caught.exception))
+        self.assertFalse((self.root / 'x').exists() or os.path.lexists(self.root / 'x'))
+
+    def test_small_folders_are_copied_from_the_share_and_the_big_one_goes_next_to_the_game(self):
+        messages = []
+        with self.no_symlinks(), mock.patch.object(game_update, 'COPY_LIMIT', 100):
+            view = game_update.create_checked_view(self.base, self.update, self.out, log=messages.append)
+        try:
+            self.assertEqual(view.parent.name, '.owl-view')  # hard links on the share itself
+            self.assertEqual((view / 'sce_module/libc.prx').read_text(), 'libc')
+            self.assertEqual((view / 'localcachepink/lumps/english/a.core').read_text(), 'x' * 400)
+            self.assertEqual((view / 'eboot.bin').read_text(), 'update')
+            self.assertTrue(any('next to the game' in m for m in messages), messages)
+        finally:
+            game_update.remove_view(view)
+        self.assertFalse(view.parent.exists())  # the folder next to the game goes with the view
+        self.assertEqual((self.local_base / 'sce_module/libc.prx').read_text(), 'libc')
+
+    def test_when_nothing_works_the_message_names_the_share_and_developer_mode(self):
+        with self.no_symlinks(), mock.patch.object(game_update, 'COPY_LIMIT', 100), \
+                mock.patch.object(game_update, 'alternative_out', return_value=None):
+            with self.assertRaises(ValueError) as caught:
+                game_update.create_checked_view(self.base, self.update, self.out, log=lambda m: None)
+        text = str(caught.exception)
+        self.assertIn('cannot be read through links', text)
+        self.assertIn('network share', text)
+        self.assertIn('\\\\localhost', text)
+        self.assertIn('Developer Mode', text)
+        self.assertIn('copy the game folder', text)
+        self.assertEqual(list(self.out.iterdir()), [])
+
+    def test_with_symlinks_a_share_just_works(self):
+        probe = self.root / 'probe'
+        probe.mkdir()
+        try:
+            (self.root / 'plink').symlink_to(probe, target_is_directory=True)
+        except OSError:
+            self.skipTest('no symlink privilege on this PC')
+        view = game_update.create_checked_view(self.base, self.update, self.out, log=lambda m: None)
+        self.assertTrue(mods.is_link(view / 'localcachepink'))
+        self.assertEqual((view / 'sce_module/libc.prx').read_text(), 'libc')
+        game_update.remove_view(view)
+
+
 class LauncherHintTests(unittest.TestCase):
     def setUp(self):
         self.root = Path(tempfile.mkdtemp())
@@ -340,6 +431,50 @@ class LauncherHintTests(unittest.TestCase):
         self.assertIn('D:\\KZ\\upd\\sce_module\\libc.prx', hint)
         self.assertIn(str(root / 'g'), hint)
         self.assertIn(str(root / 'u'), hint)
+
+
+class NetworkHintTests(unittest.TestCase):
+    """The message and the Check my setup line for a game or update on a network share."""
+    GAME = '\\\\UNRAID\\roms\\_PS4\\Killzone.Shadow.Fall.USA.+.Update.&.DLCs.PS4\\CUSA00190'
+    UPDATE = GAME + '-patch'
+
+    def message(self):
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root, True)
+        error = OSError(1, 'a symbolic link to this folder needs Developer Mode (a junction cannot point at a network share)',
+                        self.GAME + '\\localcachepink')
+        with mock.patch.object(game_update, 'create_view', side_effect=error), \
+                mock.patch.object(game_update, 'alternative_out', return_value=None), \
+                mock.patch('patches.game_title_id', return_value='CUSA00190'):
+            with self.assertRaises(ValueError) as caught:
+                game_update.create_checked_view(self.GAME, self.UPDATE, root / 'out', log=lambda m: None)
+        run = root / 'run'
+        run.mkdir()
+        (run / 'errors.log').write_text(str(caught.exception) + '\n', encoding='utf-8')
+        return run
+
+    def test_the_crash_window_names_the_share_and_developer_mode(self):
+        run = self.message()
+        for lang, words in (('en', ('network share', 'Developer Mode', 'UNRAID')), ('es', ('recurso de red', 'Modo desarrollador'))):
+            with mock.patch.object(core, 'LANG', lang):
+                text = core.game_ended_text(1, run)
+            for word in words:
+                self.assertIn(word, text)
+        self.assertIn('Killzone.Shadow.Fall.USA.+.Update.&.DLCs.PS4', text)  # the folders, special characters and all
+
+    def check(self, game, update, symlinks):
+        ctx = health.Context(core, {'game_dir': game, 'update_dir': update}, {}, 'web', {'error': '', 'devices': []})
+        with mock.patch('mods.symlinks_work', return_value=symlinks), mock.patch.object(core, 'LANG', 'en'):
+            return health.check_network(ctx)
+
+    def test_check_my_setup_warns_only_when_links_cannot_be_made(self):
+        result = self.check(self.GAME, self.UPDATE, symlinks=False)
+        self.assertEqual(result.status, 'warn')
+        self.assertIn('\\\\UNRAID', result.detail)
+        self.assertIn('Developer Mode', result.fix)
+        self.assertIsNone(self.check(self.GAME, self.UPDATE, symlinks=True))
+        self.assertIsNone(self.check(self.GAME, '', symlinks=False))            # no separate update: no links needed
+        self.assertIsNone(self.check('D:\\Games\\KZ', 'D:\\Games\\KZ-patch', symlinks=False))  # local folders
 
 
 class PagefileAdviceTests(unittest.TestCase):

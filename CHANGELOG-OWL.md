@@ -17,6 +17,11 @@ to build.
   Windows reason, the three folders and four things to try (merge the update into the game folder, one NTFS drive with
   short folders, OneDrive "Always keep on this device", antivirus). Any other "prepare failed" with an unreadable
   file gets a plain hint with that file. The cause on the reporter's PC is not proven.
+- Launcher: **game or update on a network share** (RecompLauncher, `\\\\UNRAID\\roms\\...`, "Won't launch", `Errno 22` on
+  `sce_module\libc.prx`): Windows makes a junction to a share without an error and then fails every read through it.
+  OWL no longer makes one; it uses a symbolic link when it can (Developer Mode), else copies the small folders and builds the
+  combined folder on the share itself, else says plainly: Developer Mode, a local drive, or one merged folder. Check my
+  setup warns about it.
 - Launcher: **a small Windows page file is named** in the low-memory note and in Check my setup when it makes the
   shader warm-up run lighter or not at all (GitHub issue #5: 16 GB RAM, 2.9 GB page file, 9.3 GB of free commit).
 

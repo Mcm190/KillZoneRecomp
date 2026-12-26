@@ -338,6 +338,14 @@ TEXTS = {
                              'shaders listos y el pack de texturas esperó, lo que puede dar tirones. Ayuda cerrar '
                              'otros programas (navegador, Discord, otros launchers y sus overlays) o elegir el pack '
                              'de texturas Equilibrado.',
+        'network_title': 'Juego en un recurso de red',
+        'network_warn': 'El juego o su actualización está en un recurso de red ({shares}) y este PC no puede crear '
+                        'enlaces simbólicos (Modo desarrollador desactivado): OWL quizá no pueda combinar el juego '
+                        'con su actualización (prueba una copia en el propio recurso, que no todos los NAS permiten) y se '
+                        'cierre al empezar.',
+        'network_fix': 'Activa el Modo desarrollador (Configuración de Windows > Sistema > Para programadores), o copia el '
+                       'juego y la actualización a un disco de este PC (por ejemplo C:\\Games\\KZ), o junta la '
+                       'actualización en la carpeta del juego y deja vacío el campo de la actualización.',
         'memory_title': 'Memoria virtual de Windows',
         'memory_ok': 'Hay {free} GB libres de memoria virtual (RAM + archivo de paginación): suficiente.',
         'memory_low': 'Solo hay {free} GB libres de memoria virtual de Windows (RAM + archivo de paginación) y el '
@@ -634,6 +642,13 @@ TEXTS = {
         'warmup_tight_last': 'Last time RAM was tight while you played ({free} GB free): OWL kept fewer shaders ready '
                              'and the texture pack waited, which can stutter. Closing other programs (browser, Discord, '
                              'other launchers and their overlays) or choosing the Balanced texture pack helps.',
+        'network_title': 'Game on a network share',
+        'network_warn': 'The game or its update is on a network share ({shares}) and this PC cannot make symbolic links '
+                        '(Developer Mode is off): OWL may be unable to combine the game with its update (it tries a '
+                        'copy on the share itself, which not every NAS allows) and close at start.',
+        'network_fix': 'Turn on Developer Mode (Windows Settings > System > For developers), or copy the game and the '
+                       'update to a drive in this PC (for example C:\\Games\\KZ), or merge the update into the game '
+                       'folder and leave the update field empty.',
         'memory_title': 'Windows virtual memory',
         'memory_ok': '{free} GB of virtual memory (RAM + page file) free: enough.',
         'memory_low': 'Only {free} GB of Windows virtual memory (RAM + page file) is free and the game needs about '
@@ -1325,6 +1340,24 @@ def check_warmup(ctx):
                      ' '.join(filter(None, (ctx.t('warmup_fix'), pagefile_advice(ctx.core)))))
 
 
+def check_network(ctx):
+    """A game or update folder on a network share with a separate update, on a PC that cannot make symbolic links:
+    the combined folder needs links to the share, and Windows only follows symbolic ones (a junction to a share
+    reads as Errno 22). Nothing when links work or when no separate update is set."""
+    game, update = str(ctx.settings.get('game_dir') or ''), str(ctx.settings.get('update_dir') or '')
+    if not update:
+        return None
+    shares = sorted({p.split('\\')[2] for p in (game, update) if p.startswith('\\\\') and not p.startswith('\\\\?\\')
+                     and len(p.split('\\')) > 2})
+    if not shares:
+        return None
+    import tempfile
+    import mods
+    if mods.symlinks_work(tempfile.gettempdir()):
+        return None
+    return ctx.check('network', WARN, ctx.t('network_warn', shares=', '.join('\\\\' + s for s in shares)), ctx.t('network_fix'))
+
+
 def check_memory(ctx):
     """Free commit (RAM + page file) against the guest memory pool: a warning, never a problem (the
     page file may still grow in time). Issue #5: error 1450 on a PC with the default pool."""
@@ -1877,7 +1910,7 @@ def check_cpu(ctx):
 
 CHECKS = (check_version, check_files, check_lang, check_langs, check_savedlang, check_hooks, check_update_copy,
           check_dlc, check_dlcldr, check_update_view, check_path_length, check_names,
-          check_writable, check_onedrive, check_drive, check_gpu, check_vram, check_fsr, check_disk, check_paths, check_memory, check_warmup, check_webview, check_layers, check_cpu, check_cpu_info,
+          check_writable, check_onedrive, check_drive, check_gpu, check_vram, check_fsr, check_disk, check_paths, check_network, check_memory, check_warmup, check_webview, check_layers, check_cpu, check_cpu_info,
           check_linux_gpu, check_proton_dlss)
 # The ones that can answer 'problem': the quiet pass before PLAY.
 PROBLEM_CHECKS = (check_version, check_files, check_update_copy, check_writable, check_gpu, check_disk)

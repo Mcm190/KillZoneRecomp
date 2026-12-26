@@ -45,6 +45,12 @@ def tree_size(path, limit):
         return limit + 1
 
 
+def is_unc(path):
+    """Whether a path is on a network share (\\\\server\\share, \\\\?\\UNC\\...)."""
+    text = str(path)
+    return text.startswith('\\\\') and not (text.startswith('\\\\?\\') and not text.startswith('\\\\?\\UNC\\'))
+
+
 def make_link(link, target):
     """mods.make_link with the target in its plain form: the view's own paths may carry the
     \\\\?\\ prefix (long_path), which a junction's target cannot. With copy_limit set a small
@@ -63,7 +69,9 @@ def make_link(link, target):
         else:
             shutil.copy2(target, link)
         return
-    link_to(link, plain, is_dir=is_dir)
+    # A junction cannot point at a network share (it is created and then every read fails, Errno 22): there
+    # only a symbolic link works, which needs Developer Mode.
+    link_to(link, plain, is_dir=is_dir, junction=not is_unc(plain))
 
 
 def link_tree(link, target):
@@ -286,26 +294,6 @@ def volumes(*paths):
     return ', '.join(found)
 
 
-def first_error(error):
-    """(file, error) of an OSError (the file it names, else '?')."""
-    return str(getattr(error, 'filename', None) or '?'), error
-
-
-def explain(error):
-    """An OSError in a few plain words: 'Invalid argument' with its codes ('Errno 22', 'Windows error 123')."""
-    codes = [f'Errno {error.errno}'] if getattr(error, 'errno', None) is not None else []
-    if getattr(error, 'winerror', None):
-        codes.append(f'Windows error {error.winerror}')
-    return f'{error.strerror or error} ({", ".join(codes)})' if codes else str(error)
-
-
-HELP = ('What to do: put the game and the update in one folder (copy the update\'s files over the game\'s, '
-        'accepting replace) and leave the update folder empty in the launcher; or move the game, the update '
-        'and OWL to one NTFS drive with short folder names (for example C:\\Games\\KZ). Folders kept in '
-        'OneDrive or another cloud folder must be set to "Always keep on this device"; an antivirus that '
-        'blocks OWL\'s folder can cause this too.')
-
-
 ALTERNATIVE_FOLDER = '.owl-view'
 
 
@@ -314,6 +302,8 @@ def alternative_out(base, out):
     link needs the same drive); else None. The view is removed after the run, with this folder."""
     if os.name != 'nt':
         return None
+    if is_unc(base) and not is_unc(out):  # a network share: hard links only work on the share itself
+        return Path(base).parent / ALTERNATIVE_FOLDER
     drive = lambda path: os.path.splitdrive(os.path.abspath(str(path)))[0].casefold()  # noqa: E731
     if not drive(base) or drive(base).startswith('\\\\') or drive(base) == drive(out):
         return None
@@ -349,6 +339,11 @@ def explain(error):
     return f'{error.strerror or error} ({", ".join(codes)})' if codes else str(error)
 
 
+NETWORK_HELP = ('The game or its update is on a network share ({shares}), and Windows cannot link a network folder '
+                'without Developer Mode. What to do: turn on Developer Mode (Windows Settings > System > For '
+                'developers > Developer Mode) and start the game again; or copy the game folder and the update '
+                'folder to a drive in this PC (for example C:\\Games\\KZ) and choose those; or copy the update\'s '
+                'files over the game\'s in one folder on this PC and leave the update field empty.')
 HELP = ('What to do: put the game and the update in one folder (copy the update\'s files over the game\'s, '
         'accepting replace) and leave the update folder empty in the launcher; or move the game, the update '
         'and OWL to one NTFS drive with short folder names (for example C:\\Games\\KZ). Folders kept in '
@@ -363,9 +358,11 @@ def create_checked_view(base, update, out, log=print):
     and symlink made by a standard user: Errno 22 / error 448); then, when the game is on another drive, the
     same next to the game. If none can be read, ValueError names what could not be read, the three folders
     and what to do."""
+    network = is_unc(base) or is_unc(update)
     attempts = [('', out, False, False),
-                ('copying the small folders into the view', out, True, False),
-                ('making real folders with hard links instead of links', out, False, True)]
+                ('copying the small folders into the view', out, True, False)]
+    if not is_unc(base):  # a hard link never reaches a network share from another drive
+        attempts.append(('making real folders with hard links instead of links', out, False, True))
     other = alternative_out(base, out)
     if other is not None:
         attempts.append(('making that view next to the game folder, on its drive', other, False, True))
@@ -387,10 +384,12 @@ def create_checked_view(base, update, out, log=print):
                 remove_view(view)
             except OSError:
                 pass
+    shares = ', '.join(sorted({str(p).split('\\')[2] for p in (base, update) if is_unc(p) and len(str(p).split('\\')) > 2}))
     raise ValueError('The game and its update cannot be read through links in the OWL folder: '
                      f'{problems[0][0]} ({explain(problems[0][1])}). Game folder: {base}; update folder: {update}; '
                      f'OWL folder: {out}. Drives: {volumes(base, update, out)}; '
-                     f'path lengths {len(str(base))}/{len(str(update))}/{len(str(out))}. {HELP}')
+                     f'path lengths {len(str(base))}/{len(str(update))}/{len(str(out))}. '
+                     + (NETWORK_HELP.format(shares='\\\\' + shares) if network else HELP))
 
 
 if __name__ == '__main__':

@@ -447,6 +447,13 @@ TEXTS = {
                            'simple: junta la actualización en la carpeta del juego (copia sus archivos encima, '
                            'aceptando reemplazar) y deja el campo de la actualización vacío; o mueve la carpeta '
                            'de OWL y la del juego al mismo disco (NTFS), con una ruta corta como C:\\Games\\KZ.',
+        'hint_view_network': 'El juego o su actualización está en un recurso de red, y Windows no puede enlazar una '
+                             'carpeta de red a OWL sin el Modo desarrollador, así que OWL no pudo combinarlos. Lo más fácil: '
+                             'activa el Modo desarrollador (Configuración de Windows > Sistema > Para programadores > Modo '
+                             'desarrollador) y pulsa Jugar otra vez. O copia la carpeta del juego y la de la actualización a '
+                             'un disco de este PC (por ejemplo C:\\Games\\KZ) y elige esas; o copia los archivos de la '
+                             'actualización encima de los del juego en una sola carpeta de este PC y deja vacío el campo de '
+                             'la actualización.',
         'view_links_detail': 'Primer archivo que no se pudo leer: {file}\nJuego: {game}\nActualización: {update}\nOWL: {out}',
         'hint_unreadable_view': 'OWL no pudo leer {file}: Windows dice «{reason}» (código {code}). Es un archivo de la '
                                 'carpeta combinada de juego + actualización que OWL arma en su propia carpeta, así que un '
@@ -822,6 +829,12 @@ TEXTS = {
                            'merge the update into the game folder (copy its files over the game\'s, accepting '
                            'replace) and leave the update field empty; or move the OWL folder and the game folder '
                            'to the same NTFS drive, on a short path such as C:\\Games\\KZ.',
+        'hint_view_network': 'The game or its update is on a network share, and Windows cannot link a network folder '
+                             'to OWL without Developer Mode, so OWL could not combine them. Easiest: turn on Developer '
+                             'Mode (Windows Settings > System > For developers > Developer Mode) and press Play again. Or '
+                             'copy the game folder and the update folder to a drive in this PC (for example C:\\Games\\KZ) '
+                             'and choose those; or copy the update\'s files over the game\'s in one folder on this PC and '
+                             'leave the update field empty.',
         'view_links_detail': 'First file that could not be read: {file}\nGame: {game}\nUpdate: {update}\nOWL: {out}',
         'hint_unreadable_view': 'OWL could not read {file}: Windows says "{reason}" (code {code}). It is a file of the '
                                 'combined game + update folder OWL builds inside its own folder, so a link or copy of it '
@@ -889,6 +902,7 @@ def crash_hint(run_dir):
         ('hint_vram', ('ErrorOutOfDeviceMemory', 'OutOfDeviceMemory', 'out of video memory')),
         ('hint_device_lost', ('ErrorDeviceLost', 'DeviceLost', 'Device lost')),
         ('hint_gpu_assert', ('GPU library assertion failed',)),
+        ('hint_view_network', ('is on a network share',)),
         ('hint_view_links', ('cannot be read through links',)),
     )
     for key, needles in checks:
@@ -926,7 +940,7 @@ def is_view_path(file):
 
 def view_links_detail(text, key):
     """The folders and the first unreadable file named by run.py's "cannot be read through links" line."""
-    if key != 'hint_view_links':
+    if key not in ('hint_view_links', 'hint_view_network'):
         return ''
     found = VIEW_LINKS_LINE.findall(text)
     if not found:
