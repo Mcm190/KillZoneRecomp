@@ -148,6 +148,8 @@ void Set(Values& v, const std::string& key, const std::string& value) {
         v.cap_menu_fps = value != "off" && value != "0" ? 1 : 0;
     } else if (key == "cap_movie_fps") {
         v.cap_movie_fps = value != "off" && value != "0" ? 1 : 0;
+    } else if (key == "fg_adaptive") {
+        v.fg_adaptive = value == "on" || value == "1" ? 1 : 0;
     } else if (key == "reflex") {
         v.reflex = std::clamp(i, 0, 2);
     } else if (key == "anti_lag") {
@@ -384,6 +386,7 @@ void Load() {
         {"GOW3_FRAME_GEN", "frame_gen"},            {"GOW3_FRAME_GEN_MULTIPLIER", "frame_gen_multiplier"},
         {"GOW3_FRAME_PACER", "frame_pacer"},        {"GOW3_FAST_LOADING", "fast_loading"},
         {"GOW3_CAP_MENU_FPS", "cap_menu_fps"},     {"GOW3_CAP_MOVIE_FPS", "cap_movie_fps"},
+        {"GOW3_FG_ADAPT", "fg_adaptive"},
         {"GOW3_PRESENT_MODE", "present_mode"},
         {"GOW3_REFLEX", "reflex"},                  {"GOW3_HDR_OUTPUT", "hdr_output"},
         {"GOW3_ANTI_LAG", "anti_lag"},
@@ -772,6 +775,7 @@ std::string KnownText() {
     Appendf(file, "owl_menu=%d\n", v.owl_menu.load());
     Appendf(file, "cap_menu_fps=%d\n", v.cap_menu_fps.load());
     Appendf(file, "cap_movie_fps=%d\n", v.cap_movie_fps.load());
+    Appendf(file, "fg_adaptive=%s\n", v.fg_adaptive.load() ? "on" : "off");
     Appendf(file, "third_person=%d\n", v.third_person.load());
     Appendf(file, "adaptive_trigger_style=%s\nplayer_lights=%s\n",
                  TriggerStyleNames[std::clamp(v.adaptive_trigger_style.load(), 0, TriggerStyleCount - 1)],

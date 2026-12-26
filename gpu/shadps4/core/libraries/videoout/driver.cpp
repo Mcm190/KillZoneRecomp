@@ -19,6 +19,7 @@
 #include "video_core/renderer_vulkan/vk_anti_lag.h"
 #include "video_core/renderer_vulkan/vk_low_latency.h"
 #include "gow3_pacing.h"
+#include "gow3_adaptive_base.h"
 #include "gow3_thread_times.h"
 #include "gow3_settings.h"
 #include "gow3_frame_gen_live.h"
@@ -795,6 +796,8 @@ void VideoOutDriver::PresentThread(std::stop_token token) {
     // gow3 (OWL 1.1): the flip pacer, the loading detector and the "Pacing:" line (gow3_pacing.h).
     Gow3Pacing::FlipPacer pacer;
     Gow3Pacing::LoadingDetector loading;
+    // gow3 (OWL 1.4, issue #11): fg_adaptive lowers the game's limit to what a heavy scene manages.
+    Gow3Adaptive::Controller adaptive;
     Gow3Pacing::Intervals flips;
     loading.max_draws = u32(EmulatorSettingsImpl::Number("GOW3_LOADING_DRAWS", loading.max_draws));
     const double loading_mbps = double(EmulatorSettingsImpl::Number("GOW3_LOADING_MBPS", 12));
@@ -840,6 +843,12 @@ void VideoOutDriver::PresentThread(std::stop_token token) {
             scene_at = now;
         }
         flat_frames.Flip(now, request.draws);
+        if (!Gow3Pacing::loading_uncapped && request.draws >= loading.max_draws &&
+            !Gow3Settings::Get().game_menu_open.load(std::memory_order_relaxed)) {
+            adaptive.Flip(std::chrono::duration<double>(now.time_since_epoch()).count());
+        } else {
+            adaptive.Break(); // a loading screen, a menu or a movie: not the game's rate
+        }
         Gow3Pacing::scene_free_flips.store(
             awaiting_scene ? Gow3Pacing::scene_free_flips.load(std::memory_order_relaxed) + 1 : 0,
             std::memory_order_relaxed);
@@ -921,6 +930,18 @@ void VideoOutDriver::PresentThread(std::stop_token token) {
         u32 wanted_limit = lifted ? 0 : current_limit();
         if ((menu_cap || movie_cap) && (wanted_limit == 0 || wanted_limit > menu_fps)) {
             wanted_limit = menu_fps;
+        }
+        // gow3 (OWL 1.4, issue #11): with frame generation the base limit follows what the game manages.
+        if (Gow3Settings::Get().fg_adaptive.load(std::memory_order_relaxed) && frame_gen_shown() > 1 &&
+            !lifted && !menu_cap && !movie_cap && wanted_limit) {
+            const u32 target = wanted_limit;
+            wanted_limit = adaptive.Apply(target);
+            if (wanted_limit != frame_limit) {
+                std::printf("Adaptive base: the game runs at %u FPS (player's limit %u)\n", wanted_limit,
+                            target);
+            }
+        } else if (adaptive.Target()) {
+            adaptive.Apply(0);
         }
         if (movie_cap != was_movie_capped) {
             was_movie_capped = movie_cap;

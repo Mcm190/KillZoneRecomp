@@ -162,6 +162,10 @@ WEB_TEXTS = {
                           'frecuencia; "justo bajo" es para monitores G-Sync / FreeSync. Con la generación '
                           'de frames el límite cuenta los frames que se ven.',
         'vsync_help': 'Evita el tearing. Desactivado: un poco menos de retraso al mover.',
+        'fg_adaptive': 'Frames base adaptativos',
+        'fg_adaptive_help': 'En escenas pesadas el juego no llega a su límite y los cuadros generados salen '
+                            'desparejos. Con esto, OWL baja un poco el límite del juego a lo que la escena aguanta '
+                            'y lo sube de a poco. Pierdes algunos FPS, ganas ritmo parejo.',
         'frame_pacer': 'Cuadros a ritmo parejo',
         'frame_pacer_help': 'Muestra los cuadros a intervalos iguales: menos tirones, con un poco más de retraso.',
         'fast_loading': 'Cargas rápidas',
@@ -413,6 +417,10 @@ WEB_TEXTS = {
                           'refresh rate; "just under" is for G-Sync / FreeSync monitors. With frame '
                           'generation the limit counts the frames you see.',
         'vsync_help': 'Stops tearing. Off: a little less input delay.',
+        'fg_adaptive': 'Adaptive base frame rate',
+        'fg_adaptive_help': 'In heavy scenes the game cannot reach its limit and the generated frames come out '
+                            'uneven. With this on, OWL lowers the game\'s limit a little to what the scene manages '
+                            'and raises it again slowly. You give up a few FPS and get an even rhythm.',
         'frame_pacer': 'Even frame pacing',
         'frame_pacer_help': 'Shows frames at equal intervals: less judder, with a little more input delay.',
         'fast_loading': 'Fast loading',
@@ -829,6 +837,7 @@ class Api(kzsf_wave2_api.Wave2Api):
                        + [f'{v} FPS' for v in kzsf_fps.BASE_FPS[2:-1]]
                        + [kzsf_fps.tr(c.LANG, 'base_fps_unlimited')], help_text=kzsf_fps.tr(c.LANG, 'base_fps_help')),
                 {'type': 'fps_explain'},
+                toggle('fg_adaptive', 'fg_adaptive', 'fg_adaptive_help', show_if={'key': 'frame_gen', 'in': ['fsr3', 'dlss']}),
                 select('reflex', 'reflex', ['0', '1', '2'], t('reflex_labels'), 'reflex_help'),
                 toggle('anti_lag', 'anti_lag', 'anti_lag_help'),
             ]},

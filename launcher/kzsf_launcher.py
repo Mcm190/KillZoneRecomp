@@ -1481,6 +1481,7 @@ GRAPHICS_DEFAULTS = {
     'sharpen_filter': 'rcas', 'picture_brightness': '0', 'picture_contrast': '100', 'picture_saturation': '100',
     'picture_gamma': '100', 'colour_blind': 'off', 'colour_blind_strength': '100', 'safe_area': '100',
     'frame_pacer': '1', 'fast_loading': '1', 'present_mode': 'auto',
+    'fg_adaptive': '0',  # OWL 1.4: base frame rate follows heavy scenes (frame generation; gow3_adaptive_base.h)
     # Video memory budget: 'auto' or MB (2048 / 3072 / 4096 / 6144 / 8192). run.py passes a number to the
     # game as GOW3_VRAM_BUDGET_MB, which lowers the game's memory budget (staging ring cap, texture cache).
     'vram_budget': 'auto',
@@ -1507,7 +1508,7 @@ def picture_value(key, value):
 # The swapchain's present mode (vk_swapchain.cpp); 'auto' follows vsync and frame generation.
 PRESENT_MODES = ('auto', 'fifo', 'mailbox', 'immediate')
 # Written as on/off in settings.ini (gow3_settings.cpp), '1'/'0' inside the launcher.
-ON_OFF_KEYS = ('frame_pacer', 'fast_loading')
+ON_OFF_KEYS = ('frame_pacer', 'fast_loading', 'fg_adaptive')
 LAUNCHER_DEFAULTS = {'game_dir': '', 'update_dir': '', 'dlc_dirs': [], 'language': '', 'window_size': '1920x1080',
                      'key_map': {}, 'pad_map': {}, 'mouse_look': True, 'mouse_sens': 1.0,
                      'mouse_invert': False, 'mouse_turn_boost': 6, 'check_updates': True,

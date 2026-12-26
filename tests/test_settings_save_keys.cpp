@@ -148,6 +148,12 @@ int main() {
     CHECK(Gow3Settings::Get().cap_menu_fps.load() == 0);
     _putenv_s("GOW3_CAP_MENU_FPS", "");
 
+    // fg_adaptive (issue #11): off by default, "on" / 1 turns it on, saved as on / off.
+    CHECK(Gow3Settings::Get().fg_adaptive.load() == 0);
+    CHECK(Gow3Settings::SetText("fg_adaptive", "on"));
+    CHECK(Gow3Settings::Get().fg_adaptive.load() == 1);
+    CHECK(Gow3Settings::SetText("fg_adaptive", "off"));
+    CHECK(Gow3Settings::Get().fg_adaptive.load() == 0);
     // cap_movie_fps (60 FPS while no 3D scene is up: movies, 2D screens): on by default, written by
     // every save, off with 0 in the file, and GOW3_CAP_MOVIE_FPS overrides the file.
     Gow3Settings::Load();
