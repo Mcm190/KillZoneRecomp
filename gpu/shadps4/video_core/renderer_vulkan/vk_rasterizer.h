@@ -142,6 +142,9 @@ public:
     /// Stage A: guest memory the recording thread will write for work handed to it (storage
     /// buffers, DMA, WriteData, fences); constants overlapping it are bound there, not copied here.
     void NotePendingGpuWrite(VAddr address, u64 size);
+    void NoteGpuBusyFrame() { // gow3 (issue #22): GPU busy per frame
+        scheduler.NoteGpuBusyFrame();
+    }
     /// Before a guest-visible write: fences deferred earlier are written first.
     void WaitDeferredSignals() {
         scheduler.WaitDeferredSignals();
@@ -382,6 +385,12 @@ private:
     bool motion_draw = false;
     u64 motion_geometry{};    ///< vertex-stream identity of the current direct draw
     bool gbuffer_draw = false;
+    /// gow3 (issue #22): submits the command buffer every GOW3_SUBMIT_DRAWS draws and
+    /// dispatches (vk_rasterizer.cpp), so that a fence or a wait finds the GPU less far behind.
+    void SubmitEarly();
+    u64 early_tick = 0;
+    u32 early_draws = 0;
+    u64 early_submits = 0;
     std::unique_ptr<TemporalUpscaler> upscaler; // gow3: FSR (docs/upscaler.md)
     std::array<float, 2> draw_jitter{};         ///< viewport offset of the current draw, pixels
     std::array<float, 2> target_scale{1.0f, 1.0f}; ///< pass drawn into the upscaler's output-size images

@@ -304,6 +304,12 @@ void Scheduler::SignalAfterHostCopies(std::function<void()> signal) {
     KickRecording(true);
 }
 
+void Scheduler::NoteGpuBusyFrame() {
+    if (GpuBusy::state) {
+        Record([](vk::CommandBuffer) { GpuBusy::OnRecordedFrame(); });
+    }
+}
+
 void Scheduler::WaitDeferredSignals() {
     const u64 issued = deferred_signals_issued.load(std::memory_order_relaxed);
     if (deferred_signals_done->load(std::memory_order_acquire) >= issued ||
