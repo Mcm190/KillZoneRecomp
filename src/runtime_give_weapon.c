@@ -15,6 +15,11 @@
 #include <time.h>
 #ifdef _WIN32
 #include <windows.h>
+#else
+#include "owl_platform.h"
+#include <sys/mman.h>
+#include <sys/syscall.h>
+#include <unistd.h>
 #endif
 
 static uintptr_t image_base;
@@ -44,7 +49,7 @@ static uint32_t thread_id(void) {
 #ifdef _WIN32
     return (uint32_t)GetCurrentThreadId();
 #else
-    return 0;
+    return (uint32_t)syscall(SYS_gettid);
 #endif
 }
 static int guest_read(uintptr_t address, void *out, size_t size) {
@@ -52,8 +57,7 @@ static int guest_read(uintptr_t address, void *out, size_t size) {
     SIZE_T got = 0;
     return address && ReadProcessMemory(GetCurrentProcess(), (const void *)address, out, size, &got) && got == size;
 #else
-    (void)address; (void)out; (void)size;
-    return 0;
+    return address && owl_guest_read(address, out, size);
 #endif
 }
 
@@ -99,8 +103,10 @@ uintptr_t runtime_give_count_wrap(uint64_t index, const char *name, uintptr_t fu
     memcpy(&target, t + OWL_COUNT_TARGET, 8);
     return target == function ? (uintptr_t)t : function;
 #else
-    (void)index; (void)name; (void)give_hook_wrap; /* Linux: no hooks yet (LINUX-PORT-PLAN step 3) */
-    return function;
+    /* Linux: the give's call point; the GOW3_GIVE_COUNT thunk (it reads the Windows thread id at
+     * gs:[0x48], the guest TCB here) stays Windows only. */
+    (void)index;
+    return give_hook_wrap(name, function);
 #endif
 }
 static void count_shot(uint32_t me) {
@@ -271,7 +277,6 @@ static ABI void give_hook(uintptr_t ret) {
     fflush(stdout);
 }
 static uintptr_t give_hook_wrap(const char *name, uintptr_t function) {
-#ifdef _WIN32
     const char *e = getenv("GOW3_GIVE_WEAPON");
     if (!e || !e[0] || !function || hook_count >= HOOK_MAX) return function;
     if (!hook_symbol[0]) {
@@ -283,7 +288,13 @@ static uintptr_t give_hook_wrap(const char *name, uintptr_t function) {
     }
     if (strcmp(runtime_import_name(name), hook_symbol)) return function;
     if (!hook_area) {
+#ifdef _WIN32
         hook_area = VirtualAlloc(NULL, 64 + HOOK_MAX * OWL_HOOK_THUNK, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
+#else
+        void *area = mmap(NULL, 64 + HOOK_MAX * OWL_HOOK_THUNK, PROT_READ | PROT_WRITE | PROT_EXEC,
+                          MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+        hook_area = area == MAP_FAILED ? NULL : area;
+#endif
         if (!hook_area) return function;
         memset(hook_area, 0xff, 8); /* nobody yet */
     }
@@ -296,10 +307,6 @@ static uintptr_t give_hook_wrap(const char *name, uintptr_t function) {
     if (!owl_hook_thunk(t, (uintptr_t)t, 0, function, (uintptr_t)give_hook)) return function; /* any thread */
     ++hook_count;
     return (uintptr_t)t;
-#else
-    (void)name; (void)give_hook;
-    return function;
-#endif
 }
 
 /* The pad read: only the GOW3_GIVE_COUNT log (it runs on another thread than the shots). */
