@@ -3,7 +3,7 @@
 #   build-texconv.sh <DirectXTex source> <DirectXMath source> <sal.h> <out dir>
 # Sources as checked on BuserMachine (2026-12-26): DirectXTex tag may2026 (the Windows texconv.exe's
 # release), DirectXMath tag jun2026, sal.h from dotnet/runtime v9.0.2 (the file vcpkg's directxmath port
-# uses, SHA-512 8085f67b...ee8e). Needs cmake, ninja, clang, libpng, OpenMP (libomp-dev) and Microsoft's
+# uses, SHA-512 8085f67b...ee8e). Needs cmake, ninja, g++ (static libgomp), libpng and Microsoft's
 # DirectX-Headers (Ubuntu: directx-headers-dev, which has no CMake config: one is written below).
 set -euo pipefail
 [[ $# == 4 ]] || { echo "usage: $0 <DirectXTex source> <DirectXMath source> <sal.h> <out dir>" >&2; exit 2; }
@@ -28,8 +28,8 @@ endif()
 set(directx-headers_FOUND TRUE)
 CFG
 fi
-cmake -S "$here" -B "$out/build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang \
-    -DCMAKE_CXX_COMPILER=clang++ -DDIRECTXTEX_DIR="$tex" -DCMAKE_PREFIX_PATH="$prefix" > /dev/null
+cmake -S "$here" -B "$out/build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=gcc \
+    -DCMAKE_CXX_COMPILER=g++ -DDIRECTXTEX_DIR="$tex" -DCMAKE_PREFIX_PATH="$prefix" > /dev/null
 ninja -C "$out/build" texconv > /dev/null
 cp "$out/build/texconv" "$out/texconv"
 echo "Built $out/texconv"
