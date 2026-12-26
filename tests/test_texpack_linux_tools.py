@@ -44,6 +44,15 @@ class TexpackToolsTests(unittest.TestCase):
             self.assertEqual(kzsf_texpack.upscaler_path(self.port), self.port / 'tools' / 'realesrgan' / 'realesrgan-ncnn-vulkan')
             self.assertEqual(kzsf_texpack.extractor_path(self.port), self.port / 'bin' / 'kz_texextract')
 
+    def test_linux_runs_owls_upscaler_build_with_the_release_models(self):
+        with self.platform('linux'):
+            self.assertEqual(kzsf_texpack.run_upscaler_path(self.port), kzsf_texpack.upscaler_path(self.port))
+            (self.port / 'bin').mkdir()
+            (self.port / 'bin' / 'realesrgan-ncnn-vulkan').write_bytes(b'x')
+            self.assertEqual(kzsf_texpack.run_upscaler_path(self.port), self.port / 'bin' / 'realesrgan-ncnn-vulkan')
+        with self.platform('win32'):
+            self.assertEqual(kzsf_texpack.run_upscaler_path(self.port), kzsf_texpack.upscaler_path(self.port))
+
     def test_linux_never_downloads_texconv(self):
         with self.platform('linux'), mock.patch.object(kzsf_texpack, '_download') as download:
             with self.assertRaisesRegex(OSError, 'comes with OWL for Linux'):

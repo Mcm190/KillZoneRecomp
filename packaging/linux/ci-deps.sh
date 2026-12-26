@@ -11,7 +11,7 @@ $sudo apt-get update
 $sudo apt-get install -y --no-install-recommends \
     build-essential g++-14 gcc-14 clang cmake ninja-build pkg-config git curl ca-certificates file patchelf binutils \
     libvulkan-dev glslang-tools spirv-cross libboost-dev libfmt-dev libxxhash-dev libzydis-dev robin-map-dev \
-    libavcodec-dev libavformat-dev libavutil-dev libswscale-dev libswresample-dev libpng-dev directx-headers-dev \
+    libavcodec-dev libavformat-dev libavutil-dev libswscale-dev libswresample-dev libpng-dev directx-headers-dev libwebp-dev \
     libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxtst-dev libxfixes-dev \
     libxinerama-dev libxkbcommon-dev libwayland-dev wayland-protocols libdecor-0-dev libdrm-dev libgbm-dev \
     libegl-dev libasound2-dev libpulse-dev libpipewire-0.3-dev libudev-dev libdbus-1-dev libibus-1.0-dev \

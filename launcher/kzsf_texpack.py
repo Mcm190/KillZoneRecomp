@@ -10,9 +10,12 @@
 Every step resumes where it stopped.
 
 Linux (native build): texconv is built from DirectXTex's source with OWL and ships in bin/ (there is no
-official Linux texconv to download); realesrgan-ncnn-vulkan comes from the same official release as on
-Windows, its Ubuntu archive, pinned the same way (REALESRGAN_LINUX), downloaded into the user folder when
-the port is read-only (the AppImage). OWL's texconv does what texconv.exe does with the same DirectXTex
+official Linux texconv to download). The models (and a fallback upscaler) come from the same official
+Real-ESRGAN release as on Windows, its Ubuntu archive, pinned the same way (REALESRGAN_LINUX), downloaded
+into the user folder when the port is read-only (the AppImage). The upscaler that runs is OWL's own build
+in bin/ when it is there (tools/texpack/linux/fetch-build-realesrgan.sh): the same program on a 2026 ncnn
+that uses the GPU's matrix units, 1.8x faster on an RX 9070 XT, with images within 50-78 dB PSNR of the
+2022 release's (the 2022 release differs as much between two graphics cards). OWL's texconv does what texconv.exe does with the same DirectXTex
 code: BC7 with DirectXTex's compute shader on the GPU (Vulkan instead of DirectCompute) and resize/mips
 with Windows' WIC cubic arithmetic, so a pack built on Linux has the same bytes as one built on Windows
 from the same upscaled images (checked 2026-12-26: whole files identical, RX 9070 XT on Linux vs RTX 4090
@@ -80,7 +83,17 @@ def texconv_path(port_dir):
 
 
 def upscaler_path(port_dir, root=None):
+    """The downloaded release's upscaler; its models folder is beside it."""
     return tools_dir(root or port_dir) / 'realesrgan' / _exe('realesrgan-ncnn-vulkan')
+
+
+def run_upscaler_path(port_dir, root=None):
+    """The upscaler a pack is built with: OWL's matrix-unit build in bin/ on Linux when it ships, else the
+    downloaded release's."""
+    own = Path(port_dir) / 'bin' / 'realesrgan-ncnn-vulkan'
+    if not _windows() and own.exists():
+        return own
+    return upscaler_path(port_dir, root)
 
 
 def extractor_path(port_dir):
@@ -207,7 +220,8 @@ def build(core, game_dir, preset, progress, stop):
             progress('texpack_building', int(m.group(1)), int(m.group(2)), int(m.group(3)))
     run = core.run_command()[:1] + ['--script'] if core.FROZEN else [core.sys.executable, '-I']
     _run(run + [str(script), str(source), str(pack), '--texconv', str(texconv_path(port)),
-                '--upscaler', str(upscaler_path(port, root)), '--preset', preset], build_line, stop)
+                '--upscaler', str(run_upscaler_path(port, root)),
+                '--models', str(upscaler_path(port, root).parent / 'models'), '--preset', preset], build_line, stop)
     return pack.name
 
 
