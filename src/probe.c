@@ -131,7 +131,14 @@ __asm__(".text\n.globl enter_on_stack\nenter_on_stack:\n"
         " mov %rbp,%rsp\n pop %rbp\n ret\n");
 #endif
 static ABI void guest_exit(void) { puts("Runtime: process finalizer callback reached"); }
-#ifdef _WIN32
+#ifndef _WIN32
+/* Linux: the int3 hooks below (god mode, Tactical Echo, aiming, weapon shots) are written against the
+ * Windows exception CONTEXT; here a struct with the same register names stands in for it, filled
+ * from the SIGTRAP ucontext and written back (fault() below). */
+typedef uint64_t DWORD64;
+typedef struct { DWORD64 Rax, Rcx, Rdx, Rbx, Rsp, Rbp, Rsi, Rdi, R8, R9, R10, R11, R12, R13, R14, R15, Rip, EFlags; } CONTEXT;
+#define InterlockedIncrement(p) __atomic_add_fetch((p), 1, __ATOMIC_SEQ_CST)
+#endif
 /* Cheats (src/cheat_hook.h): the menu's switches (one byte each, gow3_cheat_flag) and guest
  * memory reads and writes that fail instead of faulting. */
 static volatile uint8_t *cheat_flags[GOW3_CHEAT_COUNT];
@@ -242,6 +249,7 @@ static int aim_trap(CONTEXT *c, const void *address) {
     }
     return 0;
 }
+#ifdef _WIN32
 static void describe_address(char *out, size_t size, uintptr_t address) {
     HMODULE module=NULL;
     char name[MAX_PATH]="?";
@@ -466,6 +474,23 @@ static void print_game_fatal(ucontext_t *uc) {
     write_all(2, "\n", 1);
 }
 static void fault(int sig, siginfo_t *info, void *context) {
+    if (sig == SIGTRAP) {
+        /* An OWL int3 hook (RIP is past the CC byte): the same handlers as on Windows. */
+        greg_t *g = ((ucontext_t *)context)->uc_mcontext.gregs;
+        CONTEXT c;
+        DWORD64 *r[16] = {&c.Rax, &c.Rcx, &c.Rdx, &c.Rbx, &c.Rsp, &c.Rbp, &c.Rsi, &c.Rdi,
+                          &c.R8, &c.R9, &c.R10, &c.R11, &c.R12, &c.R13, &c.R14, &c.R15};
+        for (int i = 0; i < 16; ++i) *r[i] = (DWORD64)g[isa_gregs[i]];
+        c.EFlags = (DWORD64)g[REG_EFL];
+        c.Rip = (DWORD64)g[REG_RIP];
+        const void *address = (const void *)(uintptr_t)(c.Rip - 1);
+        if (echo_trap(&c, address) || damage_trap(&c, address) || aim_trap(&c, address) || weapon_trap(&c, address)) {
+            for (int i = 0; i < 16; ++i) g[isa_gregs[i]] = (greg_t)*r[i];
+            g[REG_EFL] = (greg_t)c.EFlags;
+            g[REG_RIP] = (greg_t)c.Rip;
+            return;
+        }
+    }
     if (sig == SIGTRAP && isa_table) {
         /* An int3 ISA site (RIP is past the CC byte); any other trap ends in the report below. */
         greg_t *g = ((ucontext_t *)context)->uc_mcontext.gregs;
@@ -634,16 +659,6 @@ extern ABI void gow3_mouse_look_limits(float *limits);
 extern int gow3_mouse_direct_wanted(void);
 extern void gow3_mouse_direct_status(int ready);
 
-#ifndef _WIN32
-/* Linux: the cheat switches and the guest reads and writes of the Windows block above, for the
- * DebugSettings switches below (chapter select, god mode, ammo, reload, sprint). The int3 hooks
- * (god mode's hit and hit-effect skips, continuous Tactical Echo) use the Windows exception
- * handler and stay Windows only. */
-static volatile uint8_t *cheat_flags[GOW3_CHEAT_COUNT];
-static int cheat_on(unsigned id) { return cheat_flags[id] && *cheat_flags[id]; }
-static int cheat_read(uintptr_t address, void *out, size_t size) { return owl_guest_read(address,out,size); }
-static int cheat_write(uintptr_t address, const void *in, size_t size) { return owl_guest_write(address,in,size); }
-#endif
 /* The DebugSettings switches (src/cheat_hook.h): every 100 ms the menu's choices are written into
  * the game's object (it exists once the game has started); a switch turned off is cleared once,
  * so nothing else the game keeps there is touched. */
@@ -723,7 +738,6 @@ static void install_cheats(Segment *segments, uint64_t count, uint64_t size) {
             printf("Cheats: game debug settings at image+0x%" PRIx64 " (god mode, ammo, reload, sprint, chapters; live)\n",
                    slot);
     }
-#ifdef _WIN32
     const uint64_t hit = gow3_signature_find(image, size, &gow3_god_hit_site);
     if (hit == UINT64_MAX || !mapped(segments, count, hit, 1)) {
         printf("Cheats: god mode still shows hits (damage code not found in this eboot.bin)\n");
@@ -749,16 +763,11 @@ static void install_cheats(Segment *segments, uint64_t count, uint64_t size) {
     image[at] = 0xcc;
     gow3_cheat_status(GOW3_CHEAT_ECHO);
     printf("Cheats: continuous Tactical Echo ready (live; use the Echo once after loading)\n");
-#else
-    printf("Cheats: god mode still shows hits and continuous Tactical Echo is unavailable (their int3 hooks are "
-           "Windows only)\n");
-#endif
 }
 
 /* OWL aiming (src/aim_hook.h): each site is found by signature and must sit where 01.81 has it
  * (the handlers check 01.81 return addresses); a site that does not leaves its option off. */
 static void install_aim_controls(Segment *segments, uint64_t count, uint64_t size) {
-#ifdef _WIN32
     const uint64_t ramp = gow3_signature_find(image, size, &gow3_ramp_site);
     const uint64_t assist = gow3_signature_find(image, size, &gow3_assist_site);
     const uint64_t cookie_check = gow3_signature_find(image, size, &gow3_assist_exit_site);
@@ -785,15 +794,11 @@ static void install_aim_controls(Segment *segments, uint64_t count, uint64_t siz
     } else {
         printf("Aiming: sprint turn speed unavailable (code not found in this eboot.bin)\n");
     }
-#else
-    (void)segments; (void)count; (void)size;
-#endif
 }
 
 /* OWL DualSense: the shot hook (weapon_trap). Off where the code differs (the triggers then keep
  * one feel for every weapon, and the ammo lights stay dark). */
 static void install_weapon_hook(Segment *segments, uint64_t count, uint64_t size) {
-#ifdef _WIN32
     const uint64_t at = gow3_signature_find(image, size, &owl_weapon_shot_site);
     if (at == UINT64_MAX || !mapped(segments, count, at, 1)) {
         printf("DualSense: per-weapon triggers unavailable (shot code not found in this eboot.bin)\n");
@@ -804,9 +809,6 @@ static void install_weapon_hook(Segment *segments, uint64_t count, uint64_t size
     runtime_give_set_image((uintptr_t)image, size); /* OWL 1.4 GOW3_GIVE_WEAPON, off unless set */
     image[at] = 0xcc;
     printf("DualSense: weapon shots followed at image+0x%" PRIx64 "\n", at);
-#else
-    (void)segments; (void)count; (void)size;
-#endif
 }
 
 /* Writes a jump from image+at to `stub`; the rest of the replaced bytes become nops (the stub
