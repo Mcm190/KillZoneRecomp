@@ -99,6 +99,7 @@ private:
     u64 keep_blocks = 0; ///< gow3: ring blocks never trimmed
     [[nodiscard]] u64 MaxDeviceBlocks() const;
     u64 keep_device_blocks = 0; ///< gow3: same for the device-local ring
+    u64 device_cap_bytes = 0;   ///< gow3 (issue #18): the device ring recycles instead of growing past this (0 = no cap)
     std::array<std::vector<LargeBuffer>, NUM_TYPES> large_caches;
     u64 frame = 0;
     u64 low_threshold_mb = 0; ///< gow3: free commit (MiB) under which the host rings stop growing

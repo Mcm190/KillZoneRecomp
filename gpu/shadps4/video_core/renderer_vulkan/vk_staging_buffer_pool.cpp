@@ -85,6 +85,15 @@ StagingBufferPool::StagingBufferPool(const Instance& instance_, Scheduler& sched
                                  instance.CanReportMemoryUsage() ? instance.GetTotalMemoryBudget() >> 20 : 0,
                                  std::getenv("GOW3_STAGING_DEVICE_PREWARM_MB")) *
         1_MB;
+    device_cap_bytes = StagingPrewarm::DeviceCapMb(
+                           instance.CanReportMemoryUsage() ? instance.GetTotalMemoryBudget() >> 20 : 0,
+                           std::getenv("GOW3_STAGING_DEVICE_CAP_MB")) *
+                       1_MB;
+    if (device_cap_bytes != 0) {
+        std::printf("Staging: device ring grows to %llu MiB at most, then recycles (card budget %llu MiB)\n",
+                    (unsigned long long)(device_cap_bytes >> 20),
+                    (unsigned long long)(instance.GetTotalMemoryBudget() >> 20));
+    }
     if (prewarm_blocks != 0 && device_prewarm_bytes < prewarm_blocks * BLOCK_SIZE) {
         std::printf("Staging: device ring filled to %llu MiB only (card budget %llu MiB)\n",
                     (unsigned long long)(device_prewarm_bytes >> 20),
@@ -232,7 +241,8 @@ StagingBufferRef StagingBufferPool::RequestFromRing(Ring& ring, u64 size, u64 al
     }
 
     if (!best && type == MemoryType::DeviceLocal && !ring.blocks.empty() &&
-        ring.blocks.size() >= MaxDeviceBlocks()) {
+        (ring.blocks.size() >= MaxDeviceBlocks() ||
+         (device_cap_bytes != 0 && RingBytes(ring) >= device_cap_bytes))) {
         // gow3 (low-VRAM budget, GOW3_VRAM_BUDGET_MB): the device ring never grows past its share of
         // the budget; it waits for the block the GPU finished with first (recycling).
         size_t oldest = 0;

@@ -8,6 +8,20 @@ to build.
 
 - Game: **less stutter on 32 GB PCs with a big shader cache** (a player's RTX 5090 PC kept shaders until only 2.4 GB of RAM was free). The startup shader preload now leaves a quarter of the RAM free for the game (2.5 to 8 GB), and keeps the shaders you use most first: the game notes which pipelines it draws with (`owl-pipeline-use.txt` in the shader cache) and the next start preloads those first. The texture pack copies at most 64 MB per frame (was 256 MB), reads at most 128 MB ahead, and loads no new textures while less than 2.5 GB of RAM is free. When memory is tight the log says so in plain words ("OWL note: RAM is tight ..."), with what helps, and the launcher shows it near Play after that run.
 
+- Launcher: **a language the game cannot use is set aside** (GitHub issue #28: a European copy, CUSA00002,
+  Windows in Spanish; the campaign stopped with "error code 3" on `cache:lumps/spanish/...speech.core`).
+  When a run ends with the game's own "could not load the data file cache:lumps/<language>/..." message,
+  the next start uses another complete language of the copy (Automatic and a chosen one alike; `game.log` says
+  so), and the crash window names the language instead of the general "game file missing" advice. Choosing
+  another language or game folder tries it again. Whether English works on a European copy is not known: this
+  helps only if the copy has another complete language. Tested with logs only, not with an EU copy.
+
+- Game and launcher: **crash replay** (optional recording of your controller input). The game writes the buttons and sticks of each session (numbers only) next to its log, the last 5 are kept, and *Create support file* has a button to add the newest one (never in by itself); a helper can replay it with `GOW3_PAD_REPLAY`. On by default, local only, off in Controller > *Record my buttons and sticks*. `docs/crash-replay.md`, tests `tests/test_pad_record.c`, `tests/test_crash_replay.py`.
+
+- Launcher: **Add to Steam** and **Steam Input templates** (Settings). *Add to Steam* puts the game in your Steam library as a non-Steam shortcut with pictures made from your own game folder; *Install* copies three Steam Input layouts, among them one for the Steam Deck that puts the OWL drone's four commands on the rear buttons (idea: Hiliston's Steam Deck edition, GPL-2.0). Not yet tried inside Steam. `docs/steam-input/`, `launcher/kzsf_steam.py`, `tests/test_steam.py`.
+
+- Game and launcher: **controllers SDL has no mapping for** (generic, DirectInput, adapters). The game names them in `game.log`; Controller > *Set up a controller* asks for each button in plain words and saves the map to `user\pad-mappings.txt`, read at the next start. Tested with a virtual pad only, no real generic pad yet. `docs/controller-setup.md`, `launcher/kzsf_genpad.py`, `tests/test_genpad.py`, `tests/test_pad_learn.c`.
+
 - Game: **fewer frame drops when turning at a wide field of view** (GitHub issue #22: FOV 150, chapter 2 woods).
   The stream-out captures the game reads back (Killzone's GS keeps the triangles near a point; decals use them)
   made the GPU thread stop and wait for the GPU about once a frame: each capture after the first in a command
@@ -37,6 +51,7 @@ to build.
   when the game starts. Not yet compared on screen. Details: `owl-tools/research/SHADOW-FILTER-14.md`.
 
 - Game: **shipped shader list +386 variants and +555 pipelines** (now 9,819 variants and 12,711 pipelines) from the list @Admiralbison sent on GitHub (issue #21, OWL 1.3.0). Almost all of the new recipes belong to multiplayer / Botzone maps. Same list format, recipes only; the shipped `ship-locations.tsv` grew by the rows they need.
+- Game: **shipped shader list +279 variants and +771 pipelines more** (now 10,355 variants and 13,939 pipelines), from the lists @Admiralbison (issue #23) and @MonoPhantom (issue #25) sent on GitHub (OWL 1.3.0). Issue #21 (@Admiralbison) was already in the list. Both new lists hold campaign and multiplayer / Botzone recipes. Recipes only; the shipped `ship-locations.tsv` grew by the rows they need.
 
 - Game: **Intel compatibility** for Intel Arc and Core Ultra graphics (GitHub issue #14: black picture on a
   Core Ultra iGPU). Four switches go around driver paths that may draw nothing on Intel: vertex input without

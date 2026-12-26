@@ -133,7 +133,17 @@ static ABI int32_t system_status(unsigned char *status) {
 }
 static ABI int32_t system_event(void *event) { (void)event; return SYSTEM_NO_EVENT; }
 static ABI int32_t hide_splash(void) { note("SystemService: splash screen hidden"); return 0; }
-static ABI int32_t safe_area(float *info) { if (!info) return SYSTEM_PARAMETER; *info=1.0f; return 0; } /* full screen */
+/* The share of the screen the game keeps its HUD and subtitles in (SceSystemServiceDisplaySafeAreaInfo
+ * .ratio). 1.0 (the whole screen) unless the player chose less (OWL 1.4: settings safe_area, B37). */
+static float safe_area_ratio(int percent) { return (percent<90 || percent>100 ? 100 : percent)/100.0f; }
+static ABI int32_t safe_area(float *info) {
+    if (!info) return SYSTEM_PARAMETER;
+    const int percent=gow3gpu_safe_area_percent();
+    *info=safe_area_ratio(percent);
+    static int asked;
+    if (__atomic_fetch_add(&asked,1,__ATOMIC_RELAXED)<3) printf("Runtime: SystemService: safe area asked (%.2f)\n",(double)*info);
+    return 0;
+}
 static ABI int32_t disable_music_player(void) { return 0; }
 static ABI int32_t launch_browser(void) { note("SystemService: web browser request ignored (offline)"); return 0; }
 

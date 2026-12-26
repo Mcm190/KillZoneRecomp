@@ -6,6 +6,8 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include "video_core/texture_cache/image_alloc_retry.h"
+#include "video_core/texture_cache/pressure_accounting.h"
 #include "video_core/texture_cache/readback_queue.h"
 #include "video_core/texture_cache/readback_sources.h"
 #include <chrono>
@@ -459,6 +461,7 @@ private:
     }
 
     void GarbageCollectImages(bool reclaim = false);
+    void ReportPressureAccounting();
     void GarbageCollectSamplers();
 
 private:
@@ -475,6 +478,8 @@ private:
     tsl::robin_map<u64, Sampler> samplers;
     std::unordered_set<ImageId> download_images;
     u64 total_used_memory = 0;
+    /// gow3 (issue #18 follow-up): the last reading of both accountings, for the logs.
+    PressureAccounting::Reading last_pressure_reading{};
     u64 registered_image_bytes = 0; ///< gow3: guest size of registered images (VRAM report)
     u32 registered_images = 0;
     std::chrono::steady_clock::time_point vram_report_time{};

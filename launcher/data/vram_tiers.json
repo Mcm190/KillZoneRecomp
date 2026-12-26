@@ -15,6 +15,8 @@
     "2026-12-24: shadow_quality (OWL 1.4 sun shadow maps, owl-tools/research/SHADOWS-1.4.md): High +14 MiB, Ultra +54 MiB, Max +110 MiB (measured: two images),",
     "starting values, not measured on small cards; run.py also keeps budgets of 4 GB and less at standard.",
     "2026-12-24 (issue #18): fsr4_cost = video memory FSR 4 itself takes, MB = base_mb + mb_per_mpix x output megapixels. It comes off the budget the other options are judged against while FSR 4 is the upscaler (kzsf_vram.planning_mb). Measured once: +199 MiB at 2560x1440 (3.69 Mpix) on an RTX 4090, game.log 'Upscaler: FSR 4 context created: device usage N MiB more' (197 MiB again 3 frames later); the model files are 90 KB, so it scales with the output. 60 per Mpix = that plus about 10 %. One card and one size only: not measured at 1080p / 4K or on a Radeon; the game logs the same line, so a reporter's log gives the number."
+,
+    "2026-12-25 (issue #18 reopened, coordinator): scene = the size the 3D scene is drawn at (output with Full resolution, else the upscaler's input; kzsf_vram.scene_of), looked up by pixel count (the largest listed scene with no more pixels). Evidence: the reporter's RX 9060 XT 8 GB crashed with a 3840x2160 scene (FSR 4 and FSR 3 failed to start, then a 512x512 image was refused), while 1440p ran; on the 4090 at an emulated 8 GB (8144 MiB, driver budget 6352) a 1440p Full resolution scene with FSR 4 peaked at 6305 MiB = 99 % (ISSUE-18-REOPEN.md). So scenes above 1440p are greyed under 9000 MB (every 8 GB card) and tight under 12000. 3200x1800 and 10-12 GB cards are NOT measured (scene memory grows with pixels: 1800p is 1.56x and 4K 2.25x the pixels of 1440p); correct here from owl-13-lowram's claude/14-vram-headroom numbers."
   ],
   "fsr4_cost": {"base_mb": 0, "mb_per_mpix": 60},
   "version": 1,
@@ -62,6 +64,10 @@
       "quick":    {"min_mb": 0},
       "balanced": {"min_mb": 7500},
       "best":     {"min_mb": 12000}
+    },
+    "scene": {
+      "3200x1800": {"min_mb": 9000, "warn_mb": 12000},
+      "3840x2160": {"min_mb": 9000, "warn_mb": 12000}
     },
     "shadow_quality": {
       "standard": {"min_mb": 0},

@@ -28,12 +28,15 @@ import kzsf_paths
 import kzsf_pads
 
 import kzsf_shaders
+import kzsf_genpad
+import kzsf_steam
 import kzsf_support
 import kzsf_rollback
 import kzsf_session
 import kzsf_trophy_page
 import kzsf_undo
 import kzsf_vram
+import kzsf_wave2_api  # first setup, 60-second test, previous version (web/wave2.js)
 
 WEB_DIR = Path(getattr(sys, '_MEIPASS', Path(__file__).resolve().parent)) / 'web'
 if not WEB_DIR.is_dir():
@@ -209,7 +212,27 @@ WEB_TEXTS = {
         'fsr1': 'Escalado FSR 1 a la pantalla',
         'fsr1_help': 'Solo si la resolución de salida es menor que la de tu pantalla (por ejemplo 1080p en un '
                      'monitor 4K): más nítido que el estirado común.',
-        'sharpen_help': 'Agrega nitidez a ese escalado.',
+        'sharpen_help': 'Agrega nitidez a la imagen final.',
+        'sharpen_filter': 'Filtro de nitidez',
+        'sharpen_filter_help': 'RCAS: la nitidez de FSR 1, cuando la imagen del juego y la pantalla tienen el mismo '
+                               'tamaño o con escalado FSR 1. CAS: la nitidez adaptativa al contraste de AMD, con '
+                               'cualquier resolución de salida.',
+        'sec_picture': 'Ajustes de imagen y daltonismo',
+        'picture_help': 'Se cambian también en el juego (Insert). Con los valores estándar la imagen es la del juego, '
+                        'sin cambios.',
+        'picture_brightness': 'Brillo', 'picture_contrast': 'Contraste', 'picture_saturation': 'Saturación',
+        'picture_saturation_help': '0% gris, 100% sin cambios, 200% el doble de color.',
+        'picture_gamma': 'Gamma',
+        'picture_gamma_help': 'Tonos medios: por encima de 100% sombras y medios más claros; el negro y el blanco '
+                              'no cambian.',
+        'colour_blind': 'Filtro para daltonismo',
+        'colour_blind_labels': ['No', 'Protanopia (rojo)', 'Deuteranopia (verde)', 'Tritanopia (azul)'],
+        'colour_blind_help': 'Lleva los colores difíciles de distinguir a otros más fáciles, en toda la imagen: el '
+                             'HUD, los colores de equipo y el resaltado de enemigos cambian con la escena.',
+        'colour_blind_strength': 'Intensidad del filtro',
+        'safe_area': 'Área del HUD',
+        'safe_area_help': 'Por debajo de 100% el HUD y los subtítulos quedan así de lejos de los bordes (televisores '
+                          'que recortan los bordes, pantallas anchas). No se agrandan. Se aplica al iniciar el juego.',
         'perf_help': 'Todas activadas por defecto. Si la imagen se ve mal o el juego se cierra, desactivalas de a '
                      'una para encontrar la causa y contanos en la página de OWL en GitHub.',
         'draw_pipe': 'Dibujo en paralelo', 'draw_pipe_help': 'Prepara el trabajo de la GPU en dos hilos. Más FPS.',
@@ -428,7 +451,25 @@ WEB_TEXTS = {
         'fsr1': 'FSR 1 scaling to the screen',
         'fsr1_help': 'Only when the output resolution is lower than your screen (for example 1080p on a 4K '
                      'monitor): sharper than plain stretching.',
-        'sharpen_help': 'Sharpens that scaling.',
+        'sharpen_help': 'Sharpens the final picture.',
+        'sharpen_filter': 'Sharpening filter',
+        'sharpen_filter_help': "RCAS: FSR 1's sharpening, when the game's image and the screen are the same size or "
+                               "with FSR 1 scaling. CAS: AMD's contrast adaptive sharpening, at any output resolution.",
+        'sec_picture': 'Picture and colour vision',
+        'picture_help': "Also changed in the game (Insert). At the standard values the picture is the game's own, "
+                        'unchanged.',
+        'picture_brightness': 'Brightness', 'picture_contrast': 'Contrast', 'picture_saturation': 'Saturation',
+        'picture_saturation_help': '0% grey, 100% unchanged, 200% twice as colourful.',
+        'picture_gamma': 'Gamma',
+        'picture_gamma_help': 'Midtones: above 100% brighter shadows and midtones; black and white stay.',
+        'colour_blind': 'Colour-blind filter',
+        'colour_blind_labels': ['Off', 'Protanopia (red)', 'Deuteranopia (green)', 'Tritanopia (blue)'],
+        'colour_blind_help': 'Moves colours that are hard to tell apart into ones that are easier, over the whole '
+                             'picture: the HUD, team colours and enemy highlights change with the scene.',
+        'colour_blind_strength': 'Filter strength',
+        'safe_area': 'HUD screen area',
+        'safe_area_help': 'Below 100% the HUD and subtitles keep that far in from the screen edges (TVs that cut '
+                          'the edges, wide screens). They do not get bigger. Applies when the game starts.',
         'perf_help': 'All on by default. If the picture looks wrong or the game closes, turn them off one at a '
                      'time to find the cause, and tell us on the OWL GitHub page.',
         'draw_pipe': 'Parallel drawing', 'draw_pipe_help': 'Prepares GPU work on two threads. More FPS.',
@@ -587,7 +628,10 @@ def available():
 RESHADE_GUIDE_URL = 'https://github.com/buser2/killzone-shadowfall-owl/blob/main/docs/RESHADE.md'
 
 
-class Api:
+# Options that change the 3D scene size or FSR 4's memory: the greyed choices follow them (kzsf_vram, issue #18).
+SCENE_KEYS = ('render_resolution', 'upscale_quality', 'res_method', 'ultrawide')
+
+class Api(kzsf_wave2_api.Wave2Api):
     """The calls of the page (window.pywebview.api.<name>); names starting with _ stay hidden."""
 
     def __init__(self, core):
@@ -618,6 +662,7 @@ class Api:
         self._shader_sent = None  # the P lines of the last send, for "I sent it"
         self._shader_sent_rl = False
         self._support = kzsf_support.Session(core)  # Create support file (kzsf_support.py)
+        self._genpad = kzsf_genpad.Session(core)    # Set up a controller SDL has no mapping for (kzsf_genpad.py)
         self._support_busy = False
         self._rollback = None  # going back to OWL 1.2.0 (kzsf_rollback.py): cancel / done / finished
         self._ready_at = None  # when the page drew itself (time.monotonic)
@@ -656,6 +701,26 @@ class Api:
                 item['vram_note'] = kzsf_vram.note(item['options'], vram['mb'], c.LANG, vram['override'])
             return item
 
+        def scene_marks(item, axis):
+            """Greys the choices of the output size (axis 'res') or the upscaling quality (axis 'quality') whose 3D
+            scene, with the other one as it is now, does not fit the video memory (issue #18: a native 4K scene
+            crashed an 8 GB card). The current choice gets the scene's state too, so its reason shows."""
+            if vram['mb'] is None:
+                return item
+            res = self._graphics.get('render_resolution', 'native')
+            quality = self._settings.get('upscale_quality', 'native')
+            options = []
+            for entry in item['options']:
+                value, label, state = entry[0], entry[1], (entry[2] if len(entry) > 2 else {}) or {}
+                size = self._scene(value if axis == 'res' else res, quality if axis == 'res' else value)
+                merged = kzsf_vram.worse(state, kzsf_vram.scene_state(size, vram['mb'], vram['source'], c.LANG,
+                                                                      vram['override']))
+                options.append([value, label, merged if (merged.get('off') or merged.get('warn')) else {}])
+            item['options'] = options
+            # The current choice carries the scene's state, so the page prints its plain reason under the control.
+            item['vram_note'] = kzsf_vram.note(options, vram['mb'], c.LANG, vram['override'])
+            return item
+
         def toggle(key, label, help_key=None, **extra):
             return {'type': 'toggle', 'key': key, 'label': t(label), 'help': t(help_key) if help_key else '', **extra}
 
@@ -670,13 +735,14 @@ class Api:
                        [t('mode_windowed'), t('mode_borderless'), t('mode_fullscreen')]),
                 select('window_size', 'window_size', c.WINDOW_SIZES, [s.replace('x', ' × ') for s in c.WINDOW_SIZES],
                        'window_size_help', show_if={'key': 'display_mode', 'in': ['windowed']}),
-                vselect('render_resolution', 'render_resolution', 'render_res', c.RENDER_RESOLUTIONS,
+                scene_marks(vselect('render_resolution', 'render_resolution', 'render_res', c.RENDER_RESOLUTIONS,
                        [t('res_720p'), t('res_native'), '1440p (2560 × 1440)', '1800p (3200 × 1800)', '4K (3840 × 2160)'],
-                       'render_res_help'),
+                       'render_res_help'), 'res'),
                 select('ultrawide', 'ultrawide', c.ULTRAWIDE,
                        [t('ultrawide_off')] + [f"{s.replace('x', ' × ')} · {aspects[s]}" for s in c.ULTRAWIDE[1:]],
                        'ultrawide_help'),
                 slider('fov', 'fov', c.FOV_MIN, c.FOV_MAX, 5, '%', 'fov_help', default=100),
+                slider('safe_area', 'safe_area', 90, 100, 1, '%', 'safe_area_help', default=100),
             ]},
             {'title': t('sec_frames'), 'items': [
                 select('fps_limit', 'fps_limit', c.FPS_LIMITS,
@@ -714,9 +780,9 @@ class Api:
                        help_text=t('res_method_help', pick=self._suggested_method()))),
                 {'type': 'fsr4', 'label': t('fsr4_files'), 'help': t('fsr4_help'),
                  'show_if': {'key': 'res_method', 'in': ['fsr4']}},
-                select('upscale_quality', 'upscale_quality', c.UPSCALE_QUALITIES,
+                scene_marks(select('upscale_quality', 'upscale_quality', c.UPSCALE_QUALITIES,
                        [t('uq_full'), t('uq_native'), t('uq_quality'), t('uq_balanced'), t('uq_performance'), t('uq_ultra')],
-                       'upscale_quality_help'),
+                       'upscale_quality_help'), 'quality'),
                 vselect('frame_gen', 'frame_gen', 'frame_gen', c.FRAME_GENS,
                        [t('frame_gen_off'), t('frame_gen_fsr3'), t('frame_gen_dlss')], 'frame_gen_help'),
                 # Only DLSS makes more than one frame; the card decides how many choices there are, and
@@ -751,7 +817,21 @@ class Api:
                 toggle('soft_shadows', 'soft_shadows', 'soft_shadows_help'),
                 toggle('smaa', 'smaa', 'smaa_help'),
                 toggle('fsr1', 'fsr1', 'fsr1_help'),
-                toggle('rcas', 'sharpen', 'sharpen_help', show_if={'key': 'fsr1', 'in': ['1']}),
+                toggle('rcas', 'sharpen', 'sharpen_help'),
+                select('sharpen_filter', 'sharpen_filter', c.SHARPEN_FILTERS, ['RCAS (FSR 1)', 'CAS'],
+                       'sharpen_filter_help', show_if={'key': 'rcas', 'in': ['1']}),
+            ]},
+            # OWL 1.4 (B25, B62): live in the game too (Insert menu, OWL menu). Defaults: the game's picture.
+            {'title': t('sec_picture'), 'help': t('picture_help'), 'items': [
+                slider('picture_brightness', 'picture_brightness', -50, 50, 5, '', default=0),
+                slider('picture_contrast', 'picture_contrast', 50, 150, 5, '%', default=100),
+                slider('picture_saturation', 'picture_saturation', 0, 200, 10, '%', 'picture_saturation_help',
+                       default=100),
+                slider('picture_gamma', 'picture_gamma', 50, 200, 5, '%', 'picture_gamma_help', default=100),
+                select('colour_blind', 'colour_blind', c.COLOUR_BLIND_MODES, t('colour_blind_labels'),
+                       'colour_blind_help'),
+                slider('colour_blind_strength', 'colour_blind_strength', 0, 100, 5, '%', default=100,
+                       show_if={'key': 'colour_blind', 'not': ['off']}),
             ]},
             {'title': t('sec_effects'), 'help': t('effects_help'), 'grid': True, 'items': [
                 toggle(k, k) for k in ('motion_blur', 'depth_of_field', 'bloom', 'film_grain', 'camera_shake')]},
@@ -791,6 +871,9 @@ class Api:
             {'id': 'pad', 'title': t('sub_pad'), 'sections': [
                 {'type': 'pads', 'help': t('controller_help'), 'groups': groups,
                  'options': [list(p) for p in c.PAD_BUTTONS]},
+                {'title': kzsf_genpad.tr(c, 'label'), 'items': [
+                    {'type': 'button', 'label': kzsf_genpad.tr(c, 'label'), 'help': kzsf_genpad.tr(c, 'help'),
+                     'button': kzsf_genpad.tr(c, 'button'), 'id': 'genpad_open', 'icon': 'file'}]},
                 {'title': t('sec_pad_extra'), 'items': [
                     slider('vibration', 'vibration', 0, 100, 5, '%', default=100),
                     slider('pad_dead_zone', 'dead_zone', 0, 30, 1, '%', default=0),
@@ -800,6 +883,7 @@ class Api:
                     slider('pad_look_curve', 'pad_look_curve', 10, 30, 1, '', 'pad_look_curve_help', default=16,
                            show_if={'key': 'pad_look', 'in': ['1']}),
                     toggle('pad_look_ramp', 'look_ramp', 'pad_look_ramp_help'),
+                    toggle('pad_record', 'pad_record', 'pad_record_help'),
                     toggle('pad_aim_assist', 'aim_assist', 'pad_aim_assist_help'),
                     slider('pad_ads', 'ads_sens', 20, 300, 10, '%', default=100,
                            show_if={'key': 'pad_look', 'in': ['1']}),
@@ -877,6 +961,11 @@ class Api:
                 *([] if c.RECOMPLAUNCHER else [
                     {'type': 'button', 'label': t('shortcut'), 'help': t('shortcut_help'),
                      'button': t('shortcut_create'), 'id': 'create_shortcut', 'icon': 'home'}]),
+                # Steam (kzsf_steam.py): the game as a non-Steam shortcut with its picture, and the Steam Input templates.
+                {'type': 'button', 'label': kzsf_steam.tr(c, 'add_label'), 'help': kzsf_steam.tr(c, 'add_help'),
+                 'button': kzsf_steam.tr(c, 'add_button'), 'id': 'steam_add', 'icon': 'home'},
+                {'type': 'button', 'label': kzsf_steam.tr(c, 'tpl_label'), 'help': kzsf_steam.tr(c, 'tpl_help'),
+                 'button': kzsf_steam.tr(c, 'tpl_button'), 'id': 'steam_templates', 'icon': 'file'},
             ]},
             {'title': kzsf_paths.tr(c, 'sec_storage'), 'items': [
                 {'type': 'paths', 'kind': 'cache'}, {'type': 'paths', 'kind': 'save'}]},
@@ -889,8 +978,10 @@ class Api:
             ]},
             # Going back to OWL 1.2.0 (kzsf_rollback.py, web/rollback.js). Not inside RecompLauncher: it installs OWL.
             *([] if c.RECOMPLAUNCHER else [{'title': kzsf_rollback.tr(c, 'sec'), 'items': [
+                *self._w2_keep_items(),  # "Go back to OWL <previous>" in this folder (kzsf_keep.py)
                 {'type': 'button', 'label': kzsf_rollback.tr(c, 'label'), 'help': kzsf_rollback.tr(c, 'help'),
                  'button': kzsf_rollback.tr(c, 'button'), 'id': 'rollback', 'icon': 'reset'}]}]),
+            *self._w2_advanced(),  # Setup and Previous version (kzsf_wave2_api.py)
         ]}
         home = {'id': 'home', 'icon': 'home', 'title': t('nav_home'), 'type': 'home'}
         online = {'id': 'online', 'icon': 'users', 'title': t('tab_online'), 'type': 'online', 'badge': t('online_beta')}
@@ -912,6 +1003,7 @@ class Api:
         texts.update(kzsf_trophy_page.texts(self._core))
         texts.update(kzsf_shaders.texts(self._core))
         texts.update(kzsf_support.texts(self._core))
+        texts.update(kzsf_genpad.texts(self._core))
         texts.update(kzsf_rollback.texts(self._core))
         texts.update(WEB_TEXTS.get(self._core.LANG, WEB_TEXTS['en']))
         return texts
@@ -924,7 +1016,7 @@ class Api:
                     'precompile', 'draw_pipe', 'nowait_writes', 'fast_locks', 'res_method', 'discord_rpc', 'pad_dead_zone',
                     'pad_look', 'pad_look_sens', 'pad_look_curve', 'light_strip', 'light_strip_color',
                     'mouse_look_ramp', 'mouse_aim_assist', 'mouse_ads', 'mouse_sprint_turn',
-                    'pad_look_ramp', 'pad_aim_assist', 'pad_ads', 'pad_sprint_turn',
+                    'pad_look_ramp', 'pad_aim_assist', 'pad_ads', 'pad_sprint_turn', 'pad_record',
                     'pad_speaker', 'music_volume', 'sound_output', 'quick_menu', 'quick_menu_hint', 'trophy_popups', 'prompt_style', 'upscale_quality',
                     'owl_menu', 'third_person', 'check_updates', 'game_language', 'menu_combo', 'graphics_preset', 'overlays_off',
                     'intel_compat',
@@ -1002,7 +1094,8 @@ class Api:
                 'warmup': kzsf_health.warmup_note(c),
                 'online': self.online_info(), 'health': self._health, 'shader': self._shader_view(),
                 'paths': self.paths_view(), 'recommend': self._recommend(), 'look_env': look_env(),
-                'last_session': kzsf_session.summary(c), 'fps': self._fps_view(), 'bench_offer': self._bench_offer()}
+                'last_session': kzsf_session.summary(c), 'fps': self._fps_view(), 'bench_offer': self._bench_offer(),
+                'wave2': self._w2_state()}
 
     def _recommend(self):
         """What Auto would pick for this PC (kzsf_launcher.auto_preset: the card's name and video memory, or the
@@ -1052,6 +1145,14 @@ class Api:
             return {'error': kzsf_support.tr(c, 'failed', error=f'{type(error).__name__}: {error}')}
         finally:
             self._support_busy = False
+
+    def support_pad(self, on):
+        """The controller recording in or out of the prepared support file (the dialog's button)."""
+        c = self._core
+        try:
+            return {'support': self._support.set_pad(bool(on), self._settings, self._graphics)}
+        except Exception as error:  # noqa: BLE001
+            return {'error': kzsf_support.tr(c, 'failed', error=f'{type(error).__name__}: {error}')}
 
     def support_show(self):
         """\"See what's sent\": opens the folder with the exact files."""
@@ -1136,10 +1237,20 @@ class Api:
         custom = key in c.PRESET_KEYS and self._settings.get('graphics_preset', 'custom') != 'custom'
         if custom:
             self._settings['graphics_preset'] = 'custom'
+        if key in c.PICTURE_RANGES:
+            value = c.picture_value(key, value)
+        elif key == 'sharpen_filter' and value not in c.SHARPEN_FILTERS:
+            value = 'rcas'
+        elif key == 'colour_blind' and value not in c.COLOUR_BLIND_MODES:
+            value = 'off'
         if key in c.GRAPHICS_DEFAULTS:
             value = ('1' if value else '0') if isinstance(value, bool) else str(value)
             self._graphics[key] = value
             c.save_graphics({key: value})
+            if key in SCENE_KEYS:  # the greyed scene sizes depend on it (issue #18): draw the pages again
+                if custom:
+                    c.save_launcher(self._settings)
+                return {'values': self._values(), 'pages': self._pages()}
             if custom:
                 c.save_launcher(self._settings)
                 return {'values': self._values()}
@@ -1159,6 +1270,8 @@ class Api:
             value = str(value)
         self._settings[key] = value
         c.save_launcher(self._settings)
+        if key in SCENE_KEYS:
+            return {'values': self._values(), 'pages': self._pages()}
         return {'values': self._values()} if custom else value
 
     def _probe_job(self):
@@ -1218,6 +1331,14 @@ class Api:
                      tier=info_line['tier'] or '-')
         return {'mb': mb, 'source': source, 'override': bool(self._settings.get('vram_override', False)),
                 'choices': choices, 'labels': labels, 'line': line, 'info': info, 'tier': info_line['tier']}
+
+    def _scene(self, render_resolution, quality):
+        """The 3D scene size a start would pass for this output size and upscaling quality (ultrawide included)."""
+        c = self._core
+        ultrawide = self._settings.get('ultrawide', 'off')
+        if ultrawide in c.ULTRAWIDE and ultrawide != 'off':
+            return c.ultrawide_scene(ultrawide, quality)
+        return kzsf_vram.scene_of(render_resolution, quality, c.PORT_OUTPUTS, c.UPSCALE_RENDER)
 
     def _vram_view(self):
         v = self._vram_context(0)
@@ -1593,6 +1714,73 @@ class Api:
         except (OSError, subprocess.SubprocessError) as error:
             return {'error': c.tr('shortcut_failed', error=error)}
         return {'text': c.tr('shortcut_done')}
+
+    # -- set up a controller (kzsf_genpad.py, web/genpad.js) ----------------------------------------
+
+    def genpad_state(self):
+        """The pads the game could not use (from the latest logs) and the ones the player already set up."""
+        c = self._core
+        pads = kzsf_genpad.unmapped(c)
+        known = {p['guid'] for p in pads}
+        for line in kzsf_genpad.read_lines(kzsf_genpad.mappings_path(c)):
+            guid = kzsf_genpad.guid_of(line)
+            if guid not in known:
+                pads.append({'guid': guid, 'name': line.split(',')[1] if line.count(',') > 1 else guid, 'saved': True})
+        return {'pads': pads}
+
+    def _genpad_state(self):
+        return {'state': self._genpad.poll()}
+
+    def genpad_start(self, guid=''):
+        c = self._core
+        try:
+            self._genpad.start(str(guid or ''))
+        except (OSError, ValueError) as error:
+            return {'error': kzsf_genpad.tr(c, 'failed', error=str(error))}
+        return self._genpad_state()
+
+    def genpad_poll(self):
+        return self._genpad_state()
+
+    def genpad_skip(self):
+        return {'state': self._genpad.skip()}
+
+    def genpad_back(self):
+        return {'state': self._genpad.back()}
+
+    def genpad_save(self):
+        c = self._core
+        try:
+            return {'text': self._genpad.save()}
+        except (OSError, ValueError) as error:
+            return {'error': kzsf_genpad.tr(c, 'failed', error=str(error))}
+
+    def genpad_forget(self, guid):
+        return {'text': self._genpad.forget(str(guid))}
+
+    def genpad_cancel(self):
+        self._genpad.stop()
+        return {}
+
+    def steam_add(self):
+        """Add to Steam (kzsf_steam.py): the shortcut and its pictures, in every Steam account."""
+        c = self._core
+        try:
+            return {'text': kzsf_steam.add_to_steam(c, self._settings)}
+        except kzsf_steam.SteamError as error:
+            return {'error': str(error)}
+        except Exception as error:  # noqa: BLE001  (an unreadable shortcuts file and the like)
+            return {'error': kzsf_steam.tr(c, 'steam_failed', error=f'{type(error).__name__}: {error}')}
+
+    def steam_templates(self):
+        """The Steam Input templates copied into Steam's controller_base/templates."""
+        c = self._core
+        try:
+            return {'text': kzsf_steam.install_templates(c)}
+        except kzsf_steam.SteamError as error:
+            return {'error': str(error)}
+        except Exception as error:  # noqa: BLE001
+            return {'error': kzsf_steam.tr(c, 'steam_failed', error=f'{type(error).__name__}: {error}')}
 
     def open_url(self, name):
         c = self._core
@@ -1995,8 +2183,11 @@ class Api:
                 self._emit('status', {'text': c.tr('update_unpacking'), 'busy': True})
                 unpacked = c.UPDATE_DIR / 'new'
                 source = c.kzsf_update.extract(archive, unpacked, Path(sys.executable).name)
+                keep, keep_text = self._w2_keep_for_update(release)  # the current version, kept (kzsf_keep)
+                if keep_text:
+                    self._emit('status', {'text': keep_text, 'busy': True})
                 script = c.kzsf_update.install_script(source, c.PORT_DIR, os.getpid(), Path(sys.executable).name,
-                                                      c.UPDATE_DIR, cleanup=(unpacked, archive))
+                                                      c.UPDATE_DIR, cleanup=(unpacked, archive), keep=keep)
                 c.kzsf_update.run_script(script)
             except (OSError, ValueError, zipfile.BadZipFile) as e:
                 self._updating = False
@@ -2356,7 +2547,7 @@ def page_html(state=None, shim=''):
     html = (WEB_DIR / 'index.html').read_text(encoding='utf-8')
     style = (WEB_DIR / 'style.css').read_text(encoding='utf-8')
     style2 = (WEB_DIR / 'style2.css').read_text(encoding='utf-8')
-    script = '\n'.join((WEB_DIR / name).read_text(encoding='utf-8') for name in ('layout.js', 'app.js', 'app2.js', 'rollback.js', 'session.js', 'bench.js'))
+    script = '\n'.join((WEB_DIR / name).read_text(encoding='utf-8') for name in ('layout.js', 'app.js', 'app2.js', 'rollback.js', 'session.js', 'bench.js', 'genpad.js', 'wave2.js'))
     if state is not None:
         script = f'window.KZ_PREVIEW = {json.dumps(state)};\n' + script
     script = kzsf_pads.page_script(WEB_DIR) + script  # the controller pictures (web/pads.js)

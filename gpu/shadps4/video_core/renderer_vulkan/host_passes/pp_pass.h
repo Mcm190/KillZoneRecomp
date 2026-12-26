@@ -21,7 +21,13 @@ public:
         float paper_white = 200.0f; ///< gow3 (hdr 2): nits of SDR white
         float peak = 1000.0f;       ///< gow3 (hdr 2): nits the brightest values reach
         u32 hud_split = 0;          ///< gow3 (hdr 2): binding 1 holds the HUD-free picture
+        // gow3 (OWL 1.4, B25/B62): picture adjustments, as Gow3Graphics::Picture (gow3_graphics.h).
+        // adjust 0 (the default): the pass runs its old steps, the picture is untouched.
+        u32 adjust = 0; ///< bit 0 brightness/contrast/saturation/gamma, bit 1 CAS, bit 2 colour vision
+        float brightness = 0.0f, contrast = 1.0f, saturation = 1.0f, picture_gamma = 1.0f, cas = 0.0f;
+        float vision[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0}; ///< mat3, columns padded to vec4
     };
+    static_assert(sizeof(Settings) == 96, "post_process.frag push constants");
 
     void Create(vk::Device device, vk::Format surface_format);
 

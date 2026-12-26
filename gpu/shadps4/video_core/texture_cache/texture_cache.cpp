@@ -42,6 +42,20 @@ TextureCache::TextureCache(const Vulkan::Instance& instance_, Vulkan::Scheduler&
       tile_manager{instance, scheduler, runtime, buffer_cache.GetStreamBuffer()},
       readback_linear_images{EmulatorSettings.IsReadbackLinearImagesEnabled()} {
 
+    // gow3 (issue #18): when an image allocation is refused twice, give back idle staging blocks and
+    // idle images instead of ending the game (image_alloc_retry.h).
+    ImageAllocRetry::Rescue() = [this]() -> u64 {
+        static bool running = false;
+        if (running) {
+            return 0;
+        }
+        running = true;
+        const u64 staging = buffer_cache.ReclaimIdleStaging();
+        const u64 images = ReclaimMemory();
+        scheduler.Finish();
+        running = false;
+        return (staging + images) >> 20;
+    };
     std::printf("GPU: deferred image readback %s (64 copies, 64 MiB pending limit)%s\n",
                 deferred_readbacks ? "enabled" : "disabled",
                 stale_readbacks ? "; CPU reads use the previous frame's copy" : "");
@@ -102,6 +116,7 @@ TextureCache::TextureCache(const Vulkan::Instance& instance_, Vulkan::Scheduler&
 }
 
 TextureCache::~TextureCache() {
+    ImageAllocRetry::Rescue() = nullptr;
     if (deferred_readbacks) {
         scheduler.Finish();
         std::scoped_lock lock{readback_mutex};
@@ -1825,7 +1840,26 @@ u64 TextureCache::ReclaimMemory() {
 void TextureCache::GarbageCollectImages(bool reclaim) {
     Gow3Stats::Timer gc_timer{Gow3Stats::t_gc};
     if (instance.CanReportMemoryUsage()) {
+        // gow3 (issue #18 follow-up): the process usage includes the unused holes of VMA blocks;
+        // GOW3_PRESSURE_ACCOUNTING=live compares the usage without them (default: process, as before).
+        static const PressureAccounting::Mode accounting =
+            PressureAccounting::ParseMode(std::getenv("GOW3_PRESSURE_ACCOUNTING"));
+        static const bool accounting_logged = [] {
+            std::printf("Texture cache: pressure accounting %s (GOW3_PRESSURE_ACCOUNTING=live|process)\n",
+                        PressureAccounting::Name(accounting));
+            return true;
+        }();
+        (void)accounting_logged;
         total_used_memory = instance.GetDeviceMemoryUsage();
+        last_pressure_reading.process = total_used_memory;
+        if (accounting == PressureAccounting::Mode::Live && !instance.IsIntegrated()) {
+            u64 vma_blocks = 0;
+            u64 vma_allocated = 0;
+            instance.GetVmaDeviceBytes(vma_blocks, vma_allocated);
+            last_pressure_reading = PressureAccounting::Measure(
+                total_used_memory, vma_blocks, vma_allocated, instance.GetDeviceMemoryBudgetNow());
+            total_used_memory = PressureAccounting::Accounted(accounting, last_pressure_reading);
+        }
         // gow3: on integrated GPUs (Steam Deck) the usage covers system-memory heaps holding
         // much more than images (buffers backing guest memory), and the startup budget left
         // ~1 GB after its 8 GB system reserve: usage stayed above the critical mark, so the
@@ -1854,6 +1888,7 @@ void TextureCache::GarbageCollectImages(bool reclaim) {
                     (unsigned long long)(registered_image_bytes >> 20),
                     (unsigned long long)(buffer_cache.ResidentDeviceBytes() >> 20),
                     (unsigned long long)(buffer_cache.ResidentFallbackBytes() >> 20));
+        ReportPressureAccounting();
         ReportImageMemory();
         ReportBufferMemory();
         buffer_cache.ReportResidency();
@@ -1965,10 +2000,27 @@ void TextureCache::GarbageCollectImages(bool reclaim) {
                         (unsigned long long)(pressure_gc_memory >> 20),
                         (unsigned long long)(critical_gc_memory >> 20),
                         (unsigned long long)gc_evictions);
+            ReportPressureAccounting();
             gc_report_time = now;
             gc_evictions = 0;
         }
     }
+}
+
+void TextureCache::ReportPressureAccounting() {
+    // Both numbers every time, whichever one the cache uses: process usage, the unused part of
+    // the VMA device blocks, and the live usage (process - slack; the process number again when it
+    // is within 5 % of the driver's budget).
+    u64 vma_blocks = 0;
+    u64 vma_allocated = 0;
+    instance.GetVmaDeviceBytes(vma_blocks, vma_allocated);
+    const auto reading = PressureAccounting::Measure(instance.GetDeviceMemoryUsage(), vma_blocks,
+                                                     vma_allocated, instance.GetDeviceMemoryBudgetNow());
+    std::printf("Texture cache: accounting: process %llu MiB, VMA unused %llu MiB, live %llu MiB%s; "
+                "the cache uses %llu MiB\n",
+                (unsigned long long)(reading.process >> 20), (unsigned long long)(reading.slack >> 20),
+                (unsigned long long)(reading.live >> 20), reading.guarded ? " (near the budget: live = process)" : "",
+                (unsigned long long)(total_used_memory >> 20));
 }
 
 void TextureCache::GarbageCollectSamplers() {

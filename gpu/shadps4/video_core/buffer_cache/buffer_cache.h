@@ -68,6 +68,8 @@ class BufferCache {
     static constexpr u64 MIN_BLOCK_SIZE = 16_KB;
 
 public:
+    /// gow3 (issue #18): gives back idle staging blocks (images use it when the card is full).
+    u64 ReclaimIdleStaging();
     /// gow3: arena block memory allocated in device / system memory (VRAM report).
     [[nodiscard]] u64 ResidentDeviceBytes() const { return resident_device_bytes; }
     [[nodiscard]] u64 ResidentFallbackBytes() const { return resident_fallback_bytes; }
