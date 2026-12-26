@@ -284,21 +284,38 @@ static LONG fatal_exception(EXCEPTION_POINTERS *info) {
     fprintf(stderr,"  rax=%016llx rbx=%016llx rcx=%016llx rdx=%016llx\n  rsi=%016llx rdi=%016llx rbp=%016llx rsp=%016llx\n",
             c->Rax,c->Rbx,c->Rcx,c->Rdx,c->Rsi,c->Rdi,c->Rbp,c->Rsp);
     /* Killzone's fatal error handler (image+0x3277d0, 82 callers) formats its message into
-     * [rbp-0x1000] (4 KiB) and ends in ud2 at +0x3278a0: print the game's own reason. */
-    if (record->ExceptionCode==EXCEPTION_ILLEGAL_INSTRUCTION && image &&
-        c->Rip==(uintptr_t)image+0x3278a0 && !memcmp(image+0x32789b,"\xe8\x10\xf9\xff\xff\x0f\x0b",7)) {
+     * [rbp-0x1000] (4 KiB) and ends in ud2 at +0x3278a0: print the game's own reason. The offsets are
+     * the US 01.81 eboot.bin's; another copy (the EU disc CUSA00002) may have the same code elsewhere,
+     * so the call and ud2 before Rip are also recognised wherever they are, if the message reads as text. */
+    const int ud2_in_image=record->ExceptionCode==EXCEPTION_ILLEGAL_INSTRUCTION && image &&
+        c->Rip>=(uintptr_t)image+5 && c->Rip<(uintptr_t)image+0x4000000;
+    unsigned char around[7]={0};
+    SIZE_T around_got=0;
+    if (ud2_in_image) ReadProcessMemory(GetCurrentProcess(),(void *)(uintptr_t)(c->Rip-5),around,7,&around_got);
+    const int us_message_site=ud2_in_image && c->Rip==(uintptr_t)image+0x3278a0 &&
+        !memcmp(image+0x32789b,"\xe8\x10\xf9\xff\xff\x0f\x0b",7);
+    const int moved_message_site=ud2_in_image && !us_message_site && around_got==7 &&
+        !memcmp(around,"\xe8\x10\xf9\xff\xff\x0f\x0b",7);
+    if (us_message_site || moved_message_site) {
         char message[4097];
         SIZE_T got=0;
         if (ReadProcessMemory(GetCurrentProcess(),(void *)(uintptr_t)(c->Rbp-0x1000),message,4096,&got) && got) {
             message[got<4096 ? got : 4096]=0;
-            fprintf(stderr,"Game fatal error: %s\n",message);
+            int text=message[0]!=0;
+            for (const char *m=message; *m && text; ++m) text=(unsigned char)*m>=0x20 || *m=='\n' || *m=='\t' || *m=='\r';
+            if (us_message_site || text) fprintf(stderr,"Game fatal error: %s\n",message);
         }
     }
     /* A data lump the game could not load (image+0x61b280: "cache:lumps/<name>.core", ud2 at
      * +0x61b534 when the reader refuses it; the EU disc CUSA00002, issues #47/#53): its path is
      * a Decima String (length at +8, characters at +0x10) in one of the frame's locals. */
-    if (record->ExceptionCode==EXCEPTION_ILLEGAL_INSTRUCTION && image &&
-        c->Rip==(uintptr_t)image+0x61b534 && !memcmp(image+0x61b534,"\x0f\x0b",2)) {
+    /* Its offsets are the US 01.81 ones too: for another copy any ud2 of the game whose frame holds a
+     * "cache:" path is read the same way (read-only; nothing is printed when no such path is there). */
+    const char *version=runtime_game_version_note();
+    const int us_data_site=ud2_in_image && c->Rip==(uintptr_t)image+0x61b534 && !memcmp(image+0x61b534,"\x0f\x0b",2);
+    const int other_data_site=ud2_in_image && !us_data_site && !us_message_site && !moved_message_site && *version &&
+        around_got==7 && around[5]==0x0f && around[6]==0x0b;
+    if (us_data_site || other_data_site) {
         int named=0;
         for (int slot=0x100; slot>=0xd8 && !named; slot-=8) {
             uint64_t string=0;
@@ -313,11 +330,27 @@ static LONG fatal_exception(EXCEPTION_POINTERS *info) {
             path[length]=0;
             if (!strncmp(path,"cache:",6)) {
                 fprintf(stderr,"Game fatal error: could not load the data file %s\n",path);
+                /* The file on disk: cache: is the game's localcachepink folder. */
+                char guest[300], host[1100];
+                snprintf(guest,sizeof(guest),"/app0/localcachepink/%s",path+6);
+                if (!runtime_file_translate(guest,host,sizeof(host))) {
+                    int64_t bytes=0;
+                    char patched[1120];
+                    snprintf(patched,sizeof(patched),"%s.patch",host);
+                    if (!runtime_file_host_size(host,&bytes))
+                        fprintf(stderr,"  game file: %s (there, %lld bytes: the game could not use it)\n",host,(long long)bytes);
+                    else if (!runtime_file_host_size(patched,&bytes))
+                        fprintf(stderr,"  game file: %s (not there; %s is, %lld bytes)\n",host,patched,(long long)bytes);
+                    else
+                        fprintf(stderr,"  game file: %s (not there)\n",host);
+                }
                 named=1;
             }
         }
-        if (!named) fprintf(stderr,"Game fatal error: could not load a data file (cache:lumps/*.core)\n");
+        if (!named && us_data_site) fprintf(stderr,"Game fatal error: could not load a data file (cache:lumps/*.core)\n");
     }
+    /* Which copy of the game this is, when it is not the US 01.81 one (the EU support case). */
+    if (*version && ud2_in_image) fprintf(stderr,"Game version: %s\n",version);
     if (gpu_enabled) gow3gpu_dump_guest_writes(info);
     /* Unwound through .pdata (drivers and the port's C++ have no frame pointer chain); guest
      * frames continue on rbp. Same layout as GOW3_PROFILE stacks: symbolize_profile.py names it. */
