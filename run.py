@@ -102,6 +102,27 @@ def isa_rewrite_wanted(missing, env):
     return bool(missing)
 
 
+def apply_scene_fallback(env, user_dir, budget='auto'):
+    """GOW3_UPSCALER_FALLBACK=1 (the launcher sets it; off when unset): when the last start could not create
+    any upscaler for the scene size asked (the card was full: gpu upscaler_fallback.h wrote
+    <user>/scene_fallback.json), a start with the same scene size and video memory budget draws the smaller
+    size the note names (scripts/scene_fallback.py). Changes env in place; returns the line to print, or ''."""
+    import scene_fallback
+    if env.get('GOW3_UPSCALER_FALLBACK') != '1':
+        return ''
+    note = scene_fallback.read(user_dir)
+    asked = env.get('GOW3_RENDER_RES', '')
+    if not scene_fallback.applies(note, asked, budget):
+        return ''
+    scene = note['scene']
+    if env.get('GOW3_OUTPUT_RES') == asked:  # Full resolution: the output was the scene, it drops with it
+        env['GOW3_OUTPUT_RES'] = scene
+    env['GOW3_RENDER_RES'] = scene
+    return (f"Graphics: last time no upscaler could start at a {asked} scene because the card's video memory "
+            f"was full, so this start draws {scene} instead (the launcher's Check my setup has a button to try "
+            f"{asked} again; the note is {Path(user_dir) / scene_fallback.NAME})")
+
+
 def run_script(name, *args, capture=False, check=True):
     # Inside the packaged launcher executable (PyInstaller) the executable runs scripts itself.
     script = ['--script'] if getattr(sys, 'frozen', False) else []
@@ -200,6 +221,11 @@ def main():
     # Upscaler quality modes (GOW3_RENDER_RES=WxH below 1080p, the launcher): the loader renders
     # the 3D scene at that size (src/scene_res_hook.h) while the display and UI stay 1080p, and
     # FSR / DLSS reach the output. No resolution patch: it shrank the UI and movies too.
+    budget = graphics.get('vram_budget', 'auto')  # what the GPU side sees as GOW3_VRAM_BUDGET_MB
+    fallback_line = apply_scene_fallback(env, Path(env.get('GOW3_USER_DIR', data / 'user')),
+                                         budget if budget != 'auto' else env.get('GOW3_VRAM_BUDGET_MB', 'auto'))
+    if fallback_line:
+        print(fallback_line, flush=True)
     render_res = env.get('GOW3_RENDER_RES', '')
     if render_res and render_res != '1920x1080':
         graphics = dict(graphics, render_resolution='native')
