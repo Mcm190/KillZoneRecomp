@@ -42,6 +42,7 @@
 #include <execinfo.h>
 #include <sys/syscall.h>
 #include <sys/uio.h>
+#include <pthread.h>
 #endif
 #include "owl_platform.h"
 
@@ -633,40 +634,62 @@ extern ABI void gow3_mouse_look_limits(float *limits);
 extern int gow3_mouse_direct_wanted(void);
 extern void gow3_mouse_direct_status(int ready);
 
-#ifdef _WIN32
+#ifndef _WIN32
+/* Linux: the cheat switches and the guest reads and writes of the Windows block above, for the
+ * DebugSettings switches below (chapter select, god mode, ammo, reload, sprint). The int3 hooks
+ * (god mode's hit and hit-effect skips, continuous Tactical Echo) use the Windows exception
+ * handler and stay Windows only. */
+static volatile uint8_t *cheat_flags[GOW3_CHEAT_COUNT];
+static int cheat_on(unsigned id) { return cheat_flags[id] && *cheat_flags[id]; }
+static int cheat_read(uintptr_t address, void *out, size_t size) { return owl_guest_read(address,out,size); }
+static int cheat_write(uintptr_t address, const void *in, size_t size) { return owl_guest_write(address,in,size); }
+#endif
 /* The DebugSettings switches (src/cheat_hook.h): every 100 ms the menu's choices are written into
  * the game's object (it exists once the game has started); a switch turned off is cleared once,
  * so nothing else the game keeps there is touched. */
 static uint64_t debug_settings_slot;
 static unsigned debug_cheats_ready;
+static void debug_cheats_poll(unsigned *written) {
+    uintptr_t object=0, vtable=0;
+    if (!cheat_read((uintptr_t)image+debug_settings_slot,&object,8) || !object ||
+        !cheat_read(object,&vtable,8) || vtable-(uintptr_t)image>0x20000000) return;
+    for (unsigned i=0;i<GOW3_DEBUG_CHEAT_COUNT;++i) {
+        if (!(debug_cheats_ready & (1u<<i))) continue;
+        const Gow3DebugCheat *cheat=&gow3_debug_cheats[i];
+        const int on=cheat_on(gow3_debug_cheat_ids[i]);
+        if (!on && !(*written & (1u<<i))) continue;
+        const uint32_t value=on ? 1 : 0;
+        uint32_t now=0;
+        if (cheat_read(object+cheat->field,&now,cheat->size) && now!=value)
+            cheat_write(object+cheat->field,&value,cheat->size);
+        *written=on ? *written|(1u<<i) : *written&~(1u<<i);
+    }
+}
+#ifdef _WIN32
 static DWORD WINAPI debug_cheats_thread(void *unused) {
     (void)unused;
     unsigned written=0;
     for (;;) {
         Sleep(100);
-        uintptr_t object=0, vtable=0;
-        if (!cheat_read((uintptr_t)image+debug_settings_slot,&object,8) || !object ||
-            !cheat_read(object,&vtable,8) || vtable-(uintptr_t)image>0x20000000) continue;
-        for (unsigned i=0;i<GOW3_DEBUG_CHEAT_COUNT;++i) {
-            if (!(debug_cheats_ready & (1u<<i))) continue;
-            const Gow3DebugCheat *cheat=&gow3_debug_cheats[i];
-            const int on=cheat_on(gow3_debug_cheat_ids[i]);
-            if (!on && !(written & (1u<<i))) continue;
-            const uint32_t value=on ? 1 : 0;
-            uint32_t now=0;
-            if (cheat_read(object+cheat->field,&now,cheat->size) && now!=value)
-                cheat_write(object+cheat->field,&value,cheat->size);
-            written=on ? written|(1u<<i) : written&~(1u<<i);
-        }
+        debug_cheats_poll(&written);
     }
     return 0;
+}
+#else
+static void *debug_cheats_thread(void *unused) {
+    (void)unused;
+    unsigned written=0;
+    for (;;) {
+        usleep(100000);
+        debug_cheats_poll(&written);
+    }
+    return NULL;
 }
 #endif
 
 /* The hooks below find their sites by signature (src/signature.h), so they work in any region
  * and version of the game whose code matches; a site that is not found leaves its feature off. */
 static void install_cheats(Segment *segments, uint64_t count, uint64_t size) {
-#ifdef _WIN32
     for (unsigned id = 0; id < GOW3_CHEAT_COUNT; ++id) cheat_flags[id] = (volatile uint8_t *)gow3_cheat_flag(id);
     uint64_t slot = UINT64_MAX;
     for (unsigned i = 0; i < GOW3_DEBUG_CHEAT_COUNT; ++i) {
@@ -685,10 +708,22 @@ static void install_cheats(Segment *segments, uint64_t count, uint64_t size) {
     }
     if (debug_cheats_ready) {
         debug_settings_slot = slot;
+#ifdef _WIN32
         CloseHandle(CreateThread(NULL, 0, debug_cheats_thread, NULL, 0, NULL));
-        printf("Cheats: game debug settings at image+0x%" PRIx64 " (god mode, ammo, reload, sprint, chapters; live)\n",
-               slot);
+#else
+        pthread_t thread;
+        if (pthread_create(&thread, NULL, debug_cheats_thread, NULL) == 0) {
+            pthread_detach(thread);
+        } else {
+            debug_cheats_ready = 0;
+            printf("Cheats: the game's debug settings cannot be written (no thread)\n");
+        }
+#endif
+        if (debug_cheats_ready)
+            printf("Cheats: game debug settings at image+0x%" PRIx64 " (god mode, ammo, reload, sprint, chapters; live)\n",
+                   slot);
     }
+#ifdef _WIN32
     const uint64_t hit = gow3_signature_find(image, size, &gow3_god_hit_site);
     if (hit == UINT64_MAX || !mapped(segments, count, hit, 1)) {
         printf("Cheats: god mode still shows hits (damage code not found in this eboot.bin)\n");
@@ -715,8 +750,8 @@ static void install_cheats(Segment *segments, uint64_t count, uint64_t size) {
     gow3_cheat_status(GOW3_CHEAT_ECHO);
     printf("Cheats: continuous Tactical Echo ready (live; use the Echo once after loading)\n");
 #else
-    (void)segments; (void)count; (void)size;
-    printf("Cheats: unavailable on this platform\n");
+    printf("Cheats: god mode still shows hits and continuous Tactical Echo is unavailable (their int3 hooks are "
+           "Windows only)\n");
 #endif
 }
 
