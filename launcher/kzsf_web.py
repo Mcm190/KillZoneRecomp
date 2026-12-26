@@ -928,6 +928,7 @@ class Api(kzsf_wave2_api.Wave2Api):
                     toggle('third_person', 'third_person', 'third_person_help'),
                     toggle('trophy_popups', 'trophy_popups'),
                     select('menu_combo', 'menu_combo', [0, 1, 2, 3], t('menu_combos')),
+                    select('pad_swipes', 'pad_swipes', [0, 1, 2, 3], t('pad_swipes_modes'), 'pad_swipes_help'),
                     {'type': 'help', 'help': t('quick_menu_help')},
                 ]},
                 {'title': t('sec_dualsense'), 'items': [
@@ -1049,7 +1050,7 @@ class Api(kzsf_wave2_api.Wave2Api):
                     'mouse_look_ramp', 'mouse_aim_assist', 'mouse_ads', 'mouse_sprint_turn',
                     'pad_look_ramp', 'pad_aim_assist', 'pad_ads', 'pad_sprint_turn', 'pad_record',
                     'pad_speaker', 'music_volume', 'sound_output', 'quick_menu', 'quick_menu_hint', 'trophy_popups', 'prompt_style', 'upscale_quality',
-                    'owl_menu', 'third_person', 'check_updates', 'game_language', 'menu_combo', 'graphics_preset', 'overlays_off',
+                    'owl_menu', 'third_person', 'check_updates', 'game_language', 'menu_combo', 'pad_swipes', 'graphics_preset', 'overlays_off',
                     'intel_compat',
                     'launcher_browser', 'vram_override', 'gpu_index', 'base_fps'):
             values[key] = s.get(key, c.LAUNCHER_DEFAULTS.get(key))
@@ -1295,7 +1296,7 @@ class Api(kzsf_wave2_api.Wave2Api):
             value = max(0.2, min(10.0, round(float(value) * 10) / 10))
         elif key == 'light_strip_color':
             value = c.light_color(value)
-        elif key in ('pad_dead_zone', 'pad_speaker', 'music_volume', 'prompt_style', 'menu_combo', 'pad_look_sens',
+        elif key in ('pad_dead_zone', 'pad_speaker', 'music_volume', 'prompt_style', 'menu_combo', 'pad_swipes', 'pad_look_sens',
                      'pad_look_curve', 'mouse_ads', 'mouse_sprint_turn', 'pad_ads', 'pad_sprint_turn'):
             value = int(value)
         elif not isinstance(value, bool):

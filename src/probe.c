@@ -136,7 +136,8 @@ static ABI void guest_exit(void) { puts("Runtime: process finalizer callback rea
  * Windows exception CONTEXT; here a struct with the same register names stands in for it, filled
  * from the SIGTRAP ucontext and written back (fault() below). */
 typedef uint64_t DWORD64;
-typedef struct { DWORD64 Rax, Rcx, Rdx, Rbx, Rsp, Rbp, Rsi, Rdi, R8, R9, R10, R11, R12, R13, R14, R15, Rip, EFlags; } CONTEXT;
+typedef struct { DWORD64 Rax, Rcx, Rdx, Rbx, Rsp, Rbp, Rsi, Rdi, R8, R9, R10, R11, R12, R13, R14, R15, Rip, EFlags;
+                 unsigned char Xmm0[16]; /* read only (the swipe trace's dt) */ } CONTEXT;
 #define InterlockedIncrement(p) __atomic_add_fetch((p), 1, __ATOMIC_SEQ_CST)
 #endif
 /* Cheats (src/cheat_hook.h): the menu's switches (one byte each, gow3_cheat_flag) and guest
@@ -401,6 +402,105 @@ static LONG fatal_exception(EXCEPTION_POINTERS *info) {
     TerminateProcess(GetCurrentProcess(),3);
     return EXCEPTION_CONTINUE_SEARCH;
 }
+#endif /* _WIN32: the swipe trace below runs on Linux too (SIGTRAP in fault()) */
+/* OWL swipes diagnostic (src/swipe_trace.h, GOW3_SWIPE_TRACE=1): the swipe detector's input and
+ * velocity per frame, and the addresses of the code that reads the velocity (DR0 on this+0x370). */
+#include "swipe_trace.h"
+static uint64_t swipe_site=UINT64_MAX;
+static uintptr_t swipe_object;
+static volatile long swipe_lines;
+#ifdef _WIN32
+static uint64_t swipe_readers[32];
+static unsigned swipe_reader_count;
+#endif
+static int swipe_trap(CONTEXT *c, const void *address) {
+    if (swipe_site==UINT64_MAX || address!=image+swipe_site) return 0;
+    const uintptr_t self=(uintptr_t)c->Rdi;
+    static int resource_logged;
+    if (!resource_logged) {
+        uintptr_t resource=0;
+        int counts[2]={0,0};
+        float thresholds[2]={0,0};
+        if (cheat_read(self+0x238,&resource,8) && resource && cheat_read(resource+0x88,counts,8) &&
+            cheat_read(resource+0x90,thresholds,8)) {
+            resource_logged=1;
+            printf("Swipe trace: detector object %p, MaxHistoryCount %d, RequiredHistoryCount %d, "
+                   "HorizontalDistanceThreshold %g, VerticalDistanceThreshold %g\n",(void *)self,
+                   counts[0],counts[1],thresholds[0],thresholds[1]);
+        }
+    }
+    if (self!=swipe_object) {
+        swipe_object=self;
+#ifdef _WIN32
+        /* Data breakpoint on the velocity, this thread only (the context is restored with it). */
+        c->ContextFlags|=CONTEXT_DEBUG_REGISTERS;
+        c->Dr0=self+0x370;
+        c->Dr7=(c->Dr7&~(DWORD64)0x000f0003)|0x1|(0x3ull<<16)|(0x2ull<<18); /* L0, read/write, 8 bytes */
+        printf("Swipe trace: watching reads of %p (velocity)\n",(void *)(self+0x370));
+#else
+        printf("Swipe trace: velocity at %p (the reader watch is Windows only)\n",(void *)(self+0x370));
+#endif
+    }
+    Gow3SwipeFrame f={0};
+    unsigned char touching=0, was=0;
+    float v[2]={0,0}, pos[2]={0,0};
+    if (cheat_read(self+0x140,&touching,1) && cheat_read(self+0x380,&was,1) && cheat_read(self+0x370,v,8) &&
+        cheat_read(self+0x138,pos,8) && cheat_read(self+0x338,&f.time,4) && cheat_read(self+0x340,&f.count,4)) {
+        f.touching=touching; f.was_touching=was; f.vx=v[0]; f.vy=v[1]; f.x=pos[0]; f.y=pos[1];
+        float dt=0;
+        memcpy(&dt,&c->Xmm0,4);
+        if (gow3_swipe_frame_interesting(&f) && InterlockedIncrement(&swipe_lines)<=2000)
+            printf("Swipe trace: dt %g touching %d (before %d) at %g %g, count %d, time %g, "
+                   "previous velocity %g %g\n",dt,f.touching,f.was_touching,
+                   f.x,f.y,f.count,f.time,f.vx,f.vy);
+    }
+    c->Rsp-=8; /* replay "push rbp" */
+    *(DWORD64 *)c->Rsp=c->Rbp;
+    c->Rip=(uintptr_t)image+swipe_site+1;
+    return 1;
+}
+/* The OWL command selection (swipe_trace.h): entry and exit int3s, both replay their mov. */
+static uint64_t owl_select_entry=UINT64_MAX, owl_select_exit=UINT64_MAX;
+static int owl_select_entered;
+static int owl_select_trap(CONTEXT *c, const void *address) {
+    if (owl_select_entry!=UINT64_MAX && address==image+owl_select_entry) {
+        owl_select_entered=1;
+        c->Rbx=*(const DWORD64 *)(uintptr_t)(c->Rax+0x130); /* replay "mov rbx,[rax+0x130]" */
+        c->Rip=(uintptr_t)image+owl_select_entry+7;
+        return 1;
+    }
+    if (owl_select_exit==UINT64_MAX || address!=image+owl_select_exit) return 0;
+    const uintptr_t control=(uintptr_t)c->R14;
+    int highlight=0, chosen=0;
+    cheat_read(control+0x794,&highlight,4);
+    cheat_read(control+0x790,&chosen,4);
+    const int down=(int)(c->R12&0xff), count=owl_select_entered?(int)(unsigned)c->R13:-1;
+    static int last[4]={-9,-9,-9,-9};
+    if ((down!=last[0] || count!=last[1] || highlight!=last[2] || chosen!=last[3]) &&
+        InterlockedIncrement(&swipe_lines)<=2000)
+        printf("Swipe trace: OWL command UI %s, finger down %d, commands %d, highlighted %d, chosen %d\n",
+               owl_select_entered?"active":"inactive",down,count,highlight,chosen);
+    last[0]=down; last[1]=count; last[2]=highlight; last[3]=chosen;
+    owl_select_entered=0;
+    *(unsigned char *)(control+0x799)=(unsigned char)c->R12; /* replay "mov [r14+0x799],r12b" */
+    c->Rip=(uintptr_t)image+owl_select_exit+7;
+    return 1;
+}
+#ifdef _WIN32
+/* DR0 hit (a trap: Rip is after the access). Logs each new reader outside the detector. */
+static int swipe_step(CONTEXT *c) {
+    if (swipe_site==UINT64_MAX || !(c->Dr6&1)) return 0;
+    c->Dr6&=~(DWORD64)0xf;
+    const uintptr_t base=(uintptr_t)image, rip=(uintptr_t)c->Rip;
+    const int own=rip>=base+GOW3_SWIPE_DETECTOR && rip<base+GOW3_SWIPE_DETECTOR_END;
+    if (!own && gow3_swipe_note_reader(swipe_readers,&swipe_reader_count,32,rip)) {
+        uintptr_t ret=0;
+        cheat_read(c->Rsp,&ret,8);
+        printf("Swipe trace: velocity accessed before image+0x%llx (rbp %p, [rsp] image+0x%llx)\n",
+               (unsigned long long)(rip-base),(void *)c->Rbp,(unsigned long long)(ret-base));
+    }
+    return 1;
+}
 /* CONTEXT <-> IsaRegs (gpr in x86 numbering). */
 static void isa_context_regs(CONTEXT *c, IsaRegs *regs, int to_context) {
     DWORD64 *g[16]={&c->Rax,&c->Rcx,&c->Rdx,&c->Rbx,&c->Rsp,&c->Rbp,&c->Rsi,&c->Rdi,
@@ -414,8 +514,11 @@ static LONG CALLBACK vectored_fault(EXCEPTION_POINTERS *info) {
     if (code==EXCEPTION_BREAKPOINT && (echo_trap(info->ContextRecord,record->ExceptionAddress) ||
                                        damage_trap(info->ContextRecord,record->ExceptionAddress) ||
                                        aim_trap(info->ContextRecord,record->ExceptionAddress) ||
-                                       weapon_trap(info->ContextRecord,record->ExceptionAddress)))
+                                       weapon_trap(info->ContextRecord,record->ExceptionAddress) ||
+                                       swipe_trap(info->ContextRecord,record->ExceptionAddress) ||
+                                       owl_select_trap(info->ContextRecord,record->ExceptionAddress)))
         return EXCEPTION_CONTINUE_EXECUTION;
+    if (code==EXCEPTION_SINGLE_STEP && swipe_step(info->ContextRecord)) return EXCEPTION_CONTINUE_EXECUTION;
     if (code==EXCEPTION_BREAKPOINT && isa_table) {
         /* An int3 ISA site: emulated here; any other breakpoint goes on to the report below. */
         IsaRegs regs;
@@ -516,8 +619,12 @@ static void fault(int sig, siginfo_t *info, void *context) {
         for (int i = 0; i < 16; ++i) *r[i] = (DWORD64)g[isa_gregs[i]];
         c.EFlags = (DWORD64)g[REG_EFL];
         c.Rip = (DWORD64)g[REG_RIP];
+        memset(c.Xmm0, 0, sizeof(c.Xmm0));
+        if (((ucontext_t *)context)->uc_mcontext.fpregs)
+            memcpy(c.Xmm0, ((ucontext_t *)context)->uc_mcontext.fpregs->_xmm[0].element, sizeof(c.Xmm0));
         const void *address = (const void *)(uintptr_t)(c.Rip - 1);
-        if (echo_trap(&c, address) || damage_trap(&c, address) || aim_trap(&c, address) || weapon_trap(&c, address)) {
+        if (echo_trap(&c, address) || damage_trap(&c, address) || aim_trap(&c, address) || weapon_trap(&c, address) ||
+            swipe_trap(&c, address) || owl_select_trap(&c, address)) {
             for (int i = 0; i < 16; ++i) g[isa_gregs[i]] = (greg_t)*r[i];
             g[REG_EFL] = (greg_t)c.EFlags;
             g[REG_RIP] = (greg_t)c.Rip;
@@ -842,6 +949,32 @@ static void install_weapon_hook(Segment *segments, uint64_t count, uint64_t size
     runtime_give_set_image((uintptr_t)image, size); /* OWL 1.4 GOW3_GIVE_WEAPON, off unless set */
     image[at] = 0xcc;
     printf("DualSense: weapon shots followed at image+0x%" PRIx64 "\n", at);
+}
+
+/* OWL swipes diagnostic (src/swipe_trace.h): only with GOW3_SWIPE_TRACE=1. */
+static void install_swipe_trace(Segment *segments, uint64_t count, uint64_t size) {
+    const char *env = getenv("GOW3_SWIPE_TRACE");
+    if (!env || env[0] != '1') return;
+    const uint64_t at = gow3_signature_find(image, size, &gow3_swipe_detector_site);
+    if (at != GOW3_SWIPE_DETECTOR || !mapped(segments, count, at, 1)) {
+        printf("Swipe trace: detector not found in this eboot.bin\n");
+        return;
+    }
+    swipe_site = at;
+    image[at] = 0xcc;
+    printf("Swipe trace: detector at image+0x%" PRIx64 "\n", at);
+    const uint64_t entry = gow3_signature_find(image, size, &gow3_owl_select_entry_site);
+    const uint64_t exit_at = gow3_signature_find(image, size, &gow3_owl_select_exit_site);
+    if (entry == GOW3_OWL_SELECT_ENTRY && exit_at == GOW3_OWL_SELECT_EXIT && mapped(segments, count, entry, 7) &&
+        mapped(segments, count, exit_at, 7)) {
+        owl_select_entry = entry;
+        owl_select_exit = exit_at;
+        image[entry] = 0xcc;
+        image[exit_at] = 0xcc;
+        printf("Swipe trace: OWL command selection at image+0x%" PRIx64 " / 0x%" PRIx64 "\n", entry, exit_at);
+    } else {
+        printf("Swipe trace: OWL command selection not found in this eboot.bin\n");
+    }
 }
 
 /* Writes a jump from image+at to `stub`; the rest of the replaced bytes become nops (the stub
@@ -1331,7 +1464,7 @@ static void *music_volume_thread(void *unused) {
 #endif
     (void)unused;
     float reported = -1.0f, own = -1.0f; /* own: the game's value before OWL's slider took over */
-    int overriding = 0;
+    int overriding = 0, logged = -1; /* logged: the OWL value last named in the log */
     for (;;) {
         Sleep(100);
         uintptr_t object = 0, vtable = 0;
@@ -1344,9 +1477,15 @@ static void *music_volume_thread(void *unused) {
             if (!overriding) { own = now; overriding = 1; }
             const float value = want / 100.0f;
             if (now != value) cheat_write(object + 0x213c, &value, 4);
+            if (want != logged) {
+                logged = want;
+                printf("Music volume: OWL's %d%% in place of the game's own %.2f (set %.2f)\n", want, own, value);
+            }
         } else if (overriding) {
             overriding = 0; /* back to the game's own setting */
+            logged = -1;
             if (own >= 0.0f) cheat_write(object + 0x213c, &own, 4);
+            printf("Music volume: back to the game's own setting %.2f\n", own);
         } else if (now != reported) {
             reported = now;
             printf("Music volume: the game's own setting is %.2f\n", now);
@@ -2665,6 +2804,7 @@ int main(int argc, char **argv) {
     if (gpu_enabled) install_weapon_hook(segments, ns, size);
     install_mouse_look(segments, ns, size);
     if (gpu_enabled) install_aim_controls(segments, ns, size);
+    install_swipe_trace(segments, ns, size);
     if (gpu_enabled) install_fov(segments, ns, size);
     if (gpu_enabled) install_lod_distance(segments, ns, size);
     if (gpu_enabled) install_post_effects(segments, ns, size);

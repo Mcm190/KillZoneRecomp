@@ -15,6 +15,7 @@
 
 #include <vk_mem_alloc.h>
 
+#include "gow3_fg_stats.h"
 #include "gow3_settings.h"
 #include "gow3_toggles.h"
 #include "ffx_vk_portable.h"
@@ -1438,9 +1439,22 @@ void TemporalUpscaler::OnDraw(u64 vs_hash, VideoCore::ImageId color,
          image.info.pixel_format == vk::Format::eB10G11R11UfloatPack32) &&
         RenderTarget(image.info.size.width, image.info.size.height) &&
         !FrameCapture::IsDisplayBuffer(image.info.guest_address);
-    switch (UiComposition::Choose(Scaled(), ui_draw,
-                                  camera_motion.Ready() && ldr_target == color,
-                                  Active() && !failed)) {
+    const auto choice = UiComposition::Choose(Scaled(), ui_draw,
+                                              camera_motion.Ready() && ldr_target == color,
+                                              Active() && !failed);
+    if (Gow3FgStats::Enabled() && choice != UiComposition::Background::None) {
+        if (choice == UiComposition::Background::Temporal) {
+            Gow3FgStats::Add(Gow3FgStats::UiTemporal);
+        } else {
+            Gow3FgStats::Add(Gow3FgStats::UiCopy);
+            Gow3FgStats::Add(!camera_motion.CurrentValid()    ? Gow3FgStats::CopyNoCurrent
+                             : !camera_motion.PreviousValid() ? Gow3FgStats::CopyNoPrevious
+                             : !camera_motion.Depth()         ? Gow3FgStats::CopyNoDepth
+                             : ldr_target != color            ? Gow3FgStats::CopyOtherColor
+                                                              : Gow3FgStats::CopyInactive);
+        }
+    }
+    switch (choice) {
     case UiComposition::Background::None:
         return;
     case UiComposition::Background::Temporal:
@@ -1653,10 +1667,13 @@ void TemporalUpscaler::RunScaled() {
     const u32 iw = color.info.size.width, ih = color.info.size.height;
     const auto [w, h] = SceneSize(iw, ih);
     const u32 ow = target_width, oh = target_height;
+    Gow3FgStats::Add(Gow3FgStats::ScaledRuns);
     if (depth.info.size.width != iw || depth.info.size.height != ih || w > ow || h > oh) {
+        Gow3FgStats::Add(Gow3FgStats::ScaledSkipped);
         return;
     }
     if (!EnsureResources(w, h, ow, oh, false)) {
+        Gow3FgStats::Add(Gow3FgStats::ScaledSkipped);
         failed = true;
         return;
     }

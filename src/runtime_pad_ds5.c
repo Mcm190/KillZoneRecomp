@@ -12,7 +12,11 @@
  * guest is only read, through reads that fail instead of faulting. Nothing here changes what the
  * game does. Packets go out only when they change (and the lights again every 2 s, since SDL
  * rewrites them when a Bluetooth pad finishes connecting). */
+#if !defined(_WIN32) && !defined(_GNU_SOURCE)
+#define _GNU_SOURCE /* process_vm_readv (owl_platform.h) */
+#endif
 #include "runtime_pad_ds5.h"
+#include "owl_platform.h"
 #include "pad_dualsense.h"
 #include "pad_weapon.h"
 #include "pad_trigger_table.h"
@@ -47,14 +51,11 @@ void runtime_ds5_game_light(uint32_t rgb) {
     __atomic_store_n(&game_light, (rgb & 0xffffffu) | 1u << 24, __ATOMIC_RELAXED);
 }
 
+/* Reads that fail instead of faulting (ReadProcessMemory / process_vm_readv on this process). The
+ * weapon hook runs on Linux too since the int3 hooks were ported; this read used to return 0 there,
+ * so per-weapon triggers and the magazine lights never saw the weapon on Linux. */
 static int guest_read(uintptr_t address, void *out, size_t size) {
-#ifdef _WIN32
-    SIZE_T got = 0;
-    return address && ReadProcessMemory(GetCurrentProcess(), (const void *)address, out, size, &got) && got == size;
-#else
-    (void)address; (void)out; (void)size;
-    return 0; /* the weapon hook is Windows-only (probe.c) */
-#endif
+    return address && owl_guest_read(address, out, size);
 }
 
 /* GOW3_DUALSENSE_LOG=1: every packet; otherwise the first changes of each kind. */

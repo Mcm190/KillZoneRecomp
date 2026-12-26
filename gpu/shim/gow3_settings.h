@@ -192,6 +192,7 @@ struct Values {
     std::atomic<bool> quick_menu{true};       ///< hold Select/Back/Share: quick menu (Resume / Exit)
     std::atomic<bool> quick_menu_hint{true};  ///< startup reminder of that shortcut
     std::atomic<bool> trophy_popups{true};    ///< the pop-up when a trophy is earned (gow3_trophy.h)
+    std::atomic<int> pad_swipes{3};           ///< touchpad swipes on pads without one: 0 off, 1 L1+D-pad, 2 R1+D-pad, 3 L3+D-pad
     std::atomic<int> menu_combo{0};           ///< controller shortcut of the menu: 0 R3+L2, 1 L3+R3, 2 Back+Start, 3 none
     /// OWL (src/runtime_owl_menu.c): an OWL tab in the game's own Options menus that opens the
     /// OWL pages (gow3_overlay.cpp OwlPage). 0 off, 1 on (default; the launcher's toggle). Read when the game

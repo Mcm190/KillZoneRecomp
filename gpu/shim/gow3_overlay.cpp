@@ -64,13 +64,28 @@ asm(".section .rodata\n"
     ".hidden gow3_font_ttf_end\n"
     ".global gow3_font_ttf_end\n"
     "gow3_font_ttf_end:\n"
+    // Noto Sans on Linux too: the OWL page's font, and the PS4 system font sets in
+    // src/runtime_font.c (reached through gow3gpu_system_font_ttf below: the labels stay hidden).
+    ".balign 16\n"
+    ".hidden gow3_system_font_ttf\n"
+    ".global gow3_system_font_ttf\n"
+    "gow3_system_font_ttf:\n"
+    ".incbin \"" GOW3_SYSTEM_FONT_PATH "\"\n"
+    ".hidden gow3_system_font_ttf_end\n"
+    ".global gow3_system_font_ttf_end\n"
+    "gow3_system_font_ttf_end:\n"
     ".previous\n");
 #endif
 extern "C" const unsigned char gow3_font_ttf[];
 extern "C" const unsigned char gow3_font_ttf_end[];
-#ifdef _WIN32
 extern "C" const unsigned char gow3_system_font_ttf[];
 extern "C" const unsigned char gow3_system_font_ttf_end[];
+#ifndef _WIN32
+// Linux: gow3-probe links this library as a shared object, where its weak references to the font
+// labels (src/runtime_font.c) found nothing and the system font sets had no glyphs at all.
+extern "C" __attribute__((visibility("default"))) const unsigned char* gow3gpu_system_font_ttf(void) {
+    return gow3_system_font_ttf;
+}
 #endif
 
 std::uint32_t Gow3DisplayRefreshHz(); // gow3gpu.cpp: the primary display's refresh rate
@@ -729,6 +744,10 @@ void ControllerTab() {
         static const char* const combo_labels[] = {"R3 + L2", "L3 + R3", "Share + Options", "None (Insert only)"};
         ChoiceRow("Menu shortcut", s.menu_combo, combo_labels, nullptr, 4,
                   "Controller buttons that open this menu.");
+        static const char* const swipe_labels[] = {"Off", "L1 + D-pad", "R1 + D-pad", "L3 + D-pad"};
+        ChoiceRow("Swipes without a touchpad", s.pad_swipes, swipe_labels, nullptr, 4,
+                  "Pads without a touchpad and the keyboard: hold the button and press a D-pad direction "
+                  "(keyboard: 1 + arrow keys) to swipe for the OWL. DualSense and DualShock 4 do not change.");
         CheckRow("Tips at startup", s.quick_menu_hint,
                  "A short note when the game starts: the OWL (hold Delete and move the mouse) and the quick menu.");
         ImGui::EndTable();
@@ -1801,7 +1820,7 @@ void Menu() {
 // driven by the D-pad / left stick / arrows, Cross / Enter, Circle / Esc, and the mouse. Leaving it
 // taps Circle for the game (TakeOwlBackTap) so its page goes back to Options.
 
-ImFont* owl_font = nullptr;                // Noto Sans (Windows), else the menu font
+ImFont* owl_font = nullptr;                // Noto Sans (the OWL page), else the menu font
 std::atomic<int> owl_page{-1};              // -1 closed, else OwlPageId (100 Check my setup)
 std::atomic<s64> owl_back_tap_until{0};    // steady ms: the game sees Circle until then
 int owl_focus = 0;                          // index into the page's rows (a selectable one)
@@ -2640,6 +2659,15 @@ std::vector<OwlRow> OwlSettingsRows(int page, const OwlIni& ini) {
         setting("player_lights", "player", T("Player lights", "Luces de jugador"),
                 {{"player", T("Player number", "N\xc3\xbamero de jugador")}, {"ammo", T("Ammo", "Munici\xc3\xb3n")}, {"health", T("Health", "Salud")}},
                 When::Live, T("What the DualSense's five lights show.", "Lo que muestran las cinco luces del DualSense."));
+        header(T("SWIPES WITHOUT A TOUCHPAD", "DESLIZAR SIN TOUCHPAD"));
+        setting("pad_swipes", "1", T("Swipes without a touchpad", "Deslizar sin touchpad"),
+                {{"0", T("Off", "No")}, {"1", T("L1 + D-pad", "L1 + cruceta")}, {"2", T("R1 + D-pad", "R1 + cruceta")},
+                 {"3", T("L3 + D-pad", "L3 + cruceta")}},
+                When::Live, T("Xbox, Switch Pro and other pads without a touchpad, and the keyboard: hold the button and press a "
+                              "D-pad direction to swipe that way (the OWL's commands). DualSense and DualShock 4 do not change.",
+                              "Mandos sin touchpad (Xbox, Switch Pro y otros) y el teclado: manten\xc3\xa9 el bot\xc3\xb3n y apret\xc3\xa1 una "
+                              "direcci\xc3\xb3n de la cruceta para deslizar hacia ese lado (las \xc3\xb3rdenes del OWL). DualSense y "
+                              "DualShock 4 no cambian."));
         header(T("PORT MENU", "MEN\xc3\x9A DEL PORT"));
         setting("menu_combo", "0", T("Buttons that open the port menu", "Botones que abren el men\xc3\xba del port"),
                 {{"0", "R3 + L2"}, {"1", "L3 + R3"}, {"2", "Share + Options"}, {"3", T("None (Insert only)", "Ninguno (solo Insert)")}},
@@ -3462,14 +3490,14 @@ void Init(const Vulkan::Instance& instance, vk::Format format, u32 image_count) 
     font_config.FontDataOwnedByAtlas = false;
     io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(gow3_font_ttf),
                                    int(gow3_font_ttf_end - gow3_font_ttf), 18.0f, &font_config);
-#ifdef _WIN32
+    {
     // OWL page: Noto Sans (the port's stand-in for the PS4 system font), closer to the game's menus.
     ImFontConfig owl_config;
     owl_config.FontDataOwnedByAtlas = false;
     owl_font = io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(gow3_system_font_ttf),
                                               int(gow3_system_font_ttf_end - gow3_system_font_ttf), 18.0f,
                                               &owl_config);
-#endif
+    }
 
     const vk::Instance vk_instance = instance.GetInstance();
     ImGui_ImplVulkan_LoadFunctions(

@@ -4,7 +4,7 @@
 port's own (GOW3_TEXPACK_DUMP).
 
     python -I build_pack.py <dump dir> <pack dir> --texconv texconv.exe --upscaler realesrgan-ncnn-vulkan.exe
-        [--preset quick|balanced|best] [--model realesrgan-x4plus] [--max-size N] [--limit N]
+        [--preset quick|balanced|best] [--model realesrgan-x4plus] [--models DIR] [--max-size N] [--limit N]
 
 Presets:
   quick     colour textures up to 512 px, AI-upscaled 4x (2048 px at most)
@@ -119,6 +119,7 @@ def main():
     ap.add_argument("--upscaler", required=True, help="realesrgan-ncnn-vulkan.exe")
     ap.add_argument("--preset", choices=sorted(PRESETS), default="balanced")
     ap.add_argument("--model", default="realesrgan-x4plus")
+    ap.add_argument("--models", help="the model folder (default: models beside the upscaler)")
     ap.add_argument("--max-size", type=int, default=0, help="override the preset's output limit")
     ap.add_argument("--limit", type=int, default=0, help="stop after N new textures (tests)")
     ap.add_argument("--workers", type=int, default=2, help="parallel encoders")
@@ -133,7 +134,7 @@ def main():
     if args.max_size:
         out_limit = args.max_size
     data_too = data_too or args.data or args.normals
-    models = os.path.join(os.path.dirname(args.upscaler), "models")
+    models = os.path.abspath(args.models) if args.models else os.path.join(os.path.dirname(args.upscaler), "models")
 
     os.makedirs(args.pack, exist_ok=True)
     work = os.path.join(args.pack, "_work")

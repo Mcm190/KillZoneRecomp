@@ -26,6 +26,23 @@ mkdir -p "$share/bin/gpu" "$share/launcher" "$share/multiplayer/server/fixtures"
 
 install -m755 out/gow3-probe "$share/bin/KillzoneShadowFall"
 install -m755 out/gpu/libgow3gpu.so "$share/bin/gpu/"
+# AI texture packs (launcher: AI texture pack): the extractor (build.sh), OWL's texconv
+# (tools/texpack/linux/fetch-build-texconv.sh), OWL's upscaler build (fetch-build-realesrgan.sh) and the
+# pack builder. Real-ESRGAN's release (its models) is downloaded by the launcher into the user folder, as
+# on Windows; without OWL's upscaler build the release's own, slower upscaler runs.
+install -m755 out/kz_texextract "$share/bin/"
+mkdir -p "$share/tools/texpack"
+cp tools/texpack/build_pack.py "$share/tools/texpack/"
+if [[ -x out/texconv ]]; then
+    install -m755 out/texconv "$share/bin/"
+else
+    echo 'warning: out/texconv is missing (bash tools/texpack/linux/fetch-build-texconv.sh): this AppImage cannot build texture packs' >&2
+fi
+if [[ -x out/realesrgan-ncnn-vulkan ]]; then
+    install -m755 out/realesrgan-ncnn-vulkan "$share/bin/"
+else
+    echo 'warning: out/realesrgan-ncnn-vulkan is missing (bash tools/texpack/linux/fetch-build-realesrgan.sh): texture packs use the 2022 upscaler, about 1.8x slower' >&2
+fi
 cp run.py LICENSE "$share/"
 cp -r scripts patches "$share/"
 cp multiplayer/*.py multiplayer/README.md "$share/multiplayer/"

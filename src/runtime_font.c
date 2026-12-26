@@ -50,6 +50,16 @@
  * letters), the overlay's DejaVu Sans otherwise. */
 extern const unsigned char gow3_system_font_ttf[] __attribute__((weak));
 extern const unsigned char gow3_font_ttf[] __attribute__((weak));
+#ifndef _WIN32
+/* Linux: libgow3gpu.so keeps the labels hidden and hands Noto Sans out through this function. */
+const unsigned char *gow3gpu_system_font_ttf(void) __attribute__((weak));
+#endif
+static const unsigned char *system_font(void) {
+#ifndef _WIN32
+    if (gow3gpu_system_font_ttf) return gow3gpu_system_font_ttf();
+#endif
+    return gow3_system_font_ttf;
+}
 
 typedef struct { uint32_t magic; } Library;
 typedef struct { uint32_t magic, set_type; float scale_w, scale_h; } Font;
@@ -95,7 +105,8 @@ static pthread_once_t face_once=PTHREAD_ONCE_INIT;
 static _Atomic unsigned missing_logged;
 
 static void load_face(void) {
-    if (gow3_system_font_ttf && stbtt_InitFont(&face,gow3_system_font_ttf,stbtt_GetFontOffsetForIndex(gow3_system_font_ttf,0))) {
+    const unsigned char *noto=system_font();
+    if (noto && stbtt_InitFont(&face,noto,stbtt_GetFontOffsetForIndex(noto,0))) {
         face_state=1;
         puts("Runtime: system fonts: embedded Noto Sans stands in for the PS4 font sets");
     } else if (gow3_font_ttf && stbtt_InitFont(&face,gow3_font_ttf,stbtt_GetFontOffsetForIndex(gow3_font_ttf,0))) {
@@ -134,7 +145,7 @@ static ABI int32_t open_font_set(Library *lib,uint32_t set_type,uint32_t mode,co
     Font *f=calloc(1,sizeof(*f));
     if (!f) return FONT_ALLOCATION_FAILED;
     f->magic=FONT_MAGIC; f->set_type=set_type; f->scale_w=f->scale_h=16.0f;
-    printf("Runtime: font set 0x%08X opened (%s)\n",set_type,face_ready() ? (gow3_system_font_ttf ? "Noto Sans" : "DejaVu Sans") : "no glyphs");
+    printf("Runtime: font set 0x%08X opened (%s)\n",set_type,face_ready() ? (system_font() ? "Noto Sans" : "DejaVu Sans") : "no glyphs");
     *out=f; return 0;
 }
 static ABI int32_t close_font(Font *f) {
