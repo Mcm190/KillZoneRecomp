@@ -136,7 +136,8 @@ static ABI void guest_exit(void) { puts("Runtime: process finalizer callback rea
  * Windows exception CONTEXT; here a struct with the same register names stands in for it, filled
  * from the SIGTRAP ucontext and written back (fault() below). */
 typedef uint64_t DWORD64;
-typedef struct { DWORD64 Rax, Rcx, Rdx, Rbx, Rsp, Rbp, Rsi, Rdi, R8, R9, R10, R11, R12, R13, R14, R15, Rip, EFlags; } CONTEXT;
+typedef struct { DWORD64 Rax, Rcx, Rdx, Rbx, Rsp, Rbp, Rsi, Rdi, R8, R9, R10, R11, R12, R13, R14, R15, Rip, EFlags;
+                 unsigned char Xmm0[16]; /* read only (the swipe trace's dt) */ } CONTEXT;
 #define InterlockedIncrement(p) __atomic_add_fetch((p), 1, __ATOMIC_SEQ_CST)
 #endif
 /* Cheats (src/cheat_hook.h): the menu's switches (one byte each, gow3_cheat_flag) and guest
@@ -368,14 +369,17 @@ static LONG fatal_exception(EXCEPTION_POINTERS *info) {
     TerminateProcess(GetCurrentProcess(),3);
     return EXCEPTION_CONTINUE_SEARCH;
 }
+#endif /* _WIN32: the swipe trace below runs on Linux too (SIGTRAP in fault()) */
 /* OWL swipes diagnostic (src/swipe_trace.h, GOW3_SWIPE_TRACE=1): the swipe detector's input and
  * velocity per frame, and the addresses of the code that reads the velocity (DR0 on this+0x370). */
 #include "swipe_trace.h"
 static uint64_t swipe_site=UINT64_MAX;
 static uintptr_t swipe_object;
 static volatile long swipe_lines;
+#ifdef _WIN32
 static uint64_t swipe_readers[32];
 static unsigned swipe_reader_count;
+#endif
 static int swipe_trap(CONTEXT *c, const void *address) {
     if (swipe_site==UINT64_MAX || address!=image+swipe_site) return 0;
     const uintptr_t self=(uintptr_t)c->Rdi;
@@ -393,12 +397,16 @@ static int swipe_trap(CONTEXT *c, const void *address) {
         }
     }
     if (self!=swipe_object) {
-        /* Data breakpoint on the velocity, this thread only (the context is restored with it). */
         swipe_object=self;
+#ifdef _WIN32
+        /* Data breakpoint on the velocity, this thread only (the context is restored with it). */
         c->ContextFlags|=CONTEXT_DEBUG_REGISTERS;
         c->Dr0=self+0x370;
         c->Dr7=(c->Dr7&~(DWORD64)0x000f0003)|0x1|(0x3ull<<16)|(0x2ull<<18); /* L0, read/write, 8 bytes */
         printf("Swipe trace: watching reads of %p (velocity)\n",(void *)(self+0x370));
+#else
+        printf("Swipe trace: velocity at %p (the reader watch is Windows only)\n",(void *)(self+0x370));
+#endif
     }
     Gow3SwipeFrame f={0};
     unsigned char touching=0, was=0;
@@ -445,6 +453,7 @@ static int owl_select_trap(CONTEXT *c, const void *address) {
     c->Rip=(uintptr_t)image+owl_select_exit+7;
     return 1;
 }
+#ifdef _WIN32
 /* DR0 hit (a trap: Rip is after the access). Logs each new reader outside the detector. */
 static int swipe_step(CONTEXT *c) {
     if (swipe_site==UINT64_MAX || !(c->Dr6&1)) return 0;
@@ -577,8 +586,12 @@ static void fault(int sig, siginfo_t *info, void *context) {
         for (int i = 0; i < 16; ++i) *r[i] = (DWORD64)g[isa_gregs[i]];
         c.EFlags = (DWORD64)g[REG_EFL];
         c.Rip = (DWORD64)g[REG_RIP];
+        memset(c.Xmm0, 0, sizeof(c.Xmm0));
+        if (((ucontext_t *)context)->uc_mcontext.fpregs)
+            memcpy(c.Xmm0, ((ucontext_t *)context)->uc_mcontext.fpregs->_xmm[0].element, sizeof(c.Xmm0));
         const void *address = (const void *)(uintptr_t)(c.Rip - 1);
-        if (echo_trap(&c, address) || damage_trap(&c, address) || aim_trap(&c, address) || weapon_trap(&c, address)) {
+        if (echo_trap(&c, address) || damage_trap(&c, address) || aim_trap(&c, address) || weapon_trap(&c, address) ||
+            swipe_trap(&c, address) || owl_select_trap(&c, address)) {
             for (int i = 0; i < 16; ++i) g[isa_gregs[i]] = (greg_t)*r[i];
             g[REG_EFL] = (greg_t)c.EFlags;
             g[REG_RIP] = (greg_t)c.Rip;
@@ -907,7 +920,6 @@ static void install_weapon_hook(Segment *segments, uint64_t count, uint64_t size
 
 /* OWL swipes diagnostic (src/swipe_trace.h): only with GOW3_SWIPE_TRACE=1. */
 static void install_swipe_trace(Segment *segments, uint64_t count, uint64_t size) {
-#ifdef _WIN32
     const char *env = getenv("GOW3_SWIPE_TRACE");
     if (!env || env[0] != '1') return;
     const uint64_t at = gow3_signature_find(image, size, &gow3_swipe_detector_site);
@@ -930,9 +942,6 @@ static void install_swipe_trace(Segment *segments, uint64_t count, uint64_t size
     } else {
         printf("Swipe trace: OWL command selection not found in this eboot.bin\n");
     }
-#else
-    (void)segments; (void)count; (void)size;
-#endif
 }
 
 /* Writes a jump from image+at to `stub`; the rest of the replaced bytes become nops (the stub
