@@ -1247,11 +1247,15 @@ WARMUP_SKIP_MB, WARMUP_KEEP_MB, WARMUP_KEEP_RAM_MB = 12000, 14000, 2500
 WARMUP_KEEP_RAM_MAX_MB = 8192
 
 
-def warmup_ram_reserve(ram_total=None):
-    """The free RAM (MiB) the game's warm-up leaves for the game on a PC with this much RAM."""
+def warmup_ram_reserve(ram_total=None, pack_mb=0):
+    """The free RAM (MiB) the game's warm-up leaves for the game on a PC with this much RAM; a selected texture
+    pack (pack_mb, KeepRamReserveMiB's pack_ram_mib) adds its expected RAM, up to 5/8 of the RAM."""
     if not ram_total:
         return WARMUP_KEEP_RAM_MB
-    return min(max(ram_total // 4, WARMUP_KEEP_RAM_MB), WARMUP_KEEP_RAM_MAX_MB)
+    base = min(max(ram_total // 4, WARMUP_KEEP_RAM_MB), WARMUP_KEEP_RAM_MAX_MB)
+    if not pack_mb:
+        return base
+    return min(base + pack_mb, max(base, ram_total // 8 * 5))
 # The game decides after its own start-up, when it has already taken about 3.2 GB of private memory (game.log
 # "Warm-up memory at the start: private 3192 MiB" on the RTX 4090 PC): the launcher's snapshot, taken before
 # the game runs, is that much too optimistic (owl-tools/research/AUDIT-1.3.md, E2).

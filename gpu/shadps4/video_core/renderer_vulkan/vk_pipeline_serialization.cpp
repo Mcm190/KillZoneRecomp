@@ -37,6 +37,7 @@
 #include "video_core/renderer_vulkan/vk_lighting_test.h"
 #include "video_core/renderer_vulkan/vk_pipeline_cache.h"
 #include "video_core/renderer_vulkan/vk_shader_util.h"
+#include "video_core/renderer_vulkan/vk_texture_pack.h"
 #include "video_core/renderer_vulkan/vk_warmup_inbox.h"
 #include "video_core/renderer_vulkan/vk_warmup_memory.h"
 
@@ -1081,6 +1082,13 @@ void PipelineCache::WarmUp(const std::function<void(u32, u32, const char*)>& pro
     const u32 expected =
         u32(Storage::DataBase::Instance().CountBlobs(Storage::BlobType::PipelineKey));
     const auto started = std::chrono::steady_clock::now();
+    if (const u64 pack_mib = TexturePack::ExpectedRamMiB()) {
+        Warmup::SetPackExpectedMiB(pack_mib);
+        std::printf("Pipeline warm-up: the texture pack is expected to take %llu MiB of RAM once the "
+                    "game runs: the preload leaves %llu MiB free (kept for the game)\n",
+                    static_cast<unsigned long long>(pack_mib),
+                    static_cast<unsigned long long>(Warmup::RamReserveMiB()));
+    }
     const u32 warmup_threads =
         WarmupPool::Threads() ? Warmup::ThreadsForMemory(WarmupPool::Threads()) : 0;
     std::unique_ptr<WarmupPool> pool;

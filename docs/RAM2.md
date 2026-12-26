@@ -21,3 +21,17 @@ pack residency and gameplay hitches were NOT reproduced). Tools: tools/ram_balla
 
 Conclusion: the gate in claude/14-warmup-lowmem is the real saving; no further lossless saving found
 that is safe to ship.
+
+## Follow-up (RAM3): the texture pack loads AFTER the preload
+
+Gameplay mimic (RTX 4090 test PC, copy of the game, 4K, pack "Best", chapter 1:0, no ballast), merged
+tip 39a43e2: 4,800 of 13,986 pipelines kept (about 8.7 GB free after the preload); then the pack grew to
+about 5.2 GB resident and free RAM fell to 1.5 GB (593 MB at the lowest sample); 555 compile waits,
+4.0 s in all, worst 136 ms; the "RAM is tight" note fired. Report 231799 matches.
+
+Rule now: with a pack selected, the preload's RAM reserve is the usual quarter of the RAM (2500..8192
+MiB) PLUS the pack's expected residency (`PackExpectedRamMiB`: index entries x 286 KiB, at most 6 GiB;
+"Best" = 18,629 entries = 5,203 MiB), never more than 5/8 of the RAM. 32 GB PC with "Best": 13,168 MiB
+stay free (was 7,965). No pack selected: unchanged. GOW3_WARMUP_RAM_RESERVE_MB still overrides. The
+pack's own gate (stop under 2,560 MiB free, resume above 3,584) is unchanged: it already reacts to the
+real free RAM while the pack loads.

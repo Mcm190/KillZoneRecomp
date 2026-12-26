@@ -48,6 +48,10 @@ public:
     /// such views are keyed, dumped and replaced from the first level they may sample.
     static u64 Key(const VideoCore::Image& image, u32 base = 0);
 
+    /// RAM (MiB) the selected pack is expected to hold during play, 0 when none is selected (the
+    /// preload leaves this much free: Warmup::PackExpectedRamMiB).
+    static u64 ExpectedRamMiB();
+
     /// Once per frame: applies the setting and uploads finished loads.
     void Tick();
     /// The pack view for a sampled-only binding, or null (no entry, loading, incompatible view).

@@ -61,6 +61,18 @@ static void MemoryRules() {
     Check(KeepPipeline(30000, 3000, 1000) && !KeepPipeline(30000, 2400, 1000),
           "the 1.3 floor still holds under a smaller reserve");
     // Which limit stopped the keep (measured 2026-12-25 on a 32679 MiB PC, reserve 8169).
+    // A texture pack loads after the preload: its expected RAM stays free too (report 231799: 4K, pack
+    // Best, 4800 kept, free RAM fell to 0.6-1.5 GB in play).
+    Check(PackExpectedRamMiB(18629) == 5203 && PackExpectedRamMiB(0) == 0 && PackExpectedRamMiB(100000) == PackRamMaxMiB,
+          "pack RAM follows the index entries, at most 6 GiB");
+    Check(KeepRamReserveMiB(31860, 0) == KeepRamReserveMiB(31860), "no pack: the reserve is unchanged");
+    Check(KeepRamReserveMiB(31860, 5203) == 7965 + 5203, "32 GB PC with pack Best: 13.2 GB stay free");
+    Check(KeepRamReserveMiB(16000, 5203) == 9203 && KeepRamReserveMiB(8000, 5203) == 5000,
+          "the pack never takes more than 5/8 of the RAM (16 GB: 9.2 GB; 8 GB: capped at 5 GB)");
+    Check(!KeepPipeline(30000, 12000, KeepRamReserveMiB(31860, 5203)) &&
+              KeepPipeline(30000, 14000, KeepRamReserveMiB(31860, 5203)),
+          "with pack Best the keep stops at 13.2 GB free, where it used to go on down to 8 GB");
+    Check(!KeepPipeline(30000, 2442, KeepRamReserveMiB(31860, 5203)), "the 2442 MB player case still stops");
     Check(CommitStoppedKeep(13662, 16414, KeepRamReserveMiB(32679)), "commit 13.7 GB, RAM 16.4 GB: the page file note");
     Check(!CommitStoppedKeep(16228, 7808, KeepRamReserveMiB(32679)), "RAM at its reserve: the RAM note");
     Check(!CommitStoppedKeep(13662, 8500, KeepRamReserveMiB(32679)), "both short: the RAM note");

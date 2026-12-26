@@ -256,8 +256,16 @@ bool IsLowCommit(u64 free_commit_mib) {
     return free_commit_mib < LowCommitMiB;
 }
 
-u64 KeepRamReserveMiB(u64 total_ram_mib) {
-    return std::clamp<u64>(total_ram_mib / 4, KeepRamMiB, 8192);
+u64 KeepRamReserveMiB(u64 total_ram_mib, u64 pack_ram_mib) {
+    const u64 base = std::clamp<u64>(total_ram_mib / 4, KeepRamMiB, 8192);
+    if (!pack_ram_mib) {
+        return base;
+    }
+    return std::min(base + pack_ram_mib, std::max(base, total_ram_mib / 8 * 5));
+}
+
+u64 PackExpectedRamMiB(u64 index_entries) {
+    return std::min<u64>(index_entries * PackRamKiBPerEntry / 1024, PackRamMaxMiB);
 }
 
 bool KeepPipeline(u64 free_commit_mib, u64 free_ram_mib, u64 ram_reserve_mib) {

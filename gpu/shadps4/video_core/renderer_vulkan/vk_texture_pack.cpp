@@ -207,6 +207,20 @@ u64 TexturePack::Key(const VideoCore::Image& image, u32 base) {
     return base == 0 ? XXH3_64bits(data, mip.size) : XXH3_64bits_withSeed(data, mip.size, base);
 }
 
+u64 TexturePack::ExpectedRamMiB() {
+    const std::string dir = PackDir(Gow3Settings::Get().texture_pack.load());
+    if (dir.empty()) {
+        return 0;
+    }
+    std::ifstream index{dir + "/index.txt"};
+    std::string line;
+    u64 entries = 0;
+    while (std::getline(index, line)) {
+        entries += !line.empty();
+    }
+    return Warmup::PackExpectedRamMiB(entries);
+}
+
 void TexturePack::Switch(int pack) {
     scheduler.DeferOperation([old = std::make_shared<decltype(entries)>(std::move(entries))] {});
     entries = {};
