@@ -41,9 +41,69 @@ sets it) every menu page the game opens. The script writes `tiles.tsv` (tile -> 
 cleared, tile n is mp_n; all 10 base maps started, spawned and played 4 minutes each with no inactivity kick
 (about 5.5 min per map, 56 min in all). Details: `owl-tools/research/BOTZONE-REACH.md`.
 
+## Combat, DLC tiles and the coverage gate (OWL 1.4, branch claude/14-coverage2)
+
+| Piece | What it does |
+|---|---|
+| `tools/combat_pad.ps1` | A scripted fight through `GOW3_PAD_FILE`, a 27-step loop of about 16 s: fire, aim and fire, turn, move, grenade (R1), weapon swap (a 0.12 s Triangle tap; 0.4 s never switches), reload, OWL (L1), d-pad up, melee, jump. Never Options or the touchpad. Needs the game window in front. |
+| `shader_coverage.ps1 -Combat <s>` | After the stay or flight, fights for that long. `-Give all` (or a comma list of campaign weapon names) sets `GOW3_GIVE_WEAPON`: the game gives those guns one by one, `-GiveEvery` s apart (`GOW3_GIVE_EVERY`), each two seconds after a shot; a gun the level has not loaded is refused ("not loaded"). `runs.tsv` holds the cache's key count at each phase (level reached, after the wait, after the stay, after the fight). |
+| `botzone_sweep.ps1 -Combat [-PassiveSeconds N]` | Fights during the match (window brought forward); with N, the first N s are passive, so both rates come from one match (`tiles.tsv`: `passive_keys`, `passive_s`). |
+| `botzone_sweep.ps1 -SkipMaps mp_01,... ` | DLC tiles: with the copy's DLC folders set the grid grows and the base maps move. A tile whose map is in the list is stopped as soon as it loads (result `skipped`). Every tile -> map seen goes to `grid.tsv` (kept); `-FromGrid` plays the known tiles outside the list; `-StopAfterMinutes` fits a screen block. |
+| `tools/coverage_gate.ps1` | The verification gate: each chapter (`-Chapters`) and map (`-Tiles`, or `-Maps` through `-Grid grid.tsv`) on an emptied cache with the list in the copy's `warmup\`. The copy's cache folders are moved to `user\ps4\cache\owl-gate-aside` and back (it refuses to start if that folder is left over). Each run's `recorded.gz` is exactly what the list missed. |
+| `tools/coverage_gate.py` | The gate's table: play minutes, pipelines compiled while playing (cache keys gained from the level or spawn on; with an empty cache every listed pipeline was seeded first), per minute, before play, waits, seconds waited, worst wait, skipped draws. |
+
+DLC: the warm-up reads shaders only from the base game folder (`/app0/`), and `full-locations.tsv` indexes only
+the base game files, so a DLC map's recipes enter the list only where their shaders are also in the base game;
+DLC-only ones are dropped by `shader_list_import.py --index` and need a DLC-aware index and reader first.
+
+### Results (24 to 26 Dec 2026, RTX 4090, test copy, texture pack off)
+
+The test copy's texture pack setting must be 0: the TEXCOVER marker pack paints the menus magenta, the
+campaign-page check then misses and the walk starts the prologue (every chapter run of 25 Dec failed so).
+
+New pipelines per source, merged against the owl-1.4 tip list (10,355 V / 13,939 P, 26 Dec 2026), with
+`shader_list_import.py --index full-locations.tsv`:
+
+| source | play | new P | new V |
+|---|---|---|---|
+| 7 DLC Botzone maps (mp_dlc02 to mp_dlc08), 4 min each | 28 min | 58 | 26 (304 V / 332 P dropped: DLC-only shaders) |
+| 10 base Botzone maps, gate runs from an empty cache | 21.4 min | 99 | 52 |
+| 10 campaign chapters, start section, gate runs | 19.5 min | 20 | 4 |
+| one Botzone match on mp_01, passive then fighting | 4 min | 18 | 11 |
+| all of them | | 164 | 74 |
+
+Combat against passive, Botzone (mp_01, one match): 6 new keys in the 92 passive seconds (3.9 per minute),
+13 more in the 153 s of fighting (5.1 per minute).
+Combat against passive, campaign (chapter 2 section 2, on the copy's cache, which already held every run
+above, 13,984 keys): 0 new keys in the 90 s stay, 2 in 301 s of fighting (392 steps, 0.4 per minute). The
+weapon gives reached the third of the 40 guns (two were already owned). Two earlier tries of this run sent
+no input: shader_coverage.ps1's own `$combatSteps` counter overwrote combat_pad.ps1's step table (PowerShell
+names ignore case); the table has its own name now and the fight refuses to start without it.
+
+The gate, the branch's own list (10,076 V / 13,168 P), each run from an emptied pipeline and driver cache:
+
+| run | play min | compiles | per min | waits | waited | worst |
+|---|---|---|---|---|---|---|
+| ch 1 prologue | 1.9 | 1 | 0.5 | 1 | 0.0 s | 4 ms |
+| ch 2 behind_enemy_lines | 1.9 | 5 | 2.6 | 1 | 0.0 s | 4 ms |
+| ch 3 the_cassandra | 1.9 | 1 | 0.5 | 1 | 0.0 s | 3 ms |
+| ch 4 terrorist_attack | 2.0 | 5 | 2.5 | 2 | 0.26 s | 253 ms |
+| ch 5 across_the_wall | 1.9 | 3 | 1.6 | 1 | 0.0 s | 4 ms |
+| ch 6 escape | 2.0 | 0 | 0.0 | 0 | 0.0 s | 0 ms |
+| ch 7 the_spire | 2.0 | 1 | 0.5 | 1 | 0.0 s | 3 ms |
+| ch 8 pyrrhus_deep | 1.9 | 8 | 4.2 | 1 | 0.01 s | 5 ms |
+| ch 9 pyrrhus_assault | 2.0 | 1 | 0.5 | 1 | 0.0 s | 3 ms |
+| ch 10 epilogue | 1.9 | 1 | 0.5 | 1 | 0.0 s | 4 ms |
+| 10 chapters | 19.5 | 26 | 1.3 | 10 | 0.27 s | 253 ms |
+| 10 base Botzone maps | 21.4 | 201 | 9.4 | 226 | 4.06 s | 747 ms |
+
+The campaign start sections are nearly covered; Botzone is where the list still misses (the b31 list adds
+the developer's RADV runs of mp_01 to mp_10, not measured with this gate).
+
 ## What the runs do not cover
-Combat effects and enemy-specific shaders (god mode keeps the player alive, but nobody fights), later
-sections of a chapter (only the start section is loaded), co-op and multiplayer, anything behind DLC.
+Later sections of a chapter (only the start section is loaded), cutscenes past the opening one, co-op
+and online multiplayer, DLC-only shaders (see above), other languages (subtitles and voice files), and
+other GPUs: the gate ran only on an RTX 4090; AMD and Intel depth formats and vertex layouts differ.
 Fly-throughs need per-level routes to leave the start area. Players' lists fill the rest.
 
 ## Measuring a list (OWL 1.3, second pass)

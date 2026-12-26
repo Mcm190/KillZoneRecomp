@@ -17,6 +17,16 @@
 #      newer list is counted apart), notes an inactivity kick (warzone/inactivity.gum), stops the game, and
 #      writes the tile -> map line to tiles.tsv (the grid order is read from the log, never assumed).
 # The texture pack is off for these runs (GOW3_TEXTURE_PACK=0; -TexturePack keeps it).
+# -Combat: the player also fights for the -Minutes (tools\combat_pad.ps1 through GOW3_PAD_FILE). Scripted
+# input needs the game window in front, so the script brings it forward every few seconds.
+# DLC maps: with the copy's DLC folders set the grid has more tiles and the base maps move. -SkipMaps
+# mp_01,...: a tile whose map is in that list is stopped as soon as its map has loaded (no play, result
+# "skipped"), so a DLC sweep can walk every tile without playing the base maps again. Each tile -> map seen
+# goes to grid.tsv in -Out (kept across runs), and -FromGrid plays only the tiles grid.tsv already
+# knows for maps that are not in -SkipMaps.
+# -Combat -PassiveSeconds N: the first N s of the match are passive, the rest fought; tiles.tsv then holds
+# the keys gained in each part (passive_keys/passive_s, the rest is the fight), for a per-minute comparison
+# on the same map. -StopAfterMinutes M: no new tile is started after M minutes (fits a screen block).
 # At the end scripts\shader_cache_export.py writes what the copy's cache gained to recorded.gz; merge it
 # with scripts\shader_list_import.py as in docs\shader-coverage.md.
 #
@@ -32,7 +42,12 @@ param(
     [string]$Python = 'C:\Users\buser\AppData\Local\Programs\Python\Python311\python.exe',
     [int]$Retries = 1,
     [switch]$TexturePack,   # keep the copy's texture pack on (default: off, GOW3_TEXTURE_PACK=0, as the mp_06 proof run)
-    [switch]$KeepRunning
+    [switch]$KeepRunning,
+    [switch]$Combat,
+    [string[]]$SkipMaps = @(),
+    [switch]$FromGrid,
+    [int]$PassiveSeconds = 0,   # with -Combat: stand this long first, then fight the rest (both in tiles.tsv)
+    [double]$StopAfterMinutes = 0  # do not start another tile after this many minutes (screen blocks)
 )
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
@@ -45,6 +60,7 @@ if (-not (Test-Path "$GameDir\user\settings.ini") -or -not (Test-Path "$GameDir\
 }
 foreach ($tile in $Tiles) { if ($tile -lt 1 -or $tile -gt 32) { throw "Tile ${tile}: tiles are 1-32." } }
 if ($Bots -lt 1 -or $Bots -gt 11) { throw "Bots: 1-11." }
+$SkipMaps = @($SkipMaps | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
 if (-not $Out) { $Out = Join-Path $GameDir ('botzone-' + (Get-Date -Format 'yyyyMMdd-HHmmss')) }
 New-Item -ItemType Directory -Force $Out | Out-Null
 
@@ -53,6 +69,16 @@ $ini = "$GameDir\user\settings.ini"
 $cache = "$GameDir\user\ps4\cache\CUSA00190"
 $summary = Join-Path $Out 'summary.txt'
 $tilesFile = Join-Path $Out 'tiles.tsv'
+$gridFile = Join-Path $Out 'grid.tsv'
+$pad = Join-Path $GameDir 'botzone-pad.txt'
+. (Join-Path $PSScriptRoot 'combat_pad.ps1')
+if ($FromGrid) {
+    if (-not (Test-Path $gridFile)) { throw "-FromGrid: no $gridFile yet (run the tiles once with -SkipMaps first)." }
+    $known = @{}
+    foreach ($row in (Get-Content $gridFile | Select-Object -Skip 1)) { $t, $m = $row.Split("`t"); if ($m) { $known[[int]$t] = $m } }
+    $Tiles = @($known.Keys | Sort-Object | Where-Object { $SkipMaps -notcontains $known[$_] })
+    if (-not $Tiles) { throw "-FromGrid: grid.tsv has no tile outside -SkipMaps." }
+}
 
 function Say($text) { $line = '{0:HH:mm:ss} {1}' -f (Get-Date), $text; Write-Host $line; Add-Content $summary $line }
 function Game-Processes { Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith("$GameDir\") } }
@@ -71,6 +97,21 @@ function Wait-Log($log, $pattern, $timeout) {
     }
     return $null
 }
+if ($Combat) {
+    Add-Type @"
+using System; using System.Runtime.InteropServices;
+public class OwlBzWin { [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c);
+  [DllImport("user32.dll")] public static extern void keybd_event(byte b, byte s, uint f, UIntPtr e); }
+"@
+}
+function Focus-Game {
+    $window = (Game-Processes | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero } | Select-Object -First 1).MainWindowHandle
+    if (-not $window) { return $false }
+    [OwlBzWin]::keybd_event(0x12, 0, 0, [UIntPtr]::Zero); [OwlBzWin]::keybd_event(0x12, 0, 2, [UIntPtr]::Zero)
+    [OwlBzWin]::ShowWindow($window, 9) | Out-Null
+    return [OwlBzWin]::SetForegroundWindow($window)
+}
 function Cache-Count { if (Test-Path $cache) { @(Get-ChildItem $cache -Filter *.key -ErrorAction SilentlyContinue).Count } else { 0 } }
 
 $backup = Join-Path $Out 'savedata-before'
@@ -79,7 +120,9 @@ if (Test-Path $save) { Copy-Item $save $backup -Recurse -Force }
 $iniBackup = Join-Path $Out 'settings.ini.before'
 Copy-Item $ini $iniBackup -Force
 Say "output $Out; saves backed up to $backup"
-if (-not (Test-Path $tilesFile)) { "tile`tmap`tnew_keys_in_play`tkeys_before_spawn`tminutes`tresult" | Set-Content -Encoding ascii $tilesFile }
+if (-not (Test-Path $tilesFile)) { "tile`tmap`tnew_keys_in_play`tkeys_before_spawn`tminutes`tresult`tcombat`tplay_s`tpassive_keys`tpassive_s" | Set-Content -Encoding ascii $tilesFile }
+$sweepFrom = Get-Date
+if (-not (Test-Path $gridFile)) { "tile`tmap" | Set-Content -Encoding ascii $gridFile }
 Stop-Game
 $lines = [string[]](Get-Content $ini)
 foreach ($kv in @('display_mode=windowed')) {
@@ -90,6 +133,9 @@ $lines | Set-Content -Encoding ascii $ini
 $keysAtStart = Cache-Count
 try {
     foreach ($tile in $Tiles) {
+      if ($StopAfterMinutes -gt 0 -and ((Get-Date) - $sweepFrom).TotalMinutes -ge $StopAfterMinutes) {
+          Say "time is up ($StopAfterMinutes min): tile $tile and later not started"; break
+      }
       for ($attempt = 0; $attempt -le $Retries; $attempt++) {
         $tag = "tile$tile"
         Say ("== $tag" + $(if ($attempt) { " (attempt $($attempt + 1))" }))
@@ -101,6 +147,7 @@ try {
         $env:GOW3_GUM_TRACE = '1'
         $env:GOW3_FPS_LOG = '1'
         if ($TexturePack) { Remove-Item Env:GOW3_TEXTURE_PACK -ErrorAction SilentlyContinue } else { $env:GOW3_TEXTURE_PACK = '0' }
+        if ($Combat) { [IO.File]::WriteAllText($pad, ''); $env:GOW3_PAD_FILE = $pad } else { Remove-Item Env:GOW3_PAD_FILE -ErrorAction SilentlyContinue }
         $before = Newest-Log
         $keysBefore = Cache-Count
         Start-Process -FilePath "$GameDir\Killzone Shadow Fall OWL.exe" -ArgumentList '--play' -WorkingDirectory $GameDir
@@ -115,13 +162,31 @@ try {
         else {
             $level = Wait-Log $log 'Botzone auto: map levels\.multi_player\.([a-z0-9_]+)' 240
             if ($level) { $map = $level.Matches[0].Groups[1].Value } else { $result = 'no multiplayer map loaded (Botzone page timer or Create())' }
+            if ($map) {
+                $grid = @(Get-Content $gridFile | Select-Object -Skip 1 | Where-Object { $_ -notmatch "^$tile`t" })
+                (@("tile`tmap") + $grid + "$tile`t$map") | Set-Content -Encoding ascii $gridFile
+            }
+            if ($map -and $SkipMaps -contains $map) { $result = 'skipped'; $level = $null }
             if ($level -and -not (Wait-Log $log 'game opened warzone/spawnselect\.gum' 180)) { $result = 'the spawn page never opened' }
             elseif ($level) { $keysAtSpawn = Cache-Count }
         }
         Say "$tag : $result$(if ($map) { "; map $map" })"
         $alive = $false
+        $playFrom = Get-Date
+        $passiveKeys = ''; $passiveS = ''
         if ($result -eq 'ok') {
             $end = (Get-Date).AddMinutes($Minutes)
+            if ($Combat) {
+                if ($PassiveSeconds -gt 0) {
+                    $passiveEnd = (Get-Date).AddSeconds([Math]::Min($PassiveSeconds, $Minutes * 60))
+                    while ((Get-Date) -lt $passiveEnd -and (Game-Processes)) { Start-Sleep 2 }
+                    $passiveS = [int]((Get-Date) - $playFrom).TotalSeconds
+                    $passiveKeys = (Cache-Count) - $keysAtSpawn
+                    Say "$tag : passive $passiveS s: $passiveKeys new shader keys; now fighting"
+                }
+                $steps = Invoke-CombatLoop $pad ([Math]::Max(0, ($end - (Get-Date)).TotalSeconds)) { Focus-Game } { [bool](Game-Processes) }
+                Say "$tag : fought for the match ($steps steps)"
+            }
             while ((Get-Date) -lt $end -and (Game-Processes)) { Start-Sleep 5 }
             $alive = [bool](Game-Processes)
             if (-not $alive) { $result = 'the game ended during play' }
@@ -139,14 +204,16 @@ try {
         Say ("$tag : alive at the end: $alive; spawns: $spawns; deaths: $deaths; new shader keys in play: $newKeys (before the spawn, warm-up and menus: $beforeSpawn); {0}" -f
              $(if ($waits) { $waits.Line.Substring(0, [Math]::Min(150, $waits.Line.Length)) } else { 'no shader line' }))
         if (-not $KeepRunning) { Stop-Game }
-        "$tile`t$map`t$newKeys`t$beforeSpawn`t$Minutes`t$result" | Add-Content -Encoding ascii $tilesFile
-        if ($alive -or $result -eq 'kicked for inactivity') { break }  # a kick would happen again
+        $playS = $(if ($result -eq 'ok' -or $alive) { [int]((Get-Date) - $playFrom).TotalSeconds } else { 0 })
+        "$tile`t$map`t$newKeys`t$beforeSpawn`t$Minutes`t$result`t$([int][bool]$Combat)`t$playS`t$passiveKeys`t$passiveS" | Add-Content -Encoding ascii $tilesFile
+        if ($alive -or $result -eq 'kicked for inactivity' -or $result -eq 'skipped') { break }  # a kick would happen again
       }
     }
 }
 finally {
     Stop-Game
-    Remove-Item Env:GOW3_BOTZONE_AUTO, Env:GOW3_BOTZONE_BOTS, Env:GOW3_GUM_TRACE, Env:GOW3_TEXTURE_PACK -ErrorAction SilentlyContinue
+    Remove-Item Env:GOW3_BOTZONE_AUTO, Env:GOW3_BOTZONE_BOTS, Env:GOW3_GUM_TRACE, Env:GOW3_TEXTURE_PACK, Env:GOW3_PAD_FILE -ErrorAction SilentlyContinue
+    Remove-Item $pad -ErrorAction SilentlyContinue
     if (Test-Path $save) { Remove-Item $save -Recurse -Force }
     if (Test-Path $backup) { Copy-Item $backup $save -Recurse -Force }
     Copy-Item $iniBackup $ini -Force

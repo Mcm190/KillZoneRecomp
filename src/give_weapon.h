@@ -90,6 +90,40 @@ static inline const char *owl_give_known(const char *name) {
     return NULL;
 }
 
+/* GOW3_GIVE_WEAPON as a list (shader coverage runs give many guns in one start): names separated
+ * by commas, each spelled as owl_give_known accepts, or "all" for the whole list in its order.
+ * Fills out[] with the list's own spellings (at most max, no name twice) and returns how many;
+ * 0 when any part is empty or not a known name (then nothing is given at all). */
+static inline unsigned owl_give_parse_list(const char *text, const char **out, unsigned max) {
+    if (!text || !*text || !out || !max) return 0;
+    unsigned n = 0;
+    char part[64];
+    for (const char *p = text;;) {
+        size_t len = 0;
+        while (p[len] && p[len] != ',') ++len;
+        if (!len || len >= sizeof(part)) return 0;
+        memcpy(part, p, len);
+        part[len] = 0;
+        if ((part[0] | 0x20) == 'a' && (part[1] | 0x20) == 'l' && (part[2] | 0x20) == 'l' && !part[3]) {
+            for (unsigned i = 0; i < OWL_GIVE_NAME_COUNT; ++i) {
+                unsigned k = 0;
+                while (k < n && out[k] != owl_give_names[i]) ++k;
+                if (k == n && n < max) out[n++] = owl_give_names[i];
+            }
+        } else {
+            const char *name = owl_give_known(part);
+            if (!name) return 0;
+            unsigned k = 0;
+            while (k < n && out[k] != name) ++k;
+            if (k == n && n < max) out[n++] = name;
+        }
+        if (!p[len]) break;
+        p += len + 1;
+        if (!*p) return 0; /* a trailing comma */
+    }
+    return n;
+}
+
 /* The local player's humanoid entity, read only: 0 when there is none (menus, loading). */
 static inline uintptr_t owl_give_player(uintptr_t base, Gow3CheatRead read) {
     uintptr_t list = 0, entries = 0;

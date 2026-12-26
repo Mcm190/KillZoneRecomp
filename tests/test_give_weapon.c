@@ -102,6 +102,22 @@ static void names(void) {
     CHECK(!owl_give_known("ALL_Deployable_C4"));         /* nor placed items */
     CHECK(!owl_give_known("HGH_StA14_MP"));              /* nor multiplayer files */
     CHECK(OWL_GIVE_NAME_COUNT == 40);
+    {   /* GOW3_GIVE_WEAPON as a list */
+        const char *l[OWL_GIVE_NAME_COUNT];
+        CHECK(owl_give_parse_list("VSA_LSR44_AR", l, OWL_GIVE_NAME_COUNT) == 1 && l[0] == owl_give_names[0]);
+        CHECK(owl_give_parse_list("hgh_sta25_smg,VSA_LS36_SG,HGH_StA25_SMG", l, OWL_GIVE_NAME_COUNT) == 2);
+        CHECK(!strcmp(l[0], "HGH_StA25_SMG") && !strcmp(l[1], "VSA_LS36_SG")); /* no name twice */
+        CHECK(owl_give_parse_list("all", l, OWL_GIVE_NAME_COUNT) == OWL_GIVE_NAME_COUNT && l[39] == owl_give_names[39]);
+        CHECK(owl_give_parse_list("HGH_BLR08_RL,ALL", l, OWL_GIVE_NAME_COUNT) == OWL_GIVE_NAME_COUNT &&
+              !strcmp(l[0], "HGH_BLR08_RL"));                                   /* the named one first */
+        CHECK(owl_give_parse_list("all", l, 3) == 3);                            /* capped */
+        CHECK(!owl_give_parse_list("VSA_LSR44_AR,nothing", l, OWL_GIVE_NAME_COUNT)); /* one unknown: none */
+        CHECK(!owl_give_parse_list("VSA_LSR44_AR,", l, OWL_GIVE_NAME_COUNT));
+        CHECK(!owl_give_parse_list(",VSA_LSR44_AR", l, OWL_GIVE_NAME_COUNT));
+        CHECK(!owl_give_parse_list("VSA_LSR44_AR,,VSA_LS36_SG", l, OWL_GIVE_NAME_COUNT));
+        CHECK(!owl_give_parse_list("", l, OWL_GIVE_NAME_COUNT) && !owl_give_parse_list(NULL, l, 4));
+        CHECK(!owl_give_parse_list("alll", l, OWL_GIVE_NAME_COUNT));
+    }
     for (unsigned i = 0; i < OWL_GIVE_NAME_COUNT; ++i) {
         CHECK(owl_give_known(owl_give_names[i]) == owl_give_names[i]); /* and no name twice */
         CHECK(strlen(owl_give_names[i]) < 64);
