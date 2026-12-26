@@ -729,6 +729,10 @@ void ControllerTab() {
         static const char* const combo_labels[] = {"R3 + L2", "L3 + R3", "Share + Options", "None (Insert only)"};
         ChoiceRow("Menu shortcut", s.menu_combo, combo_labels, nullptr, 4,
                   "Controller buttons that open this menu.");
+        static const char* const swipe_labels[] = {"Off", "L1 + D-pad", "R1 + D-pad", "L3 + D-pad"};
+        ChoiceRow("Swipes without a touchpad", s.pad_swipes, swipe_labels, nullptr, 4,
+                  "Pads without a touchpad and the keyboard: hold the button and press a D-pad direction "
+                  "(keyboard: 1 + arrow keys) to swipe for the OWL. DualSense and DualShock 4 do not change.");
         CheckRow("Tips at startup", s.quick_menu_hint,
                  "A short note when the game starts: the OWL (hold Delete and move the mouse) and the quick menu.");
         ImGui::EndTable();
@@ -2640,6 +2644,15 @@ std::vector<OwlRow> OwlSettingsRows(int page, const OwlIni& ini) {
         setting("player_lights", "player", T("Player lights", "Luces de jugador"),
                 {{"player", T("Player number", "N\xc3\xbamero de jugador")}, {"ammo", T("Ammo", "Munici\xc3\xb3n")}, {"health", T("Health", "Salud")}},
                 When::Live, T("What the DualSense's five lights show.", "Lo que muestran las cinco luces del DualSense."));
+        header(T("SWIPES WITHOUT A TOUCHPAD", "DESLIZAR SIN TOUCHPAD"));
+        setting("pad_swipes", "1", T("Swipes without a touchpad", "Deslizar sin touchpad"),
+                {{"0", T("Off", "No")}, {"1", T("L1 + D-pad", "L1 + cruceta")}, {"2", T("R1 + D-pad", "R1 + cruceta")},
+                 {"3", T("L3 + D-pad", "L3 + cruceta")}},
+                When::Live, T("Xbox, Switch Pro and other pads without a touchpad, and the keyboard: hold the button and press a "
+                              "D-pad direction to swipe that way (the OWL's commands). DualSense and DualShock 4 do not change.",
+                              "Mandos sin touchpad (Xbox, Switch Pro y otros) y el teclado: manten\xc3\xa9 el bot\xc3\xb3n y apret\xc3\xa1 una "
+                              "direcci\xc3\xb3n de la cruceta para deslizar hacia ese lado (las \xc3\xb3rdenes del OWL). DualSense y "
+                              "DualShock 4 no cambian."));
         header(T("PORT MENU", "MEN\xc3\x9A DEL PORT"));
         setting("menu_combo", "0", T("Buttons that open the port menu", "Botones que abren el men\xc3\xba del port"),
                 {{"0", "R3 + L2"}, {"1", "L3 + R3"}, {"2", "Share + Options"}, {"3", T("None (Insert only)", "Ninguno (solo Insert)")}},

@@ -6,7 +6,7 @@
  *   R Square, Q Triangle, 1 L1, 3 R1, LShift L3 (sprint), F R3, arrow keys d-pad,
  *   Enter Options, Tab left touchpad (photo mode), Backspace right touchpad (pause menu),
  *   Delete held + mouse = finger on the touchpad (the OWL's commands; swipe_* map a key or a
- *   button to one swipe).
+ *   button to one swipe); L1 held + arrow keys = a swipe (pads without a touchpad too, swipe_chord).
  * OWL: the in-game menu rebinds too (gow3gpu_button_maps), applied at the next pad sample. */
 #define _GNU_SOURCE
 #include "runtime.h"
@@ -116,10 +116,42 @@ static void play_click(PadData *d) {
     if (now>=down && now<up) d->buttons|=BTN_TOUCHPAD;
 }
 
-/* A swipe source pressed plays one swipe across the touchpad, SWIPE_US long; holding it does not
- * repeat it. */
-enum { SWIPE_US=200000 };
-static struct { int dir; uint64_t start; uint32_t held; } swipe={-1,0,0};
+/* A swipe source pressed plays one swipe across the touchpad, as a quick flick of a finger: it
+ * touches down where it starts for SWIPE_REST_US, slides for SWIPE_MOVE_US over most of the pad
+ * and lifts while still moving. Each swipe is a new touch id, as each press of Delete + mouse is
+ * (the path players confirmed in game). Holding the source does not repeat it.
+ * Why a flick (static analysis of the game's touchpad code, research\SWIPES-NOTES.md): the swipe
+ * detector (guest 0x8ece50) looks at the finger's step from one frame to the next, needs it to
+ * exceed a per-axis distance threshold, divides it by the time since the finger touched down and
+ * forgets everything the frame the finger lifts. A slow 300 ms slide with a rest at both ends
+ * moves ~50 px per frame and ends on zero-length steps; a flick moves ~250 px per frame.
+ * GOW3_SWIPE_PROFILE=old plays the previous slow swipe (60 ms rest, 300 ms slide, 60 ms rest,
+ * 900 x 600 px) for A/B checks. */
+enum { SWIPE_REST_US=20000, SWIPE_MOVE_US=100000, SWIPE_US=SWIPE_REST_US+SWIPE_MOVE_US,
+       SWIPE_SPAN_X=1600, SWIPE_SPAN_Y=820 };
+typedef struct { uint64_t rest, move, tail; float span_x, span_y; } SwipeShape;
+static const SwipeShape swipe_flick={SWIPE_REST_US,SWIPE_MOVE_US,0,SWIPE_SPAN_X,SWIPE_SPAN_Y};
+static const SwipeShape swipe_old={60000,300000,60000,900,600};
+static struct { int dir; uint64_t start; uint32_t held; uint8_t id; } swipe={-1,0,0,0x40};
+static const SwipeShape *swipe_shape(void) {
+    static const SwipeShape *shape;
+    if (!shape) {
+        const char *e=getenv("GOW3_SWIPE_PROFILE");
+        shape=e && !strcmp(e,"old") ? &swipe_old : &swipe_flick;
+    }
+    return shape;
+}
+/* Where the finger of swipe direction dir (0 up, 1 down, 2 left, 3 right) is t microseconds after
+ * the swipe began, in pad units; 0 when the finger is up. */
+static int swipe_finger(const SwipeShape *s, int dir, uint64_t t, uint16_t *x, uint16_t *y) {
+    if (t>=s->rest+s->move+s->tail) return 0;
+    static const int dx[4]={0,0,-1,1}, dy[4]={-1,1,0,0};
+    const uint64_t slid=t<s->rest ? 0 : t-s->rest;
+    const float f=(float)(slid<s->move ? slid : s->move)/s->move-0.5f;
+    *x=(uint16_t)(960+dx[dir]*f*s->span_x);
+    *y=(uint16_t)(471+dy[dir]*f*s->span_y);
+    return 1;
+}
 static void play_swipe(PadData *d) {
     const uint32_t sources=d->buttons & SWIPE_MASK;
     d->buttons&=~SWIPE_MASK;
@@ -128,15 +160,13 @@ static void play_swipe(PadData *d) {
     if (pressed && swipe.dir<0) {
         swipe.dir=(pressed & SWIPE_UP) ? 0 : (pressed & SWIPE_DOWN) ? 1 : (pressed & SWIPE_LEFT) ? 2 : 3;
         swipe.start=d->timestamp;
+        swipe.id=(uint8_t)(0x40+((swipe.id-0x40+1)&0x3f)); /* 0x40..0x7f */
     }
     if (swipe.dir<0) return;
-    const uint64_t t=d->timestamp-swipe.start;
-    if (t>=SWIPE_US) { swipe.dir=-1; return; }
+    uint16_t x,y;
+    if (!swipe_finger(swipe_shape(),swipe.dir,d->timestamp-swipe.start,&x,&y)) { swipe.dir=-1; return; }
     if (d->touch_count>=2) return;
-    static const int dx[4]={0,0,-1,1}, dy[4]={-1,1,0,0};
-    const float f=(float)t/SWIPE_US-0.5f;
-    d->touches[d->touch_count]=(PadTouch){.x=(uint16_t)(960+dx[swipe.dir]*f*900.0f),
-        .y=(uint16_t)(471+dy[swipe.dir]*f*600.0f),.id=(uint8_t)(0x60+d->touch_count)};
+    d->touches[d->touch_count]=(PadTouch){.x=x,.y=y,.id=swipe.id};
     ++d->touch_count;
 }
 
@@ -160,10 +190,64 @@ static void report_unmapped(void) {
     }
     SDL_free(ids);
 }
+/* Touchpad swipes for pads without a touchpad (OWL 1.3.1): hold the modifier (L1 by default, the
+ * OWL command button) and press a D-pad direction = one swipe that way. The modifier still reaches
+ * the game; the D-pad press is hidden from it. Only while no pad with a touchpad is connected
+ * (Xbox, Switch Pro, generic pads, keyboard only), never when the player bound a swipe_* source of
+ * their own. input.pad_swipes: 0 off, 1 L1, 2 R1, 3 L3 as the modifier. */
+static const uint32_t swipe_modifier[4]={0,BTN_L1,BTN_R1,BTN_L3};
+static const char *const swipe_modifier_name[4]={"off","L1","R1","L3"};
+static int swipe_chord(PadData *d, int mode, int pad_has_touchpad, int own_swipes) {
+    if (mode<=0 || mode>3 || pad_has_touchpad || own_swipes) return 0;
+    const uint32_t mod=swipe_modifier[mode];
+    const uint32_t dpad=d->buttons & (BTN_UP|BTN_DOWN|BTN_LEFT|BTN_RIGHT);
+    if (!(d->buttons & mod) || !dpad) return 0;
+    d->buttons&=~(BTN_UP|BTN_DOWN|BTN_LEFT|BTN_RIGHT);
+    d->buttons|=(dpad & BTN_UP) ? SWIPE_UP : (dpad & BTN_DOWN) ? SWIPE_DOWN : (dpad & BTN_LEFT) ? SWIPE_LEFT : SWIPE_RIGHT;
+    return 1;
+}
+static int swipe_pad_touchpad; /* 1: the connected gamepad has a touchpad (set by sample_host) */
+/* One game.log line when the state changes: which swipe mapping is active. */
+static void swipe_log(int mode, int pad_has_touchpad, int own_swipes) {
+    static int last=-1;
+    const int state=mode<=0 || mode>3 ? 0 : pad_has_touchpad ? 1 : own_swipes ? 2 : 3+mode;
+    if (state==last) return;
+    last=state;
+    if (state==0) printf("Runtime: touchpad swipes for pads without one: off\n");
+    else if (state==1) printf("Runtime: touchpad swipes: the pad has a touchpad, its own swipes are used\n");
+    else if (state==2) printf("Runtime: touchpad swipes: your own swipe bindings are used\n");
+    else printf("Runtime: touchpad swipes: hold %s + D-pad (up/down/left/right) = swipe (no touchpad on this input)\n",
+                swipe_modifier_name[mode]);
+}
+
+/* GOW3_TEST_PAD=xbox360 (automated checks only): attach a virtual Xbox 360 pad (no touchpad, every
+ * button released), so pad-file input (GOW3_PAD_FILE) takes the path of a real pad without a
+ * touchpad. A real pad can be hidden from SDL with SDL_GAMECONTROLLER_IGNORE_DEVICES. */
+static void test_virtual_pad(void) {
+    static int done;
+    if (done) return;
+    done=1;
+    const char *v=getenv("GOW3_TEST_PAD");
+    if (!v || strcmp(v,"xbox360")) return;
+    SDL_VirtualJoystickDesc desc;
+    SDL_INIT_INTERFACE(&desc);
+    desc.type=SDL_JOYSTICK_TYPE_GAMEPAD;
+    desc.vendor_id=0x045e; desc.product_id=0x028e; /* Microsoft Xbox 360 Controller */
+    desc.naxes=SDL_GAMEPAD_AXIS_COUNT;
+    desc.nbuttons=SDL_GAMEPAD_BUTTON_DPAD_RIGHT+1; /* face, shoulders, sticks, Back/Guide/Start, D-pad */
+    desc.button_mask=(1u<<(SDL_GAMEPAD_BUTTON_DPAD_RIGHT+1))-1;
+    desc.axis_mask=(1u<<SDL_GAMEPAD_AXIS_COUNT)-1;
+    desc.name="OWL test Xbox 360 pad";
+    const SDL_JoystickID id=SDL_AttachVirtualJoystick(&desc);
+    if (id) printf("Runtime: test pad: virtual Xbox 360 pad attached (no touchpad)\n");
+    else printf("Runtime: test pad: virtual pad failed: %s\n",SDL_GetError());
+}
+
 /* Opens the first gamepad SDL knows about; called under lock. */
 static SDL_Gamepad *current_gamepad(void) {
     if (!sdl_ready) sdl_ready = SDL_WasInit(SDL_INIT_GAMEPAD) ? 1 : SDL_InitSubSystem(SDL_INIT_GAMEPAD) ? 1 : -1;
     if (sdl_ready<0) return NULL;
+    test_virtual_pad();
     if (gamepad && !SDL_GamepadConnected(gamepad)) { SDL_CloseGamepad(gamepad); gamepad=NULL; }
     if (!gamepad) {
         int count=0;
@@ -214,6 +298,13 @@ static ButtonMap key_map={{
     {SDL_SCANCODE_W,MOVE_FORWARD}, {SDL_SCANCODE_S,MOVE_BACK}, {SDL_SCANCODE_A,MOVE_LEFT}, {SDL_SCANCODE_D,MOVE_RIGHT},
 },19};
 
+/* True when the maps hold a swipe_* source (the player's own swipes). */
+static int maps_have_swipes(void) {
+    for (size_t i=0;i<pad_map.count;++i) if (pad_map.entries[i].ps & SWIPE_MASK) return 1;
+    for (size_t i=0;i<key_map.count;++i) if (key_map.entries[i].ps & SWIPE_MASK) return 1;
+    return 0;
+}
+
 static char *trim(char *text) {
     while (*text==' ' || *text=='\t') ++text;
     char *end=text+strlen(text);
@@ -258,7 +349,7 @@ static float mouse_vx, mouse_vy;
 static uint64_t mouse_last_us, wheel_until_us[2];
 /* The live controls, refreshed at every pad sample. */
 static Gow3InputSettings input={.mouse_sens=1.0f,.mouse_turn_boost=6.0f,.quick_menu=1,.mouse_ads=1.0f,
-    .mouse_sprint_turn=100,.pad_look_ramp=1,.pad_aim_assist=1,.pad_ads=1.0f,.pad_sprint_turn=100};
+    .mouse_sprint_turn=100,.pad_look_ramp=1,.pad_aim_assist=1,.pad_ads=1.0f,.pad_sprint_turn=100,.pad_swipes=3};
 static int free_camera; /* runtime_pad_free_camera */
 static float env_float(const char *name, float fallback) {
     const char *v=getenv(name);
@@ -867,6 +958,7 @@ static void sample_host(PadData *d) {
     d->connected=1; d->connected_count=connected_count ? connected_count : 1;
     d->timestamp=now_us();
     SDL_Gamepad *g=current_gamepad();
+    if (!g) swipe_pad_touchpad=0;
     gow3gpu_input_settings(&input);
     apply_triggers(g);
     apply_light_strip(g);
@@ -903,7 +995,8 @@ static void sample_host(PadData *d) {
             __atomic_store_n(&prompt_pad_set,owl_pad_family_prompts(prompt_family(g)),__ATOMIC_RELAXED);
             typed=g;
         }
-        if (SDL_GetNumGamepadTouchpads(g)>0) {
+        swipe_pad_touchpad=SDL_GetNumGamepadTouchpads(g)>0;
+        if (swipe_pad_touchpad) {
             const int fingers=SDL_GetNumGamepadTouchpadFingers(g,0);
             for (int finger=0;finger<fingers && d->touch_count<2;++finger) {
                 bool down=false;
@@ -1380,6 +1473,16 @@ static void sample(PadData *d) {
     d->buttons&=~MOVE_MASK;
     key_axis(&d->left_x,move & MOVE_LEFT,move & MOVE_RIGHT);
     key_axis(&d->left_y,move & MOVE_FORWARD,move & MOVE_BACK);
+    {
+        const int own=maps_have_swipes();
+        swipe_log(input.pad_swipes,swipe_pad_touchpad,own);
+        static uint32_t chord_last;
+        const uint32_t chord=swipe_chord(d,input.pad_swipes,swipe_pad_touchpad,own) ? d->buttons & SWIPE_MASK : 0;
+        if (chord && chord!=chord_last)
+            printf("Runtime: touchpad swipe %s (%s + D-pad)\n", (chord & SWIPE_UP) ? "up" : (chord & SWIPE_DOWN) ? "down"
+                   : (chord & SWIPE_LEFT) ? "left" : "right", swipe_modifier_name[input.pad_swipes]);
+        chord_last=chord;
+    }
     play_swipe(d);
     play_click(d);
     if (hold_after_capture) {
