@@ -1284,10 +1284,16 @@ static void install_music_volume(Segment *segments, uint64_t count, uint64_t siz
     photo_settings_global = global; /* photo mode's HUD switch (Windows and Linux) */
     printf("Music volume: live setting ready (game settings at image+0x%" PRIx64 ")\n", global);
 }
-#ifdef _WIN32
 /* Polls like debug_cheats_thread, through cheat_read/cheat_write (safe while the game's settings
- * object does not exist yet). */
+ * object does not exist yet). Windows and Linux (Linux: pthreads; Sleep is usleep there). */
+#ifndef _WIN32
+#define Sleep(ms) usleep((ms) * 1000u)
+#endif
+#ifdef _WIN32
 static DWORD WINAPI music_volume_thread(void *unused) {
+#else
+static void *music_volume_thread(void *unused) {
+#endif
     (void)unused;
     float reported = -1.0f, own = -1.0f; /* own: the game's value before OWL's slider took over */
     int overriding = 0;
@@ -1318,7 +1324,11 @@ static DWORD WINAPI music_volume_thread(void *unused) {
  * runs (measured: set in the main menu, cleared at Continue, set within 50 ms of the pause menu
  * opening, cleared when it closes). The present thread caps the game at 60 FPS meanwhile
  * (cap_menu_fps): above 60 the game's tab strip hides or clips the labels of its tabs. */
+#ifdef _WIN32
 static DWORD WINAPI game_menu_thread(void *unused) {
+#else
+static void *game_menu_thread(void *unused) {
+#endif
     (void)unused;
     const uintptr_t at = (uintptr_t)image + photo_settings_global + 0x798;
     int open = 0;
@@ -1333,6 +1343,8 @@ static DWORD WINAPI game_menu_thread(void *unused) {
     }
     return 0;
 }
+#ifndef _WIN32
+#undef Sleep
 #endif
 static void music_volume_start(void) {
 #ifdef _WIN32
@@ -1341,7 +1353,17 @@ static void music_volume_start(void) {
     CloseHandle(CreateThread(NULL, 0, music_volume_thread, NULL, 0, NULL));
     if (photo_settings_global) CloseHandle(CreateThread(NULL, 0, game_menu_thread, NULL, 0, NULL));
 #else
-    (void)music_volume_slot; /* the live setting needs the poll thread above (Linux port, step 3) */
+    if (!music_volume_slot) return;
+    gow3gpu_music_volume_register(music_volume_slot, 0x213c);
+    pthread_t thread;
+    if (pthread_create(&thread, NULL, music_volume_thread, NULL) == 0) pthread_detach(thread);
+    else printf("Music volume: poll thread not started; the live setting stays off\n");
+    /* The game-menu watch: cap_menu_fps holds menus at 60 FPS in an uncapped session (the menus
+     * ran at thousands of FPS on Linux without it). */
+    if (photo_settings_global) {
+        if (pthread_create(&thread, NULL, game_menu_thread, NULL) == 0) pthread_detach(thread);
+        else printf("Game menus: watch thread not started; menus keep the player's frame limit\n");
+    }
 #endif
 }
 
