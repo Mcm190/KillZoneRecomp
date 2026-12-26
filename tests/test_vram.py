@@ -512,7 +512,7 @@ class CpuLineTests(unittest.TestCase):
     def test_real_reading_never_raises_and_is_in_the_report(self):
         info = health.cpu_info()
         self.assertEqual(set(info), {'name', 'cores', 'threads'})
-        with mock.patch.object(health.ctypes, 'WinDLL', side_effect=OSError), mock.patch('os.cpu_count', return_value=4):
+        with mock.patch.object(health.ctypes, 'WinDLL', side_effect=OSError, create=True), mock.patch('os.cpu_count', return_value=4):
             self.assertEqual(health.cpu_info()['threads'], 4)
         with mock.patch.object(health, 'cpu_info', return_value={'name': 'Fake CPU 9000', 'cores': 6, 'threads': 12}):
             text = health.report_text(core)

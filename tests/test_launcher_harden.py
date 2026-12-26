@@ -361,6 +361,7 @@ class FolderPaths(unittest.TestCase):
     def scrub(self, text):
         return kzsf_report.scrub_all(text, self.roots)
 
+    @unittest.skipUnless(os.name == 'nt', 'Windows folder paths (Linux: FolderPathsPosix)')
     def test_known_folders_read_as_placeholders(self):
         cases = {
             'mount /app0/localcachepink -> E:\\Games\\Jan Lochra\\OWL\\user\\out\\dlc-1': 'mount /app0/localcachepink -> <USER_DIR>\\out\\dlc-1',
@@ -372,6 +373,7 @@ class FolderPaths(unittest.TestCase):
         for line, want in cases.items():
             self.assertEqual(self.scrub(line), want)
 
+    @unittest.skipUnless(os.name == 'nt', 'Windows folder paths (Linux: FolderPathsPosix)')
     def test_launcher_json_values(self):
         out = self.scrub(json.dumps(self.settings, ensure_ascii=False))
         self.assertNotIn('Jan', out)
@@ -395,14 +397,44 @@ class FolderPaths(unittest.TestCase):
         out = kzsf_report.scrub_all('C:\\Users\\Zoe Muller\\AppData\\Local\\Temp\\x.tmp')
         self.assertEqual(out, 'C:\\Users\\<user>\\AppData\\Local\\Temp\\x.tmp')
 
+    @unittest.skipUnless(os.name == 'nt', 'Windows folder paths (Linux: FolderPathsPosix)')
     def test_game_folder_under_the_profile(self):
         roots = kzsf_report.folder_roots(self.core, {'game_dir': 'C:\\Users\\Zoe\\Games\\KZ'})
         self.assertEqual(kzsf_report.scrub_all('from C:\\Users\\Zoe\\Games\\KZ\\eboot.bin', roots), 'from <GAME_DIR>\\eboot.bin')
 
+    @unittest.skipUnless(os.name == 'nt', 'Windows folder paths (Linux: FolderPathsPosix)')
     def test_support_file_and_bug_report_use_the_folders_of_the_settings(self):
         sf._roots[:] = self.roots
         self.addCleanup(sf._roots.clear)
         self.assertEqual(sf.redact('D:\\Jan Lochra\\KZ Update\\eboot.bin'), '<UPDATE_DIR>\\eboot.bin')
+
+
+@unittest.skipIf(os.name == 'nt', 'POSIX folder paths (Windows: FolderPaths)')
+class FolderPathsPosix(unittest.TestCase):
+    """FolderPaths on Linux and the Steam Deck: the same placeholders for /home paths."""
+
+    def setUp(self):
+        self.core = SimpleNamespace(PORT_DIR='/home/jan/Games/OWL', USER_DIR='/home/jan/.local/share/owl/user')
+        self.settings = {'game_dir': '/home/jan/Games/Killzone Shadow Fall', 'update_dir': '/mnt/Jan Lochra/KZ Update',
+                         'dlc_dirs': ['/home/jan/Games/Killzone Shadow Fall DLC', 7]}
+        self.roots = kzsf_report.folder_roots(self.core, self.settings)
+
+    def test_known_folders_read_as_placeholders(self):
+        cases = {
+            'mount /app0/localcachepink -> /home/jan/.local/share/owl/user/out/dlc-1': 'mount /app0/localcachepink -> <USER_DIR>/out/dlc-1',
+            'add-on at /addcont0 (/home/jan/Games/Killzone Shadow Fall DLC/CUSA00190/X)': 'add-on at /addcont0 (<DLC_DIR_1>/CUSA00190/X)',
+            'from /home/jan/Games/Killzone Shadow Fall/eboot.bin': 'from <GAME_DIR>/eboot.bin',
+            'Game and update combined from /mnt/Jan Lochra/KZ Update': 'Game and update combined from <UPDATE_DIR>',
+            'launcher /home/jan/Games/OWL/kzsf.sh': 'launcher <OWL_DIR>/kzsf.sh',
+        }
+        for line, want in cases.items():
+            self.assertEqual(kzsf_report.scrub_all(line, self.roots), want)
+
+    def test_launcher_json_values(self):
+        out = kzsf_report.scrub_all(json.dumps(self.settings, ensure_ascii=False), self.roots)
+        self.assertNotIn('Jan', out)
+        self.assertEqual(json.loads(out)['game_dir'], '<GAME_DIR>')
+        self.assertEqual(json.loads(out)['dlc_dirs'][0], '<DLC_DIR_1>')
 
 
 class DlcLongPaths(Temp):

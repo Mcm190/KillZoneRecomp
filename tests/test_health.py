@@ -414,14 +414,16 @@ class HealthTests(unittest.TestCase):
         # A long update folder: named as the longest.
         deep = self.root / ('u' * 120) / ('v' * 100)
         shutil.copytree(update, deep)
-        with mock.patch.object(health, 'MAX_PATH', 250):
+        # 250 on Windows; lower where the temporary folder is shorter (Linux /tmp), so the folder still passes it.
+        with mock.patch.object(health, 'MAX_PATH', min(250, len(str(deep)))):
             result = self.run_one(health.check_path_length, update_dir=str(deep))
         self.assertEqual(result.status, 'warn')
         self.assertIn('in the update folder', result.detail)
         self.assertIn('one drive', result.fix)
         # A long OWL user folder: the view is the longest (the port folder itself stays under 150).
-        with mock.patch.object(core, 'USER_DIR', self.port / ('w' * 140) / ('x' * 100)), \
-                mock.patch.object(health, 'MAX_PATH', 300):
+        long_user = self.port / ('w' * 140) / ('x' * 100)
+        with mock.patch.object(core, 'USER_DIR', long_user), \
+                mock.patch.object(health, 'MAX_PATH', min(300, len(str(long_user / 'out')))):
             result = self.run_one(health.check_path_length, update_dir=str(update))
         self.assertEqual(result.status, 'warn')
         self.assertIn('view OWL builds in its folder', result.detail)
