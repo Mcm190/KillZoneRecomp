@@ -17,6 +17,7 @@
 
 #include <cstdint>
 
+#include "shader_recompiler/recompiler_toggles.h"
 #include "video_core/amdgpu/pixel_format.h"
 
 namespace Shader {
@@ -54,9 +55,28 @@ inline bool IsB10G11R11VertexFallback(const DeviceFallbacks& fallbacks,
 }
 
 /// Zero when nothing is on, so other GPUs keep their shader cache version.
-inline std::uint32_t ShaderBinarySalt(const DeviceFallbacks& fallbacks) {
+inline constexpr std::uint32_t ShaderBinarySalt(const DeviceFallbacks& fallbacks) {
     return (fallbacks.srgb_r8 ? 1u : 0u) | (fallbacks.srgb_r8g8 ? 2u : 0u) |
            (fallbacks.vertex_b10g11r11 ? 4u : 0u);
+}
+inline constexpr std::uint32_t DeviceFallbackSaltBits = 3;
+
+/// The shader binary cache version (vk_pipeline_serialization.cpp), as separate bit fields so no
+/// two combinations of settings share a version:
+///   bits 0-5   the base version plus 16 x the lighting test salt (vk_lighting_test.h), below 64
+///   bits 6-12  64 x the recompiler switches (Toggles::ShaderBinarySalt, ShaderBinarySaltBits)
+///   bits 13-15 8192 x the device fallbacks above (Intel compatibility)
+/// The fallbacks were 4096 x until 2026-12-26: once "Softer shadow edges" took the toggles' 7th bit
+/// (64 x 64 = 4096), soft shadows on and the R8 sRGB fallback alone gave the same version.
+inline constexpr std::uint32_t ToggleSaltUnit = 64u;
+inline constexpr std::uint32_t DeviceFallbackSaltUnit = ToggleSaltUnit
+                                                        << Toggles::ShaderBinarySaltBits;
+static_assert(DeviceFallbackSaltUnit == 8192u);
+
+inline constexpr std::uint32_t ComposeShaderBinaryVersion(std::uint32_t base_with_lighting,
+                                                          std::uint32_t toggles,
+                                                          std::uint32_t fallbacks) {
+    return base_with_lighting + ToggleSaltUnit * toggles + DeviceFallbackSaltUnit * fallbacks;
 }
 
 } // namespace Shader

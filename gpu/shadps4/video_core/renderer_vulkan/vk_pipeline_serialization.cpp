@@ -62,15 +62,19 @@ namespace {
 // gow3: the test knobs that change recompiled SPIR-V (GOW3_LIGHTING_TEST=dref,
 // GOW3_AMD_PATHS_OFF=shaderext) get their own shader binary cache version.
 // The recompiler switches of recompiler_toggles.h (GOW3_LDS_SMALL/MULTI/READLANE, GOW3_WQM,
-// GOW3_LANE_DIVERGENCE, GOW3_RFL_ALL; ps4_core) also change the SPIR-V: their bits go above the
-// base and the lighting salt, which stay below 64.
+// GOW3_LANE_DIVERGENCE, GOW3_RFL_ALL, GOW3_SOFT_SHADOWS; ps4_core) and the Intel device fallbacks
+// also change the SPIR-V: each gets its own bit field above the base and the lighting salt, which
+// stay below 64 (Shader::ComposeShaderBinaryVersion, shader_recompiler/device_fallbacks.h).
+static_assert(Serialization::ShaderBinaryVersion + 16u * 3u < Shader::ToggleSaltUnit,
+              "the base version and the lighting salt reach the recompiler switches' bits");
 u32 CurrentShaderBinaryVersion() {
-    return LightingTest::ShaderBinaryVersion(
-               Serialization::ShaderBinaryVersion,
-               LightingTest::ShaderBinarySalt(LightingTest::Current().dref,
-                                              AmdPathsOff::Current().shaderext)) +
-           64u * Shader::Toggles::ShaderBinarySalt() +
-           4096u * Shader::ShaderBinarySalt(Shader::ActiveDeviceFallbacks());
+    return Shader::ComposeShaderBinaryVersion(
+        LightingTest::ShaderBinaryVersion(
+            Serialization::ShaderBinaryVersion,
+            LightingTest::ShaderBinarySalt(LightingTest::Current().dref,
+                                           AmdPathsOff::Current().shaderext)),
+        Shader::Toggles::ShaderBinarySalt(),
+        Shader::ShaderBinarySalt(Shader::ActiveDeviceFallbacks()));
 }
 
 // gow3 (issue #14): the Intel switches that change what a pipeline record holds (its vertex

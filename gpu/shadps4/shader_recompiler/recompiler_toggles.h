@@ -155,13 +155,30 @@ inline bool SoftShadowEdges() {
     return enabled;
 }
 
+/// How many bits ShaderBinarySalt uses. A new switch adds a bit here; the shader binary cache
+/// version (shader_recompiler/device_fallbacks.h, ComposeShaderBinaryVersion) checks that the
+/// bits above it stay clear.
+inline constexpr std::uint32_t ShaderBinarySaltBits = 7;
+
+/// The salt for a set of switch states (one bit each; WQM's bit is set when it is off).
+inline constexpr std::uint32_t ComposeShaderBinarySalt(bool lds_small, bool lds_multi,
+                                                       bool lds_readlane, bool wqm,
+                                                       bool lane_divergence, bool rfl_all,
+                                                       bool soft_shadows) {
+    return (lds_small ? 1u : 0u) | (lds_multi ? 2u : 0u) | (lds_readlane ? 4u : 0u) |
+           (wqm ? 0u : 8u) | (lane_divergence ? 16u : 0u) | (rfl_all ? 32u : 0u) |
+           (soft_shadows ? 64u : 0u);
+}
+static_assert(ComposeShaderBinarySalt(true, true, true, false, true, true, true) ==
+                  (1u << ShaderBinarySaltBits) - 1u,
+              "a switch was added to ShaderBinarySalt: raise ShaderBinarySaltBits");
+
 /// Bits for the shader binary cache version: shaders recompiled under other switches must not
 /// be reused (the cache key only hashes the recompiler sources).
 inline std::uint32_t ShaderBinarySalt() {
-    return (SmallGroupLdsBarriers() ? 1u : 0u) | (MultiWaveLdsBarriers() ? 2u : 0u) |
-           (LdsUniformReadLane() ? 4u : 0u) | (WholeQuadMode() ? 0u : 8u) |
-           (LaneDivergence() ? 16u : 0u) | (ReadFirstLaneAll() ? 32u : 0u) |
-           (SoftShadowEdges() ? 64u : 0u);
+    return ComposeShaderBinarySalt(SmallGroupLdsBarriers(), MultiWaveLdsBarriers(),
+                                   LdsUniformReadLane(), WholeQuadMode(), LaneDivergence(),
+                                   ReadFirstLaneAll(), SoftShadowEdges());
 }
 
 /// One line per switch with its state (shown once, when the GPU starts). Takes the logger as a
