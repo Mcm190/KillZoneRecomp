@@ -121,6 +121,17 @@ fi
 mkdir -p "$dest/fsr4_shaders/opt"
 cp fsr4_shaders/opt/*.spv "$dest/fsr4_shaders/opt/"
 cp fsr4_shaders/LICENSE-FSR4-v07.txt "$dest/fsr4_shaders/"
+# Third-party notices: licenses\THIRD-PARTY-NOTICES.md names, for every program file of the package
+# (.dll, .exe, .pyd), its project, its licence and where its source code can be obtained, and the licence
+# texts go into licenses\ next to it. All of it is read from this PC at this moment (MSYS2's package
+# records and licence files, the Python install, the freezing environment's packages, this repository's
+# third-party folders): nothing is typed in, and a package that brings no licence file is listed as
+# "not found". A program file that belongs to nothing known stops the packaging here. Before the checks
+# below, so that they cover the new files too.
+out/pyenv/Scripts/python.exe packaging/windows/third_party_notices.py --stage "$(cygpath -w "$PWD/$dest")" \
+    --msys2 "$(cygpath -w /)" --site-packages "$(cygpath -w "$PWD/out/pyenv/Lib/site-packages")" \
+    --repo "$(cygpath -w "$PWD")" --pyz-toc "$(cygpath -w "$PWD/out/kzsf-pyi-work/$name/PYZ-00.toc")" \
+    --offer "$(cygpath -w "$PWD/packaging/windows/SOURCE-OFFER.md")" --version "$version"
 find "$dest" -name __pycache__ -prune -exec rm -r {} +
 # pythonnet's API documentation (the launcher window's pywebview): not needed, and an .xml.
 rm -f "$dest/_internal/pythonnet/runtime/Python.Runtime.xml"

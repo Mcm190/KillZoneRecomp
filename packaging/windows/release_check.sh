@@ -188,6 +188,28 @@ PY
             *) echo "$message" ;;
         esac
     done <<<"${report//$'\r'/}"
+    # Third-party notices (third_party_notices.py): every program file of the zip has its entry in
+    # licenses/THIRD-PARTY-NOTICES.md, and every licence text the list names is in the zip.
+    if notices=$("$python" -I packaging/windows/third_party_notices.py --check-zip "$zip" 2>&1); then
+        pass "${notices//$'\r'/}"
+    else
+        fail 'third-party notices: program files without an entry, or licence texts that are missing'
+        printf '%s\n' "${notices//$'\r'/}" | sed 's/^/        /'
+    fi
+    # Release notes: while the zip holds NVIDIA's or Intel's upscaler libraries, the notes say what they are
+    # (docs/release-notes/TEMPLATE.md, "Third-party files"). A missing notes file already failed above.
+    upscaler_sentence='These upscaler libraries are separate third-party files under their own licences; you can delete them.'
+    if "$python" -I -c 'import sys, zipfile
+names = {n.rsplit("/", 1)[-1].lower() for n in zipfile.ZipFile(sys.argv[1]).namelist()}
+sys.exit(0 if names & {"nvngx_dlss.dll", "nvngx_dlssg.dll", "libxess.dll"} else 1)' "$zip"; then
+        if [[ ! -f $notes ]]; then
+            :
+        elif grep -qF "$upscaler_sentence" "$notes"; then
+            pass 'release notes say the upscaler libraries are separate third-party files'
+        else
+            fail "$notes lacks the sentence: \"$upscaler_sentence\""
+        fi
+    fi
     sha=$(sha256sum "$zip" | awk '{print $1}' | tr -d '\\')
     echo
     echo "SHA-256  $sha"
