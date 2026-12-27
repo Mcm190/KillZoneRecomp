@@ -9,6 +9,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(ROOT / 'launcher'))
 import kzsf_update as u  # noqa: E402
+import no_windows  # noqa: E402
 
 EXE = 'Killzone Shadow Fall.exe'
 
@@ -63,7 +64,8 @@ class UpdateTests(unittest.TestCase):
             launcher = subprocess.Popen(['ping', '-n', '3', '127.0.0.1'], stdout=subprocess.DEVNULL)
             script = u.install_script(source, port, launcher.pid, EXE, work, cleanup=(work / 'new', archive))
             start = time.time()
-            u.run_script(script).wait(timeout=60)
+            self.assertIn('start ""', script.read_text(encoding='utf-8'))
+            u.run_script(no_windows.without_start(script)).wait(timeout=60)  # the restart would open a console
             launcher.wait()
             self.assertGreater(time.time() - start, 1.5)  # waited for the launcher to exit
             self.assertEqual((port / 'old.txt').read_text(), 'new')
