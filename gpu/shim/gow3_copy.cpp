@@ -315,6 +315,16 @@ void ParallelFor(std::size_t count, const std::function<void(std::size_t)>& task
     GetPool().Run(count, task);
 }
 
+unsigned long PageProtection(const void* address) {
+#ifdef _WIN32
+    MEMORY_BASIC_INFORMATION info{};
+    return VirtualQuery(address, &info, sizeof(info)) ? info.Protect : 0;
+#else
+    (void)address;
+    return 0;
+#endif
+}
+
 bool ProbeEnabled() {
     static const bool on = [] {
         const char* env = std::getenv("GOW3_COPY_PROBE");

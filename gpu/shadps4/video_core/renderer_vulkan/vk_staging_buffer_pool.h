@@ -114,6 +114,7 @@ private:
     u64 host_prewarm_target = 0; ///< gow3: bytes the host prewarm may fill to (free RAM, HostMemory::PrewarmHostBytes)
     bool host_roomy = false;  ///< gow3: free commit leaves room for the host prewarm
     bool prewarm_logged = false;
+    bool protection_logged = false; ///< GOW3_FRAME_STATS: the host blocks' page protection, once
     bool was_quiet = false;   ///< gow3: the last TickFrame was in a prewarm stretch
 };
 
