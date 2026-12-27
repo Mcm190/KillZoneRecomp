@@ -8,6 +8,7 @@
 #include <cstdlib>
 #include <string>
 #include <limits>
+#include <string_view>
 #include <vector>
 
 #include "shader_recompiler/device_fallbacks.h"
@@ -57,7 +58,7 @@ void TestResolve() {
     using IntelCompat::Flags;
     using IntelCompat::Mode;
     using IntelCompat::Resolve;
-    const Flags all{true, true, true, true, IntelCompat::FloatGuardOn};
+    const Flags all{true, true, true, true, IntelCompat::FloatGuardOn, true, true};
     const Flags none{};
     // AUTO: Intel only.
     assert(Resolve(Mode::Auto, IntelCompat::IntelVendorId) == all);
@@ -72,6 +73,8 @@ void TestResolve() {
     only_rect.srgb_decode = 0;
     only_rect.vertex_b10g11r11 = 0;
     only_rect.float_guard = 0;
+    only_rect.nan_minmax = 0;
+    only_rect.quad_derivative = 0;
     assert((Resolve(Mode::Auto, IntelCompat::IntelVendorId, only_rect) ==
             Flags{.rectlist_gs = true}));
     IntelCompat::Overrides force_vertex;
@@ -82,7 +85,8 @@ void TestResolve() {
     drop_srgb.srgb_decode = 0;
     assert((Resolve(Mode::On, Amd, drop_srgb) ==
             Flags{.vertex_input_static = true, .rectlist_gs = true, .vertex_b10g11r11 = true,
-                  .float_guard = IntelCompat::FloatGuardOn}));
+                  .float_guard = IntelCompat::FloatGuardOn, .nan_minmax = true,
+                  .quad_derivative = true}));
     // Issue #29: the float guard is on with the others on Intel, off elsewhere, and its mark mode
     // can be forced alone on any GPU (the 4090 test).
     IntelCompat::Overrides mark;
@@ -92,16 +96,26 @@ void TestResolve() {
     IntelCompat::Overrides no_guard;
     no_guard.float_guard = 0;
     assert((Resolve(Mode::Auto, IntelCompat::IntelVendorId, no_guard) ==
-            Flags{true, true, true, true, 0}));
+            Flags{true, true, true, true, 0, true, true}));
+    // Issue #29, round 3: the two shader-arithmetic switches follow the mode like the others and
+    // can be taken out or forced one by one (the reporter's A/B starts).
+    IntelCompat::Overrides no_quad;
+    no_quad.quad_derivative = 0;
+    assert((Resolve(Mode::Auto, IntelCompat::IntelVendorId, no_quad) ==
+            Flags{true, true, true, true, IntelCompat::FloatGuardOn, true, false}));
+    IntelCompat::Overrides only_minmax;
+    only_minmax.nan_minmax = 1;
+    assert((Resolve(Mode::Auto, Nvidia, only_minmax) == Flags{.nan_minmax = true}));
+    assert((Flags{.quad_derivative = true}.Any()) && (Flags{.nan_minmax = true}.Any()));
 }
 
 void TestMarker() {
     using IntelCompat::Marker;
     using IntelCompat::Mode;
-    const IntelCompat::Flags all{true, true, true, true, IntelCompat::FloatGuardOn};
+    const IntelCompat::Flags all{true, true, true, true, IntelCompat::FloatGuardOn, true, true};
     assert(Marker(Mode::Auto, IntelCompat::IntelVendorId, all) ==
            "Intel compatibility: auto (Intel GPU): vertex-input-static rectlist-geometry-shader "
-           "srgb-decode vertex-b10g11r11 float-guard");
+           "srgb-decode vertex-b10g11r11 float-guard nan-minmax quad-derivative");
     assert((Marker(Mode::Auto, Nvidia, IntelCompat::Flags{.float_guard = IntelCompat::FloatGuardMark}) ==
             "Intel compatibility: auto (not an Intel GPU): float-guard-mark"));
     assert(Marker(Mode::Auto, Nvidia, {}) ==
@@ -177,14 +191,27 @@ void TestShaderBinaryVersionFields() {
     assert(Shader::Toggles::ComposeShaderBinarySalt(false, false, false, true, false, false, true) ==
            64u);
     assert((Shader::ShaderBinarySalt({.srgb_r8 = true}) == 1u));
-    assert((Shader::ShaderBinarySalt({.float_guard = 1}) == 8u));
-    assert((Shader::ShaderBinarySalt({.float_guard = 2}) == 16u));
-    assert((Shader::ShaderBinarySalt(
-                {.srgb_r8 = true, .srgb_r8g8 = true, .vertex_b10g11r11 = true, .float_guard = 2}) ==
-            (1u << Shader::DeviceFallbackSaltBits) - 1u - 8u));
+    // 8 and 16 were the guard and the mark of Intel test build 2: never given out again, so that
+    // build's shader cache is not taken for the changed guard and mark.
+    assert((Shader::ShaderBinarySalt({.float_guard = 1}) == 32u));
+    assert((Shader::ShaderBinarySalt({.float_guard = 2}) == 64u));
+    assert((Shader::ShaderBinarySalt({.nan_minmax = true}) == 128u));
+    assert((Shader::ShaderBinarySalt({.quad_derivative = true}) == 256u));
+    assert((Shader::ShaderBinarySalt({.test_quad_self = true}) == 512u));
+    assert((Shader::ShaderBinarySalt({.test_minmax_nan = true}) == 1024u));
+    assert((Shader::ShaderBinarySalt({.srgb_r8 = true,
+                                      .srgb_r8g8 = true,
+                                      .vertex_b10g11r11 = true,
+                                      .float_guard = 2,
+                                      .nan_minmax = true,
+                                      .quad_derivative = true,
+                                      .test_quad_self = true,
+                                      .test_minmax_nan = true}) ==
+            (1u << Shader::DeviceFallbackSaltBits) - 1u - 8u - 16u - 32u));
+    assert((Shader::DeviceFallbacks{.test_quad_self = true}.Any()));
 
     // Every combination gives its own version.
-    std::vector<bool> seen(1u << 19);
+    std::vector<bool> seen(Shader::DeviceFallbackSaltUnit << Shader::DeviceFallbackSaltBits);
     for (std::uint32_t l = 0; l < lighting_salts; ++l) {
         for (std::uint32_t t = 0; t < toggle_salts; ++t) {
             for (std::uint32_t f = 0; f < fallback_salts; ++f) {
@@ -292,6 +319,54 @@ void TestFloatGuard() {
     assert(GuardFloatExport(3.0e38f, fmax) == 3.0e38f);
 }
 
+// Issue #29, round 3: the alpha rule of the guard, min / max with a NaN operand, the mark colours.
+void TestRound3() {
+    const float inf = std::numeric_limits<float>::infinity();
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    const float limit = 64512.0f;
+    using Shader::GuardFloatExportAlpha;
+    // Alpha is a blend factor: +Inf is "covered", NaN and -Inf nothing; finite values as colour.
+    assert(GuardFloatExportAlpha(nan, limit) == 0.0f);
+    assert(GuardFloatExportAlpha(inf, limit) == 1.0f);
+    assert(GuardFloatExportAlpha(-inf, limit) == 0.0f);
+    for (const float v : {0.0f, 0.25f, 1.0f, -1.0f, 2.5f, 64512.0f}) {
+        assert(GuardFloatExportAlpha(v, limit) == v);
+        assert(GuardFloatExportAlpha(v, limit) == Shader::GuardFloatExport(v, limit));
+    }
+    assert(GuardFloatExportAlpha(1.0e9f, limit) == limit);
+    // The colour rule is unchanged.
+    assert(Shader::GuardFloatExport(inf, limit) == limit);
+
+    // The console's V_MIN_F32 / V_MAX_F32: a NaN operand is dropped, whichever side it is on.
+    using Shader::NanDroppingMax;
+    using Shader::NanDroppingMin;
+    assert(NanDroppingMin(nan, 2.0f) == 2.0f && NanDroppingMin(2.0f, nan) == 2.0f);
+    assert(NanDroppingMax(nan, 2.0f) == 2.0f && NanDroppingMax(2.0f, nan) == 2.0f);
+    assert(NanDroppingMin(1.0f, 2.0f) == 1.0f && NanDroppingMax(1.0f, 2.0f) == 2.0f);
+    assert(NanDroppingMin(inf, 2.0f) == 2.0f && NanDroppingMax(-inf, 2.0f) == 2.0f);
+    assert(NanDroppingMin(nan, nan) != NanDroppingMin(nan, nan)); // both NaN: NaN
+    // The main-menu edge alpha of issue #29: X = (1 / fw) * max(0, min(t, fw)); with fw = 0 it is
+    // Inf * 0 = NaN, and alpha = min(X_u, X_v) keeps the other axis only when the NaN is dropped.
+    const float x_u = (1.0f / 0.0f) * NanDroppingMax(0.0f, NanDroppingMin(0.25f, 0.0f));
+    assert(x_u != x_u);
+    assert(NanDroppingMin(x_u, 0.75f) == 0.75f && NanDroppingMin(0.75f, x_u) == 0.75f);
+
+    // Mark colours: the five float-target writers of the main menu differ, and none is black.
+    using Shader::MarkColorOf;
+    const std::uint64_t menu[]{0x436205b6ull, 0x12aa4f1eull, 0xbf6313e0ull, 0xf64a47ccull,
+                               0x0cf20c1aull};
+    for (const auto a : menu) {
+        for (const auto b : menu) {
+            assert(a == b || std::string_view{MarkColorOf(a).name} != MarkColorOf(b).name);
+        }
+    }
+    assert(std::string_view{MarkColorOf(0x436205b6ull).name} == "green");
+    for (std::uint64_t hash = 1; hash < 4000; hash += 7) {
+        const auto color = MarkColorOf(hash * 0x100000001ull);
+        assert(color.r + color.g + color.b >= 1.0f && color.name[0] != 0);
+    }
+}
+
 int main() {
 #ifdef _WIN32
     _set_error_mode(_OUT_TO_STDERR);
@@ -304,6 +379,7 @@ int main() {
     TestB10G11R11();
     TestSrgb();
     TestFloatGuard();
+    TestRound3();
     std::puts("intel-compat-test: ok");
     return 0;
 }

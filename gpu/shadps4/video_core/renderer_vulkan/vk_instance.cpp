@@ -417,6 +417,10 @@ bool Instance::CreateDevice() {
                 intel_compat.srgb_decode && (force || made_unorm(vk::Format::eR8G8Srgb)),
             .vertex_b10g11r11 = vertex_b10g11r11_fallback,
             .float_guard = intel_compat.float_guard,
+            .nan_minmax = intel_compat.nan_minmax,
+            .quad_derivative = intel_compat.quad_derivative,
+            .test_quad_self = IntelCompat::TestQuadSelfFromEnvironment(),
+            .test_minmax_nan = IntelCompat::TestMinMaxNanFromEnvironment(),
         });
         const auto& fallbacks = Shader::ActiveDeviceFallbacks();
         std::printf("%s\n",
@@ -433,10 +437,27 @@ bool Instance::CreateDevice() {
                         fallbacks.srgb_r8 ? "yes" : "not needed",
                         fallbacks.srgb_r8g8 ? "yes" : "not needed",
                         fallbacks.vertex_b10g11r11 ? "yes" : "not needed",
-                        fallbacks.float_guard == IntelCompat::FloatGuardMark ? "mark (NaN/Inf magenta)"
-                        : fallbacks.float_guard                              ? "on"
-                                                                             : "off",
+                        fallbacks.float_guard == IntelCompat::FloatGuardMark
+                            ? "mark (NaN/Inf in the shader's colour)"
+                        : fallbacks.float_guard ? "on"
+                                                : "off",
                         force ? " (fallbacks forced: GOW3_INTEL_FORCE_FALLBACKS)" : "");
+            // Issue #29, round 3: what the two new switches stand in for, and what the driver
+            // says about the subgroup operation the game's derivatives use (stage bit 0x10 is
+            // the fragment stage, operation bit 0x80 the quad operations).
+            std::printf("Intel compatibility: min/max drop NaN %s, quad broadcast %s; subgroups: "
+                        "size %u, stages 0x%x, operations 0x%x, quad operations in all stages %s\n",
+                        fallbacks.nan_minmax ? "in the shader" : "left to the driver",
+                        fallbacks.quad_derivative ? "from derivatives" : "subgroup operation",
+                        vk11_props.subgroupSize,
+                        static_cast<unsigned>(vk11_props.subgroupSupportedStages),
+                        static_cast<unsigned>(vk11_props.subgroupSupportedOperations),
+                        vk11_props.subgroupQuadOperationsInAllStages ? "yes" : "no");
+        }
+        if (fallbacks.test_quad_self || fallbacks.test_minmax_nan) {
+            std::printf("Test switches:%s%s (not for play)\n",
+                        fallbacks.test_quad_self ? " quad broadcasts return the pixel's own value" : "",
+                        fallbacks.test_minmax_nan ? " min/max return NaN for a NaN operand" : "");
         }
     }
     vertex_input_dynamic_state =
