@@ -165,6 +165,22 @@ int main() {
     CHECK(Gow3Settings::Get().cap_movie_fps.load() == 1);
     _putenv_s("GOW3_CAP_MOVIE_FPS", "");
 
+    // vrr_screen ("My screen has variable refresh", OWL 1.4 B12): auto by default, yes / no kept, an
+    // unknown value reads as auto, written by every save, GOW3_VRR_SCREEN overrides the file.
+    CHECK(Gow3Settings::Get().vrr_screen.load() == 0);
+    CHECK(Gow3Settings::SetText("vrr_screen", "yes"));
+    CHECK(Gow3Settings::Get().vrr_screen.load() == 1);
+    Gow3Settings::Save();
+    CHECK(Count(ReadBinary(path), "vrr_screen=yes" EOL) == 1);
+    CHECK(Gow3Settings::SetText("vrr_screen", "no"));
+    CHECK(Gow3Settings::Get().vrr_screen.load() == 2);
+    CHECK(Gow3Settings::SetText("vrr_screen", "maybe"));
+    CHECK(Gow3Settings::Get().vrr_screen.load() == 0);
+    _putenv_s("GOW3_VRR_SCREEN", "no");
+    Gow3Settings::Load();
+    CHECK(Gow3Settings::Get().vrr_screen.load() == 2);
+    _putenv_s("GOW3_VRR_SCREEN", "");
+
     std::remove(path);
     std::printf("settings save keys test: all passed\n");
     return 0;

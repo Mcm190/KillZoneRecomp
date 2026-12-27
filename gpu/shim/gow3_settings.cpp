@@ -140,6 +140,8 @@ void Set(Values& v, const std::string& key, const std::string& value) {
                 v.present_mode = m;
             }
         }
+    } else if (key == "vrr_screen") {
+        v.vrr_screen = value == "yes" ? 1 : value == "no" ? 2 : 0; // an unknown value: auto
     } else if (key == "frame_pacer") {
         v.frame_pacer = value != "off" && value != "0";
     } else if (key == "fast_loading") {
@@ -384,7 +386,7 @@ void Load() {
         {"GOW3_FRAME_GEN", "frame_gen"},            {"GOW3_FRAME_GEN_MULTIPLIER", "frame_gen_multiplier"},
         {"GOW3_FRAME_PACER", "frame_pacer"},        {"GOW3_FAST_LOADING", "fast_loading"},
         {"GOW3_CAP_MENU_FPS", "cap_menu_fps"},     {"GOW3_CAP_MOVIE_FPS", "cap_movie_fps"},
-        {"GOW3_PRESENT_MODE", "present_mode"},
+        {"GOW3_PRESENT_MODE", "present_mode"},       {"GOW3_VRR_SCREEN", "vrr_screen"},
         {"GOW3_REFLEX", "reflex"},                  {"GOW3_HDR_OUTPUT", "hdr_output"},
         {"GOW3_ANTI_LAG", "anti_lag"},
         {"GOW3_HDR_PAPER_WHITE", "hdr_paper_white"}, {"GOW3_HDR_PEAK", "hdr_peak"},
@@ -766,6 +768,8 @@ std::string KnownText() {
     Appendf(file, "frame_pacer=%s\nfast_loading=%s\n", v.frame_pacer ? "on" : "off",
                  v.fast_loading ? "on" : "off");
     Appendf(file, "present_mode=%s\n", PresentModeName(v.present_mode));
+    static const char* const vrr_screens[] = {"auto", "yes", "no"};
+    Appendf(file, "vrr_screen=%s\n", vrr_screens[std::clamp(v.vrr_screen.load(), 0, 2)]);
     Appendf(file, "dlss_preset=%d\n", v.dlss_preset.load());
     Appendf(file, "texture_pack=%d\n", v.texture_pack.load());
     Appendf(file, "adaptive_triggers=%d\n", v.adaptive_triggers.load());
