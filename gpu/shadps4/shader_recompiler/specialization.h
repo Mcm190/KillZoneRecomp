@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <array>
 #include <bitset>
 
 #include "common/types.h"
@@ -13,12 +14,22 @@
 
 namespace Shader {
 
+// gow3: the shipped shader list and the shader cache hold the elements below as raw bytes, and
+// the seed's top-up compares those bytes (vk_warmup.cpp). Each struct therefore names all of its
+// bytes: what would be padding a compiler may leave unset (g++ does, in a new list element), and
+// the same variant would then have other bytes on each run. The `spare` members are always zero,
+// take the room the padding had (no layout changes) and are not part of a comparison.
+// tests/test_key_layout.cpp pins the bytes.
 struct VsAttribSpecialization {
     u32 divisor{};
     AmdGpu::NumberClass num_class{};
     AmdGpu::CompMapping dst_select{};
+    std::array<u8, 3> spare{}; ///< gow3: see above
 
-    bool operator==(const VsAttribSpecialization&) const = default;
+    bool operator==(const VsAttribSpecialization& other) const {
+        return divisor == other.divisor && num_class == other.num_class &&
+               dst_select == other.dst_select;
+    }
 };
 
 struct BufferSpecialization {
@@ -29,6 +40,7 @@ struct BufferSpecialization {
     u32 num_format : 4;
     u32 index_stride : 2;
     u32 element_size : 2;
+    u32 spare : 2; ///< gow3: see VsAttribSpecialization
     AmdGpu::CompMapping dst_select{};
     AmdGpu::NumberConversion num_conversion{};
 
@@ -67,8 +79,12 @@ struct FMaskSpecialization {
 struct SamplerSpecialization {
     u8 force_unnormalized : 1;
     u8 force_degamma : 1;
+    u8 spare : 6; ///< gow3: see VsAttribSpecialization
 
-    bool operator==(const SamplerSpecialization&) const = default;
+    bool operator==(const SamplerSpecialization& other) const {
+        return force_unnormalized == other.force_unnormalized &&
+               force_degamma == other.force_degamma;
+    }
 };
 
 /**
