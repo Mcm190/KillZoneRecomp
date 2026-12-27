@@ -204,11 +204,38 @@ public:
         std::scoped_lock lock{mutex};
         ApplyBackingWrites();
         Image& image = slot_images[image_id];
-        TrackImage(image_id);
+        TrackImage(image_id, CanDeferProtection(image));
         TouchImage(image);
         RefreshImage(image);
         SynchronizeAlias(image_id);
     }
+
+    /// gow3 (level-start hitches): whether write protecting `image`'s pages can wait for the
+    /// copy threads (video_core/page_watch.h). Only for a texture RefreshImage is about to upload
+    /// whole from guest memory through BufferCache::ObtainBufferForImage, whose copies apply the
+    /// protection before they read: no other read of that memory may come first. That leaves out
+    ///  - images RefreshImage hashes on this thread: written by the GPU (mip hashes), up to 4096
+    ///    bytes (upload_hash), or "maybe dirty" without CpuDirty (a new image has all dirty bits),
+    ///  - multisampled images (not uploaded) and images sharing their address with another,
+    ///  - everything while a texture pack is on or textures are dumped (the pack hashes guest
+    ///    memory on this thread at the first sample).
+    /// GOW3_DEFER_PROTECT=0 turns it off.
+    [[nodiscard]] bool CanDeferProtection(const Image& image) const {
+        static const bool enabled = [] {
+            const char* value = std::getenv("GOW3_DEFER_PROTECT");
+            return !(value && value[0] == '0');
+        }();
+        constexpr auto Blocking = ImageFlagBits::GpuModified | ImageFlagBits::Aliased;
+        return enabled && defer_protection_allowed.load(std::memory_order_relaxed) &&
+               True(image.flags & ImageFlagBits::CpuDirty) && False(image.flags & Blocking) &&
+               image.info.guest_samples <= 1 && image.info.guest_size > 4096 &&
+               !Gow3Toggle::Disabled(Gow3Toggle::DeferredUploads);
+    }
+
+    /// Once per frame, when no draw is binding textures. `allowed`: no texture pack or dump is
+    /// reading guest memory at the first sample. Also the safety net: what the frame before put
+    /// off and no copy protected is protected here (a count that should stay 0).
+    void TickDeferredProtection(bool allowed);
 
     /// gow3: a GPU write to the image (render target, storage): images sharing its memory
     /// copy from it before their next read. From cuesta4/shadPS4 (eltutz), which fixed God of
@@ -430,7 +457,7 @@ private:
     void UnregisterImage(ImageId image);
 
     /// Track CPU reads and writes for image
-    void TrackImage(ImageId image_id);
+    void TrackImage(ImageId image_id, bool defer_protection = false);
     void TrackImageHead(ImageId image_id);
     void TrackImageTail(ImageId image_id);
 
@@ -471,6 +498,9 @@ private:
     AmdGpu::Liverpool* liverpool;
     BufferCache& buffer_cache;
     PageManager& tracker;
+    std::atomic<bool> defer_protection_allowed{true};
+    /// Ranges TrackImage put off in this frame and in the one before (under `mutex`).
+    std::vector<std::pair<VAddr, u64>> deferred_tracks, deferred_tracks_previous;
     BlitHelper blit_helper;
     TileManager tile_manager;
     Common::SlotVector<Image> slot_images;

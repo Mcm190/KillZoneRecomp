@@ -1601,6 +1601,8 @@ void TextureCache::RefreshImage(Image& image) {
     }
 
     if (image_copies.empty()) {
+        // No upload, so no copy that would apply a protection TrackImage put off.
+        tracker.FlushDeferred(image.info.guest_address, image.info.guest_size);
         image.flags &= ~ImageFlagBits::Dirty;
         return;
     }
@@ -1725,7 +1727,7 @@ void TextureCache::UnregisterImage(ImageId image_id) {
     });
 }
 
-void TextureCache::TrackImage(ImageId image_id) {
+void TextureCache::TrackImage(ImageId image_id, bool defer_protection) {
     auto& image = slot_images[image_id];
     if (!(image.flags & ImageFlagBits::Registered)) {
         return;
@@ -1741,7 +1743,13 @@ void TextureCache::TrackImage(ImageId image_id) {
         // Re-track the whole image
         image.track_addr = image_begin;
         image.track_addr_end = image_end;
-        tracker.UpdatePageWatchers<1>(image_begin, image.info.guest_size);
+        if (defer_protection) {
+            // The copies of the upload that follows protect the pages (CanDeferProtection).
+            tracker.TrackDeferred(image_begin, image.info.guest_size);
+            deferred_tracks.emplace_back(image_begin, image.info.guest_size);
+        } else {
+            tracker.UpdatePageWatchers<1>(image_begin, image.info.guest_size);
+        }
     } else {
         if (image_begin < image.track_addr) {
             TrackImageHead(image_id);
@@ -1749,6 +1757,32 @@ void TextureCache::TrackImage(ImageId image_id) {
         if (image.track_addr_end < image_end) {
             TrackImageTail(image_id);
         }
+    }
+}
+
+void TextureCache::TickDeferredProtection(bool allowed) {
+    defer_protection_allowed.store(allowed, std::memory_order_relaxed);
+    std::scoped_lock lock{mutex};
+    if (deferred_tracks.empty() && deferred_tracks_previous.empty()) {
+        return;
+    }
+    u64 late = 0;
+    for (const auto& [address, size] : deferred_tracks_previous) {
+        late += tracker.FlushDeferred(address, size);
+    }
+    deferred_tracks_previous.clear();
+    if (allowed) {
+        // Their copies may still be running: looked at again one frame from now.
+        deferred_tracks_previous.swap(deferred_tracks);
+    } else {
+        // The texture pack reads guest memory on the recording thread from the next frame on.
+        for (const auto& [address, size] : deferred_tracks) {
+            late += tracker.FlushDeferred(address, size);
+        }
+        deferred_tracks.clear();
+    }
+    if (late) {
+        Gow3Stats::deferred_late_pages.fetch_add(late, std::memory_order_relaxed);
     }
 }
 

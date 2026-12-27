@@ -117,6 +117,11 @@ inline std::atomic<std::uint64_t> t_bind_textures{0}, t_bind_buffers{0}, t_begin
 /// Parts of t_image_create (and of t_image_view for the names): the driver's format query, the
 /// image and its memory (VMA), and the debug names of images and views.
 inline std::atomic<std::uint64_t> t_image_query{0}, t_image_alloc{0}, t_object_name{0};
+/// Page protection of new textures that the copy threads applied instead of the recording thread
+/// (video_core/page_watch.h): pages marked, pages a copy protected, pages nobody had protected
+/// by the end of the next frame (the safety net did; expected 0), and the time of all of those.
+inline std::atomic<std::uint64_t> deferred_marked_pages{0}, deferred_protect_pages{0},
+    deferred_late_pages{0}, t_protect_deferred{0};
 /// Killzone's stream copies (vk_shader_hle.cpp) on the GPU command thread: count, bytes, ns in
 /// the cache invalidation and in the move, and the longest single copy since the last stall line.
 inline std::atomic<std::uint64_t> stream_copies{0}, stream_bytes{0}, t_stream_invalidate{0},

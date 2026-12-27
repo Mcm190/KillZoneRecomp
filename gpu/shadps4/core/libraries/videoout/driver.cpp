@@ -476,13 +476,17 @@ void VideoOutDriver::Flip(const Request& req) {
         // gow3 (level-start hitches): stages of a draw on the recording side, and parts inside
         // them (they overlap: bind textures holds find image, which holds register and track,
         // which holds protect).
-        static u64 last_more[12];
-        const u64 more[12] = {Gow3Stats::t_bind_textures.load(), Gow3Stats::t_bind_buffers.load(),
+        static u64 last_more[16];
+        const u64 more[16] = {Gow3Stats::t_bind_textures.load(), Gow3Stats::t_bind_buffers.load(),
                               Gow3Stats::t_begin_rendering.load(), Gow3Stats::t_pipeline_lookup.load(),
                               Gow3Stats::t_find_image.load(), Gow3Stats::t_register.load(),
                               Gow3Stats::t_track.load(), Gow3Stats::t_image_view.load(),
                               Gow3Stats::t_tiling_pipeline.load(), Gow3Stats::t_image_query.load(),
-                              Gow3Stats::t_image_alloc.load(), Gow3Stats::t_object_name.load()};
+                              Gow3Stats::t_image_alloc.load(), Gow3Stats::t_object_name.load(),
+                              Gow3Stats::deferred_marked_pages.load(),
+                              Gow3Stats::deferred_protect_pages.load(),
+                              Gow3Stats::t_protect_deferred.load(),
+                              Gow3Stats::deferred_late_pages.load()};
         if (stall) {
             std::printf("       stages ms: bind textures %.1f, bind buffers %.1f, begin rendering %.1f, "
                         "pipeline lookup %.1f; inside: find image %.1f, register %.1f, track %.1f, "
@@ -494,6 +498,14 @@ void VideoOutDriver::Flip(const Request& req) {
                         (more[6] - last_more[6]) / 1e6, (more[7] - last_more[7]) / 1e6,
                         (more[8] - last_more[8]) / 1e6, (more[9] - last_more[9]) / 1e6,
                         (more[10] - last_more[10]) / 1e6, (more[11] - last_more[11]) / 1e6);
+            if (more[12] != last_more[12] || more[13] != last_more[13]) {
+                std::printf("       protection put off for %llu pages; copies protected %llu pages, "
+                            "the safety net %llu, in %.1f ms\n",
+                            static_cast<unsigned long long>(more[12] - last_more[12]),
+                            static_cast<unsigned long long>(more[13] - last_more[13]),
+                            static_cast<unsigned long long>(more[15] - last_more[15]),
+                            (more[14] - last_more[14]) / 1e6);
+            }
         }
         std::copy(std::begin(more), std::end(more), std::begin(last_more));
         if (stall) {

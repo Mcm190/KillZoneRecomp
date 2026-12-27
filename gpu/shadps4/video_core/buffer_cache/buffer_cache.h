@@ -173,6 +173,7 @@ private:
 
     /// gow3: batched small copies on the copy threads (Gow3Copy::QueueCopy).
     static void RunGuestCopy(const Gow3Copy::Item& item);
+    static void RunImageGuestCopy(const Gow3Copy::Item& item);
     void SmallGuestCopy(const Gow3Copy::Item& item);
 
     const Buffer* UploadCopies(const Buffer* arena, std::span<vk::BufferCopy> copies,
@@ -194,6 +195,7 @@ private:
     AmdGpu::Liverpool* liverpool;
     Core::MemoryManager* memory;
     TextureCache& texture_cache;
+    PageManager& page_manager;
     std::unique_ptr<MemoryTracker> memory_tracker;
 
     StreamBuffer stream_buffer;

@@ -62,7 +62,7 @@ BufferCache::BufferCache(const Vulkan::Instance& instance_, Vulkan::Scheduler& s
                          TextureCache& texture_cache_, PageManager& tracker)
     : instance{instance_}, scheduler{scheduler_}, runtime{runtime_},
       staging_pool{runtime_.GetStagingPool()}, liverpool{liverpool_},
-      memory{Core::Memory::Instance()}, texture_cache{texture_cache_},
+      memory{Core::Memory::Instance()}, texture_cache{texture_cache_}, page_manager{tracker},
       memory_tracker{std::make_unique<MemoryTracker>(tracker)},
       stream_buffer{instance, scheduler, MemoryType::Stream, STREAM_BUFFER_SIZE},
       gds_buffer{instance, 0, GDS_BUFFER_SIZE, MemoryType::Stream, "GDS Buffer"},
@@ -189,6 +189,18 @@ void BufferCache::RunGuestCopy(const Gow3Copy::Item& item) {
     cache->memory->CopySparseMemory(item.source, dst, item.size);
     auto* buffer = reinterpret_cast<Buffer*>(item.extra);
     buffer->Flush(dst - buffer->mapped_data.data(), item.size);
+}
+
+// A texture upload's copy. The texture cache may have put off write protecting the texture's
+// pages (TextureCache::CanDeferProtection): they are protected here, before the texels are read,
+// so a guest write is either in what this reads or faults afterwards, as it always did.
+void BufferCache::RunImageGuestCopy(const Gow3Copy::Item& item) {
+    const u64 pages =
+        static_cast<BufferCache*>(item.context)->page_manager.FlushDeferred(item.source, item.size);
+    if (pages) {
+        Gow3Stats::deferred_protect_pages.fetch_add(pages, std::memory_order_relaxed);
+    }
+    RunGuestCopy(item);
 }
 
 // Small guest copies run on the recording thread (it spins for work: no wakeup, and it is
@@ -483,6 +495,7 @@ std::pair<const Buffer*, u64> BufferCache::ObtainBufferForImage(VAddr device_add
     const ResidencyTag tag{"image-upload"};
     texture_cache.ResolveReadbacks(device_addr, size, true, ReadbackSource::BufferForImage);
     if (IsRegionGpuModified(device_addr, size)) {
+        page_manager.FlushDeferred(device_addr, size); // no guest copy below that would
         return ObtainBuffer(device_addr, size, false);
     }
     const auto staging = staging_pool.Request(size, VideoCore::MemoryType::HostUncached,
@@ -493,7 +506,7 @@ std::pair<const Buffer*, u64> BufferCache::ObtainBufferForImage(VAddr device_add
         constexpr u64 Chunk = 1_MB;
         for (u64 offset = 0; offset < staging.size; offset += Chunk) {
             const Gow3Copy::Item item{
-                .run = &RunGuestCopy,
+                .run = &RunImageGuestCopy,
                 .context = this,
                 .source = device_addr + offset,
                 .destination = reinterpret_cast<u64>(staging.mapped + offset),
@@ -508,6 +521,7 @@ std::pair<const Buffer*, u64> BufferCache::ObtainBufferForImage(VAddr device_add
         }
         return {staging.buffer, staging.offset};
     }
+    page_manager.FlushDeferred(device_addr, size);
     memory->CopySparseMemory(device_addr, staging.mapped, staging.size);
     staging.Flush();
     return {staging.buffer, staging.offset};
