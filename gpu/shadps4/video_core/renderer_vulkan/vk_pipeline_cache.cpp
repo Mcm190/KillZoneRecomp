@@ -1185,6 +1185,7 @@ const GraphicsPipeline* PipelineCache::TryPreparedPipeline(const PreparedDraw& p
 
 const GraphicsPipeline* PipelineCache::GetGraphicsPipeline(const DrawIndirectParams params,
                                                            const PreparedDraw* prepared) {
+    Gow3Stats::Timer lookup_timer{Gow3Stats::t_pipeline_lookup};
     SeedWorkerCaches();
     PublishShaders();
     PublishGraphics();

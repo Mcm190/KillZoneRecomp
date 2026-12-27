@@ -473,6 +473,26 @@ void VideoOutDriver::Flip(const Request& req) {
                         (sys_us - last_sys) / 1e3, static_cast<unsigned long long>(invol - last_invol),
                         static_cast<unsigned long long>(vol - last_vol));
         }
+        // gow3 (level-start hitches): stages of a draw on the recording side, and parts inside
+        // them (they overlap: bind textures holds find image, which holds register and track,
+        // which holds protect).
+        static u64 last_more[9];
+        const u64 more[9] = {Gow3Stats::t_bind_textures.load(), Gow3Stats::t_bind_buffers.load(),
+                             Gow3Stats::t_begin_rendering.load(), Gow3Stats::t_pipeline_lookup.load(),
+                             Gow3Stats::t_find_image.load(), Gow3Stats::t_register.load(),
+                             Gow3Stats::t_track.load(), Gow3Stats::t_image_view.load(),
+                             Gow3Stats::t_tiling_pipeline.load()};
+        if (stall) {
+            std::printf("       stages ms: bind textures %.1f, bind buffers %.1f, begin rendering %.1f, "
+                        "pipeline lookup %.1f; inside: find image %.1f, register %.1f, track %.1f, "
+                        "image views %.1f, tiling pipelines %.1f\n",
+                        (more[0] - last_more[0]) / 1e6, (more[1] - last_more[1]) / 1e6,
+                        (more[2] - last_more[2]) / 1e6, (more[3] - last_more[3]) / 1e6,
+                        (more[4] - last_more[4]) / 1e6, (more[5] - last_more[5]) / 1e6,
+                        (more[6] - last_more[6]) / 1e6, (more[7] - last_more[7]) / 1e6,
+                        (more[8] - last_more[8]) / 1e6);
+        }
+        std::copy(std::begin(more), std::end(more), std::begin(last_more));
         if (stall) {
             std::printf("       ms in: resident %.1f, protect %.1f, image create %.1f, "
                         "image refresh %.1f, staging %.1f, waiting for host copies %.1f\n",

@@ -1218,6 +1218,7 @@ ImageId TextureCache::FindImage(ImageDesc& desc, bool exact_fmt) {
         return cached.image_id;
     }
 
+    Gow3Stats::Timer find_timer{Gow3Stats::t_find_image}; // the uncached path only
     ImageIds image_ids;
     ForEachImageInRegion(info.guest_address, info.guest_size,
                          [&](ImageId image_id, Image& image) { image_ids.push_back(image_id); });
@@ -1657,6 +1658,7 @@ bool TextureCache::TouchSamplers(const u64* lru_ids, u32 count, u64 generation) 
 }
 
 void TextureCache::RegisterImage(ImageId image_id) {
+    Gow3Stats::Timer register_timer{Gow3Stats::t_register};
     Gow3Stats::images_registered.fetch_add(1, std::memory_order_relaxed);
     Image& image = slot_images[image_id];
     ASSERT_MSG(False(image.flags & ImageFlagBits::Registered),
@@ -1733,6 +1735,7 @@ void TextureCache::TrackImage(ImageId image_id) {
     if (image_begin == image.track_addr && image_end == image.track_addr_end) {
         return;
     }
+    Gow3Stats::Timer track_timer{Gow3Stats::t_track};
 
     if (!image.IsTracked()) {
         // Re-track the whole image
