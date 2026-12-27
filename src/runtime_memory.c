@@ -239,11 +239,41 @@ static size_t carve_host(uintptr_t a, uintptr_t b) {
     free(runs);
     return at;
 }
+/* A mapping is made of views of at most view_granule() bytes that end on its multiples. Windows
+ * cannot split a view: when the game maps or unmaps part of one, carve_host maps the rest of that
+ * view anew, and every page of it then takes a page fault on its next use. Killzone gives back the
+ * top 100 MiB of its 3.57 GiB GPU pool seven times while a level loads; as one view, the 3+ GiB
+ * that stayed were mapped anew each time, and a third of the level's texture pages faulted in the
+ * copies of the level's first frame (0.8 GB/s per copy thread instead of 5.7;
+ * owl-tools/research/LEVELSTART-14.md, 4.6). With 4 MiB views such a step maps at most 4 MiB anew.
+ * GOW3_VIEW_MB sets the size in MiB (0: one view per mapping, as before). */
+static uintptr_t view_granule(void) {
+    static uintptr_t granule=1;
+    if (granule==1) {
+        const char *env=getenv("GOW3_VIEW_MB");
+        long mb=env ? atol(env) : 4;
+        if (mb<0 || mb>4096) mb=4;
+        granule=(uintptr_t)mb<<20;
+    }
+    return granule;
+}
 static int host_map(uintptr_t address, uint64_t size, int prot, int reserved, uint64_t phys) {
     size_t i=carve_host(address,address+size);
     if (reserved) return 0;
-    regions[i].phys=phys; regions[i].mapped=1;
-    view_map(&regions[i],win_prot(prot));
+    const uintptr_t end=address+size, granule=view_granule();
+    const DWORD protect=win_prot(prot);
+    for (uintptr_t at=address; at<end; ++i) {
+        uintptr_t next=granule ? (at/granule+1)*granule : end;
+        if (next>end || next<=at) next=end;
+        if (next<end) { /* regions[i] is the placeholder [at,end): cut [at,next) off it */
+            if (!VirtualFree((void *)at,next-at,MEM_RELEASE|MEM_PRESERVE_PLACEHOLDER)) win_fail("splitting a placeholder",at,next-at);
+            regions[i].end=next;
+            region_insert(i+1,(HostRegion){next,end,0,0});
+        }
+        regions[i].phys=phys+(at-address); regions[i].mapped=1;
+        view_map(&regions[i],protect);
+        at=next;
+    }
     return 0;
 }
 static int host_unmap(uintptr_t address, uint64_t size) { carve_host(address,address+size); return 0; }

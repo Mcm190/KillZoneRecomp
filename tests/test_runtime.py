@@ -21,6 +21,19 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(r.returncode,0,r.stdout+r.stderr)
         self.assertIn('PASS: callback lifecycle',r.stdout)
 
+    def test_partial_unmap_leaves_the_rest_mapped(self):
+        # Views of 4 MiB: unmapping part of a mapping maps at most the views at its ends anew.
+        r=self.run_case('--view-granules')
+        self.assertEqual(r.returncode,0,r.stdout+r.stderr)
+        self.assertIn('PASS: view granules',r.stdout)
+
+    @unittest.skipUnless(sys.platform == 'win32', 'views are a Windows matter')
+    def test_one_view_per_mapping_still_works(self):
+        # GOW3_VIEW_MB=0, the behaviour before: the same contents, everything mapped anew.
+        r=self.run_case('--one-view')
+        self.assertEqual(r.returncode,0,r.stdout+r.stderr)
+        self.assertIn('PASS: one view',r.stdout)
+
     @unittest.skipUnless(sys.platform == 'win32', 'the guest memory section is a Windows object')
     def test_guest_memory_commit_on_demand(self):
         r=self.run_case('--lazy-commit')

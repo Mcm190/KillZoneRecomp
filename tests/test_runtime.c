@@ -208,6 +208,81 @@ static void direct_memory(void) {
     assert(*(uint64_t *)x==0); /* released allocation does not leak previous data */
     assert(release(a,length)==0); /* release also unmaps owned mapping */
 }
+/* A mapping is made of views of 4 MiB (runtime_memory.c, view_granule), so unmapping part of it
+ * leaves the rest alone. Checked on the contents everywhere and, on Windows, on the pages' place
+ * in the working set: as one view, all that stays mapped would be mapped anew and every page of
+ * it would take a page fault on its next use (the level-start hitch of owl-tools/research/
+ * LEVELSTART-14.md, 4.6). `granular` = the default view size is in use. */
+static uint64_t view_pattern(uint64_t offset) { return offset*UINT64_C(0x9e3779b97f4a7c15)+1; }
+#ifdef _WIN32
+static size_t pages_not_valid(const unsigned char *p, uint64_t size) {
+    static PSAPI_WORKING_SET_EX_INFORMATION info[256];
+    size_t n=0;
+    for (uint64_t off=0; off<size;) {
+        DWORD count=0;
+        for (; count<256 && off<size; ++count, off+=4096) info[count].VirtualAddress=(PVOID)(p+off);
+        assert(K32QueryWorkingSetEx(GetCurrentProcess(),info,count*sizeof info[0]));
+        for (DWORD i=0; i<count; ++i) n+=!info[i].VirtualAttributes.Valid;
+    }
+    return n;
+}
+#endif
+static void view_granules(int granular) {
+    Allocate alloc=GET(Allocate,"rTXw65xmLIA#libkernel");
+    Map map=GET(Map,"L-Q3LEjIbgA#libkernel");
+    Unmap unmap=GET(Unmap,"cQke9UuBQOk#libkernel");
+    Release release=GET(Release,"MBuItvba6z8#libkernel");
+    const uint64_t pool=536870912, mib=1048576, size=40*mib, page=16384;
+    int64_t a=-1;
+    void *x=NULL;
+    assert(alloc(0,pool,size,2*mib,0,&a)==0);
+    assert(map(&x,size,3,0,a,2*mib)==0 && !((uintptr_t)x%(2*mib)));
+    unsigned char *p=x;
+    for (uint64_t i=0; i<size; i+=4096) *(uint64_t *)(p+i)=view_pattern(i);
+#ifdef _WIN32
+    assert(pages_not_valid(p,size)==0);
+#endif
+    /* The last 9 MiB and one page go: the cut is inside a view. At most that view is mapped anew
+     * (under 4 MiB of pages); as one view, all 31 MiB that stay are. */
+    const uint64_t cut=size-9*mib-page;
+    assert(unmap(p+cut,size-cut)==0);
+#ifdef _WIN32
+    size_t lost=pages_not_valid(p,cut);
+    if (granular) assert(lost<=4*mib/4096);
+    else assert(lost>4*mib/4096);
+#else
+    (void)granular;
+#endif
+    for (uint64_t i=0; i<cut; i+=4096) assert(*(uint64_t *)(p+i)==view_pattern(i));
+    /* A hole in the middle, on neither side on a view's border: at most the two views it starts
+     * and ends in are mapped anew. (The loop above read every page, so all are valid again.) */
+    const uint64_t hole=10*mib+page, hole_size=6*mib+3*page;
+#ifdef _WIN32
+    assert(pages_not_valid(p,cut)==0);
+#endif
+    assert(unmap(p+hole,hole_size)==0);
+#ifdef _WIN32
+    lost=pages_not_valid(p,hole)+pages_not_valid(p+hole+hole_size,cut-hole-hole_size);
+    if (granular) assert(lost<=2*4*mib/4096);
+    else assert(lost>2*4*mib/4096);
+#endif
+    for (uint64_t i=0; i<hole; i+=4096) assert(*(uint64_t *)(p+i)==view_pattern(i));
+    for (uint64_t i=(hole+hole_size+4095)&~UINT64_C(4095); i<cut; i+=4096) assert(*(uint64_t *)(p+i)==view_pattern(i));
+    /* The hole mapped again in place shows the same direct memory; so does a second mapping
+     * that spans several views. */
+    void *y=p+hole, *z=NULL;
+    assert(map(&y,hole_size,3,0x10,a+(int64_t)hole,0)==0 && y==p+hole);
+    for (uint64_t i=hole; i<hole+hole_size; i+=4096) assert(*(uint64_t *)(p+i)==view_pattern(i));
+    assert(map(&z,cut,3,0,a,0)==0);
+    for (uint64_t i=0; i<cut; i+=4096) assert(*(uint64_t *)((unsigned char *)z+i)==view_pattern(i));
+    *(uint64_t *)((unsigned char *)z+5*mib)=7;
+    assert(*(uint64_t *)(p+5*mib)==7);
+    assert(release(a,size)==0); /* unmaps both mappings, whatever views they are made of */
+    x=NULL; a=-1;
+    assert(alloc(0,pool,size,2*mib,0,&a)==0 && map(&x,size,3,0,a,0)==0);
+    for (uint64_t i=0; i<size; i+=4096) assert(*(uint64_t *)((unsigned char *)x+i)==0);
+    assert(release(a,size)==0);
+}
 #ifdef _WIN32
 /* The section is charged to the system commit, not to the process's private bytes. */
 static int64_t system_commit_mib(void) {
@@ -472,12 +547,14 @@ int main(int argc,char **argv) {
     if (argc>1 && !strcmp(argv[1],"--rwlock-cross-thread")) { rw_cross_thread(); return 0; }
     if (argc>1 && !strcmp(argv[1],"--rwlock-timeouts")) { rw_timeouts(); return 0; }
     if (argc>1 && !strcmp(argv[1],"--direct-memory")) { direct_memory(); puts("PASS: direct memory"); return 0; }
+    if (argc>1 && !strcmp(argv[1],"--view-granules")) { view_granules(1); puts("PASS: view granules"); return 0; }
 #ifdef _WIN32
+    if (argc>1 && !strcmp(argv[1],"--one-view")) { _putenv("GOW3_VIEW_MB=0"); view_granules(0); puts("PASS: one view"); return 0; }
     if (argc>1 && !strcmp(argv[1],"--lazy-commit")) { _putenv("GOW3_LAZY_COMMIT=1"); commit_charge(1); direct_memory(); puts("PASS: lazy commit"); return 0; }
     if (argc>1 && !strcmp(argv[1],"--eager-commit")) { _putenv("GOW3_LAZY_COMMIT=0"); commit_charge(0); direct_memory(); puts("PASS: eager commit"); return 0; }
 #endif
     save_dir_option();
-    libc_support(); posix_mutexes(); wall_time(); exit_handlers(); guards(); mutexes(); direct_memory(); memory_primitives();
+    libc_support(); posix_mutexes(); wall_time(); exit_handlers(); guards(); mutexes(); direct_memory(); view_granules(1); memory_primitives();
     rw_lifecycle(); rw_concurrency(); rw_timeouts();
     puts("PASS: callback lifecycle, guard ABI, mutex errors, shared direct memory, memory primitives, resolver scope");
     return 0;
