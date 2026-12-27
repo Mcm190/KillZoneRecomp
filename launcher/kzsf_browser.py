@@ -12,7 +12,8 @@ the window.pywebview.api it expects and sends every call to the server.
   * The server ends when the page is closed (it stops asking for events) or when the Api closes
     the window (an update). While a game runs it waits for the page to come back.
   * Folder and file dialogs are the ones of Windows (ctypes, no .NET needed), opened by the
-    launcher process on top of the browser.
+    launcher process on top of the browser. On Linux: the desktop's own (kdialog on KDE, zenity
+    elsewhere), then Tk's, which the packaged launcher carries.
 
   KZSF_LAUNCHER_UI=browser (or "launcher_browser": true in user/launcher.json) opens this version
   from the start. KZSF_BROWSER_NO_OPEN=1 only prints the address (tests).
@@ -21,7 +22,9 @@ import ctypes
 import json
 import os
 import secrets
+import shutil
 import socketserver
+import subprocess
 import sys
 import threading
 import time
@@ -232,6 +235,108 @@ def _pick_file(save, directory, filename, file_types):
     return buffer.value if ok else None
 
 
+# -- Linux: the desktop's dialogs ---------------------------------------------------------------------
+
+def linux_dialog_tools(env=None, which=shutil.which):
+    """The dialog programs to try, in order: KDE's on a KDE desktop (a Steam Deck's Desktop Mode, Bazzite),
+    GTK's elsewhere, then the other one."""
+    env = os.environ if env is None else env
+    desktop = (env.get('XDG_CURRENT_DESKTOP', '') + ':' + env.get('DESKTOP_SESSION', '')).lower()
+    order = ('kdialog', 'zenity') if 'kde' in desktop or 'plasma' in desktop else ('zenity', 'kdialog')
+    return [tool for tool in order if which(tool)]
+
+
+def _patterns(file_types):
+    """pywebview's ('Text files (*.txt)', 'All files (*.*)') as (name, [patterns]) pairs."""
+    pairs = []
+    for item in file_types or ():
+        name, _, pattern = item.rpartition('(')
+        patterns = [('*' if p == '*.*' else p) for p in pattern.rstrip(') ').replace(',', ' ').replace(';', ' ').split()]
+        pairs.append((name.strip() or ' '.join(patterns), patterns or ['*']))
+    return pairs
+
+
+def linux_dialog_command(tool, kind, directory='', filename='', file_types=(), title=''):
+    """The command line of one dialog: kind is 'folder', 'open' or 'save'. Both programs print the chosen
+    path and end with 0; a cancelled dialog ends with 1."""
+    start = directory or str(Path.home())
+    if kind == 'save' and filename:
+        start = start.rstrip('/') + '/' + filename
+    pairs = _patterns(file_types)
+    if tool == 'kdialog':
+        command = ['kdialog'] + (['--title', title] if title else [])
+        if kind == 'folder':
+            return command + ['--getexistingdirectory', start]
+        command += ['--getsavefilename' if kind == 'save' else '--getopenfilename', start]
+        return command + (['\n'.join(f"{' '.join(patterns)}|{name}" for name, patterns in pairs)] if pairs else [])
+    command = ['zenity', '--file-selection'] + (['--title', title] if title else [])
+    if kind == 'folder':
+        return command + ['--directory', '--filename', start.rstrip('/') + '/']
+    if kind == 'save':
+        return command + ['--save', '--confirm-overwrite', '--filename', start]
+    command += ['--filename', start.rstrip('/') + '/']
+    return command + [f"--file-filter={name} | {' '.join(patterns)}" for name, patterns in pairs]
+
+
+def _tk_dialog(kind, directory, filename, file_types, title):
+    """Tk's own dialog (the packaged launcher carries Tk): for desktops with neither kdialog nor zenity."""
+    import tkinter
+    from tkinter import filedialog
+    root = tkinter.Tk()
+    root.withdraw()
+    try:
+        options = {'parent': root, 'initialdir': directory or str(Path.home())}
+        if title:
+            options['title'] = title
+        if kind == 'folder':
+            return filedialog.askdirectory(mustexist=True, **options)
+        types = [(name, ' '.join(patterns)) for name, patterns in _patterns(file_types)]
+        if types:
+            options['filetypes'] = types
+        if kind == 'save':
+            return filedialog.asksaveasfilename(initialfile=filename or '', **options)
+        return filedialog.askopenfilename(**options)
+    finally:
+        root.destroy()
+
+
+def linux_dialog(kind, directory='', filename='', file_types=(), title=''):
+    """The chosen path, or None (cancelled, or no dialog could open: the line printed says which)."""
+    for tool in linux_dialog_tools():
+        try:
+            result = subprocess.run(linux_dialog_command(tool, kind, directory, filename, file_types, title),
+                                    capture_output=True, text=True, timeout=3600)
+        except (OSError, subprocess.SubprocessError) as error:
+            print(f'File dialog: {tool} failed ({error!r})')
+            continue
+        if result.returncode in (0, 1):  # chosen, or cancelled by the player
+            return result.stdout.strip('\r\n') or None
+        print(f"File dialog: {tool} ended with {result.returncode}: {result.stderr.strip()[:200]}")
+    try:
+        return _tk_dialog(kind, directory, filename, file_types, title) or None
+    except Exception as error:  # noqa: BLE001  (no Tk, or no display)
+        print(f'File dialog: none could open ({error!r}). The game folder can also be given as --game=<folder>.')
+        return None
+
+
+def message_box(text):
+    """A plain message on top of the browser. Linux: the same dialog programs, never waited for."""
+    if os.name == 'nt':
+        ctypes.windll.user32.MessageBoxW(None, text, 'Killzone Shadow Fall OWL', 0x30)
+        return
+    print(text)
+    if os.environ.get('KZSF_NO_DIALOGS'):
+        return
+    for tool in linux_dialog_tools():
+        command = ([tool, '--title', 'Killzone Shadow Fall OWL', '--msgbox', text] if tool == 'kdialog' else
+                   [tool, '--info', '--no-markup', '--title', 'Killzone Shadow Fall OWL', '--text', text])
+        try:
+            subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)  # noqa: S603
+            return
+        except OSError:
+            continue
+
+
 # -- the window the Api talks to --------------------------------------------------------------------
 
 class BrowserWindow:
@@ -249,7 +354,11 @@ class BrowserWindow:
     def create_file_dialog(self, kind, directory='', allow_multiple=False, save_filename='', file_types=()):
         """Like pywebview's: a tuple of paths (open, folder), a string (save); None when cancelled."""
         if os.name != 'nt':
-            return None
+            path = linux_dialog(kind, directory, save_filename, file_types,
+                                self._server.text('folder_title') if kind == 'folder' else '')
+            if not path:
+                return None
+            return path if kind == 'save' else (path,)
         # Windows' dialogs want a single-threaded (STA) COM thread of their own (see Api._file_dialog).
         box = {}
 
@@ -383,8 +492,7 @@ class Server:
                 if not warned and now - started > NO_PAGE_SECONDS:
                     warned = True
                     print(self.text('no_page_log'))
-                    ctypes.windll.user32.MessageBoxW(None, self.text('no_page', url=self.url),
-                                                     'Killzone Shadow Fall OWL', 0x30)
+                    message_box(self.text('no_page', url=self.url))
                     started = time.monotonic()  # waits as long again after the message
                 elif warned and now - started > 600:
                     self.stop()
@@ -526,7 +634,7 @@ def run(core, make_api, page_html):
         print(f'Launcher in browser, test address: {server.url}')
     elif not webbrowser.open(server.url):
         print('Launcher in browser: no web browser could be opened')
-        ctypes.windll.user32.MessageBoxW(None, server.text('no_page', url=server.url), 'Killzone Shadow Fall OWL', 0x30)
+        message_box(server.text('no_page', url=server.url))
     threading.Thread(target=server.watch, daemon=True).start()
     try:
         server.httpd.serve_forever(poll_interval=0.3)

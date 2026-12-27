@@ -1766,7 +1766,7 @@ class Api(kzsf_wave2_api.Wave2Api):
     def open_bin(self):
         folder = self._core.PORT_DIR / 'bin'
         if folder.is_dir():
-            os.startfile(folder)
+            self._core.open_folder(folder)
 
     def create_shortcut(self):
         c = self._core
