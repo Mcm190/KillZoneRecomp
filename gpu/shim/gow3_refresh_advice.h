@@ -4,8 +4,10 @@
 // On a fixed-refresh display with VSync (Fifo), a frame rate that sits between the cap and the next
 // lower divisor of the refresh rate (87 shown at 120 Hz) is shown unevenly: some frames stay on the
 // screen for two refreshes, some for one. A rate that divides the refresh rate (60 at 120 Hz, 72 or
-// 48 at 144 Hz) is steady. The advisor only SUGGESTS that: it never changes the saved limit. Pure
-// arithmetic over the summaries, tested by tests/test_refresh_advice.cpp.
+// 48 at 144 Hz) is steady. With G-Sync / VRR active there is no such wait, but with frame generation
+// a limit the game does not reach still leaves its frame times free to vary: a limit at the game's
+// typical frame is steadier (SteadyLimit). The advisor only SUGGESTS: it never changes the saved
+// limit. Pure arithmetic over the summaries, tested by tests/test_refresh_advice.cpp.
 #pragma once
 
 #include <algorithm>
@@ -17,7 +19,7 @@ namespace Gow3Refresh {
 
 struct Advice {
     unsigned suggest = 0;  // shown frames per second to ask for
-    unsigned divisor = 0;  // refresh / divisor
+    unsigned divisor = 0;  // refresh / divisor; 0: the steady limit of a VRR screen (SteadyLimit)
     unsigned game = 0;     // the game's own rate at that limit with frame generation (0: no frame generation)
 };
 
@@ -54,6 +56,32 @@ inline std::optional<Advice> NextDivisor(double avg_shown_fps, unsigned limit_sh
         }
     }
     return std::nullopt;
+}
+
+/// G-Sync / VRR active, frame generation on, and the game well under its limit: the limit its typical
+/// (median) frame fits, in steps of 5 game frames a second. Measured on an RTX 4090 at 4K in chapter
+/// 2:2 (PACING-14.md): limit out of reach, 1.35 ms shown-spacing stdev; locked at the typical 60,
+/// 0.70-0.86 ms for 2-4 % fewer game frames. Nothing without frame generation (not measured), within
+/// 5 % of the limit, when the typical rate is under the frame generation floor, when the average is
+/// more than 10 % under the suggestion (too many late frames for a lock to help), or when the
+/// player's limit is not above the suggestion.
+inline std::optional<Advice> SteadyLimit(double avg_shown_fps, unsigned limit_shown, double game_p50_ms,
+                                         double per_game) {
+    const unsigned k = per_game >= 1.5 ? unsigned(per_game + 0.5) : 1;
+    if (k < 2 || !(avg_shown_fps > 0.0) || !(game_p50_ms > 0.0)) {
+        return std::nullopt;
+    }
+    if (limit_shown && avg_shown_fps >= double(limit_shown) * 0.95) {
+        return std::nullopt;
+    }
+    // A typical frame up to 3 % over the slot still counts as fitting it (17.0 ms fits 60).
+    const unsigned game = unsigned(1000.0 / game_p50_ms * 1.03 / 5.0) * 5;
+    const unsigned suggest = game * k;
+    if (game < FrameGenFloor || (limit_shown && suggest >= limit_shown) ||
+        avg_shown_fps < double(suggest) * 0.9) {
+        return std::nullopt;
+    }
+    return Advice{suggest, 0, game};
 }
 
 /// Aggregates the 5 s windows of the "Pacing:" lines into a 30 s summary.
@@ -103,18 +131,26 @@ private:
     double gc = 0, sc = 0, gsum = 0, ssum = 0, g50 = 0, s50 = 0;
 };
 
+/// How the frames reach the screen: a fixed refresh with VSync, G-Sync / VRR, or neither known.
+enum class Screen { Other, FixedRefresh, Vrr };
+
 /// Decides when the advice is worth a line: two summaries in a row under the cap, then again every
 /// ten summaries (5 minutes) while it holds.
 class Advisor {
 public:
     std::optional<Advice> Feed(const Summary30::Report& report, unsigned limit_shown, unsigned refresh,
-                               bool fifo) {
+                               Screen screen) {
         if (report.windows < 3) {
             return std::nullopt;
         }
-        auto advice = NextDivisor(report.shown_fps, limit_shown, refresh, fifo);
-        if (advice) {
-            advice->game = GameRate(advice->suggest, report.shown_per_game);
+        std::optional<Advice> advice;
+        if (screen == Screen::Vrr) {
+            advice = SteadyLimit(report.shown_fps, limit_shown, report.game_p50, report.shown_per_game);
+        } else {
+            advice = NextDivisor(report.shown_fps, limit_shown, refresh, screen == Screen::FixedRefresh);
+            if (advice) {
+                advice->game = GameRate(advice->suggest, report.shown_per_game);
+            }
         }
         if (!advice) {
             low = since = 0;

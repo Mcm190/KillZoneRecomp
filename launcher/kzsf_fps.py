@@ -42,7 +42,12 @@ TEXTS = {
                       'del límite de {limit}, y con VSync eso se ve irregular. Un límite de {suggest}{game} sería más '
                       'parejo{vrr}. Tu límite guardado no cambia.',
         'fps_advice_game': ' (el juego a {game})',
+        'fps_advice_game_low': ' (el juego a {game}: poco para la generación de cuadros, así que sin ella ese límite '
+                               'responde más rápido)',
         'fps_advice_vrr': '; tu pantalla admite G-Sync / VRR, que no estaba activo en el juego',
+        'fps_advice_steady': 'La última vez el juego llegó a unos {avg} de los {limit} cuadros por segundo que permite tu '
+                             'límite, así que sus tiempos de cuadro variaron. Un límite de {suggest}{game} es lo que '
+                             'aguanta en un cuadro típico y sería más parejo. Tu límite guardado no cambia.',
     },
     'en': {
         'base_fps': 'Base frame rate',
@@ -78,7 +83,12 @@ TEXTS = {
                       'limit, and with VSync that looks uneven. A limit of {suggest}{game} would be steadier{vrr}. Your '
                       'saved limit is not changed.',
         'fps_advice_game': ' (the game itself at {game})',
+        'fps_advice_game_low': ' (the game itself at {game}: low for frame generation, so with it off that limit '
+                               'answers faster)',
         'fps_advice_vrr': '; your screen can do G-Sync / VRR, which was not active for the game',
+        'fps_advice_steady': 'Last time the game reached about {avg} of the {limit} frames a second your limit allows, '
+                             'so its frame times varied. A limit of {suggest}{game} is what it holds on a typical '
+                             'frame and would be steadier. Your saved limit is not changed.',
         'fps_vrr': 'Smoothest with a G-Sync / FreeSync (VRR) screen: turn VRR on and keep the frames you see under the '
                    'refresh rate ("Match my monitor" does that). VSync on when the frame rate is steady, off when it '
                    'jumps around.',
@@ -218,8 +228,8 @@ def refresh_hz(core, fresh=False):
 def last_advice(logs_dir):
     """The numbers of the newest game.log's last "Pacing advice:" line (avg, limit, hz, suggest, game, vrr), or None:
     game is the game's own rate at the suggestion with frame generation (0 without), vrr 1 when the screen can do
-    variable refresh that was not active. Only
-    the last session counts; the file's tail (2 MB) is read."""
+    variable refresh that was not active, 2 when it was active (the steady-limit advice). Only the last session
+    counts; the file's tail (2 MB) is read."""
     try:
         runs = sorted((p for p in logs_dir.iterdir() if p.is_dir()), key=lambda p: p.name, reverse=True)
     except OSError:
@@ -243,8 +253,10 @@ def advice(core):
     if not found:
         return None
     avg, limit, hz, suggest, game, vrr = found
-    return tr(core.LANG, 'fps_advice', avg=avg, limit=limit, hz=hz, suggest=suggest,
-              game=tr(core.LANG, 'fps_advice_game', game=game) if game else '',
+    game_text = tr(core.LANG, 'fps_advice_game_low' if game < FG_FLOOR else 'fps_advice_game', game=game) if game else ''
+    if vrr == 2:
+        return tr(core.LANG, 'fps_advice_steady', avg=avg, limit=limit, suggest=suggest, game=game_text)
+    return tr(core.LANG, 'fps_advice', avg=avg, limit=limit, hz=hz, suggest=suggest, game=game_text,
               vrr=tr(core.LANG, 'fps_advice_vrr') if vrr else '')
 
 

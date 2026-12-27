@@ -910,9 +910,21 @@ void VideoOutDriver::PresentThread(std::stop_token token) {
                             r.windows, r.game_p50, r.game_p99, r.shown_p50, r.shown_p99,
                             r.shown_per_game, r.game_fps, r.shown_fps, shown_limit, hz,
                             fifo ? "VSync (Fifo)" : "no fixed-refresh wait", Gow3Vrr::Name(vrr));
-                // Advice only for fixed-refresh presentation: with VRR active any steady rate is shown evenly.
-                if (const auto advice =
-                        advisor.Feed(r, shown_limit, hz, fifo && vrr != Gow3Vrr::State::Active)) {
+                // Fixed refresh with VSync: the next lower divisor of the refresh rate. VRR active: any
+                // steady rate is shown evenly, so only the limit the game's typical frame fits.
+                const auto screen = vrr == Gow3Vrr::State::Active ? Gow3Refresh::Screen::Vrr
+                                    : fifo                         ? Gow3Refresh::Screen::FixedRefresh
+                                                                   : Gow3Refresh::Screen::Other;
+                const auto advice = advisor.Feed(r, shown_limit, hz, screen);
+                if (advice && advice->divisor == 0) {
+                    std::printf("Pacing advice: the game reaches about %.0f of the %u shown frames a "
+                                "second its limit allows, so its frame times vary; its typical frame fits "
+                                "a limit of %u shown frames (the game itself at %u), which would be "
+                                "steadier. The saved limit is unchanged. [avg=%.0f limit=%u hz=%u "
+                                "suggest=%u game=%u vrr=2]\n",
+                                r.shown_fps, shown_limit, advice->suggest, advice->game, r.shown_fps,
+                                shown_limit, hz, advice->suggest, advice->game);
+                } else if (advice) {
                     char game[160] = "";
                     if (advice->game) {
                         std::snprintf(game, sizeof(game), ", the game itself at %u%s", advice->game,

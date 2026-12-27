@@ -48,11 +48,30 @@ class PacingAdviceTests(unittest.TestCase):
         line = LINE.replace('suggest=60]', 'suggest=60 game=30 vrr=1]')
         self.assertEqual(fps.last_advice(self.logs(line)), (87, 116, 120, 60, 30, 1))
         text = fps.advice(Core(self.logs(line)))
-        self.assertIn('the game itself at 30', text)
+        self.assertIn('the game itself at 30: low for frame generation', text)
+        self.assertNotIn('low for', fps.advice(Core(self.logs(line.replace('game=30', 'game=40')))))
         self.assertIn('G-Sync', text)
         plain = fps.advice(Core(self.logs(LINE)))
         self.assertNotIn('G-Sync', plain)
         self.assertNotIn('itself', plain)
+
+    def test_steady_limit_on_a_vrr_screen(self):
+        line = ('Pacing advice: the game reaches about 119 of the 138 shown frames a second its limit allows, so '
+                'its frame times vary; its typical frame fits a limit of 120 shown frames (the game itself at 60), '
+                'which would be steadier. The saved limit is unchanged. [avg=119 limit=138 hz=144 suggest=120 '
+                'game=60 vrr=2]\n')
+        self.assertEqual(fps.last_advice(self.logs(line)), (119, 138, 144, 120, 60, 2))
+        text = fps.advice(Core(self.logs(line)))
+        self.assertIn('119 of the 138', text)
+        self.assertIn('120 (the game itself at 60)', text)
+        self.assertIn('not changed', text)
+        self.assertNotIn('VSync', text)
+        self.assertNotIn('G-Sync', text)
+
+    def test_spanish_has_every_advice_text(self):
+        for key in ('fps_advice', 'fps_advice_game', 'fps_advice_game_low', 'fps_advice_vrr', 'fps_advice_steady'):
+            self.assertNotEqual(fps.tr('es', key, avg=1, limit=2, hz=3, suggest=4, game='', vrr=''),
+                                fps.tr('en', key, avg=1, limit=2, hz=3, suggest=4, game='', vrr=''), key)
 
 
 if __name__ == '__main__':
