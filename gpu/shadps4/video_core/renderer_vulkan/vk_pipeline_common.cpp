@@ -18,6 +18,7 @@
 #include "common/path_util.h"
 #include "video_core/renderer_vulkan/vk_wave_stats.h"
 #include <bit>
+#include <unordered_map>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
@@ -57,7 +58,15 @@ bool RetryPipelineCreation(vk::Result result, u32 attempt, std::string_view kind
 
 namespace PipelineFallback {
 namespace {
-std::atomic<u32> rebuilt_lines{0}, skipped_lines{0};
+std::atomic<u32> rebuilt_lines{0}, skipped_lines{0}, retry_lines{0};
+/// The pipelines the game needed and did not get (NoteSkipped with a hash).
+struct SkippedPipeline {
+    u32 failures = 0;
+    bool asked = false; ///< RetryState answered Now since the last failure
+    std::chrono::steady_clock::time_point next{};
+};
+std::mutex skipped_mutex;
+std::unordered_map<u64, SkippedPipeline> skipped_pipelines;
 /// The summary line at 1, 2, 4, 8, ... events: every session with one has it, none is flooded.
 void ReportAtPowersOfTwo() {
     const u32 events = g_state.rejected.load() + g_state.rebuilt.load();
@@ -132,14 +141,61 @@ Rejected Reject(std::string_view kind, std::string_view name, std::string_view r
                                 kind, name, result, DriverText())};
 }
 
-void NoteSkipped(std::string_view kind, u64 hash, std::string_view why) {
+void ForgetSkipped() {
+    std::scoped_lock lock{skipped_mutex};
+    skipped_pipelines.clear();
+}
+
+u32 TimesSkipped(u64 hash) {
+    std::scoped_lock lock{skipped_mutex};
+    const auto it = skipped_pipelines.find(hash);
+    return it == skipped_pipelines.end() ? 0 : it->second.failures;
+}
+
+Retry RetryState(u64 hash, std::chrono::steady_clock::time_point now) {
+    u32 failures;
+    {
+        std::scoped_lock lock{skipped_mutex};
+        const auto it = skipped_pipelines.find(hash);
+        if (it == skipped_pipelines.end() || it->second.failures >= MaxTries) {
+            return Retry::Never;
+        }
+        if (it->second.asked || now < it->second.next) {
+            return Retry::Wait;
+        }
+        it->second.asked = true;
+        failures = it->second.failures;
+    }
+    if (LogThis(retry_lines)) {
+        LOG_WARNING(Render_Vulkan, "gow3: pipeline {:#x} that could not be made is tried again "
+                    "(try {} of {})", hash, failures + 1, MaxTries);
+    }
+    return Retry::Now;
+}
+
+void NoteSkipped(std::string_view kind, u64 hash, std::string_view why,
+                 std::chrono::steady_clock::time_point now) {
     g_state.skipped.fetch_add(1, std::memory_order_relaxed);
+    u32 failures = 0;
+    if (hash) {
+        std::scoped_lock lock{skipped_mutex};
+        auto& entry = skipped_pipelines[hash];
+        failures = ++entry.failures;
+        entry.asked = false;
+        entry.next = now + std::chrono::seconds{RetryAfterS(failures)};
+    }
     if (!LogThis(skipped_lines)) {
         return;
     }
     if (hash) {
+        const std::string again =
+            failures < MaxTries
+                ? fmt::format("it is tried again in {} s (this was try {} of {})",
+                              RetryAfterS(failures), failures, MaxTries)
+                : fmt::format("it was tried {} times and stays left out in this session",
+                              failures);
         LOG_ERROR(Render_Vulkan, "gow3: {} pipeline {:#x} is skipped, what it draws is left out "
-                  "and the game goes on: {}", kind, hash, why);
+                  "and the game goes on; {}: {}", kind, hash, again, why);
     } else {
         LOG_ERROR(Render_Vulkan, "gow3: a {} pipeline is skipped, the game makes it again if it "
                   "needs it: {}", kind, why);

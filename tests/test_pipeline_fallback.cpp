@@ -190,10 +190,13 @@ void TestRules() {
         hits += hit;
     }
     assert(hits > 800 && hits < 1200); // 1000 expected
+    static_assert(ParseFailTest("all:40x1").every == 40 && ParseFailTest("all:40x1").times == 1 &&
+                  ParseFailTest("all:40").times == 0 && ParseFailTest("plain:3x12").times == 12);
     // A value that is not understood tests nothing: never a half test.
     static_assert(!ParseFailTest("all:0").Active() && !ParseFailTest("all:").Active() &&
                   !ParseFailTest("all:4x").Active() && !ParseFailTest("restore+bad").Active() &&
-                  !ParseFailTest("all:99999999999").Active());
+                  !ParseFailTest("all:99999999999").Active() && !ParseFailTest("all:4x0").Active() &&
+                  !ParseFailTest("all:x2").Active() && !ParseFailTest("all:4y2").Active());
 
     using Fallback::DriverTagOf;
     static_assert(DriverTagOf(0x1002, 0x7550, 1, 100) != 0 && DriverTagOf(0, 0, 0, 0) != 0);
@@ -349,6 +352,49 @@ void TestHopeless(const std::filesystem::path& root) {
     }
 }
 
+// A pipeline the game needed and did not get is tried again 10 s after its first failure, 60 s
+// after its second, and not after its third. The preload's (no hash) are not listed.
+void TestRetryLater(const std::filesystem::path& root) {
+    using namespace std::chrono_literals;
+    using Fallback::Retry;
+    static_assert(Fallback::MaxTries == 3 && Fallback::RetryAfterS(1) == 10 &&
+                  Fallback::RetryAfterS(2) == 60);
+    Session session{root / "retry"};
+    const auto t0 = std::chrono::steady_clock::time_point{} + 1000s;
+    assert(Fallback::RetryState(0x77, t0) == Retry::Never); // never skipped: nothing to do
+    Fallback::NoteSkipped("preloaded", 0, "x", t0);
+    assert(Fallback::TimesSkipped(0) == 0 && Fallback::RetryState(0, t0 + 100s) == Retry::Never);
+    Fallback::NoteSkipped("graphics", 0x77, "x", t0);
+    assert(Fallback::TimesSkipped(0x77) == 1 && Fallback::TimesSkipped(0x78) == 0);
+    assert(Fallback::RetryState(0x77, t0 + 9s) == Retry::Wait);
+    assert(Fallback::RetryState(0x77, t0 + 10s) == Retry::Now);
+    assert(Fallback::RetryState(0x77, t0 + 500s) == Retry::Wait); // once: its build is under way
+    Fallback::NoteSkipped("graphics", 0x77, "x", t0 + 11s);       // failed again
+    assert(Fallback::RetryState(0x77, t0 + 70s) == Retry::Wait);
+    assert(Fallback::RetryState(0x77, t0 + 71s) == Retry::Now);
+    Fallback::NoteSkipped("graphics", 0x77, "x", t0 + 72s); // the third failure is final
+    assert(Fallback::TimesSkipped(0x77) == 3);
+    assert(Fallback::RetryState(0x77, t0 + 100000s) == Retry::Never);
+    // Another pipeline has its own count.
+    Fallback::NoteSkipped("compute", 0x99, "x", t0 + 72s);
+    assert(Fallback::RetryState(0x99, t0 + 82s) == Retry::Now);
+
+    // "all:1x1": a failure that passes. The first build fails in every way and is skipped; the
+    // build after that is not failed by the switch any more.
+    Fallback::ResetForTests();
+    Fallback::g_test_override = 0x10f;
+    Fallback::g_test_every = 1;
+    Fallback::g_test_times = 1;
+    std::memset(calls, 0, sizeof(calls));
+    const u64 hash = std::hash<Vulkan::GraphicsPipelineKey>{}(Session::Key(5));
+    assert(!Fallback::MakeOrSkip<Probe>("graphics", hash, session.Create(true, 5)));
+    assert(calls[0] + calls[1] + calls[2] + calls[3] == 0 && Fallback::TimesSkipped(hash) == 1);
+    assert(Fallback::MakeOrSkip<Probe>("graphics", hash, session.Create(true, 5)));
+    assert(Calls(Variant::Capture) == 1);
+    Fallback::g_test_override = 0;
+    Fallback::g_test_times = 0;
+}
+
 // Eight saved pipelines rejected in a row: the session restores none any more.
 void TestRestoreBreaker(const std::filesystem::path& root) {
     Session session{root / "restore-breaker"};
@@ -475,6 +521,7 @@ int main() {
     TestSkip(root);
     TestManyRejected(root);
     TestHopeless(root);
+    TestRetryLater(root);
     TestRestoreBreaker(root);
     TestCaptureBreaker(root);
     TestWithoutBinaries(root);

@@ -14,12 +14,15 @@
 //   Plain    from its shaders with no cache of ours at all
 // A saved binary the driver rejects is dropped (that one file, never the cache) and the pipeline
 // is made again from its shaders. When no way works the pipeline is skipped: the preload leaves
-// it out, the game's draws that need it are not drawn, and the game goes on. Only a driver that
+// it out, the game's draws that need it are not drawn, and the game goes on. Such a pipeline of
+// the game is tried again a little later, twice (RetryState): the driver fails a create now and
+// then while many are compiled at once or while memory is short. Only a driver that
 // has made no pipeline at all and rejects `HopelessRun` of the game's in a row stops the game,
 // with a line that names the driver and the pipeline: nothing could be drawn with it.
 #pragma once
 
 #include <atomic>
+#include <chrono>
 #include <cstdlib>
 #include <memory>
 #include <mutex>
@@ -78,12 +81,15 @@ constexpr u32 Attempts(Variant variant, bool first_compile, bool many_rejected, 
 /// GOW3_PIPELINE_FAIL_TEST (tests only): makes the named ways fail with ErrorInitializationFailed
 /// without asking the driver. "restore", "capture", "cached", "plain", several with '+', or
 /// "all"; ":N" after it limits that to one pipeline in N, chosen by the pipeline's hash: the
-/// same pipelines fail in every way and at every start, as with a driver that cannot make them.
-/// Examples: "restore" (every saved binary is rejected), "all:40" (one pipeline in 40 cannot be
-/// made at all), "all" (the driver makes nothing: the stop line).
+/// same pipelines fail in every way and at every start, as with a driver that cannot make them;
+/// "xK" after that ends the failures of a pipeline once the game has skipped it K times (a
+/// failure that passes). Examples: "restore" (every saved binary is rejected), "all:40" (one
+/// pipeline in 40 cannot be made at all), "all:40x1" (one in 40 fails until the game has skipped
+/// it once: the later try makes it), "all" (the driver makes nothing: the stop line).
 struct FailTest {
     u8 mask = 0;
     u32 every = 1;
+    u32 times = 0; ///< 0: always; else only until the game has skipped the pipeline this often
     constexpr bool Active() const {
         return mask != 0;
     }
@@ -123,21 +129,32 @@ constexpr FailTest ParseFailTest(std::string_view text) {
         }
     }
     if (colon != std::string_view::npos) {
-        u64 every = 0;
-        const std::string_view digits = text.substr(colon + 1);
-        if (digits.empty() || digits.size() > 9) {
+        // "N" or "NxK": two numbers, each 1 to 999999999.
+        const auto number = [](std::string_view digits) -> u32 {
+            if (digits.empty() || digits.size() > 9) {
+                return 0;
+            }
+            u32 value = 0;
+            for (const char c : digits) {
+                if (c < '0' || c > '9') {
+                    return 0;
+                }
+                value = value * 10 + u32(c - '0');
+            }
+            return value;
+        };
+        const std::string_view numbers = text.substr(colon + 1);
+        const auto x = numbers.find('x');
+        test.every = number(numbers.substr(0, x));
+        if (test.every == 0) {
             return {};
         }
-        for (const char c : digits) {
-            if (c < '0' || c > '9') {
+        if (x != std::string_view::npos) {
+            test.times = number(numbers.substr(x + 1));
+            if (test.times == 0) {
                 return {};
             }
-            every = every * 10 + u64(c - '0');
         }
-        if (every == 0) {
-            return {};
-        }
-        test.every = u32(every);
     }
     return test;
 }
@@ -225,8 +242,13 @@ struct State {
     }
 };
 inline State g_state;
+/// (vk_pipeline_common.cpp) No pipeline has been skipped: tests.
+void ForgetSkipped();
+/// (vk_pipeline_common.cpp) How often the game has skipped the pipeline `hash`.
+u32 TimesSkipped(u64 hash);
 /// Tests start from a session in which nothing has happened.
 inline void ResetForTests() {
+    ForgetSkipped();
     for (auto* counter : {&g_state.rejected, &g_state.rebuilt, &g_state.dropped, &g_state.skipped,
                           &g_state.reported, &g_state.restore.run, &g_state.capture.run,
                           &g_state.made, &g_state.game_rejected}) {
@@ -252,14 +274,15 @@ inline FailTest EnvFailTest() {
 /// Tests set it directly.
 inline std::atomic<u16> g_test_override{0}; ///< 0: the variable; else mask | 0x100
 inline std::atomic<u32> g_test_every{1};
+inline std::atomic<u32> g_test_times{0};
 inline bool TestFails(Variant variant, u64 pipeline_hash) {
     const u16 forced = g_test_override.load(std::memory_order_relaxed);
-    if (forced) {
-        return FailTest{u8(forced & 0xff), g_test_every.load(std::memory_order_relaxed)}.Hits(
-            variant, pipeline_hash);
-    }
-    const FailTest test = EnvFailTest();
-    return test.Active() && test.Hits(variant, pipeline_hash);
+    const FailTest test =
+        forced ? FailTest{u8(forced & 0xff), g_test_every.load(std::memory_order_relaxed),
+                          g_test_times.load(std::memory_order_relaxed)}
+               : EnvFailTest();
+    return test.Active() && test.Hits(variant, pipeline_hash) &&
+           (test.times == 0 || TimesSkipped(pipeline_hash) < test.times);
 }
 
 /// The wait between two attempts, times the attempt's number (tests set 0).
@@ -331,8 +354,24 @@ inline void NoteMade() {
 }
 /// Tests: called with the stop line instead of stopping the process.
 inline std::atomic<void (*)(const std::string&)> g_on_hopeless{nullptr};
-/// A rejected pipeline was left out: counted, and logged for the first ones. `hash` 0: not known.
-void NoteSkipped(std::string_view kind, u64 hash, std::string_view why);
+/// A rejected pipeline was left out: counted, and logged for the first ones. `hash` 0: not known
+/// (the preload's: the game makes that one again when it needs it). With a hash it is one the
+/// game needed: its failures are counted for RetryState.
+void NoteSkipped(std::string_view kind, u64 hash, std::string_view why,
+                 std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now());
+
+/// A pipeline the game needed and could not get is tried again later: the driver fails a create
+/// now and then while many are compiled at once or while memory is short, and what it draws
+/// would stay away until the next start. RetryAfterS after a failure; after MaxTries failures no
+/// more in this session.
+inline constexpr u32 MaxTries = 3;
+constexpr u32 RetryAfterS(u32 failures) {
+    return failures <= 1 ? 10 : 60;
+}
+enum class Retry : u8 { Wait, Now, Never };
+/// What to do with the empty slot of the pipeline `hash`. Now: answered once per failure; the
+/// caller empties the slot, so the next draw that needs the pipeline builds it again.
+Retry RetryState(u64 hash, std::chrono::steady_clock::time_point now);
 /// One line with the session's numbers, when they moved since the last one.
 void Report();
 

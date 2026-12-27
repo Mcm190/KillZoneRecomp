@@ -1012,7 +1012,47 @@ void PipelineCache::PublishShaders(bool wait) {
     }
 }
 
+// gow3: the empty slots of pipelines the driver could not make for the game. Each is emptied
+// for another try a little later, a few times (PipelineFallback::RetryState): the next draw that
+// needs the pipeline then builds it again. Looked at once a second at most.
+namespace {
+using SkippedKey = std::variant<GraphicsPipelineKey, ComputePipelineKey>;
+std::vector<std::pair<u64, SkippedKey>> g_empty_slots;
+std::chrono::steady_clock::time_point g_empty_slots_checked;
+u32 g_empty_slots_calls = 0;
+
+template <typename Graphics, typename Compute>
+void RetryEmptySlots(Graphics& graphics, Compute& compute) {
+    if (g_empty_slots.empty() || (++g_empty_slots_calls & 0xff) != 0) {
+        return;
+    }
+    const auto now = std::chrono::steady_clock::now();
+    if (now - g_empty_slots_checked < std::chrono::seconds{1}) {
+        return;
+    }
+    g_empty_slots_checked = now;
+    std::erase_if(g_empty_slots, [&](const auto& slot) {
+        const auto state = PipelineFallback::RetryState(slot.first, now);
+        if (state == PipelineFallback::Retry::Wait) {
+            return false;
+        }
+        if (state == PipelineFallback::Retry::Now) {
+            if (const auto* key = std::get_if<GraphicsPipelineKey>(&slot.second)) {
+                if (const auto it = graphics.find(*key); it != graphics.end() && !it->second) {
+                    graphics.erase(it);
+                }
+            } else if (const auto it = compute.find(std::get<ComputePipelineKey>(slot.second));
+                       it != compute.end() && !it->second) {
+                compute.erase(it);
+            }
+        }
+        return true; // tried again (a new failure lists it again), or final: left empty
+    });
+}
+} // namespace
+
 void PipelineCache::PublishGraphics(bool wait) {
+    RetryEmptySlots(graphics_pipelines, compute_pipelines);
     for (auto it = pending_graphics.begin(); it != pending_graphics.end();) {
         auto build = it.value();
         if (wait) {
@@ -1021,13 +1061,14 @@ void PipelineCache::PublishGraphics(bool wait) {
         auto result = build->job.Poll();
         if (!result) {
             if (build->job.Failed()) {
-                // gow3: the failure is final for the session (a pipeline the driver cannot make,
-                // vk_pipeline_fallback.h, or a shader that cannot be built). Its slot is left
-                // empty: the draws that need it are skipped at once, where they waited for the
-                // failed job again at every draw before.
-                PipelineFallback::NoteSkipped("graphics", std::hash<GraphicsPipelineKey>{}(it.key()),
-                                              build->job.Error());
+                // gow3: a pipeline the driver cannot make (vk_pipeline_fallback.h) or a shader
+                // that cannot be built. Its slot is left empty: the draws that need it are
+                // skipped at once, where they waited for the failed job again at every draw
+                // before. It is tried again later (RetryEmptySlots).
+                const u64 hash = std::hash<GraphicsPipelineKey>{}(it.key());
+                PipelineFallback::NoteSkipped("graphics", hash, build->job.Error());
                 graphics_pipelines.try_emplace(it.key());
+                g_empty_slots.emplace_back(hash, it.key());
                 it = pending_graphics.erase(it);
                 continue;
             }
@@ -1281,7 +1322,9 @@ const GraphicsPipeline* PipelineCache::GetGraphicsPipeline(const DrawIndirectPar
             instance, scheduler, desc_heap, profile, sel.graphics_key, *pipeline_cache, sel.infos,
             sel.runtime_infos, sel.fetch_shader, sel.modules, sdata, false);
         if (!it.value()) {
-            // gow3: the driver cannot make it: the slot stays empty and its draws are skipped.
+            // gow3: the driver cannot make it: the slot stays empty and its draws are skipped
+            // (until RetryEmptySlots lets it be tried again).
+            g_empty_slots.emplace_back(pipeline_hash, sel.graphics_key);
             sel.fetch_shader.reset();
             return nullptr;
         }
@@ -1325,6 +1368,7 @@ const ComputePipeline* PipelineCache::GetComputePipeline() {
             sel.modules[0], sdata, false);
         if (!it.value()) {
             // gow3: as for a graphics pipeline: the slot stays empty, its dispatches are skipped.
+            g_empty_slots.emplace_back(pipeline_hash, compute_key);
             return nullptr;
         }
         RegisterPipelineData(compute_key, sdata);

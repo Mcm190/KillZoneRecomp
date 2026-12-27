@@ -113,13 +113,15 @@ ComputePipeline::ComputePipeline(const Instance& instance, Scheduler& scheduler,
     // (vk_pipeline_fallback.h).
     namespace Fallback = PipelineFallback;
     Fallback::NoteDriver(instance);
-    const std::string name = fmt::format("{:#x} (shader {})", compute_key.value, debug_str);
+    // The hash the pipeline cache knows it by (its skipped pipelines, the fail test).
+    const u64 key_hash = std::hash<ComputePipelineKey>{}(compute_key);
+    const std::string name = fmt::format("{:#x} (shader {})", key_hash, debug_str);
     const auto create = [&](vk::PipelineCache used_cache, Fallback::Variant variant) {
         const u32 attempts =
             Fallback::Attempts(variant, variant == Fallback::Variant::Cached,
                                Fallback::g_state.ManyRejected(), preloading);
         const auto once = [&]() -> vk::ResultValue<vk::UniquePipeline> {
-            if (Fallback::TestFails(variant, compute_key.value)) {
+            if (Fallback::TestFails(variant, key_hash)) {
                 // GOW3_PIPELINE_FAIL_TEST: the driver is not asked.
                 return {vk::Result::eErrorInitializationFailed, vk::UniquePipeline{}};
             }
