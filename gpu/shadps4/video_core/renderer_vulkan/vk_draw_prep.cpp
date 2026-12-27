@@ -8,6 +8,7 @@
 #include <cstring>
 
 #include "shader_recompiler/device_fallbacks.h"
+#include "gow3_guarded_assert.h"
 #include "gow3_threads.h"
 #include "gow3_toggles.h"
 #include "common/thread.h"
@@ -526,10 +527,16 @@ void DrawPreparation::Count(bool was_used) {
         return;
     }
     window = now;
+    // gow3_guarded_assert.h: descriptors a worker read ahead that failed an assertion since the
+    // last line (each of these draws went back to the GPU thread; before, the game stopped).
+    static u64 recovered_before = 0;
+    const u64 recovered = Gow3GuardedAssert::g_recovered.load(std::memory_order_relaxed);
     std::printf("Draw preparation: %llu prepared pipelines used, %llu not (%u workers, "
-                "%llu scanner rebases)\n",
+                "%llu scanner rebases); descriptor not valid %llu\n",
                 static_cast<unsigned long long>(used), static_cast<unsigned long long>(unused),
-                worker_count, static_cast<unsigned long long>(rebases));
+                worker_count, static_cast<unsigned long long>(rebases),
+                static_cast<unsigned long long>(recovered - recovered_before));
+    recovered_before = recovered;
     used = unused = 0;
 }
 

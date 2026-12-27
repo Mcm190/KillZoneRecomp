@@ -375,6 +375,17 @@ if (WIN32)
         -include ${CMAKE_CURRENT_SOURCE_DIR}/../src/compat_win.h)
     target_link_libraries(pipeline-binary-initialization-test PRIVATE onecore)
 endif()
+# Draw-preparation workers: an assertion about a descriptor read ahead is not a stop.
+add_executable(guarded-assert-test EXCLUDE_FROM_ALL ../tests/test_guarded_assert.cpp
+    ../tests/test_gpu_runtime_stubs.cpp)
+target_compile_definitions(guarded-assert-test PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+target_include_directories(guarded-assert-test PRIVATE shim shadps4 third_party/gcn/include)
+target_link_libraries(guarded-assert-test PRIVATE gow3gpu)
+target_compile_options(guarded-assert-test PRIVATE -fPIC -Wall -Wextra)
+if (WIN32)
+    target_sources(guarded-assert-test PRIVATE ../src/compat_win.c)
+    target_link_libraries(guarded-assert-test PRIVATE onecore)
+endif()
 set_source_files_properties(../tests/test_pipeline_binary_cache.cpp PROPERTIES
     COMPILE_OPTIONS "-fvisibility=hidden;-fvisibility-inlines-hidden")
 add_executable(motion-history-test EXCLUDE_FROM_ALL ../tests/test_motion_history.cpp)

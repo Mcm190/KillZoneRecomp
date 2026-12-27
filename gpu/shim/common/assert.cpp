@@ -4,10 +4,16 @@
 #include <stdexcept>
 #include "common/assert.h"
 #include "common/logging/log.h"
+#include "common/thread.h"
+#include "gow3_guarded_assert.h"
 
 void assert_fail_impl() {
+    // A draw-preparation worker reading ahead of the GPU thread: back to its recovery point.
+    Gow3GuardedAssert::Recover();
     std::fflush(stdout);
-    std::fputs("STOP: GPU library assertion failed (see GPU log above)\n", stderr);
+    // The thread tells a read in command order (GPU command thread) from anything else.
+    std::fprintf(stderr, "STOP: GPU library assertion failed (see GPU log above); thread %s\n",
+                 Common::GetCurrentThreadName().c_str());
     std::_Exit(23);
 }
 
