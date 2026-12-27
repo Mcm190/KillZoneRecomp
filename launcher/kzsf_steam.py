@@ -69,9 +69,12 @@ TEXTS = {
                           'vez).',
         'steam_failed': 'No se pudo agregar a Steam: {error}',
         'tpl_label': 'Plantillas de Steam Input',
-        'tpl_help': 'Instala en Steam las plantillas de mando de OWL: en la Steam Deck, los botones traseros '
-                    '(L4 arriba, L5 abajo, R4 izquierda, R5 derecha) dan las órdenes del OWL; para mandos tipo Xbox, '
-                    'el mando tal cual. Luego, en Steam: Configuración del mando > Plantillas.',
+        'tpl_help': 'Instala en Steam las plantillas de mando de OWL, una por tipo de mando, con los botones ya '
+                    'asignados: Steam Deck y Steam Controller (los botones traseros dan las órdenes del OWL), '
+                    'DualSense, DualShock 4, Xbox, mando Pro de Switch y otros mandos como los 8BitDo (las palancas '
+                    'traseras sirven para las órdenes). Luego, en Steam: Configuración del mando > Plantillas, y '
+                    'elige la de «OWL» para tu mando. Con un DualSense lo mejor es desactivar Steam Input para este '
+                    'juego: así OWL maneja los gatillos y el touchpad.',
         'tpl_button': 'Instalar',
         'tpl_done': 'Listo: {n} plantillas en Steam. En Steam abre Configuración del mando > Plantillas y elige '
                     '«OWL».',
@@ -97,9 +100,12 @@ TEXTS = {
         'steam_no_users': 'Steam is installed but has no account yet (open Steam and sign in once).',
         'steam_failed': 'Could not add it to Steam: {error}',
         'tpl_label': 'Steam Input templates',
-        'tpl_help': 'Installs the OWL controller templates in Steam: on the Steam Deck the rear buttons (L4 up, L5 '
-                    'down, R4 left, R5 right) give the OWL drone\'s commands; for Xbox-style pads the pad as it is. '
-                    'Then in Steam: Controller settings > Templates.',
+        'tpl_help': 'Installs the OWL controller templates in Steam, one per pad type, buttons already assigned: '
+                    'Steam Deck and Steam Controller (the rear buttons give the OWL drone\'s commands), DualSense, '
+                    'DualShock 4, Xbox, Switch Pro and other pads such as 8BitDo (the back paddles give the commands). '
+                    'Then in Steam: Controller settings > Templates, and pick the "OWL" one for your pad. With a '
+                    'DualSense, turning Steam Input off for this game is best: OWL then drives the triggers and the '
+                    'touchpad itself.',
         'tpl_button': 'Install',
         'tpl_done': 'Done: {n} templates in Steam. In Steam open Controller settings > Templates and pick "OWL".',
         'tpl_none': 'The templates could not be copied (they are missing from this OWL install).',
@@ -502,35 +508,117 @@ def _click(gid, button):
 CHORD = 'xinput_button JOYSTICK_LEFT'          # the left stick click: OWL's swipe modifier (pad_swipes = L3)
 REAR = (('button_back_left_upper', 'L4', 'up'), ('button_back_left', 'L5', 'down'),
         ('button_back_right_upper', 'R4', 'left'), ('button_back_right', 'R5', 'right'))
+PHOTO = 'key_press F8, Photo mode'             # OWL's photo mode key (the game has the focus when Steam started it)
+
+
+def _dpad_commands(gid):
+    """A touchpad half as the four OWL commands: clicking its top / bottom / right / left edge holds the left stick
+    click and presses that D-pad direction (OWL's swipe chord)."""
+    names = (('dpad_north', 'dpad_up'), ('dpad_south', 'dpad_down'), ('dpad_east', 'dpad_right'),
+             ('dpad_west', 'dpad_left'))
+    inputs = [(name, [('activators', _press('Full_Press', CHORD, f'xinput_button {button}'))]) for name, button in names]
+    return _group(gid, 'dpad', inputs, [('requires_click', '1')])
+
+
+def _single_click(gid, *names):
+    return _group(gid, 'single_button', [('click', [('activators', _press('Full_Press', *names))])])
+
+
+# kind: (Steam's controller type, extras). Every template is the pad as the game expects it (sticks, triggers,
+# bumpers, face buttons, D-pad, Start/Options = pause menu, L3 + D-pad = the OWL commands; R3 + L2 opens OWL's
+# overlay in the game itself). Extras:
+#   rear4    the four rear buttons give the four OWL commands (Steam Deck, Steam Controller)
+#   paddles  the two back paddles (DualSense Edge, 8BitDo and other pads with paddles) hold OWL's command
+#            modifier: keep one held and press a D-pad direction
+#   capture  the capture / share button opens OWL's photo mode (F8)
+#   ds       DualSense / DualShock 4: Create / Share = photo mode; the touchpad's left half clicks the game's
+#            touchpad button, the edges of its right half give the four OWL commands
+# Steam's names for the types come from the templates Steam ships (controller_triton: Steam's own chord_triton.vdf;
+# Steam ships no gamepad template for it, so that one is made without the controller).
+PADS = {
+    'deck': ('controller_neptune', {'rear4'}),
+    'xbox360': ('controller_xbox360', set()),
+    'xboxone': ('controller_xboxone', set()),
+    'ps5': ('controller_ps5', {'ds', 'paddles'}),
+    'ps4': ('controller_ps4', {'ds'}),
+    'switch_pro': ('controller_switch_pro', {'capture', 'paddles'}),
+    'generic': ('controller_generic', {'paddles'}),
+    'triton': ('controller_triton', {'rear4', 'capture'}),
+}
+
+_COMMANDS_EN = ('To command the OWL hold the left stick click (L3) and press a D-pad direction (OWL option '
+                '\u201cSwipes for pads without a touchpad\u201d, default L3).')
+_COMMANDS_ES = ('Para dar órdenes al OWL mantén el clic del stick izquierdo (L3) y pulsa una dirección de la cruceta '
+                '(opción de OWL \u00abDeslizar del touchpad sin touchpad\u00bb, por defecto L3).')
+_REAR_EN = ('The four rear buttons command the OWL drone without taking your thumbs off the sticks: L4 up, L5 down, '
+            'R4 left, R5 right (each holds the left stick click and presses a D-pad direction; OWL\'s option '
+            '\u201cSwipes for pads without a touchpad\u201d must be on L3, its default).')
+_REAR_ES = ('Los cuatro botones traseros dan órdenes al OWL sin soltar los sticks: L4 arriba, L5 abajo, R4 izquierda, '
+            'R5 derecha (cada uno mantiene el clic del stick izquierdo y pulsa una dirección de la cruceta; en OWL, '
+            '\u00abDeslizar del touchpad sin touchpad\u00bb debe estar en L3, que es lo normal).')
+_PADDLES_EN = ' Back paddles, if the pad has them: hold one and press a D-pad direction for the same commands.'
+_PADDLES_ES = ' Palancas traseras, si el mando las tiene: mantén una y pulsa una dirección de la cruceta para lo mismo.'
+
+TITLES = {
+    'deck': ('OWL: rear buttons command the OWL', 'OWL: botones traseros para el OWL',
+             'Gamepad for Killzone Shadow Fall (OWL). ' + _REAR_EN +
+             ' Rear-button idea: Hiliston\'s Steam Deck edition (GPL-2.0).',
+             'Mando para Killzone Shadow Fall (OWL). ' + _REAR_ES +
+             ' Idea de los botones traseros: la edición Steam Deck de Hiliston (GPL-2.0).'),
+    'xbox': ('OWL: Xbox-style gamepad', 'OWL: mando tipo Xbox',
+             'The pad as the game expects it. ' + _COMMANDS_EN,
+             'El mando como lo espera el juego. ' + _COMMANDS_ES),
+    'ps5': ('OWL: DualSense with Steam Input on', 'OWL: DualSense con Steam Input',
+            'Best with a DualSense: turn Steam Input off for this game, then OWL drives the adaptive triggers, the '
+            'light bar and the touchpad swipes itself. With Steam Input on, this template: touchpad left half click = '
+            'the game\'s touchpad button; click the top, bottom, right or left edge of the right half = the four OWL '
+            'commands; Create = OWL photo mode. ' + _COMMANDS_EN + _PADDLES_EN,
+            'Lo mejor con un DualSense: desactiva Steam Input para este juego y OWL maneja los gatillos adaptativos, '
+            'la barra de luz y los deslizamientos del touchpad. Con Steam Input, esta plantilla: clic en la mitad '
+            'izquierda del touchpad = el botón del touchpad del juego; clic en el borde de arriba, abajo, derecha o '
+            'izquierda de la mitad derecha = las cuatro órdenes del OWL; Create = modo foto de OWL. ' + _COMMANDS_ES +
+            _PADDLES_ES),
+    'ps4': ('OWL: DualShock 4 with Steam Input on', 'OWL: DualShock 4 con Steam Input',
+            'Best: turn Steam Input off for this game, then OWL reads the touchpad swipes itself. With Steam Input '
+            'on, this template: touchpad left half click = the game\'s touchpad button; click the top, bottom, right '
+            'or left edge of the right half = the four OWL commands; Share = OWL photo mode. ' + _COMMANDS_EN,
+            'Lo mejor: desactiva Steam Input para este juego y OWL lee los deslizamientos del touchpad. Con Steam '
+            'Input, esta plantilla: clic en la mitad izquierda del touchpad = el botón del touchpad del juego; clic '
+            'en el borde de arriba, abajo, derecha o izquierda de la mitad derecha = las cuatro órdenes del OWL; '
+            'Share = modo foto de OWL. ' + _COMMANDS_ES),
+    'switch_pro': ('OWL: Switch Pro controller', 'OWL: mando Pro de Switch',
+                   'Buttons by position, as on an Xbox pad (Steam\'s Nintendo layout setting decides the labels). '
+                   'Capture = OWL photo mode. ' + _COMMANDS_EN + _PADDLES_EN,
+                   'Botones por posición, como en un mando Xbox (la opción de Steam de disposición Nintendo decide '
+                   'las letras). Captura = modo foto de OWL. ' + _COMMANDS_ES + _PADDLES_ES),
+    'generic': ('OWL: other gamepads (8BitDo and others)', 'OWL: otros mandos (8BitDo y otros)',
+                'The pad as the game expects it. ' + _COMMANDS_EN + _PADDLES_EN,
+                'El mando como lo espera el juego. ' + _COMMANDS_ES + _PADDLES_ES),
+    'triton': ('OWL: Steam Controller, rear buttons command the OWL',
+               'OWL: Steam Controller, botones traseros para el OWL',
+               'The pad as the game expects it, trackpads off. ' + _REAR_EN + ' Capture = OWL photo mode. Made '
+               'from Steam\'s own files for this controller, without the controller in hand.',
+               'El mando como lo espera el juego, trackpads apagados. ' + _REAR_ES + ' Captura = modo foto de OWL. '
+               'Hecha con los archivos de Steam para este mando, sin tenerlo en la mano.'),
+}
 
 
 def template_tree(kind):
-    """kind: 'deck' (Steam Deck, rear buttons drive the OWL), 'xbox360' or 'xboxone' (the pad as it is)."""
-    deck = kind == 'deck'
-    ctype = {'deck': 'controller_neptune', 'xbox360': 'controller_xbox360', 'xboxone': 'controller_xboxone'}[kind]
-    if deck:
-        title_en, title_es = 'OWL: rear buttons command the OWL', 'OWL: botones traseros para el OWL'
-        desc_en = ('Gamepad for Killzone Shadow Fall (OWL). The four rear buttons command the OWL drone without '
-                   'taking your thumbs off the sticks: L4 up, L5 down, R4 left, R5 right (each holds the left stick '
-                   'click and presses a D-pad direction; OWL\'s option \u201cSwipes for pads without a touchpad\u201d must be on L3, '
-                   'its default). Rear-button idea: Hiliston\'s Steam Deck edition (GPL-2.0).')
-        desc_es = ('Mando para Killzone Shadow Fall (OWL). Los cuatro botones traseros dan órdenes al OWL sin soltar '
-                   'los sticks: L4 arriba, L5 abajo, R4 izquierda, R5 derecha (cada uno mantiene el clic del stick '
-                   'izquierdo y pulsa una dirección de la cruceta; en OWL, \u00abDeslizar del touchpad sin touchpad\u00bb debe '
-                   'estar en L3, que es lo normal). Idea de los botones traseros: la edición Steam Deck de Hiliston '
-                   '(GPL-2.0).')
-    else:
-        title_en, title_es = 'OWL: Xbox-style gamepad', 'OWL: mando tipo Xbox'
-        desc_en = ('The pad as the game expects it. To command the OWL hold the left stick click (L3) and press a '
-                   'D-pad direction (OWL option \u201cSwipes for pads without a touchpad\u201d, default L3).')
-        desc_es = ('El mando como lo espera el juego. Para dar órdenes al OWL mantén el clic del stick izquierdo (L3) '
-                   'y pulsa una dirección de la cruceta (opción de OWL \u00abDeslizar del touchpad sin touchpad\u00bb, por defecto L3).')
-    switches = [_button('button_escape', 'xinput_button start'), _button('button_menu', 'xinput_button select'),
+    """kind: a key of PADS ('deck', 'xbox360', 'xboxone', 'ps5', 'ps4', 'switch_pro', 'generic', 'triton')."""
+    ctype, extras = PADS[kind]
+    title_en, title_es, desc_en, desc_es = TITLES['xbox' if kind in ('xbox360', 'xboxone') else kind]
+    photo_on_menu = 'ds' in extras
+    switches = [_button('button_escape', 'xinput_button start'),
+                _button('button_menu', PHOTO if photo_on_menu else 'xinput_button select'),
                 _button('left_bumper', 'xinput_button shoulder_left'),
                 _button('right_bumper', 'xinput_button shoulder_right')]
-    if deck:
+    if 'capture' in extras:
+        switches.append(_button('button_capture', PHOTO))
+    if 'rear4' in extras:
         arrows = {'up': 'dpad_up', 'down': 'dpad_down', 'left': 'dpad_left', 'right': 'dpad_right'}
         switches += [_button(source, CHORD, f'xinput_button {arrows[direction]}') for source, _, direction in REAR]
+    if 'paddles' in extras:
+        switches += [_button('button_back_left', CHORD), _button('button_back_right', CHORD)]
     groups = [
         _group(0, 'four_buttons', [_button('button_a', 'xinput_button A'), _button('button_b', 'xinput_button B'),
                                    _button('button_x', 'xinput_button X'), _button('button_y', 'xinput_button Y')]),
@@ -541,6 +629,9 @@ def template_tree(kind):
     sources = [('7', 'switch active'), ('0', 'button_diamond active'), ('3', 'joystick active'),
                ('4', 'left_trigger active'), ('5', 'right_trigger active'), ('8', 'right_joystick active'),
                ('9', 'dpad active')]
+    if 'ds' in extras:
+        groups += [_single_click(10, 'xinput_button select'), _dpad_commands(11)]
+        sources += [('10', 'left_trackpad active'), ('11', 'right_trackpad active')]
     return [('controller_mappings', [
         ('version', '3'), ('title', title_en), ('description', desc_en), ('controller_type', ctype),
         ('major_revision', '0'), ('minor_revision', '0'), ('Timestamp', '1043086522'),
@@ -553,7 +644,9 @@ def template_tree(kind):
 
 
 TEMPLATES = {'controller_neptune_owl_rear_buttons.vdf': 'deck', 'controller_xbox360_owl_gamepad.vdf': 'xbox360',
-             'controller_xboxone_owl_gamepad.vdf': 'xboxone'}
+             'controller_xboxone_owl_gamepad.vdf': 'xboxone', 'controller_ps5_owl_gamepad.vdf': 'ps5',
+             'controller_ps4_owl_gamepad.vdf': 'ps4', 'controller_switch_pro_owl_gamepad.vdf': 'switch_pro',
+             'controller_generic_owl_gamepad.vdf': 'generic', 'controller_triton_owl_rear_buttons.vdf': 'triton'}
 
 
 def template_text(kind):
@@ -573,7 +666,7 @@ def install_templates(core, root=None):
 
 
 def write_templates(folder):
-    """The three files in `folder` (docs/steam-input/ in a release; the tests)."""
+    """The template files in `folder` (docs/steam-input/ in a release; the tests)."""
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     for name, kind in TEMPLATES.items():
