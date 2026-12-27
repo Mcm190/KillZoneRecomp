@@ -55,6 +55,22 @@ if WINDOWS:
     os.environ.setdefault('VK_LOADER_LAYERS_DISABLE', 'VK_LAYER_AMD_switchable_graphics')
 FROZEN = getattr(sys, 'frozen', False)
 PORT_DIR = Path(sys.executable).resolve().parent if FROZEN else Path(__file__).resolve().parent.parent
+
+
+def restore_library_path(environ, frozen, windows):
+    """Linux package: PyInstaller's start-up points LD_LIBRARY_PATH at the launcher's own libraries and keeps
+    the player's value in LD_LIBRARY_PATH_ORIG. What this launcher starts (the game with its Vulkan driver, the
+    folder dialog, the web browser) must get the player's value back, or it loads the launcher's older copies."""
+    if not frozen or windows:
+        return
+    original = environ.pop('LD_LIBRARY_PATH_ORIG', None)
+    if original:
+        environ['LD_LIBRARY_PATH'] = original
+    else:
+        environ.pop('LD_LIBRARY_PATH', None)
+
+
+restore_library_path(os.environ, FROZEN, WINDOWS)
 sys.path.insert(0, str(PORT_DIR / 'scripts'))
 
 VERSION = '0.8.1'  # Lesca's port this fork is based on
@@ -1127,6 +1143,14 @@ def open_log():
     getting them, as UTF-8: a game folder with letters outside the Windows code page stopped the
     launcher."""
     captured = sys.stdout, sys.stderr
+    if not WINDOWS:
+        # Linux: kzsf.sh sends these lines to user/launcher.log when there is no terminal. Each line at once,
+        # not when the launcher ends (output to a file is written in blocks otherwise).
+        for stream in captured:
+            try:
+                stream.reconfigure(line_buffering=True)
+            except (AttributeError, ValueError):
+                pass
     if RECOMPLAUNCHER:
         for stream in captured:
             try:
@@ -2597,10 +2621,16 @@ def main():
             ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID('OWL.KillzoneShadowFall')
         except (AttributeError, OSError):
             pass
-    # The window (kzsf_web.py: HTML in Edge WebView2, part of Windows 10 and 11).
     if not WINDOWS:
-        print('The launcher is for Windows. From a source tree, run run.py with GOW3_GAME_DIR set.')
+        # Linux and the Steam Deck: the same page in the web browser (kzsf_browser.py); Edge WebView2 is a
+        # Windows part. Steam's Game Mode has no browser to show it: there the game starts with --play.
+        import kzsf_web
+        if kzsf_web.run_browser(sys.modules[__name__]):
+            return
+        print('The launcher page could not be shown. It needs a desktop session with a web browser '
+              '(Desktop Mode on a Steam Deck). The game itself starts with --play.')
         sys.exit(1)
+    # The window (kzsf_web.py: HTML in Edge WebView2, part of Windows 10 and 11).
     try:
         import kzsf_web
         if kzsf_web.show(sys.modules[__name__]):
