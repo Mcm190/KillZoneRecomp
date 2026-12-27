@@ -63,7 +63,12 @@ bool RetryPipelineCreation(vk::Result result, u32 attempt, std::string_view kind
 
 namespace PipelineFallback {
 namespace {
-std::atomic<u32> rebuilt_lines{0}, refused_lines{0}, again_lines{0}, retry_lines{0};
+std::atomic<u32> rebuilt_lines{0}, preload_lines{0}, draw_lines{0}, again_lines{0}, retry_lines{0};
+/// A line on the error output, past the logger (it keeps the first 20 messages of a source line).
+void WriteLine(const std::string& line) {
+    std::fprintf(stderr, "%s\n", line.c_str());
+    std::fflush(stderr);
+}
 /// The pipelines the game needed and did not get (NoteSkipped with a hash).
 struct SkippedPipeline {
     u32 failures = 0;
@@ -206,9 +211,9 @@ void NoteSkipped(std::string_view kind, u64 hash, std::string_view why,
     g_state.skipped.fetch_add(1, std::memory_order_relaxed);
     if (!hash) {
         // The preload's: `why` names the pipeline and the driver.
-        if (LogThis(refused_lines, RefusedInFull)) {
-            LOG_ERROR(Render_Vulkan, "gow3: {}: left out of the preload, the game makes it again "
-                      "if a draw needs it", why);
+        if (LogThis(preload_lines, RefusedInFull)) {
+            WriteLine(fmt::format("gow3: {}: left out of the preload, the game makes it again if "
+                                  "a draw needs it", why));
         }
         return;
     }
@@ -227,12 +232,16 @@ void NoteSkipped(std::string_view kind, u64 hash, std::string_view why,
             : fmt::format("it was tried {} times and stays left out in this session", failures);
     if (failures == 1) {
         // In full once per pipeline; its later tries get a short line.
-        if (LogThis(refused_lines, RefusedInFull)) {
-            LOG_ERROR(Render_Vulkan, "gow3: {}: draw skipped, the game goes on; {}", why, again);
+        if (LogThis(draw_lines, RefusedInFull)) {
+            WriteLine(fmt::format("gow3: {}: draw skipped, the game goes on; {}", why, again));
         }
     } else if (LogThis(again_lines, RefusedInFull)) {
-        LOG_ERROR(Render_Vulkan, "gow3: driver refused {} pipeline {:#x} again: draw skipped; {}",
-                  kind, hash, again);
+        WriteLine(fmt::format("gow3: driver refused {} pipeline {:#x} again: draw skipped; {}",
+                              kind, hash, again));
+    }
+    // The draws' refusals have their own 1, 2, 4, 8, ... (the preload's may be many more).
+    if (std::has_single_bit(g_state.game_rejected.load(std::memory_order_relaxed))) {
+        Report();
     }
 }
 

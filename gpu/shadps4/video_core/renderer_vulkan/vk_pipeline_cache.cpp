@@ -1018,12 +1018,12 @@ void PipelineCache::PublishShaders(bool wait) {
 namespace {
 using SkippedKey = std::variant<GraphicsPipelineKey, ComputePipelineKey>;
 std::vector<std::pair<u64, SkippedKey>> g_empty_slots;
-std::chrono::steady_clock::time_point g_empty_slots_checked;
+std::chrono::steady_clock::time_point g_empty_slots_checked, g_fallback_reported;
 u32 g_empty_slots_calls = 0;
 
 template <typename Graphics, typename Compute>
 void RetryEmptySlots(Graphics& graphics, Compute& compute) {
-    if (g_empty_slots.empty() || (++g_empty_slots_calls & 0xff) != 0) {
+    if ((++g_empty_slots_calls & 0xff) != 0) {
         return;
     }
     const auto now = std::chrono::steady_clock::now();
@@ -1031,6 +1031,14 @@ void RetryEmptySlots(Graphics& graphics, Compute& compute) {
         return;
     }
     g_empty_slots_checked = now;
+    // The fallback's numbers line, when skipped draws or refusals moved it: every 5 s at most.
+    if (now - g_fallback_reported >= std::chrono::seconds{5}) {
+        g_fallback_reported = now;
+        PipelineFallback::Report();
+    }
+    if (g_empty_slots.empty()) {
+        return;
+    }
     std::erase_if(g_empty_slots, [&](const auto& slot) {
         const auto state = PipelineFallback::RetryState(slot.first, now);
         if (state == PipelineFallback::Retry::Wait) {

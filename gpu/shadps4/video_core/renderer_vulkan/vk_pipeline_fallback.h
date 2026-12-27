@@ -279,8 +279,10 @@ inline void ResetForTests() {
 /// Each kind of line is written in full this many times, then only counted (Report).
 inline constexpr u32 LoggedInFull = 12;
 /// The lines that name a pipeline the driver refused in every way are what tells which
-/// pipelines a driver cannot make: more of those are written.
-inline constexpr u32 RefusedInFull = 200;
+/// pipelines a driver cannot make: more of those are written, the preload's and the draws' each
+/// with this budget, and straight to the error output (the logger keeps 20 messages of one
+/// source line and drops the rest).
+inline constexpr u32 RefusedInFull = 100;
 inline bool LogThis(std::atomic<u32>& counter, u32 limit = LoggedInFull) {
     return counter.fetch_add(1, std::memory_order_relaxed) < limit;
 }
@@ -415,8 +417,8 @@ enum class Retry : u8 { Wait, Now, Never };
 /// What to do with the empty slot of the pipeline `hash`. Now: answered once per failure; the
 /// caller empties the slot, so the next draw that needs the pipeline builds it again.
 Retry RetryState(u64 hash, std::chrono::steady_clock::time_point now);
-/// One line with the session's numbers, when they moved since the last one (also called with
-/// the statistics every 5 s, PipelineCache::ReportCompilerStats: the skipped draws).
+/// One line with the session's numbers, when they moved since the last one. Called at 1, 2, 4,
+/// 8, ... refusals, and by the pipeline cache every 5 s (the skipped draws move them too).
 void Report();
 
 /// A pipeline the game needs now, built on the calling thread: null when the driver cannot make
