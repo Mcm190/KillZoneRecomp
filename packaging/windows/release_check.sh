@@ -188,6 +188,14 @@ PY
             *) echo "$message" ;;
         esac
     done <<<"${report//$'\r'/}"
+    # Third-party notices (third_party_notices.py): every program file of the zip has its entry in
+    # licenses/THIRD-PARTY-NOTICES.md, and every licence text the list names is in the zip.
+    if notices=$("$python" -I packaging/windows/third_party_notices.py --check-zip "$zip" 2>&1); then
+        pass "${notices//$'\r'/}"
+    else
+        fail 'third-party notices: program files without an entry, or licence texts that are missing'
+        printf '%s\n' "${notices//$'\r'/}" | sed 's/^/        /'
+    fi
     sha=$(sha256sum "$zip" | awk '{print $1}' | tr -d '\\')
     echo
     echo "SHA-256  $sha"
