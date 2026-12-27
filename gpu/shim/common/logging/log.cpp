@@ -4,6 +4,7 @@
 #include <cstring>
 #include <mutex>
 #include "common/logging/log.h"
+#include "gow3_guarded_assert.h"
 
 namespace Common::Log {
 static Level threshold() {
@@ -17,7 +18,11 @@ static Level threshold() {
     }();
     return level;
 }
-bool ShouldLog(Level level) { return level >= threshold(); }
+// A speculative read (gow3_guarded_assert.h) writes nothing: what it read may be reused memory,
+// and the GPU thread logs the same thing when it reads the real data in command order.
+bool ShouldLog(Level level) {
+    return level >= threshold() && !Gow3GuardedAssert::Speculative();
+}
 bool AllowSite(std::atomic<unsigned>& count, const char* file, int line) {
     static const unsigned limit = [] {
         const char* v = std::getenv("GOW3_GPU_LOG_REPEATS");
