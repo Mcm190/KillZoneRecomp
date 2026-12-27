@@ -166,8 +166,8 @@ checked on a Radeon RX 9070 XT with Bazzite (OWL 1.4 work in progress); the laun
 
 **Start it from Steam or Game Mode**
 1. Close Steam completely (Steam menu → Exit).
-2. In the launcher, *Advanced → Add to Steam*: OWL is added as a non-Steam game with its picture.
-3. Open Steam (or switch to Game Mode) and start **Killzone Shadow Fall (OWL)** from your library.
+2. In the launcher, *Advanced → Add to Steam*: the game is added as a non-Steam game called "Killzone Shadow Fall", with its picture (artwork tools such as SteamGridDB find it by that name; their pictures are kept).
+3. Open Steam (or switch to Game Mode) and start **Killzone Shadow Fall** from your library.
 
 With the Windows build under Proton on an NVIDIA card, set the game's launch options to
 `PROTON_ENABLE_NVAPI=1 %command%` (*Check my setup* reminds you when DLSS did not start).

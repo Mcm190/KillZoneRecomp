@@ -208,6 +208,81 @@ class AddToSteam(unittest.TestCase):
         self.core.LANG = 'es'
         self.assertIn('Listo', self.add(fake_steam(self.tmp)))
 
+    def test_name_is_the_games_own(self):
+        self.assertEqual(st.NAME, 'Killzone Shadow Fall')
+        self.assertIn('Killzone Shadow Fall (OWL)', st.OLD_NAMES)
+
+    def old_owl_entry(self, root, user='1234', name='Killzone Shadow Fall (OWL)'):
+        exe, options = st.launch_program(self.core)
+        old = st.shortcut_entry(exe, name, self.core.PORT_DIR, '', options)
+        config = root / 'userdata' / user / 'config'
+        config.mkdir(parents=True, exist_ok=True)
+        (config / 'shortcuts.vdf').write_bytes(HAND_MADE)
+        st.add_shortcut(config / 'shortcuts.vdf', old)
+        (config / st.BACKUP).unlink()        # as if 1.3 made the file: the backup comes from the rename
+        return old, config
+
+    def test_old_owl_entry_is_renamed_in_place_with_its_pictures(self):
+        root = fake_steam(self.tmp)
+        old, config = self.old_owl_entry(root)
+        grid = config / 'grid'
+        grid.mkdir()
+        for name in (f'{old["appid"]}.png', f'{old["appid"]}p.jpg', f'{old["appid"]}_hero.png',
+                     f'{old["appid"]}_logo.png', f'{old["appid"]}.json'):
+            (grid / name).write_bytes(b'tool art ' + name.encode())
+        (grid / '99999.png').write_bytes(b'another game')
+        before = (config / 'shortcuts.vdf').read_bytes()
+        text = self.add(root)
+        self.assertIn('now called', text)
+        shortcuts = st.parse_binary_vdf((config / 'shortcuts.vdf').read_bytes())['shortcuts']
+        self.assertEqual(len(shortcuts), 2)                                   # renamed, not added
+        self.assertEqual(shortcuts['0']['AppName'], 'Some Game')              # the other entry untouched
+        new_id = st.shortcut_appid(old['Exe'], st.NAME)
+        self.assertEqual((shortcuts['1']['AppName'], shortcuts['1']['appid']), (st.NAME, new_id))
+        self.assertEqual((config / st.BACKUP).read_bytes(), before)
+        for rest in ('.png', 'p.jpg', '_hero.png', '_logo.png', '.json'):
+            self.assertEqual((grid / f'{new_id}{rest}').read_bytes(), b'tool art ' + f'{old["appid"]}{rest}'.encode())
+            self.assertFalse((grid / f'{old["appid"]}{rest}').exists())
+        self.assertEqual((grid / '99999.png').read_bytes(), b'another game')
+        self.assertFalse((grid / f'{new_id}p.png').exists())                  # the tall .jpg counts: no OWL picture
+        again = (config / 'shortcuts.vdf').read_bytes()
+        self.assertIn('already in Steam', self.add(root))                     # idempotent
+        self.assertEqual((config / 'shortcuts.vdf').read_bytes(), again)
+
+    def test_a_name_the_player_chose_is_kept(self):
+        root = fake_steam(self.tmp)
+        _, config = self.old_owl_entry(root, name='My Killzone')
+        before = (config / 'shortcuts.vdf').read_bytes()
+        self.assertIn('already in Steam', self.add(root))
+        self.assertEqual((config / 'shortcuts.vdf').read_bytes(), before)
+
+    def test_old_name_on_another_program_is_not_ours(self):
+        root = fake_steam(self.tmp)
+        config = root / 'userdata' / '1234' / 'config'
+        stranger = st.shortcut_entry('C:\\Emu\\emu.exe', 'Killzone Shadow Fall (OWL)', 'C:\\Emu', '', '--play')
+        st.add_shortcut(config / 'shortcuts.vdf', stranger)
+        self.add(root)
+        names = [e['AppName'] for e in st.parse_binary_vdf((config / 'shortcuts.vdf').read_bytes())['shortcuts'].values()]
+        self.assertEqual(sorted(names), ['Killzone Shadow Fall', 'Killzone Shadow Fall (OWL)'])   # added beside it
+
+    def test_artwork_from_a_grid_tool_is_never_overwritten(self):
+        root = fake_steam(self.tmp)
+        exe, options = st.launch_program(self.core)
+        appid = st.shortcut_appid(f'"{exe}"', st.NAME)
+        grid = root / 'userdata' / '1234' / 'config' / 'grid'
+        grid.mkdir(parents=True)
+        (grid / f'{appid}.png').write_bytes(b'SteamGridDB wide')
+        (grid / f'{appid}_hero.jpg').write_bytes(b'SteamGridDB hero')
+        self.add(root)
+        self.assertEqual((grid / f'{appid}.png').read_bytes(), b'SteamGridDB wide')
+        self.assertEqual((grid / f'{appid}_hero.jpg').read_bytes(), b'SteamGridDB hero')
+        self.assertFalse((grid / f'{appid}_hero.png').exists())
+        if self.pillow:
+            self.assertTrue((grid / f'{appid}p.png').is_file())             # only the missing tall one is made
+        (grid / f'{appid}p.png').unlink(missing_ok=True)
+        (grid / f'{appid}p.webp').write_bytes(b'tool tall')
+        self.assertIn('kept', self.add(root))
+
 
 def installed_templates():
     root = st.steam_root()
