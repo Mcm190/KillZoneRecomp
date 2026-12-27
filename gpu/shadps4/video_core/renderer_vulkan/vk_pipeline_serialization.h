@@ -47,8 +47,48 @@ std::optional<std::vector<u8>> DecodeShared(std::span<const u8> bytes, const Key
                                             const Key& key);
 std::optional<std::vector<u8>> LoadShared(const std::filesystem::path& file, const Key& global,
                                           const Key& key);
-/// Forgets the shared binaries of this process (tests: another device or folder).
+/// Forgets the shared binaries of this process and what it learned about the driver's own cache
+/// (tests: another device or folder).
 void ForgetShared();
+/// gow3 (RAM5): what the pipeline this thread is making is for. On NVIDIA a pipeline restored from
+/// its binaries holds about 2 MiB more while it is alive than one made from its shaders (its
+/// binaries are packed with a 2 MiB dictionary; owl-tools/research/RAM5-14.md). The preload makes
+/// the pipelines it keeps alive (Keep) from their shaders when they have a binary file already:
+/// nothing is captured or written, and the driver's own cache does the work. When that cache does
+/// not have them (FromShadersIsSlow) the rest is restored from the binaries as before. A pipeline
+/// the game needs now (Game) is restored, the sure way to have it fast, until the preload has
+/// shown that the driver's cache has this PC's pipelines (a full batch that was not slow): from
+/// then on the game's are made from their shaders too (0.14 ms each against 1.7 ms restored on
+/// the test PC, and 2 MiB less held for as long as the pipeline lives). The first one that takes
+/// longer than GameFromShadersSlowNs ends that for the session.
+/// A pipeline the preload makes only to have its binaries on disk and does not keep (Fill: the
+/// small warm-up, or no memory left to keep it) is not made at all when its file is there:
+/// restoring and destroying it filled nothing and left 0.4-0.5 GiB of freed driver memory behind
+/// in a start of 8,000 of them. CreateCachedGraphicsPipeline then returns success with no
+/// pipeline; only the preload asks for this, and it drops what it does not keep.
+/// GOW3_BINARY_RESTORE=1: always restore (as before); 0: never when a file is there (measurement).
+enum class Purpose : u8 { Game, Keep, Fill };
+/// Pipelines of this process that were not made because their binaries are on disk (Fill).
+u64 NotMadeOnDisk();
+class ScopedPurpose {
+public:
+    explicit ScopedPurpose(Purpose purpose);
+    ~ScopedPurpose();
+    ScopedPurpose(const ScopedPurpose&) = delete;
+    ScopedPurpose& operator=(const ScopedPurpose&) = delete;
+
+private:
+    Purpose before;
+};
+/// Pipelines made from their shaders are judged FromShadersSamples at a time: slow when one took
+/// more than FromShadersSlowNs on average (a hit in the driver's cache took 3-6 ms on the test PC;
+/// a compile that the cache does not have takes tens to hundreds).
+constexpr u64 FromShadersSamples = 64;
+constexpr u64 FromShadersSlowNs = 15'000'000;
+constexpr bool FromShadersIsSlow(u64 count, u64 total_ns) {
+    return count >= FromShadersSamples && total_ns / count > FromShadersSlowNs;
+}
+constexpr u64 GameFromShadersSlowNs = 25'000'000;
 bool Save(const std::filesystem::path& file, std::span<const u8> bytes);
 /// `or_untagged`: a file whose stored hash is 0 loads too (a file from before the driver tags,
 /// PipelineFallback::DriverTag, which CreateCachedGraphicsPipeline stores in that field).

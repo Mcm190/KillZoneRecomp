@@ -4,6 +4,7 @@
 #include <chrono>
 #include <fstream>
 #include <set>
+#include <thread>
 #include <xxhash.h>
 #include "video_core/renderer_vulkan/vk_instance.h"
 #include "video_core/renderer_vulkan/vk_pipeline_fallback.h"
@@ -281,6 +282,8 @@ namespace Shared {
 constexpr size_t LargeSize = 300 * 1024;
 u8 pipeline_id = 1;
 unsigned made_small{}, made_large{}, destroyed_small{}, destroyed_large{}, compiled{}, restored{};
+unsigned plain{};         ///< made from its shaders with nothing captured
+unsigned plain_sleep_ms{}; ///< how long such a creation takes (a driver cache that misses)
 uintptr_t next_handle = 100;
 std::set<uintptr_t> large_handles;
 uintptr_t restored_large{};
@@ -374,8 +377,13 @@ VKAPI_ATTR VkResult VKAPI_CALL CreatePipeline(VkDevice, VkPipelineCache, uint32_
         assert(!large_handles.contains(reinterpret_cast<uintptr_t>(binaries->pPipelineBinaries[2])));
         restored_large = large;
         ++restored;
+    } else if (first && first->sType == VK_STRUCTURE_TYPE_PIPELINE_CREATE_FLAGS_2_CREATE_INFO) {
+        ++compiled; // with its data captured for the binary file
     } else {
-        ++compiled;
+        ++plain;
+        if (plain_sleep_ms) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(plain_sleep_ms));
+        }
     }
     *pipeline = reinterpret_cast<VkPipeline>(uintptr_t{21});
     return VK_SUCCESS;
@@ -477,6 +485,128 @@ void TestSharedBinaries(const std::filesystem::path& root) {
     // A shared file of another driver version (global key) or binary is not taken.
     assert(!LoadShared(shared_file, Key{9, 9}, large_key));
     assert(!LoadShared(shared_file, global_key, Key{0x98}));
+    assert(Shared::plain == 0); // nothing here was made without capture or binaries
+
+    // gow3 (RAM5): a pipeline the preload keeps alive (Purpose::Keep) is made from its shaders
+    // when it has a file: nothing captured, nothing restored, the file left as it is.
+    ForgetShared();
+    const auto compiled = Shared::compiled, restored = Shared::restored;
+    const auto made_large = Shared::made_large;
+    {
+        const ScopedPurpose keep{Purpose::Keep};
+        const auto written = std::filesystem::last_write_time(file(1));
+        create(1);
+        assert(Shared::plain == 1 && Shared::compiled == compiled && Shared::restored == restored);
+        assert(std::filesystem::last_write_time(file(1)) == written && is_reference(1));
+        // Without a file it is compiled with its data captured, and the file is written.
+        create(4);
+        assert(Shared::compiled == compiled + 1 && Shared::plain == 1 && is_reference(4));
+        {
+            // The game needs one now, inside the preload's scope: restored, the fastest way.
+            const ScopedPurpose game{Purpose::Game};
+            create(2);
+            assert(Shared::restored == restored + 1 && Shared::made_large == made_large + 1);
+        }
+        create(2);
+        assert(Shared::plain == 2 && Shared::restored == restored + 1);
+        // The driver's own cache does not have them (each takes long): after a batch of them
+        // the rest is restored from the binaries.
+        Shared::plain_sleep_ms = 16;
+        for (u64 i = 2; i < FromShadersSamples; ++i) {
+            create(u8(1 + i % 4));
+        }
+        assert(Shared::plain == FromShadersSamples && Shared::restored == restored + 1);
+        create(3);
+        assert(Shared::plain == FromShadersSamples && Shared::restored == restored + 2);
+        Shared::plain_sleep_ms = 0;
+        create(1);
+        assert(Shared::plain == FromShadersSamples && Shared::restored == restored + 3);
+    }
+    create(1); // outside the preload: restored, as before
+    assert(Shared::restored == restored + 4 && Shared::plain == FromShadersSamples);
+    // Another start: the driver's cache gets its chance again; a fast batch changes nothing.
+    ForgetShared();
+    {
+        const ScopedPurpose keep{Purpose::Keep};
+        for (u64 i = 0; i < FromShadersSamples + 3; ++i) {
+            create(u8(1 + i % 4));
+        }
+        assert(Shared::plain == 2 * FromShadersSamples + 3 && Shared::restored == restored + 4);
+    }
+    // The preload has shown that the driver's cache has the pipelines (a full batch, not slow):
+    // the game's own are made from their shaders too now, until one of them takes long.
+    {
+        const auto plain = Shared::plain, restored_now = Shared::restored;
+        create(1);
+        create(2);
+        assert(Shared::plain == plain + 2 && Shared::restored == restored_now);
+        Shared::plain_sleep_ms = 30; // the driver's cache does not have this one
+        create(3);
+        Shared::plain_sleep_ms = 0;
+        assert(Shared::plain == plain + 3 && Shared::restored == restored_now);
+        create(1); // the rest of the session: restored, as before
+        create(2);
+        assert(Shared::plain == plain + 3 && Shared::restored == restored_now + 2);
+        {
+            const ScopedPurpose keep{Purpose::Keep}; // the preload's own are not changed by that
+            create(1);
+            assert(Shared::plain == plain + 4 && Shared::restored == restored_now + 2);
+        }
+    }
+    // A pipeline the preload does not keep (Purpose::Fill) is not made when its binaries are on
+    // disk: success without a pipeline and without a call into the driver but for its key.
+    {
+        const auto plain = Shared::plain, compiled_now = Shared::compiled;
+        const auto restored_now = Shared::restored, made_small = Shared::made_small;
+        const ScopedPurpose fill{Purpose::Fill};
+        Shared::pipeline_id = 2;
+        auto none = Vulkan::CreateCachedGraphicsPipeline(device, {}, info, key, global, root);
+        assert(none.result == vk::Result::eSuccess && !none.value);
+        assert(Shared::plain == plain && Shared::compiled == compiled_now &&
+               Shared::restored == restored_now && Shared::made_small == made_small);
+        assert(NotMadeOnDisk() == 1);
+        // Without a file it is compiled and its binaries are written: that is what Fill is for.
+        create(5);
+        assert(Shared::compiled == compiled_now + 1 && is_reference(5) && NotMadeOnDisk() == 1);
+        Shared::pipeline_id = 5;
+        none = Vulkan::CreateCachedGraphicsPipeline(device, {}, info, key, global, root);
+        assert(none.result == vk::Result::eSuccess && !none.value && NotMadeOnDisk() == 2);
+    }
+    // A file of an older cache (the large binary's bytes in every file) is written again as a
+    // reference by a pipeline that is not restored from it: kept (made from its shaders) or not
+    // made at all. Nothing is restored for that.
+    {
+        const auto make_old = [&](u8 id) {
+            auto old = Load(file(id), global_key, Key{0x10, id}, 0);
+            assert(old && (*old)[1].Shared());
+            (*old)[1].data = Shared::LargeBytes();
+            (*old)[1].shared_size = (*old)[1].shared_hash = 0;
+            assert(Save(file(id), Encode(global_key, Key{0x10, id}, 0, *old)) && !is_reference(id));
+        };
+        const auto restored_now = Shared::restored, compiled_now = Shared::compiled;
+        const auto plain = Shared::plain;
+        make_old(4);
+        make_old(5);
+        {
+            const ScopedPurpose keep{Purpose::Keep};
+            create(4);
+        }
+        assert(is_reference(4) && Shared::plain == plain + 1);
+        {
+            const ScopedPurpose fill{Purpose::Fill};
+            Shared::pipeline_id = 5;
+            const auto none =
+                Vulkan::CreateCachedGraphicsPipeline(device, {}, info, key, global, root);
+            assert(none.result == vk::Result::eSuccess && !none.value);
+        }
+        assert(is_reference(5) && Shared::plain == plain + 1);
+        assert(Shared::restored == restored_now && Shared::compiled == compiled_now);
+        assert(LoadShared(shared_file, global_key, large_key) == Shared::LargeBytes());
+    }
+    static_assert(!FromShadersIsSlow(FromShadersSamples - 1, UINT64_C(1) << 40)); // too few
+    static_assert(!FromShadersIsSlow(64, 64 * FromShadersSlowNs));                // 15 ms: not yet
+    static_assert(FromShadersIsSlow(64, 64 * (FromShadersSlowNs + 1)));
+    static_assert(!FromShadersIsSlow(64, 64 * UINT64_C(5'000'000)));              // a cache hit
     ForgetShared();
     dispatch = original;
 }
@@ -730,7 +860,17 @@ void TestDriverMemory(const std::filesystem::path& directory, u32 count, u32 dyn
 // free commit moved. RAM5: on NVIDIA (Windows) the game's private commit holds a block of the same
 // size, never touched, for each block of video memory.
 void TestDeviceMemory(u32 blocks, u32 block_mib) {
+    const auto bare = Vulkan::Warmup::CurrentMemoryUse();
     Vulkan::Instance instance(0, false);
+    {
+        const auto made = Vulkan::Warmup::CurrentMemoryUse();
+        std::printf("Device memory: the Vulkan device alone: private %llu MiB (%llu before it), "
+                    "working set %llu MiB (%llu before it)\n",
+                    static_cast<unsigned long long>(made.private_mib),
+                    static_cast<unsigned long long>(bare.private_mib),
+                    static_cast<unsigned long long>(made.working_set_mib),
+                    static_cast<unsigned long long>(bare.working_set_mib));
+    }
     static vk::detail::DynamicLoader loader;
     VULKAN_HPP_DEFAULT_DISPATCHER.init(
         loader.getProcAddress<PFN_vkGetInstanceProcAddr>("vkGetInstanceProcAddr"));

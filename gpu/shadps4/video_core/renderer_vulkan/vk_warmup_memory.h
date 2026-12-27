@@ -104,7 +104,8 @@ inline void LogMemory(const char* phase) {
 }
 
 /// GOW3_WARMUP_MEMORY: "auto" (default), "low" (behave as a PC without memory: no warm-up),
-/// "small" (the small warm-up whatever is free: tests) or "off" (no memory checks: the old behaviour).
+/// "tiny" / "small" (that warm-up whatever is free: tests) or "off" (no memory checks: the old
+/// behaviour).
 inline const char* MemoryMode() {
     const char* env = std::getenv("GOW3_WARMUP_MEMORY");
     return env && *env ? env : "auto";
@@ -118,6 +119,9 @@ inline WarmupSize SizeNow() {
     if (!std::strcmp(mode, "low")) {
         return WarmupSize::None;
     }
+    if (!std::strcmp(mode, "tiny")) {
+        return WarmupSize::Tiny;
+    }
     if (!std::strcmp(mode, "small")) {
         return WarmupSize::Small;
     }
@@ -127,16 +131,36 @@ inline WarmupSize SizeNow() {
     return SizeForCommit(CurrentMemoryUse().free_commit_mib);
 }
 
-/// The small warm-up's stop line (MiB of free commit), 0 while the warm-up is not the small one.
-/// GOW3_WARMUP_SMALL_STOP_MB=N overrides SmallStopCommitMiB (tests: a stop in the middle of a preload).
+/// The free commit (MiB) down to which this start's preload keeps pipelines alive (KeepLineFor of the
+/// free commit when the warm-up was chosen; KeepCommitMiB until then).
+inline std::atomic<u64> g_keep_line_mib{KeepCommitMiB};
+inline void SetKeepLine(u64 free_commit_mib) {
+    g_keep_line_mib.store(KeepLineFor(free_commit_mib));
+}
+
+/// The small warm-up's stop line (MiB of free commit), 0 while the warm-up is not the small one: the
+/// keep line, under which it stops (what is left is built in game).
+/// GOW3_WARMUP_SMALL_STOP_MB=N overrides it (tests: a stop in the middle of a preload).
 inline std::atomic<u64> g_small_stop_mib{0};
 inline void StartSmallWarmup() {
     const char* env = std::getenv("GOW3_WARMUP_SMALL_STOP_MB");
-    const u64 stop = env && *env ? std::strtoull(env, nullptr, 10) : SmallStopCommitMiB;
+    const u64 stop = env && *env ? std::strtoull(env, nullptr, 10) : g_keep_line_mib.load();
     g_small_stop_mib.store(std::max<u64>(stop, 1));
 }
 inline bool SmallWarmup() {
     return g_small_stop_mib.load(std::memory_order_relaxed) != 0;
+}
+/// The tiny warm-up (SizeForCommit): the small one's machinery with its own stop line, and only the
+/// pipelines the game used before (the preload's reader reads no more after them).
+inline std::atomic<bool> g_tiny_warmup{false};
+inline void StartTinyWarmup(u64 free_commit_mib) {
+    const char* env = std::getenv("GOW3_WARMUP_SMALL_STOP_MB");
+    const u64 stop = env && *env ? std::strtoull(env, nullptr, 10) : TinyStopFor(free_commit_mib);
+    g_small_stop_mib.store(std::max<u64>(stop, 1));
+    g_tiny_warmup.store(true);
+}
+inline bool TinyWarmup() {
+    return g_tiny_warmup.load(std::memory_order_relaxed);
 }
 
 /// The free RAM the preload leaves for the game (KeepRamReserveMiB of this PC's RAM).
@@ -166,13 +190,16 @@ inline u32 ThreadsForMemory(u32 wanted) {
     return ThreadsForRam(CurrentMemoryUse().free_ram_mib, wanted);
 }
 
-/// Decides for each pipeline the preload has built whether to keep it. A kept pipeline stays in
-/// the driver (memory: 0.7-2.7 MiB each on the RTX 4090 test PC, 10,000 of them is up to 28 GiB);
-/// one that is not kept has still filled the driver's pipeline cache, so the game builds it from
-/// there in milliseconds when it needs it. Free memory is read every 16 pipelines; once it is
-/// below the limits no more are kept (the preload never takes the memory the game needs later:
-/// RamReserveMiB of RAM stays free). The pipelines the player used most are built first
-/// (owl-pipeline-use.txt, below), so they are the ones kept.
+/// Decides for each pipeline of the preload whether to keep it. A kept pipeline stays in the
+/// driver (memory on the RTX 4090 test PC: 0.13 MiB each made from its shaders, 2.6 MiB each
+/// restored from its binaries, which is why a kept one is made from its shaders:
+/// PipelineBinaryCache::Purpose); one that is not kept has still filled the driver's pipeline cache
+/// and its binaries on disk, so the game makes it in milliseconds when it needs it. Free memory is
+/// read every 16 pipelines; once it is below the limits no more are kept (the preload never takes
+/// the memory the game needs later: RamReserveMiB of RAM stays free, and the free commit stays
+/// above g_keep_line_mib). The pipelines the player used most are built first
+/// (owl-pipeline-use.txt, below), so they are the ones kept. The small warm-up keeps every
+/// pipeline it builds and stops at its line instead (Stopped).
 /// GOW3_WARMUP_KEEP=all|none|auto overrides (tests, A/B).
 class KeepGate {
 public:
@@ -191,11 +218,12 @@ public:
             return mode == 1;
         }
         if (SmallWarmup()) {
-            return false; // the driver's cache only
+            return true; // until it stops (Stopped, which every job asks first)
         }
         if ((calls.fetch_add(1, std::memory_order_relaxed) & 15u) == 0) {
             const MemoryUse m = CurrentMemoryUse();
-            keep.store(KeepPipeline(m.free_commit_mib, m.free_ram_mib, RamReserveMiB()),
+            keep.store(KeepPipeline(m.free_commit_mib, m.free_ram_mib, RamReserveMiB(),
+                                    g_keep_line_mib.load(std::memory_order_relaxed)),
                        std::memory_order_relaxed);
         }
         return keep.load(std::memory_order_relaxed);
@@ -278,7 +306,8 @@ inline void AppendUses(const std::filesystem::path& folder, const std::vector<st
 /// stopped the keep, "OWL note: Windows' memory limit is tight" (the page file advice) instead.
 inline void LogTightMemory(u32 kept, u32 total, u32 driver_only) {
     const MemoryUse m = CurrentMemoryUse();
-    if (CommitStoppedKeep(m.free_commit_mib, m.free_ram_mib, RamReserveMiB())) {
+    if (CommitStoppedKeep(m.free_commit_mib, m.free_ram_mib, RamReserveMiB(),
+                          g_keep_line_mib.load())) {
         std::printf("OWL note: Windows' memory limit is tight: only %llu MB of it (RAM + page file) is "
                     "free after the shader preload, though %llu MB of RAM is free. OWL kept %u of %u "
                     "shaders ready (the ones you use most first) and builds the other %u when the game "
@@ -301,14 +330,15 @@ inline void LogTightMemory(u32 kept, u32 total, u32 driver_only) {
     std::fflush(stdout);
 }
 
-/// The player's line after a small warm-up (SizeForCommit): how many pipelines are in the driver's
-/// cache and how many were left for the game. The same prefix as the page-file note above.
+/// The player's line after a small warm-up (SizeForCommit): how many pipelines are ready and how
+/// many were left for the game. The same prefix as the page-file note above.
 inline void LogSmallMemory(u32 built, u32 left) {
     const MemoryUse m = CurrentMemoryUse();
     std::printf("OWL note: Windows' memory limit is tight: %llu MB of it (RAM + page file) is free "
-                "after the shader preload, which ran in its small mode: %u shaders are ready in the "
-                "graphics driver's cache (the ones you use most first)",
-                static_cast<unsigned long long>(m.free_commit_mib), built);
+                "after the shader preload, which ran in its %s mode: %u shaders are ready (the "
+                "ones you use most first)",
+                static_cast<unsigned long long>(m.free_commit_mib),
+                TinyWarmup() ? "smallest" : "small", built);
     if (left) {
         std::printf(" and %u more are built when the game needs them, which can stutter the first "
                     "time",

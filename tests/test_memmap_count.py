@@ -5,6 +5,8 @@ import subprocess
 import sys
 import unittest
 
+from paths import ROOT  # noqa: F401  (the no-window guard for the programs this starts)
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOOL = os.path.join(HERE, '..', 'tools', 'memmap.py')
 

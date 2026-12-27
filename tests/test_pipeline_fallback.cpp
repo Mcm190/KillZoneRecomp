@@ -572,6 +572,35 @@ void TestDriverTag(const std::filesystem::path& root) {
     Fallback::SetDriver(0x1002, 0x7550, 1, 0x00800161, "driver Radeon test driver 26.11.2");
 }
 
+// RAM5: a pipeline the preload keeps, with its file on disk, is made from its shaders with no
+// cache first. When the driver refuses that, its saved binaries follow, then a compile with the
+// binaries captured; the way with no cache is not asked a second time at the end.
+void TestKeptFromShaders(const std::filesystem::path& root) {
+    using namespace Vulkan::PipelineBinaryCache;
+    Session session{root / "kept"};
+    ForgetShared();
+    assert(session.Create() == vk::Result::eSuccess && session.HasFile());
+    const ScopedPurpose keep{Purpose::Keep};
+    std::memset(calls, 0, sizeof(calls));
+    assert(session.Create() == vk::Result::eSuccess);
+    assert(Calls(Variant::Plain) == 1 && Calls(Variant::Restore) == 0 &&
+           Calls(Variant::Capture) == 0);
+    // Refused from its shaders: its binaries make it.
+    Answer(Variant::Plain, Rejects);
+    std::memset(calls, 0, sizeof(calls));
+    assert(session.Create() == vk::Result::eSuccess && session.HasFile());
+    assert(Calls(Variant::Plain) == 5 && Calls(Variant::Restore) == 1 &&
+           Calls(Variant::Capture) == 0 && Fallback::g_state.rejected == 0);
+    // Refused in every way: skipped, and the way with no cache was asked in one round only.
+    AnswerAll(Rejects);
+    std::memset(calls, 0, sizeof(calls));
+    assert(session.Create() == vk::Result::eErrorInitializationFailed);
+    assert(Calls(Variant::Plain) == 5 && Calls(Variant::Restore) == 2 &&
+           Calls(Variant::Capture) == 2 && Calls(Variant::Cached) == 0);
+    assert(!session.HasFile());
+    ForgetShared();
+}
+
 // GOW3_PIPELINE_FAIL_TEST: the named ways fail without the driver being asked.
 void TestSwitch(const std::filesystem::path& root) {
     Session session{root / "switch"};
@@ -632,6 +661,7 @@ int main() {
     TestWithoutBinaries(root);
     TestDriverTag(root);
     TestSwitch(root);
+    TestKeptFromShaders(root);
     assert(stops == 0); // only TestHopeless may reach the stop
     dispatch = original;
     std::filesystem::remove_all(root);

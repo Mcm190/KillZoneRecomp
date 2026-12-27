@@ -55,8 +55,14 @@ static void MemoryRules() {
     Check(IsLowCommit(11999) && !IsLowCommit(12000), "low commit threshold");
     // The small warm-up between "nothing" and the full one (report 235951: 8914 MiB free on a 16 GB PC).
     Check(SizeForCommit(8914) == WarmupSize::Small, "the reporter's 8.9 GB: the small warm-up, not nothing");
-    Check(SizeForCommit(SmallCommitMiB - 1) == WarmupSize::None && SizeForCommit(SmallCommitMiB) == WarmupSize::Small,
-          "under the small warm-up's need: nothing, as before");
+    Check(SizeForCommit(SmallCommitMiB - 1) == WarmupSize::Tiny && SizeForCommit(SmallCommitMiB) == WarmupSize::Small,
+          "under the small warm-up's need: the pipelines the game used before, no more");
+    Check(SizeForCommit(TinyCommitMiB) == WarmupSize::Tiny && SizeForCommit(TinyCommitMiB - 1) == WarmupSize::None &&
+              SizeForCommit(0) == WarmupSize::None && TinyCommitMiB == GuestPoolMiB,
+          "under the guest memory's size: nothing, as before");
+    Check(TinyStopFor(8000) == 8000 - TinyKeepMiB && TinyStopFor(TinyCommitMiB) == TinyCommitMiB - TinyKeepMiB &&
+              TinyStopFor(100) == 1,
+          "the tiny warm-up may take 256 MiB");
     Check(SizeForCommit(11999) == WarmupSize::Small && SizeForCommit(12000) == WarmupSize::Full &&
               SizeForCommit(40000) == WarmupSize::Full,
           "12000 MiB and more: the full warm-up, unchanged");
@@ -65,6 +71,21 @@ static void MemoryRules() {
     Check(!SmallPreloadStops(SmallStopCommitMiB) && SmallPreloadStops(SmallStopCommitMiB - 1) &&
               SmallPreloadStops(9000, 9500) && !SmallPreloadStops(9000, 9000),
           "the stop line");
+    // The keep line (RAM5): one rule for the small and the full warm-up.
+    Check(KeepLineFor(40000) == KeepCommitMiB && KeepLineFor(KeepCommitMiB + KeepBudgetMiB) == KeepCommitMiB,
+          "plenty free: pipelines are kept down to 14000 MiB, as before");
+    Check(KeepLineFor(13000) == 13000 - KeepBudgetMiB && KeepLineFor(12000) == 12000 - KeepBudgetMiB,
+          "12000-14000 MiB free: the most used pipelines are kept (the full warm-up kept none there)");
+    Check(KeepLineFor(8914) == 8914 - KeepBudgetMiB, "the reporter's 8.9 GB: 768 MiB of kept pipelines");
+    Check(KeepLineFor(SmallCommitMiB) == SmallStopCommitMiB && KeepLineFor(0) == SmallStopCommitMiB,
+          "never under the small warm-up's stop line");
+    Check(KeepPipeline(13000, 40000, KeepRamMiB, KeepLineFor(13000)) &&
+              !KeepPipeline(13000 - KeepBudgetMiB, 40000, KeepRamMiB, KeepLineFor(13000)),
+          "13 GB free: keep until the budget is used");
+    Check(!KeepPipeline(13000, 2000, KeepRamMiB, KeepLineFor(13000)), "the RAM rule holds under the new line");
+    Check(CommitStoppedKeep(12300, 16414, KeepRamReserveMiB(32679), KeepLineFor(13000)) &&
+              !CommitStoppedKeep(14000, 16414, KeepRamReserveMiB(32679), KeepLineFor(13000)),
+          "the page file note follows the line");
     Check(KeepPipeline(38000, 19000), "plenty of memory: keep");
     Check(!KeepPipeline(38000, 2000), "RAM short: do not keep");
     Check(!KeepPipeline(13000, 40000), "commit short: do not keep");

@@ -381,15 +381,69 @@ struct SharedBinary {
 std::mutex shared_mutex;
 std::vector<SharedBinary> shared_binaries;
 std::atomic<u64> shared_uses{}, shared_rewritten{};
-// gow3 (RAM5): GOW3_BINARY_RESTORE=0: a pipeline that has a file is still made from its shaders
-// (measurement: what a pipeline that stays alive costs, restored against made from its shaders).
-std::atomic<u64> from_shaders{}, from_shaders_ns{};
-bool RestoreOn() {
-    static const bool on = [] {
+// gow3 (RAM5): pipelines made from their shaders although they have a binary file (see Purpose).
+std::atomic<u64> from_shaders{}, from_shaders_ns{}, not_made_on_disk{}, game_from_shaders{};
+std::atomic<bool> shaders_slow{false};
+/// A full batch of the preload was made from shaders and was not slow; one of the game's was.
+std::atomic<bool> shaders_proven{false}, game_shaders_slow{false};
+std::mutex from_shaders_mutex;
+u64 from_shaders_window = 0, from_shaders_window_ns = 0;
+thread_local PipelineBinaryCache::Purpose thread_purpose = PipelineBinaryCache::Purpose::Game;
+/// 0: the rule; 1: always restore; 2: never restore when a file is there.
+int RestoreRule() {
+    static const int rule = [] {
         const char* v = std::getenv("GOW3_BINARY_RESTORE");
-        return !(v && v[0] == '0');
+        return !v || !*v ? 0 : v[0] == '0' ? 2 : 1;
     }();
-    return on;
+    return rule;
+}
+bool FromShaders() {
+    if (const int rule = RestoreRule()) {
+        return rule == 2;
+    }
+    if (shaders_slow.load(std::memory_order_relaxed)) {
+        return false;
+    }
+    if (thread_purpose == PipelineBinaryCache::Purpose::Keep) {
+        return true;
+    }
+    return thread_purpose == PipelineBinaryCache::Purpose::Game &&
+           shaders_proven.load(std::memory_order_relaxed) &&
+           !game_shaders_slow.load(std::memory_order_relaxed);
+}
+void NoteFromShaders(u64 ns) {
+    from_shaders_ns += ns;
+    ++from_shaders;
+    if (thread_purpose == PipelineBinaryCache::Purpose::Game) {
+        ++game_from_shaders;
+        if (ns > PipelineBinaryCache::GameFromShadersSlowNs && RestoreRule() == 0 &&
+            !game_shaders_slow.exchange(true)) {
+            std::printf("Pipeline binary cache: a pipeline the game needed took %.1f ms from its "
+                        "shaders (the driver's own cache did not have it): from here on the "
+                        "game's pipelines are restored from their binaries\n",
+                        ns / 1e6);
+        }
+        return;
+    }
+    std::scoped_lock lock{from_shaders_mutex};
+    from_shaders_window_ns += ns;
+    if (++from_shaders_window < PipelineBinaryCache::FromShadersSamples) {
+        return;
+    }
+    const bool slow =
+        PipelineBinaryCache::FromShadersIsSlow(from_shaders_window, from_shaders_window_ns);
+    const double each = from_shaders_window_ns / 1e6 / from_shaders_window;
+    from_shaders_window = 0;
+    from_shaders_window_ns = 0;
+    if (!slow) {
+        shaders_proven.store(true, std::memory_order_relaxed);
+    }
+    if (slow && RestoreRule() == 0 && !shaders_slow.exchange(true)) {
+        std::printf("Pipeline binary cache: making pipelines from their shaders takes %.1f ms "
+                    "each here (the driver's own cache does not have them): the rest is restored "
+                    "from the binaries\n",
+                    each);
+    }
 }
 bool SharedBinariesOn() {
     static const bool on = [] {
@@ -588,7 +642,7 @@ void ReportPipelineBinaryCache() {
     const auto hits = binary_hits.load();
     const auto misses = binary_misses.load();
     // gow3: what the shared binaries did, at the end of the same line (the start is parsed).
-    char shared[280] = "";
+    char shared[400] = "";
     int at = 0;
     if (shared_uses.load() || shared_rewritten.load()) {
         at = std::snprintf(shared, sizeof(shared),
@@ -598,10 +652,17 @@ void ReportPipelineBinaryCache() {
                            static_cast<unsigned long long>(shared_rewritten.load()));
     }
     if (from_shaders.load()) {
+        at += std::snprintf(shared + at, sizeof(shared) - at,
+                            "; %llu made from their shaders with their file left alone (%.3f ms "
+                            "each), %llu of them when the game needed one",
+                            static_cast<unsigned long long>(from_shaders.load()),
+                            from_shaders_ns.load() / 1e6 / from_shaders.load(),
+                            static_cast<unsigned long long>(game_from_shaders.load()));
+    }
+    if (not_made_on_disk.load()) {
         std::snprintf(shared + at, sizeof(shared) - at,
-                      "; %llu made from their shaders with their file left alone (%.3f ms each)",
-                      static_cast<unsigned long long>(from_shaders.load()),
-                      from_shaders_ns.load() / 1e6 / from_shaders.load());
+                      "; %llu not made: not kept and their binaries are on disk",
+                      static_cast<unsigned long long>(not_made_on_disk.load()));
     }
     std::printf("Pipeline binary cache: %llu hits, %llu compiled, %llu rejected, %llu saved, "
                 "%llu cache errors (restore %.3f ms, compile %.3f ms, file read %.3f ms each)%s\n",
@@ -616,10 +677,31 @@ void ReportPipelineBinaryCache() {
 
 namespace PipelineBinaryCache {
 void ForgetShared() {
-    std::scoped_lock lock{shared_mutex};
-    shared_binaries.clear();
-    shared_uses = 0;
-    shared_rewritten = 0;
+    {
+        std::scoped_lock lock{shared_mutex};
+        shared_binaries.clear();
+        shared_uses = 0;
+        shared_rewritten = 0;
+    }
+    std::scoped_lock lock{from_shaders_mutex};
+    from_shaders = 0;
+    from_shaders_ns = 0;
+    from_shaders_window = 0;
+    from_shaders_window_ns = 0;
+    shaders_slow = false;
+    shaders_proven = false;
+    game_shaders_slow = false;
+    game_from_shaders = 0;
+    not_made_on_disk = 0;
+}
+u64 NotMadeOnDisk() {
+    return not_made_on_disk.load();
+}
+ScopedPurpose::ScopedPurpose(Purpose purpose) : before{thread_purpose} {
+    thread_purpose = purpose;
+}
+ScopedPurpose::~ScopedPurpose() {
+    thread_purpose = before;
 }
 } // namespace PipelineBinaryCache
 
@@ -639,8 +721,10 @@ vk::ResultValue<vk::UniquePipeline> CreateCachedGraphicsPipeline(
     const std::string hash_name = fmt::format("{:#x}", key_hash);
     bool compiled_before = false;
     const bool again = Fallback::RefusedBefore(key_hash);
+    // The driver's answer when the pipeline was already tried with no cache of ours (FromShaders).
+    std::optional<vk::Result> plain_answer;
     const auto create = [&](vk::PipelineCache used_cache, const auto& used_info,
-                            Fallback::Variant variant) {
+                            Fallback::Variant variant, bool counted = true) {
         const bool restored = variant == Fallback::Variant::Restore;
         const u32 attempts =
             Fallback::Attempts(variant, !restored && !compiled_before, fallback.ManyRejected(),
@@ -667,7 +751,7 @@ vk::ResultValue<vk::UniquePipeline> CreateCachedGraphicsPipeline(
         g_gow3_pipeline_driver_ns += ns;
         extern std::atomic<u64> g_gow3_driver_pipelines_created;
         g_gow3_driver_pipelines_created.fetch_add(1, std::memory_order_relaxed);
-        if (enabled) {
+        if (enabled && counted) {
             (restored ? binary_restore_ns : binary_compile_ns) += ns;
             ++(restored ? binary_restore_calls : binary_compile_calls);
         }
@@ -676,6 +760,10 @@ vk::ResultValue<vk::UniquePipeline> CreateCachedGraphicsPipeline(
     // The last way: from the shaders with no cache of ours, so that a saved cache the driver
     // chokes on cannot be the reason. `failed`: the way that failed before it.
     const auto plain = [&](Fallback::Variant failed, vk::Result failed_result) {
+        if (plain_answer) {
+            // Tried this way before the others in this call, and the driver said no.
+            return vk::ResultValue<vk::UniquePipeline>{*plain_answer, vk::UniquePipeline{}};
+        }
         auto result = create(nullptr, info, Fallback::Variant::Plain);
         if (result.result == vk::Result::eSuccess) {
             Fallback::LogRebuilt("graphics", hash_name, failed, vk::to_string(failed_result),
@@ -725,6 +813,32 @@ vk::ResultValue<vk::UniquePipeline> CreateCachedGraphicsPipeline(
     }
     // The driver key identifies the pipeline independently of emulator draw-state keys.
     const auto file = directory / (name + ".bin");
+    // gow3 (RAM5): a file of an older cache still has its own copy of the binary that every
+    // pipeline holds (2 MiB a file on NVIDIA, 21 GiB for 10,660 of them). A pipeline that is
+    // not restored from its file (below) would leave it so for good: the file is written again
+    // as a reference here, once, without the driver.
+    const auto shrink_old_file = [&] {
+        std::error_code ec;
+        if (!SharedBinariesOn() || std::filesystem::file_size(file, ec) < SharedBinaryBytes || ec) {
+            return;
+        }
+        // The file keeps its tag (this driver's, or none: a file from before the tags): it is
+        // not given to the driver here, so nothing new is known about it.
+        u64 tag = Fallback::DriverTag();
+        auto old = Load(file, global, pipeline_id, tag);
+        if (!old) {
+            tag = 0;
+            old = Load(file, global, pipeline_id, tag);
+        }
+        if (!old) {
+            return;
+        }
+        bool changed = false;
+        const auto for_file = ForFile(directory, global, *old, changed);
+        if (changed && Save(file, Encode(global, pipeline_id, tag, for_file))) {
+            ++shared_rewritten;
+        }
+    };
     std::vector<VkPipelineBinaryKHR> handles;
     const auto destroy = [&] {
         for (auto handle : handles) {
@@ -741,6 +855,34 @@ vk::ResultValue<vk::UniquePipeline> CreateCachedGraphicsPipeline(
     bool restore_rejected = false, dropped = false;
     vk::Result restore_answer = vk::Result::eSuccess;
     try {
+        // gow3 (RAM5): a pipeline the preload does not keep and whose binaries are on disk is
+        // not made: there is nothing left to fill (PipelineBinaryCache::Purpose).
+        if (thread_purpose == PipelineBinaryCache::Purpose::Fill && RestoreRule() == 0) {
+            std::error_code ec;
+            if (std::filesystem::is_regular_file(file, ec)) {
+                ++not_made_on_disk;
+                shrink_old_file();
+                return vk::ResultValue<vk::UniquePipeline>{vk::Result::eSuccess,
+                                                           vk::UniquePipeline{}};
+            }
+        }
+        // A pipeline that stays alive and has its file is made from its shaders: nothing to
+        // capture or write, and it holds about 2 MiB less than a restored one.
+        if (FromShaders()) {
+            std::error_code ec;
+            if (std::filesystem::is_regular_file(file, ec)) {
+                const auto started = std::chrono::steady_clock::now();
+                auto result = create(nullptr, info, Fallback::Variant::Plain, false);
+                if (result.result == vk::Result::eSuccess) {
+                    NoteFromShaders(ElapsedNs(started));
+                    shrink_old_file();
+                    return result;
+                }
+                // The driver refused: the other ways follow (its binaries, then a compile with
+                // the binaries captured); this way is not asked again at the end.
+                plain_answer = result.result;
+            }
+        }
         const auto load_started = std::chrono::steady_clock::now();
         std::optional<std::vector<Binary>> binaries;
         // (After many rejected binaries in a row none is restored: Fallback::State::restore.)
@@ -754,15 +896,6 @@ vk::ResultValue<vk::UniquePipeline> CreateCachedGraphicsPipeline(
             }
         }
         binary_load_ns += ElapsedNs(load_started);
-        if (binaries && !RestoreOn()) {
-            const auto started = std::chrono::steady_clock::now();
-            auto result = create(nullptr, info, false);
-            if (result.result == vk::Result::eSuccess) {
-                from_shaders_ns += ElapsedNs(started);
-                ++from_shaders;
-                return result;
-            }
-        }
         if (binaries) {
             // gow3: `used` is what the pipeline is restored from, in the file's order. The small
             // binaries get handles of this call's own, made together as before; a large binary
@@ -1388,10 +1521,15 @@ bool PipelineCache::LoadGraphicsPipeline(Serialization::Archive& ar) {
                 ++g_warmup_filled;
                 return true;
             }
+            // gow3 (RAM5): whether it is kept is decided before it is made, so a kept one can
+            // be made the way that holds the least memory (PipelineBinaryCache::Purpose).
+            const bool keep = g_warmup_gate.Keep();
+            const PipelineBinaryCache::ScopedPurpose purpose{
+                keep ? PipelineBinaryCache::Purpose::Keep : PipelineBinaryCache::Purpose::Fill};
             auto pipeline = std::make_unique<GraphicsPipeline>(
                 instance, scheduler, desc_heap, profile, key, *pipeline_cache, infos,
                 runtime_infos, fetch, modules, sdata, true);
-            if (!g_warmup_gate.Keep()) {
+            if (!keep) {
                 pipeline.reset();
                 ++g_warmup_filled;
                 return true;
@@ -1401,6 +1539,7 @@ bool PipelineCache::LoadGraphicsPipeline(Serialization::Archive& ar) {
             return true;
         });
     } else {
+        const PipelineBinaryCache::ScopedPurpose purpose{PipelineBinaryCache::Purpose::Keep};
         try {
             it.value() = std::make_unique<GraphicsPipeline>(
                 instance, scheduler, desc_heap, profile, sel.graphics_key, *pipeline_cache,
@@ -1659,6 +1798,9 @@ void PipelineCache::WarmUp(const std::function<void(u32, u32, const char*)>& pro
     // is compiled again in game, for this session's buffers) but hold the render state of a
     // pipeline the player uses: the newest copy of each is kept.
     std::unordered_map<u64, std::vector<std::string>> motion_records;
+    // gow3 (RAM5): the tiny warm-up reads the pipelines the game used before and no more (the
+    // reader's own flag: the jobs it has queued are still built).
+    bool used_before_read = false;
     const auto visit = [&](std::string_view name, std::vector<u8>&& data) {
             // gow3: the small warm-up (Warmup::SizeForCommit) reads a batch, waits for it to be
             // built, and reads no more once memory is short: the rest is built in game.
@@ -1667,7 +1809,7 @@ void PipelineCache::WarmUp(const std::function<void(u32, u32, const char*)>& pro
                     std::this_thread::sleep_for(std::chrono::milliseconds(2));
                     report();
                 }
-                if (g_warmup_gate.Stopped()) {
+                if (used_before_read || g_warmup_gate.Stopped()) {
                     g_warmup_gate.CountLeft(false);
                     return;
                 }
@@ -1739,6 +1881,10 @@ void PipelineCache::WarmUp(const std::function<void(u32, u32, const char*)>& pro
                         visited.size(), sessions);
         }
     }
+    // gow3 (RAM5): the tiny warm-up ends here; the rest of the store is left for the game.
+    if (Warmup::TinyWarmup()) {
+        used_before_read = true;
+    }
     Storage::DataBase::Instance().ForEachNamedBlob(
         Storage::BlobType::PipelineKey, [&](std::string_view name, std::vector<u8>&& data) {
             if (!visited.empty() && visited.contains(std::string(name))) {
@@ -1791,15 +1937,20 @@ void PipelineCache::WarmUp(const std::function<void(u32, u32, const char*)>& pro
                 std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count(),
                 warmup_threads, memory.PeakWorkingSetSize / 1048576.0);
     if (Warmup::SmallWarmup()) {
-        std::printf("Pipeline warm-up: small memory mode: %u pipelines are in the driver's cache, "
-                    "%u were left for the game to build when it needs them (the preload stops "
-                    "under %llu MiB of free commit)\n",
-                    num_pipelines, small_left,
+        std::printf("Pipeline warm-up: %s memory mode: %u pipelines are ready, %u were left "
+                    "for the game to build when it needs them (the preload stops under %llu MiB "
+                    "of free commit)\n",
+                    Warmup::TinyWarmup() ? "low" : "small", num_pipelines, small_left,
                     static_cast<unsigned long long>(Warmup::g_small_stop_mib.load()));
     } else if (g_warmup_filled) {
         std::printf("Pipeline warm-up: %u pipelines were built into the driver's cache only (memory "
                     "limits), %u kept ready\n",
                     g_warmup_filled.load(), num_pipelines - g_warmup_filled.load());
+    }
+    if (const u64 on_disk = PipelineBinaryCache::NotMadeOnDisk()) {
+        std::printf("Pipeline warm-up: %llu of the pipelines that are not kept were not made: "
+                    "their binaries are on disk already\n",
+                    static_cast<unsigned long long>(on_disk));
     }
     Warmup::LogMemory("after the pipeline preload");
     if (Warmup::SmallWarmup()) {
@@ -2149,6 +2300,8 @@ void PipelineCache::PumpWarmUp() {
                     instance, scheduler, desc_heap, profile, *pipeline_cache, compute_key,
                     *infos[0], modules[0], compute_data, true);
             } else {
+                const PipelineBinaryCache::ScopedPurpose purpose{
+                    PipelineBinaryCache::Purpose::Keep};
                 built.graphics = std::make_unique<GraphicsPipeline>(
                     instance, scheduler, desc_heap, profile, graphics_key, *pipeline_cache, infos,
                     no_runtime_infos, fetch, modules, sdata, true);

@@ -499,9 +499,15 @@ GraphicsPipeline::GraphicsPipeline(
         throw PipelineFallback::Reject("graphics", key_hash, vk::to_string(pipeline_result),
                                        preloading);
     }
-    PipelineFallback::NoteMade();
+    if (pipe) { // (RAM5: none when the preload had nothing to fill)
+        PipelineFallback::NoteMade();
+    }
     pipeline = std::move(pipe);
-    SetObjectName(device, *pipeline, "Graphics Pipeline {}", debug_str);
+    // gow3 (RAM5): the preload gets no pipeline for one it does not keep and whose binaries are
+    // on disk (PipelineBinaryCache::Purpose::Fill); it drops this object right away.
+    if (pipeline) {
+        SetObjectName(device, *pipeline, "Graphics Pipeline {}", debug_str);
+    }
     RecordWaveSizes();
 
     if (needs_square_pass) {
@@ -519,7 +525,10 @@ GraphicsPipeline::GraphicsPipeline(
                                            preloading, "its squaring pass");
         }
         square_pipeline = std::move(square);
-        SetObjectName(device, *square_pipeline, "Graphics Pipeline {} squaring pass", debug_str);
+        if (square_pipeline) {
+            SetObjectName(device, *square_pipeline, "Graphics Pipeline {} squaring pass",
+                          debug_str);
+        }
     }
     g_gow3_pipeline_total_ns += NsSince(started);
     ++g_gow3_pipelines_built;

@@ -390,19 +390,33 @@ Presenter::Presenter(Frontend::WindowSDL& window_, AmdGpu::Liverpool* liverpool_
         rasterizer->GetPipelineCache().StartOnDemand();
         return;
     }
-    const bool small_warmup = warmup_size == Warmup::WarmupSize::Small;
-    if (small_warmup) {
+    // gow3 (RAM5): how far down the kept pipelines may take the free commit (KeepLineFor).
+    Warmup::SetKeepLine(Warmup::CurrentMemoryUse().free_commit_mib);
+    // The tiny warm-up: no seed, only the pipelines the game used before (Warmup::TinyCommitMiB).
+    const bool tiny_warmup = warmup_size == Warmup::WarmupSize::Tiny;
+    if (tiny_warmup) {
+        const auto m = Warmup::CurrentMemoryUse();
+        Warmup::StartTinyWarmup(m.free_commit_mib);
+        std::printf("Warm-up: low memory mode, only %llu MiB of commit free (%llu MiB needed): no "
+                    "shader seed; only the pipelines the game used before are preloaded and kept "
+                    "ready, while more than %llu MiB stays free\n",
+                    static_cast<unsigned long long>(m.free_commit_mib),
+                    static_cast<unsigned long long>(Warmup::SmallCommitMiB),
+                    static_cast<unsigned long long>(Warmup::g_small_stop_mib.load()));
+    }
+    const bool small_warmup = tiny_warmup || warmup_size == Warmup::WarmupSize::Small;
+    if (small_warmup && !tiny_warmup) {
         Warmup::StartSmallWarmup();
         const auto m = Warmup::CurrentMemoryUse();
         std::printf("Warm-up: small memory mode, %llu MiB of commit free (%llu MiB for the full "
                     "warm-up): the shader seed and the pipeline preload still run, the most used "
-                    "pipelines first, %u at a time, into the driver's cache only, and stop if less "
-                    "than %llu MiB stays free\n",
+                    "pipelines first, %u at a time, kept ready, and stop if less than %llu MiB "
+                    "stays free\n",
                     static_cast<unsigned long long>(m.free_commit_mib),
                     static_cast<unsigned long long>(Warmup::LowCommitMiB), Warmup::SmallBatch,
                     static_cast<unsigned long long>(Warmup::g_small_stop_mib.load()));
     }
-    if (PipelineCache::ShaderWarmupRequested()) {
+    if (!tiny_warmup && PipelineCache::ShaderWarmupRequested()) {
         Gow3Overlay::SetLoading(true, 0, 0);
         PresentLoadingFrame();
         seeded = rasterizer->GetPipelineCache().RunShaderWarmup(loading);

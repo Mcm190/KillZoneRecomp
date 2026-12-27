@@ -311,6 +311,11 @@ class Contents(Base):
                                               'threads)\n').text
         self.assertIn('yes: the last warm-up built 9000 of 9000', small)
         self.assertIn('small memory mode', small)
+        tiny = sf.collect_shaders(self.core, 'Warm-up: low memory mode, only 8000 MiB of commit free (8500 MiB needed): '
+                                             'no shader seed; only the pipelines the game used before are preloaded\n'
+                                             'Pipeline warm-up: 620 of 620 pipelines in 1.00 s (2 threads)\n').text
+        self.assertIn('yes: the last warm-up built 620 of 620', tiny)
+        self.assertIn('only the shaders used before', tiny)
 
     def test_addons_names_and_sizes_only(self):
         dlc = Path(self.tmp) / 'DLC'

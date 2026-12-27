@@ -533,6 +533,10 @@ class WarmupTests(unittest.TestCase):
                                           "game to build when it needs them (the preload stops under 8132 MiB of free "
                                           "commit)\n", encoding='utf-8')
             self.assertEqual(health.last_run_small_warmup(tmp), (9100, 4446))
+            # RAM5: the small warm-up keeps its pipelines; the game's line says "are ready".
+            self.assertEqual(health.SMALL_LINE.search(
+                'Pipeline warm-up: small memory mode: 5800 pipelines are ready, 7758 were left for the game to build '
+                'when it needs them (the preload stops under 8146 MiB of free commit)').groups(), ('5800', '7758'))
             status = {'ram': 32000, 'commit_limit': 60000, 'commit_free': 40000, 'ram_free': 20000}
             for lang in ('en', 'es'):
                 c = SimpleNamespace(LANG=lang, LOGS_DIR=Path(tmp))

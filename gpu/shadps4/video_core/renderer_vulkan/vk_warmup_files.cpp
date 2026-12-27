@@ -257,13 +257,23 @@ bool IsLowCommit(u64 free_commit_mib) {
 }
 
 WarmupSize SizeForCommit(u64 free_commit_mib) {
-    return free_commit_mib < SmallCommitMiB ? WarmupSize::None
-           : free_commit_mib < LowCommitMiB ? WarmupSize::Small
-                                            : WarmupSize::Full;
+    return free_commit_mib < TinyCommitMiB    ? WarmupSize::None
+           : free_commit_mib < SmallCommitMiB ? WarmupSize::Tiny
+           : free_commit_mib < LowCommitMiB   ? WarmupSize::Small
+                                              : WarmupSize::Full;
+}
+
+u64 TinyStopFor(u64 free_commit_mib) {
+    return free_commit_mib > TinyKeepMiB ? free_commit_mib - TinyKeepMiB : 1;
 }
 
 bool SmallPreloadStops(u64 free_commit_mib, u64 stop_mib) {
     return free_commit_mib < stop_mib;
+}
+
+u64 KeepLineFor(u64 free_commit_mib) {
+    const u64 line = free_commit_mib > KeepBudgetMiB ? free_commit_mib - KeepBudgetMiB : 0;
+    return std::clamp(line, SmallStopCommitMiB, KeepCommitMiB);
 }
 
 u64 KeepRamReserveMiB(u64 total_ram_mib, u64 pack_ram_mib) {
@@ -278,13 +288,14 @@ u64 PackExpectedRamMiB(u64 index_entries) {
     return std::min<u64>(index_entries * PackRamKiBPerEntry / 1024, PackRamMaxMiB);
 }
 
-bool KeepPipeline(u64 free_commit_mib, u64 free_ram_mib, u64 ram_reserve_mib) {
-    return free_commit_mib > KeepCommitMiB && free_ram_mib > std::max(ram_reserve_mib, KeepRamMiB);
+bool KeepPipeline(u64 free_commit_mib, u64 free_ram_mib, u64 ram_reserve_mib, u64 keep_line_mib) {
+    return free_commit_mib > keep_line_mib && free_ram_mib > std::max(ram_reserve_mib, KeepRamMiB);
 }
 
-bool CommitStoppedKeep(u64 free_commit_mib, u64 free_ram_mib, u64 ram_reserve_mib) {
+bool CommitStoppedKeep(u64 free_commit_mib, u64 free_ram_mib, u64 ram_reserve_mib,
+                       u64 keep_line_mib) {
     constexpr u64 Margin = 1024; // the counters move a little between the stop and the note
-    return free_commit_mib <= KeepCommitMiB + Margin &&
+    return free_commit_mib <= keep_line_mib + Margin &&
            free_ram_mib > std::max(ram_reserve_mib, KeepRamMiB) + Margin;
 }
 

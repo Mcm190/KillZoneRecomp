@@ -100,17 +100,38 @@ bool IsLowCommit(u64 free_commit_mib);
 /// The small warm-up (1.4, owl-tools/research/RAM5-14.md): with less free commit than LowCommitMiB the
 /// warm-up used to be skipped whole (a 16 GB PC with 8.9 GB free: 116 waits for a compile in a session).
 /// It now still seeds the cache and preloads pipelines, the ones the player used most first, a batch
-/// (SmallBatch) at a time and into the driver's cache only (none stays alive), and stops once the free
-/// commit is under SmallStopCommitMiB: the game's guest memory (GuestPoolMiB, charged right after the
-/// warm-up) plus SmallGameMiB for the start of the game. With less free than SmallCommitMiB (the stop
-/// line plus room for a first batch) nothing runs, as before.
+/// (SmallBatch) at a time, keeps them alive and stops once the free commit is under its line
+/// (KeepLineFor, never under SmallStopCommitMiB: the game's guest memory, GuestPoolMiB, plus
+/// SmallGameMiB for the start of the game). With less free than SmallCommitMiB (the stop line plus room
+/// for a first batch) nothing runs, as before.
+/// Its first form built into the driver's cache only and kept nothing: measured, that took 0.6 GiB and
+/// saved no wait (641 waits against 632 without a warm-up), because the game then restored each
+/// pipeline it needed from its binaries, 2 MiB more each. A kept pipeline made from its shaders holds
+/// 0.13 MiB (13,558 kept: 1,701 MiB), so keeping the most used ones is the cheaper way.
 inline constexpr u64 GuestPoolMiB = 5632;
 inline constexpr u64 SmallGameMiB = 2500;
 inline constexpr u64 SmallStopCommitMiB = GuestPoolMiB + SmallGameMiB; ///< 8132
 inline constexpr u64 SmallCommitMiB = SmallStopCommitMiB + 368;        ///< 8500
 inline constexpr u32 SmallBatch = 64;
-enum class WarmupSize { None, Small, Full };
+/// Under SmallCommitMiB there was no warm-up at all. Now, down to TinyCommitMiB (the guest memory
+/// alone), the pipelines the game used before are still preloaded and kept (Tiny): no seed, nothing
+/// else, and at most TinyKeepMiB of commit (2,000 pipelines made from their shaders). The game makes
+/// these pipelines anyway, and restored from their binaries one by one in a level each holds 2 MiB
+/// more than a kept one, so this preload takes less memory than doing nothing.
+inline constexpr u64 TinyCommitMiB = GuestPoolMiB; ///< 5632
+inline constexpr u64 TinyKeepMiB = 256;
+enum class WarmupSize { None, Tiny, Small, Full };
 WarmupSize SizeForCommit(u64 free_commit_mib);
+/// The tiny warm-up's stop line: TinyKeepMiB under what is free when it is chosen.
+u64 TinyStopFor(u64 free_commit_mib);
+/// What the kept pipelines may take of the free commit on a PC that does not have KeepCommitMiB free
+/// after them: 768 MiB, about 6,000 pipelines made from their shaders (the most used ones first).
+inline constexpr u64 KeepBudgetMiB = 768;
+/// The free commit (MiB) down to which the preload keeps pipelines alive, from the free commit when
+/// the warm-up is chosen: KeepCommitMiB with plenty free (as before), else KeepBudgetMiB under what is
+/// free now, never under SmallStopCommitMiB. One rule for the small and the full warm-up: between
+/// 12000 and 14000 MiB free the full warm-up kept nothing at all.
+u64 KeepLineFor(u64 free_commit_mib);
 /// Whether the small preload has to stop with this much free commit (`stop_mib`: its stop line).
 bool SmallPreloadStops(u64 free_commit_mib, u64 stop_mib = SmallStopCommitMiB);
 /// The free RAM the preload leaves for the game in a level: a quarter of the PC's RAM, at least
@@ -123,11 +144,13 @@ u64 KeepRamReserveMiB(u64 total_ram_mib, u64 pack_ram_mib = 0);
 /// 4K with the "Best" pack (18,629 entries) kept 5.2 GB resident (RTX 4090 test PC); at most 6 GiB.
 inline constexpr u64 PackRamKiBPerEntry = 286, PackRamMaxMiB = 6144;
 u64 PackExpectedRamMiB(u64 index_entries);
-bool KeepPipeline(u64 free_commit_mib, u64 free_ram_mib, u64 ram_reserve_mib = KeepRamMiB);
+bool KeepPipeline(u64 free_commit_mib, u64 free_ram_mib, u64 ram_reserve_mib = KeepRamMiB,
+                  u64 keep_line_mib = KeepCommitMiB);
 /// After a preload that stopped keeping: whether Windows' commit limit (RAM + page file), not the free
 /// RAM, stopped it (free commit near KeepCommitMiB while the RAM is well above its reserve), so the
 /// player's note names the page file instead of telling them RAM is tight with 16 GB free.
-bool CommitStoppedKeep(u64 free_commit_mib, u64 free_ram_mib, u64 ram_reserve_mib);
+bool CommitStoppedKeep(u64 free_commit_mib, u64 free_ram_mib, u64 ram_reserve_mib,
+                       u64 keep_line_mib = KeepCommitMiB);
 /// Warm-up threads for the free RAM: each building pipeline holds driver memory.
 u32 ThreadsForRam(u64 free_ram_mib, u32 wanted);
 /// Whether the texture pack may read and upload more images with this much free RAM (MiB): each load
