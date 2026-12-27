@@ -157,7 +157,8 @@ install -m755 packaging/linux/kzsf-folder/install.sh packaging/linux/kzsf-folder
               packaging/linux/kzsf-folder/uninstall.sh "$root/"
 install -m644 packaging/linux/kzsf-folder/README-Linux.md "$root/"
 commit=$(git rev-parse --short=7 HEAD 2>/dev/null || echo unknown)
-[[ -z $(git status --porcelain --untracked-files=no 2>/dev/null) ]] || commit+=' (with local changes)'
+# The build itself patches the fsr-vulkan submodule's files: a submodule's own edits are not "local changes".
+[[ -z $(git status --porcelain --untracked-files=no --ignore-submodules=dirty 2>/dev/null) ]] || commit+=' (with local changes)'
 cat > "$root/VERSION.txt" <<VERSION
 Killzone Shadow Fall OWL for Linux
 package:   $label
