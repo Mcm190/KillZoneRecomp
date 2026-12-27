@@ -76,10 +76,15 @@ int main(void) {
 #ifdef _WIN32
     assert(_fullpath(full,root,sizeof(full)));
 #else
-    assert(realpath(root,full));
+    /* realpath() needs a PATH_MAX buffer (glibc's fortify aborts on full[600]): let it allocate. */
+    char *resolved=realpath(root,NULL);
+    assert(resolved && strlen(resolved)<sizeof(full));
+    strcpy(full,resolved);
+    free(resolved);
 #endif
     /* <root>/<100 x a>/<60 x b>/game/localcachepink/lumps/<130-character name>: past 300 characters. */
-    char game[700],lumps[800],lump[1000],user[700],part[128];
+    /* Sized for the longest path GCC's -Wformat-truncation computes from full[600] (Linux -Werror). */
+    char game[800],lumps[900],lump[1100],user[700],part[128];
     memset(part,'a',100); part[100]=0;
     snprintf(game,sizeof(game),"%s/%s",full,part); make_dir(game);
     memset(part,'b',60); part[60]=0;
@@ -149,7 +154,7 @@ int main(void) {
     const char *note=runtime_game_version_note(), *said=version+strlen("Runtime: game version: ");
     assert(strlen(note)+1==strlen(said) && !strncmp(note,said,strlen(note)));
     fflush(stdout);
-    assert(dup2(saved_stdout,1)==0 || errno==0);
+    assert(dup2(saved_stdout,1)!=-1); /* Windows returns 0, POSIX the new descriptor (1) */
     remove_tree(full);
     printf("PASS: game files past 260 characters, and missing ones named with the copy's version\n");
     return 0;
