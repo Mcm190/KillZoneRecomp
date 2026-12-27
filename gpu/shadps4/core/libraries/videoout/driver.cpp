@@ -19,6 +19,8 @@
 #include "video_core/renderer_vulkan/vk_anti_lag.h"
 #include "video_core/renderer_vulkan/vk_low_latency.h"
 #include "gow3_pacing.h"
+#include "gow3_refresh_advice.h"
+#include "gow3_vrr.h"
 #include "gow3_thread_times.h"
 #include "gow3_settings.h"
 #include "gow3_frame_gen_live.h"
@@ -795,6 +797,11 @@ void VideoOutDriver::PresentThread(std::stop_token token) {
     // gow3 (OWL 1.1): the flip pacer, the loading detector and the "Pacing:" line (gow3_pacing.h).
     Gow3Pacing::FlipPacer pacer;
     Gow3Pacing::LoadingDetector loading;
+    // gow3 (OWL 1.4, B12): the "Pacing summary" every 30 s and the refresh-aware advice.
+    Gow3Refresh::Summary30 summary30;
+    Gow3Refresh::Advisor advisor;
+    auto summary_at = std::chrono::steady_clock::now();
+    Gow3Vrr::Refresh();
     Gow3Pacing::Intervals flips;
     loading.max_draws = u32(EmulatorSettingsImpl::Number("GOW3_LOADING_DRAWS", loading.max_draws));
     const double loading_mbps = double(EmulatorSettingsImpl::Number("GOW3_LOADING_MBPS", 12));
@@ -882,7 +889,43 @@ void VideoOutDriver::PresentThread(std::stop_token token) {
                     double(report_draws) / double(report_frames),
                     double(bytes - report_bytes) / 1e6 / seconds,
                     loading.Active() ? " (loading screen)" : "");
-        std::fflush(stdout);
+        summary30.Add(f.count, f.mean, f.p50, f.p99, p.count, p.mean, p.p50, p.p99,
+                      !loading.Active() && double(report_draws) / double(std::max<u64>(report_frames, 1)) >=
+                                               double(loading.max_draws));
+        if (now - summary_at >= std::chrono::seconds(30)) {
+            summary_at = now;
+            const auto r = summary30.Take();
+            if (r.windows) {
+                const unsigned hz = Gow3DisplayRefreshHz();
+                const bool fifo = Gow3Settings::Get().present_mode_used == Gow3Settings::PresentFifo;
+                const auto vrr = Gow3Vrr::Cached(); // asked off this thread: the query takes 7-18 ms
+                Gow3Vrr::Refresh();
+                const u32 shown_limit = frame_limit
+                                            ? u32(frame_limit * std::max(1.0, std::round(r.shown_per_game)))
+                                            : 0u;
+                // Which hint fits: the driver's answer, or the player's own (vrr_screen), which wins.
+                const auto detected = Gow3Vrr::ToDetected(vrr);
+                const auto choice = Gow3Refresh::Choice(
+                    std::clamp(Gow3Settings::Get().vrr_screen.load(std::memory_order_relaxed), 0, 2));
+                const auto screen = Gow3Refresh::ScreenFor(detected, choice, fifo);
+                std::printf("Pacing summary (30 s, %zu windows): game frame p50 %.1f ms, p99 %.1f ms "
+                            "(worst 5 s); shown spacing p50 %.1f ms, p99 %.1f ms (worst 5 s); %.2f shown "
+                            "per game frame; game %.1f FPS, shown %.1f FPS; limit %u FPS shown; display "
+                            "%u Hz, %s, %s; %s\n",
+                            r.windows, r.game_p50, r.game_p99, r.shown_p50, r.shown_p99,
+                            r.shown_per_game, r.game_fps, r.shown_fps, shown_limit, hz,
+                            fifo ? "VSync (Fifo)" : "no fixed-refresh wait", Gow3Vrr::Name(vrr),
+                            Gow3Refresh::ScreenText(screen, choice, detected));
+                // Fixed refresh with VSync: the next lower divisor of the refresh rate. Variable refresh:
+                // any steady rate is shown evenly, so only the limit the game holds. Unknown: both.
+                if (const auto advice = advisor.Feed(r, shown_limit, hz, screen)) {
+                    std::printf("%s\n", Gow3Refresh::AdviceLine(*advice, screen, r.shown_fps, shown_limit, hz,
+                                                               vrr == Gow3Vrr::State::Capable)
+                                            .c_str());
+                }
+                std::fflush(stdout);
+            }
+        }
         pacing_report = now;
         report_bytes = bytes;
         report_draws = report_frames = 0;

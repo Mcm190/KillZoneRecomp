@@ -162,6 +162,12 @@ WEB_TEXTS = {
                           'frecuencia; "justo bajo" es para monitores G-Sync / FreeSync. Con la generación '
                           'de frames el límite cuenta los frames que se ven.',
         'vsync_help': 'Evita el tearing. Desactivado: un poco menos de retraso al mover.',
+        'vrr_screen': 'Mi pantalla tiene frecuencia variable (G-Sync, FreeSync o VRR)',
+        'vrr_screen_labels': ['Automático', 'Sí', 'No'],
+        'vrr_screen_help': 'Solo elige qué consejo de ritmo muestra OWL; no cambia el ritmo ni tu límite guardado. '
+                           'Automático: OWL le pregunta al controlador gráfico donde puede. Sí o No es tu propia '
+                           'respuesta, para cualquier tarjeta gráfica y en Linux. La frecuencia variable también '
+                           'tiene que estar activada en el controlador gráfico y en el menú del monitor.',
         'frame_pacer': 'Cuadros a ritmo parejo',
         'frame_pacer_help': 'Muestra los cuadros a intervalos iguales: menos tirones, con un poco más de retraso.',
         'fast_loading': 'Cargas rápidas',
@@ -413,6 +419,12 @@ WEB_TEXTS = {
                           'refresh rate; "just under" is for G-Sync / FreeSync monitors. With frame '
                           'generation the limit counts the frames you see.',
         'vsync_help': 'Stops tearing. Off: a little less input delay.',
+        'vrr_screen': 'My screen has variable refresh (G-Sync, FreeSync or VRR)',
+        'vrr_screen_labels': ['Auto', 'Yes', 'No'],
+        'vrr_screen_help': 'Only picks which pacing hint OWL shows; it changes no pacing and not your saved limit. '
+                           'Auto: OWL asks the graphics driver where it can. Yes or No is your own answer, for any '
+                           'graphics card and on Linux. Variable refresh must also be switched on in the graphics '
+                           'driver and in the monitor\'s own menu.',
         'frame_pacer': 'Even frame pacing',
         'frame_pacer_help': 'Shows frames at equal intervals: less judder, with a little more input delay.',
         'fast_loading': 'Fast loading',
@@ -776,6 +788,7 @@ class Api(kzsf_wave2_api.Wave2Api):
                 {'type': 'help', 'help': kzsf_fps.tr(c.LANG, 'base_fps_display_note'),
                  'show_if': {'key': 'base_fps', 'not': ['limit']}},
                 {'type': 'fps_explain'},
+                select('vrr_screen', 'vrr_screen', c.VRR_SCREENS, t('vrr_screen_labels'), 'vrr_screen_help'),
                 select('present_mode', 'present_mode', c.PRESENT_MODES, t('present_modes'), 'present_mode_help'),
                 toggle('vsync', 'vsync', 'vsync_help', show_if={'key': 'present_mode', 'in': ['auto']}),
                 toggle('frame_pacer', 'frame_pacer', 'frame_pacer_help'),

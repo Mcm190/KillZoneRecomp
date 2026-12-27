@@ -82,6 +82,10 @@ struct Values {
     std::atomic<int> present_mode{PresentAuto};
     /// From the swapchain, for the menu: the mode in use (never PresentAuto once it exists).
     std::atomic<int> present_mode_used{PresentAuto};
+    /// OWL 1.4 (B12): "My screen has variable refresh (G-Sync, FreeSync or VRR)": 0 auto (what the
+    /// graphics driver says, where OWL can ask it), 1 yes, 2 no. Only picks which pacing hint game.log
+    /// and the launcher show (gow3_refresh_advice.h); changes no pacing. GOW3_VRR_SCREEN (auto, yes, no).
+    std::atomic<int> vrr_screen{0};
     /// OWL 1.1 (gow3_pacing.h). frame_pacer: flips go out at an even rhythm. fast_loading: no
     /// frame limit on loading screens. GOW3_FRAME_PACER, GOW3_FAST_LOADING.
     std::atomic<bool> frame_pacer{true};
