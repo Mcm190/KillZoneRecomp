@@ -476,21 +476,24 @@ void VideoOutDriver::Flip(const Request& req) {
         // gow3 (level-start hitches): stages of a draw on the recording side, and parts inside
         // them (they overlap: bind textures holds find image, which holds register and track,
         // which holds protect).
-        static u64 last_more[9];
-        const u64 more[9] = {Gow3Stats::t_bind_textures.load(), Gow3Stats::t_bind_buffers.load(),
-                             Gow3Stats::t_begin_rendering.load(), Gow3Stats::t_pipeline_lookup.load(),
-                             Gow3Stats::t_find_image.load(), Gow3Stats::t_register.load(),
-                             Gow3Stats::t_track.load(), Gow3Stats::t_image_view.load(),
-                             Gow3Stats::t_tiling_pipeline.load()};
+        static u64 last_more[12];
+        const u64 more[12] = {Gow3Stats::t_bind_textures.load(), Gow3Stats::t_bind_buffers.load(),
+                              Gow3Stats::t_begin_rendering.load(), Gow3Stats::t_pipeline_lookup.load(),
+                              Gow3Stats::t_find_image.load(), Gow3Stats::t_register.load(),
+                              Gow3Stats::t_track.load(), Gow3Stats::t_image_view.load(),
+                              Gow3Stats::t_tiling_pipeline.load(), Gow3Stats::t_image_query.load(),
+                              Gow3Stats::t_image_alloc.load(), Gow3Stats::t_object_name.load()};
         if (stall) {
             std::printf("       stages ms: bind textures %.1f, bind buffers %.1f, begin rendering %.1f, "
                         "pipeline lookup %.1f; inside: find image %.1f, register %.1f, track %.1f, "
-                        "image views %.1f, tiling pipelines %.1f\n",
+                        "image views %.1f, tiling pipelines %.1f; image create: format query %.1f, "
+                        "allocation %.1f, names %.1f\n",
                         (more[0] - last_more[0]) / 1e6, (more[1] - last_more[1]) / 1e6,
                         (more[2] - last_more[2]) / 1e6, (more[3] - last_more[3]) / 1e6,
                         (more[4] - last_more[4]) / 1e6, (more[5] - last_more[5]) / 1e6,
                         (more[6] - last_more[6]) / 1e6, (more[7] - last_more[7]) / 1e6,
-                        (more[8] - last_more[8]) / 1e6);
+                        (more[8] - last_more[8]) / 1e6, (more[9] - last_more[9]) / 1e6,
+                        (more[10] - last_more[10]) / 1e6, (more[11] - last_more[11]) / 1e6);
         }
         std::copy(std::begin(more), std::end(more), std::begin(last_more));
         if (stall) {

@@ -202,7 +202,9 @@ void UniqueImage::Create(const vk::ImageCreateInfo& image_ci) {
     // only then (issue #18, 4K on an 8 GB card) give back idle staging blocks and idle images, wait
     // for the GPU and try both once more. Before, a second refusal was the end of the game.
     bool rescued = false;
-    const auto outcome = ImageAllocRetry::Allocate(
+    const auto outcome = [&] {
+      Gow3Stats::Timer alloc_timer{Gow3Stats::t_image_alloc};
+      return ImageAllocRetry::Allocate(
         [&](bool within_budget) {
             VmaAllocationCreateInfo try_ci = alloc_ci;
             if (!within_budget) {
@@ -227,6 +229,7 @@ void UniqueImage::Create(const vk::ImageCreateInfo& image_ci) {
             std::fflush(stdout);
             return true;
         });
+    }();
     if (outcome != ImageAllocRetry::Outcome::Within) {
         static std::atomic<u32> reports{0};
         if (reports.fetch_add(1, std::memory_order_relaxed) < 20) {
@@ -313,8 +316,10 @@ Image::Image(const Vulkan::Instance& instance, Vulkan::Runtime& runtime_,
         .usage = usage_flags,
         .flags = flags,
     };
-    auto image_format_properties =
-        instance.GetPhysicalDevice().getImageFormatProperties2(format_info);
+    auto image_format_properties = [&] {
+        Gow3Stats::Timer query_timer{Gow3Stats::t_image_query};
+        return instance.GetPhysicalDevice().getImageFormatProperties2(format_info);
+    }();
     // gow3: storage usage is speculative (see ImageUsageFlags). Drivers that refuse it for a
     // format (AMD's Windows driver for BC6H) get the image without it: creating the unsupported
     // combination anyway loses the device a few frames later.
@@ -389,6 +394,7 @@ Image::Image(const Vulkan::Instance& instance, Vulkan::Runtime& runtime_,
     backing->image = UniqueImage{instance.GetDevice(), instance.GetAllocator()};
     backing->image.Create(image_ci);
 
+    Gow3Stats::Timer name_timer{Gow3Stats::t_object_name};
     Vulkan::SetObjectName(instance.GetDevice(), GetImage(),
                           "Image {}x{}x{} {} {} {:#x}:{:#x} L:{} M:{} S:{}", info.size.width,
                           info.size.height, info.size.depth, AmdGpu::NameOf(info.tile_mode),

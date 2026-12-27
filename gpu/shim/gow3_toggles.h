@@ -114,6 +114,9 @@ inline std::atomic<std::uint64_t> t_resident{0}, t_protect{0}, t_image_create{0}
 inline std::atomic<std::uint64_t> t_bind_textures{0}, t_bind_buffers{0}, t_begin_rendering{0},
     t_pipeline_lookup{0}, t_find_image{0}, t_register{0}, t_track{0}, t_image_view{0},
     t_tiling_pipeline{0};
+/// Parts of t_image_create (and of t_image_view for the names): the driver's format query, the
+/// image and its memory (VMA), and the debug names of images and views.
+inline std::atomic<std::uint64_t> t_image_query{0}, t_image_alloc{0}, t_object_name{0};
 /// Killzone's stream copies (vk_shader_hle.cpp) on the GPU command thread: count, bytes, ns in
 /// the cache invalidation and in the move, and the longest single copy since the last stall line.
 inline std::atomic<std::uint64_t> stream_copies{0}, stream_bytes{0}, t_stream_invalidate{0},
