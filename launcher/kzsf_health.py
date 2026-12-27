@@ -350,6 +350,10 @@ TEXTS = {
                            'Configuración > Opciones avanzadas > Memoria virtual: Cambiar; marca «Administrar '
                            'automáticamente el tamaño del archivo de paginación de todas las unidades» (o pon un tamaño '
                            'de al menos 16000 MB en una unidad con espacio libre) y reinicia el PC.',
+        'warmup_small_last': 'La última vez había poca memoria libre al iniciar el juego, así que la precompilación de '
+                             'shaders funcionó en modo reducido: preparó {built} shaders en la caché del controlador '
+                             'gráfico y dejó {left} para cuando el juego los necesite, lo que puede dar tirones la primera '
+                             'vez. Ayuda cerrar otros programas antes de jugar.',
         'warmup_tight_last': 'La última vez la RAM quedó justa mientras jugabas ({free} GB libres): OWL dejó menos '
                              'shaders listos y el pack de texturas esperó, lo que puede dar tirones. Ayuda cerrar '
                              'otros programas (navegador, Discord, otros launchers y sus overlays) o elegir el pack '
@@ -724,6 +728,10 @@ TEXTS = {
                            'settings > Advanced > Performance Settings > Advanced > Virtual memory > Change; tick '
                            '"Automatically manage paging file size for all drives" (or set a size of at least 16000 MB '
                            'on a drive with free space) and restart the PC.',
+        'warmup_small_last': 'Last time free memory was low when the game started, so the shader warm-up ran in its '
+                             'small mode: it prepared {built} shaders in the graphics driver\'s cache and left {left} to '
+                             'be built when the game needs them, which can stutter the first time. Closing other programs '
+                             'before playing helps.',
         'warmup_tight_last': 'Last time RAM was tight while you played ({free} GB free): OWL kept fewer shaders ready '
                              'and the texture pack waited, which can stutter. Closing other programs (browser, Discord, '
                              'other launchers and their overlays) or choosing the Balanced texture pack helps.',
@@ -1517,6 +1525,21 @@ def last_run_tight_ram(logs_dir):
     return None
 
 
+SMALL_LINE = re.compile(r"Pipeline warm-up: small memory mode: (\d+) pipelines are in the driver's cache, (\d+) were left")
+
+
+def last_run_small_warmup(logs_dir):
+    """(built, left) of the newest run's small shader warm-up (its "Pipeline warm-up: small memory mode" line in
+    game.log), else None."""
+    try:
+        runs = sorted((p for p in Path(logs_dir).iterdir() if p.is_dir()), key=lambda p: p.name, reverse=True)
+        text = (runs[0] / 'game.log').read_text(encoding='utf-8', errors='replace') if runs else ''
+    except OSError:
+        return None
+    found = SMALL_LINE.search(text)
+    return (int(found.group(1)), int(found.group(2))) if found else None
+
+
 PAGEFILE_SMALL_MB = 8192  # a page file under this leaves the commit limit close to the RAM (issue #5: 2.9 GB)
 
 
@@ -1535,13 +1558,18 @@ def pagefile_advice(core):
 
 def warmup_note(core):
     """The text for the launcher page near Play: '' when the memory is fine or unknown. A low-memory snapshot
-    comes first; else the last run's "RAM is tight" line, if it had one."""
+    comes first; else the last run's "RAM is tight" line, if it had one; else its small warm-up, if it ran one."""
     state = warmup_state(core)
     if state and state[0] != 'keep':
         return ' '.join(filter(None, (tr(core, 'warmup_' + state[0], free=state[1]), pagefile_advice(core))))
     logs = getattr(core, 'LOGS_DIR', None)
     free = last_run_tight_ram(logs) if logs else None
-    return tr(core, 'warmup_tight_last', free=free) if free is not None else ''
+    if free is not None:
+        return tr(core, 'warmup_tight_last', free=free)
+    small = last_run_small_warmup(logs) if logs else None
+    if small:
+        return ' '.join(filter(None, (tr(core, 'warmup_small_last', built=small[0], left=small[1]), pagefile_advice(core))))
+    return ''
 
 
 def check_warmup(ctx):

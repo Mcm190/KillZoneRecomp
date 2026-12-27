@@ -521,6 +521,30 @@ class WarmupTests(unittest.TestCase):
                 self.assertNotIn('\n', note)
         self.assertIsNone(health.last_run_tight_ram(Path(tmp) / 'missing'))
 
+    def test_last_run_small_warmup_note(self):
+        import tempfile
+        from pathlib import Path
+        from types import SimpleNamespace
+        with tempfile.TemporaryDirectory() as tmp:
+            run = Path(tmp, '2026-12-27_10-00-00')
+            run.mkdir()
+            (run / 'game.log').write_text("Warm-up: small memory mode, 8914 MiB of commit free\nPipeline warm-up: small "
+                                          "memory mode: 9100 pipelines are in the driver's cache, 4446 were left for the "
+                                          "game to build when it needs them (the preload stops under 8132 MiB of free "
+                                          "commit)\n", encoding='utf-8')
+            self.assertEqual(health.last_run_small_warmup(tmp), (9100, 4446))
+            status = {'ram': 32000, 'commit_limit': 60000, 'commit_free': 40000, 'ram_free': 20000}
+            for lang in ('en', 'es'):
+                c = SimpleNamespace(LANG=lang, LOGS_DIR=Path(tmp))
+                with mock.patch('guest_memory.memory_status', return_value=status):
+                    note = health.warmup_note(c)
+                self.assertIn('9100', note)
+                self.assertIn('4446', note)
+                self.assertNotIn('\n', note)
+            (run / 'game.log').write_text('Pipeline warm-up: 13546 of 13546 pipelines in 24.08 s\n', encoding='utf-8')
+            self.assertIsNone(health.last_run_small_warmup(tmp))
+        self.assertIsNone(health.last_run_small_warmup(Path(tmp) / 'missing'))
+
     def with_memory(self, commit_free, ram_free=16000, lang='en'):
         status = {'ram': 32000, 'commit_limit': 60000, 'commit_free': commit_free, 'ram_free': ram_free}
         return mock.patch.multiple('guest_memory', memory_status=lambda: status), mock.patch.object(core, 'LANG', lang)
