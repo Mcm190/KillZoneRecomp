@@ -28,6 +28,7 @@ import re
 import sys
 import time
 
+import kzsf_amdvrr
 import kzsf_dlc
 import kzsf_fps
 import kzsf_fsr4
@@ -1514,6 +1515,9 @@ VRR_SCREENS = ('auto', 'yes', 'no')
 # Written as on/off in settings.ini (gow3_settings.cpp), '1'/'0' inside the launcher.
 ON_OFF_KEYS = ('frame_pacer', 'fast_loading')
 LAUNCHER_DEFAULTS = {'game_dir': '', 'update_dir': '', 'dlc_dirs': [], 'language': '', 'window_size': '1920x1080',
+                     # Ask the Radeon driver for the FreeSync state in a helper process (kzsf_amdvrr): off until
+                     # it is proven on a real Radeon under Windows; no control in the window.
+                     'amd_vrr_probe': False,
                      'key_map': {}, 'pad_map': {}, 'mouse_look': True, 'mouse_sens': 1.0,
                      'mouse_invert': False, 'mouse_turn_boost': 6, 'check_updates': True,
                      'smart_pending': True, 'precompile': True,
@@ -2483,6 +2487,8 @@ def launch_game(settings, graphics, needs_update, notify=None):
     prune_logs()
     adopt_region_saves()
     env = game_env(settings, graphics, needs_update)
+    # AMD FreeSync state for the pacing hint, from a helper process; off unless switched on (kzsf_amdvrr).
+    amd_vrr_line = kzsf_amdvrr.environment(sys.modules[__name__], settings, graphics, env)
     if settings.get('pad_record', True):
         # Crash replay (B45): this run's buttons and sticks, numbers only, next to its log; the last 5 stay.
         prune_pad_recordings(KEEP_PAD_RECORDINGS - 1)
@@ -2495,6 +2501,8 @@ def launch_game(settings, graphics, needs_update, notify=None):
         out.write(f'Folders: {line}\n')
     # What this start asks for in one line (kzsf_fps.start_line), for reports like issue #14.
     out.write(kzsf_fps.start_line(settings, graphics, kzsf_fps.refresh_hz(sys.modules[__name__])) + '\n')
+    if amd_vrr_line:
+        out.write(amd_vrr_line + '\n')
     if settings.get('bad_languages'):
         out.write('Game language: set aside after the game stopped on its files: ' + ', '.join(settings['bad_languages'])
                   + (f' (the last run: {refused})' if refused else '') + '\n')
@@ -2547,6 +2555,8 @@ def main():
     global LANG
     if sys.argv[1:2] == ['--gpu-probe']:  # Check my setup asks Vulkan in a process of its own
         sys.exit(kzsf_health.probe_main(sys.argv[2:]))
+    if sys.argv[1:2] == ['--amd-vrr-probe']:  # the Radeon driver's FreeSync state, in a process of its own
+        sys.exit(kzsf_amdvrr.probe_main(sys.argv[2:]))
     open_log()
     if WINDOWS:
         # Single-threaded COM on the main thread, before anything loads .NET: the window loads

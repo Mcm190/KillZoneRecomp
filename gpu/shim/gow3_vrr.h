@@ -5,11 +5,14 @@
 // Other vendors and other systems: Unknown, and the player's own answer (vrr_screen, the launcher's
 // "My screen has variable refresh") decides. The answer only picks the pacing HINT
 // (gow3_refresh_advice.h); it never changes pacing or a saved setting.
-// AMD and Intel are NOT asked (owl-tools research PACING-14.md has the reasons): AMD's ADLX would be a
-// chain of interface calls into the driver from the game's process that nobody could run on a Radeon
-// under Windows here, with an open report of heap corruption on exactly that call pattern; Intel's
-// library header is licensed for Intel platforms only and has no "active for the game" answer.
-// State::Enabled and GOW3_VRR=enabled are ready for a vendor that answers "the driver setting is on".
+// AMD and Intel are NOT asked from the game (owl-tools research PACING-14.md has the reasons): AMD's
+// ADLX is a chain of interface calls into the driver that nobody could run on a Radeon under Windows
+// here, with an open report of heap corruption on exactly that call pattern; Intel's library header
+// is licensed for Intel platforms only and has no "active for the game" answer.
+// AMD's answer can arrive from OUTSIDE: the launcher may ask the Radeon driver in a helper process of
+// its own (launcher/kzsf_amdvrr.py, off by default) and pass GOW3_VRR_AMD=enabled|capable|off. That
+// answer is the driver's switch for the display, not "active for the game": State::Enabled, worded
+// "AMD: enabled (not proven active)".
 #pragma once
 
 #include <atomic>
@@ -40,7 +43,7 @@ inline const char* Name(State s) {
     case State::Active:
         return "VRR active";
     case State::Enabled:
-        return "VRR enabled in the driver (it does not say whether it is active for the game)";
+        return "AMD: enabled (not proven active)";
     default:
         return "VRR unknown";
     }
@@ -128,6 +131,26 @@ inline void Refresh() {
     }).detach();
 }
 
+/// What the launcher's AMD helper process said (GOW3_VRR_AMD): enabled, capable or off; anything else
+/// is no answer.
+inline State FromAmdText(std::string_view text) {
+    return text == "enabled" ? State::Enabled : text == "capable" ? State::Capable
+           : text == "off" ? State::NotCapable : State::Unknown;
+}
+
+inline State AmdAnswer() {
+    static const State value = [] {
+        const char* env = std::getenv("GOW3_VRR_AMD");
+        return FromAmdText(env ? env : "");
+    }();
+    return value;
+}
+
+/// The answer to use: the NVIDIA driver's own when it gave one, otherwise the AMD helper's.
+inline State Choose(State driver, State amd) {
+    return driver != State::Unknown ? driver : amd;
+}
+
 /// GOW3_VRR=off|capable|active|enabled|unknown stands in for the driver's answer (tests of the advice).
 inline int Override() {
     static const int value = [] {
@@ -143,7 +166,8 @@ inline int Override() {
 /// The last answer (Unknown until the first Refresh has finished).
 inline State Cached() {
     const int forced = Override();
-    return State(forced >= 0 ? forced : cached_state.load(std::memory_order_relaxed));
+    return forced >= 0 ? State(forced)
+                       : Choose(State(cached_state.load(std::memory_order_relaxed)), AmdAnswer());
 }
 
 } // namespace Gow3Vrr

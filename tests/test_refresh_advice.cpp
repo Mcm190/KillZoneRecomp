@@ -162,9 +162,18 @@ int main() {
         assert(Gow3Vrr::ToDetected(Gow3Vrr::State::Capable) == D::Fixed);
         assert(Gow3Vrr::ToDetected(Gow3Vrr::State::NotCapable) == D::Fixed);
         assert(Gow3Vrr::ToDetected(Gow3Vrr::State::Unknown) == D::Unknown);
-        // "Enabled" is not "active": the wording says so.
-        assert(std::string(Gow3Vrr::Name(Gow3Vrr::State::Enabled)).find("does not say whether it is active") !=
-               std::string::npos);
+        // "Enabled" (AMD's driver switch) is not "active" (NVIDIA's answer): the wording says so.
+        assert(std::string(Gow3Vrr::Name(Gow3Vrr::State::Enabled)) == "AMD: enabled (not proven active)");
+        // The AMD helper's answer (GOW3_VRR_AMD, launcher/kzsf_amdvrr.py); anything else is no answer.
+        assert(Gow3Vrr::FromAmdText("enabled") == Gow3Vrr::State::Enabled);
+        assert(Gow3Vrr::FromAmdText("capable") == Gow3Vrr::State::Capable);
+        assert(Gow3Vrr::FromAmdText("off") == Gow3Vrr::State::NotCapable);
+        assert(Gow3Vrr::FromAmdText("") == Gow3Vrr::State::Unknown);
+        assert(Gow3Vrr::FromAmdText("active") == Gow3Vrr::State::Unknown); // the helper can never say "active"
+        // The NVIDIA driver's own answer wins; the AMD helper's counts only when the driver gave none.
+        assert(Gow3Vrr::Choose(Gow3Vrr::State::Active, Gow3Vrr::State::NotCapable) == Gow3Vrr::State::Active);
+        assert(Gow3Vrr::Choose(Gow3Vrr::State::Unknown, Gow3Vrr::State::Enabled) == Gow3Vrr::State::Enabled);
+        assert(Gow3Vrr::Choose(Gow3Vrr::State::Unknown, Gow3Vrr::State::Unknown) == Gow3Vrr::State::Unknown);
 
         // Screen x frame generation x limit reached: which hints come out.
         Summary30::Report fg; // frame generation 2x, well under the 138 limit, typical frame 16.3 ms
