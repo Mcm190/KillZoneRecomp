@@ -167,6 +167,8 @@ svg { flex: none; }
 .more { border: 0; background: none; padding: 2px 0 0; color: var(--accent-text); font-size: 12px; font-weight: 600; border-radius: 4px; }
 .more:hover { text-decoration: underline; }
 .row-help { padding: 8px 20px 14px; }
+.row-callout { padding: 2px 20px 14px; }
+.row-callout .banner { margin: 0; color: var(--text); }
 .control { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 10px; min-width: 0; }
 .vram-note, .why { display: flex; gap: 6px; align-items: flex-start; margin-top: 6px; font-size: 12px; line-height: 1.4;
   color: var(--warn); }

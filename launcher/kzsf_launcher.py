@@ -647,6 +647,12 @@ TEXTS = {
         'adaptive_trigger_styles': ['Even (every weapon)', 'Per weapon', 'Per weapon model'],
         'player_lights': 'Player lights',
         'player_lights_modes': ['Player number', 'Ammo', 'Health'],
+        # The callout at the top of the DualSense section (English only for now: Spanish falls back
+        # to it in tr()). Only what is built. The in-game OWL tab says the same: gpu/shim/gow3_ds5_callout.h.
+        'dualsense_callout': "OWL's DualSense features: adaptive triggers (set below, also per weapon), light bar by "
+                             'health, player lights and touchpad swipes. They work when Steam Input is OFF for this '
+                             'game: in Steam, right-click the game > Properties > Controller > Disable Steam Input '
+                             '(same for a non-Steam shortcut). With Steam Input ON the game only sees a normal Xbox pad.',
         'dualsense_help': 'For a DualSense, wired or Bluetooth. Adaptive triggers add resistance to L2 and R2; they stay '
                           'off until you turn them on. Trigger feel: "Even" feels the same with every gun; "Per weapon" '
                           'makes R2 feel like the gun in your hands (a click for single shots, a firm pull for shotguns '

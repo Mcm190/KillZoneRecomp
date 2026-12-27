@@ -141,6 +141,8 @@ button, select, input { font: inherit; color: inherit; }
 .more { border: 0; background: none; color: var(--accent); font-size: 12px; font-weight: 600; padding: 2px 0 0;
   cursor: pointer; }
 .row-help { padding: 10px 20px 14px; border-top: 0; }
+.row-callout { padding: 2px 20px 14px; }
+.row-callout .banner { margin: 0; color: var(--text); }
 .control { display: flex; justify-content: flex-end; align-items: center; gap: 10px; min-width: 0; }
 
 .grid-toggles { display: grid; grid-template-columns: 1fr 1fr; }

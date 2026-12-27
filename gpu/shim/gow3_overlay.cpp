@@ -22,6 +22,7 @@
 #include <SDL3/SDL.h>
 #include "gow3_settings.h"
 #include "gow3_bindings.h"
+#include "gow3_ds5_callout.h"
 #include "gow3_graphics.h"
 #include "gow3_perf_stats.h"
 #include "gow3_trophy.h"
@@ -2648,6 +2649,8 @@ std::vector<OwlRow> OwlSettingsRows(int page, const OwlIni& ini) {
                       "El color con Color propio (cualquier color: el launcher o el men\xc3\xba Insert)."));
         }
         header("DUALSENSE");
+        // What OWL drives on a DualSense, and that it needs Steam Input off (gow3_ds5_callout.h).
+        info(Gow3Ds5Callout::Label, Gow3Ds5Callout::Value, OwlStatus::None, Gow3Ds5Callout::Help);
         setting("adaptive_triggers", "0", T("Adaptive triggers", "Gatillos adaptativos"),
                 {{"0", T("Off", "No")}, {"1", T("Light", "Suave")}, {"2", T("Medium", "Medio")}, {"3", T("Strong", "Fuerte")}},
                 When::Live, T("Resistance on L2 / R2 while aiming and shooting (DualSense).",

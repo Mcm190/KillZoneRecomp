@@ -946,6 +946,8 @@ class Api(kzsf_wave2_api.Wave2Api):
                     {'type': 'help', 'help': t('quick_menu_help')},
                 ]},
                 {'title': t('sec_dualsense'), 'items': [
+                    # Always shown: with Steam Input on, the case it is for, no DualSense may be seen.
+                    {'type': 'callout', 'text': t('dualsense_callout')},
                     select('adaptive_triggers', 'adaptive_triggers', c.ADAPTIVE_TRIGGER_LEVELS,
                            t('adaptive_trigger_levels')),
                     select('adaptive_trigger_style', 'adaptive_trigger_style', c.TRIGGER_STYLES,
