@@ -32,10 +32,15 @@ VBLANK_PACED = ('30', '60')
 FG_ADVISED = 60
 FG_FLOOR = 40
 REFRESH_LINE = re.compile(r'vblank follows the display refresh rate, (\d+) Hz')
+# The game's own advice line (driver.cpp "Pacing advice:"), its numbers in brackets at the end.
+ADVICE_LINE = re.compile(r'Pacing advice:.*\[avg=(\d+) limit=(\d+) hz=(\d+) suggest=(\d+)\]')
 
 TEXTS = {
     'es': {
         'base_fps': 'Frames base del juego',
+        'fps_advice': 'La última vez el juego mostró unos {avg} cuadros por segundo en tu pantalla de {hz} Hz, por debajo '
+                      'del límite de {limit}, y con VSync eso se ve irregular. Un límite de {suggest} sería más parejo. '
+                      'Tu límite guardado no cambia.',
     },
     'en': {
         'base_fps': 'Base frame rate',
@@ -67,6 +72,9 @@ TEXTS = {
                         'Intel 40 at the least: pick a lighter setup, or turn frame generation off.',
         'fps_60hz': 'On a 60 Hz screen without G-Sync / FreeSync, frame generation means the game runs at 30: you are '
                     'usually better off without it.',
+        'fps_advice': 'Last time the game showed about {avg} frames a second on your {hz} Hz screen, under the {limit} '
+                      'limit, and with VSync that looks uneven. A limit of {suggest} would be steadier. Your saved limit '
+                      'is not changed.',
         'fps_vrr': 'Smoothest with a G-Sync / FreeSync (VRR) screen: turn VRR on and keep the frames you see under the '
                    'refresh rate ("Match my monitor" does that). VSync on when the frame rate is steady, off when it '
                    'jumps around.',
@@ -203,6 +211,35 @@ def refresh_hz(core, fresh=False):
     return _cached[0]
 
 
+def last_advice(logs_dir):
+    """The numbers of the newest game.log's last "Pacing advice:" line (avg, limit, hz, suggest), or None. Only
+    the last session counts; the file's tail (2 MB) is read."""
+    try:
+        runs = sorted((p for p in logs_dir.iterdir() if p.is_dir()), key=lambda p: p.name, reverse=True)
+    except OSError:
+        return None
+    for run in runs[:1]:
+        try:
+            with open(run / 'game.log', 'rb') as f:
+                f.seek(0, 2)
+                f.seek(max(0, f.tell() - 2 * 1024 * 1024))
+                tail = f.read().decode('utf-8', 'replace')
+        except OSError:
+            return None
+        found = ADVICE_LINE.findall(tail)
+        return tuple(int(v) for v in found[-1]) if found else None
+    return None
+
+
+def advice(core):
+    """The one plain line about the last session's pacing, or None."""
+    found = last_advice(core.LOGS_DIR)
+    if not found:
+        return None
+    avg, limit, hz, suggest = found
+    return tr(core.LANG, 'fps_advice', avg=avg, limit=limit, hz=hz, suggest=suggest)
+
+
 def fixed_note(lang, settings, graphics, fg_max=2):
     """The honest line under frame generation: the multiplier is fixed (FSR 3.1 and DLSS on RTX 40 only make 2x),
     so the frames shown follow the game's frame rate. None without frame generation."""
@@ -235,7 +272,8 @@ def view(core, settings, graphics, fg_max=2):
             'note': fixed_note(core.LANG, settings, graphics, fg_max),
             'warn': warning(core.LANG, settings, graphics, hz),
             'vrr': tr(core.LANG, 'fps_vrr') if fg and not (hz and hz <= 61) else None,
-            'refresh': tr(core.LANG, 'fps_refresh', hz=hz) if hz else None}
+            'refresh': tr(core.LANG, 'fps_refresh', hz=hz) if hz else None,
+            'advice': advice(core)}
 
 
 METHOD_NAMES = {'upscale': 'FSR 3.1', 'fsr4': 'FSR 4', 'dlss': 'DLSS', 'xess': 'XeSS', 'fsr412': 'FSR 4.1.2'}

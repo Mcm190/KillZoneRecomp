@@ -176,7 +176,7 @@ class Intervals {
 public:
     struct Summary {
         std::size_t count = 0;
-        double mean = 0, stdev = 0, p99 = 0, max = 0; ///< ms
+        double mean = 0, stdev = 0, p50 = 0, p99 = 0, max = 0; ///< ms
     };
 
     void Add(Clock::time_point now) {
@@ -213,6 +213,7 @@ public:
         out.mean = sum / out.count;
         out.stdev = std::sqrt(std::max(0.0, squares / out.count - out.mean * out.mean));
         std::sort(taken.begin(), taken.end());
+        out.p50 = taken[out.count / 2];
         out.p99 = taken[std::min(out.count - 1, out.count * 99 / 100)];
         out.max = taken.back();
         return out;

@@ -3,8 +3,8 @@
 // frame rate is the base of everything the player sees: every game frame that arrives late leaves a
 // gap that the generated frames cannot fill. A heavy stretch (3,400+ draws a frame) takes the game
 // 17-20 ms a frame, so a 60 FPS base keeps missing its slot and the shown frames bunch up. This
-// controller lowers the base limit to what the game really manages (97 % of it, from the 90th
-// percentile of the last three seconds) and raises it again one FPS at a time, waiting longer after
+// controller lowers the base limit to what the game really manages (97 % of it, from the median
+// of the last three seconds, hitches ignored) and raises it again two FPS a second, waiting longer after
 // every raise that failed. It only ever moves the limit below the player's own, never above, and is
 // off unless fg_adaptive is on. Pure arithmetic over flip times: no clocks, no globals (tested by
 // tests/test_adaptive_base.cpp).
@@ -22,9 +22,11 @@ struct Config {
     double window_s = 3.0;        // flips of this many seconds back are judged
     double eval_every_s = 1.0;    // one decision a second: at most one FPS up, any amount down
     std::size_t min_samples = 30; // fewer flips in the window: no decision
-    double miss_ratio = 1.08;     // p90 above period x this: the game cannot keep the limit
-    double healthy_ratio = 1.03;  // p90 at or under period x this: room to try one FPS more
-    double safety = 0.97;         // new limit = this / p90
+    double miss_ratio = 1.04;     // median above period x this: the game cannot keep the limit
+    double healthy_ratio = 1.02;  // median at or under period x this: room to try more
+    double safety = 0.97;         // new limit = this / median
+    double hitch_ratio = 2.0;     // intervals over period x this are hitches (streaming, a stall): ignored
+    unsigned raise_step = 2;      // FPS gained per raise (v2: 2 a second; v1 was 1 every 3 s)
     double hold_start_s = 10.0;   // wait after a drop before the first raise
     double hold_max_s = 60.0;     // ... doubled after each failed raise, up to this
     double reset_after_s = 30.0;  // healthy this long at the target: hold back to the start value
@@ -91,13 +93,24 @@ private:
         Break();
     }
 
-    double P90() const {
+    /// Median of the window without hitches (v2: v1 used the 90th percentile of everything, so one
+    /// stall of a streaming scene dragged the limit down, issue #11 clean 4K rerun: 40 vs 59 FPS).
+    double Median(double period) const {
         std::vector<double> v;
         v.reserve(intervals_.size());
         for (const auto& s : intervals_) {
-            v.push_back(s.dt);
+            if (s.dt <= period * cfg.hitch_ratio) {
+                v.push_back(s.dt);
+            }
         }
-        const std::size_t k = std::min(v.size() - 1, std::size_t(double(v.size()) * 0.9));
+        if (v.size() * 2 < intervals_.size()) {
+            // Most frames are over twice the period: that is the game's rate, not hitches.
+            v.clear();
+            for (const auto& s : intervals_) {
+                v.push_back(s.dt);
+            }
+        }
+        const std::size_t k = v.size() / 2;
         std::nth_element(v.begin(), v.begin() + std::ptrdiff_t(k), v.end());
         return v[k];
     }
@@ -106,13 +119,16 @@ private:
         if (intervals_.size() < cfg.min_samples) {
             return;
         }
-        const double p90 = P90();
         const double period = 1.0 / double(current_);
+        const double med = Median(period);
+        if (med <= 0.0) {
+            return;
+        }
         const unsigned floor_fps = std::min(cfg.min_fps, target_);
-        if (p90 > period * cfg.miss_ratio) {
+        if (med > period * cfg.miss_ratio) {
             // The game cannot keep this limit: go to what it manages. A raise that failed makes the
             // next one wait twice as long.
-            const unsigned better = unsigned(std::floor(cfg.safety / p90));
+            const unsigned better = unsigned(std::floor(cfg.safety / med));
             const unsigned lowered = std::clamp(better, floor_fps, current_);
             if (lowered < current_) {
                 if (raised_) {
@@ -136,10 +152,10 @@ private:
             }
             return;
         }
-        if (p90 <= period * cfg.healthy_ratio && now_s >= raise_not_before_) {
-            ++current_;
+        if (med <= period * cfg.healthy_ratio && now_s >= raise_not_before_) {
+            current_ = std::min(target_, current_ + cfg.raise_step);
             raised_ = true;
-            raise_not_before_ = now_s + cfg.eval_every_s * 3.0;
+            raise_not_before_ = now_s + cfg.eval_every_s;
             intervals_.clear();
             last_flip_ = now_s;
         }

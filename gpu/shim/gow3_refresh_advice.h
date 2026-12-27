@@ -1,0 +1,126 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// gow3 (OWL 1.4, backlog B12): refresh-aware pacing advice and the 30 s "Pacing summary" of game.log.
+//
+// On a fixed-refresh display with VSync (Fifo), a frame rate that sits between the cap and the next
+// lower divisor of the refresh rate (87 shown at 120 Hz) is shown unevenly: some frames stay on the
+// screen for two refreshes, some for one. A rate that divides the refresh rate (60 at 120 Hz, 72 or
+// 48 at 144 Hz) is steady. The advisor only SUGGESTS that: it never changes the saved limit. Pure
+// arithmetic over the summaries, tested by tests/test_refresh_advice.cpp.
+#pragma once
+
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+
+namespace Gow3Refresh {
+
+struct Advice {
+    unsigned suggest = 0;  // shown frames per second to ask for
+    unsigned divisor = 0;  // refresh / divisor
+};
+
+/// The largest refresh/k (k = 1..8) the measured rate reaches, at least 30; nothing when the rate
+/// is within 5 % of the cap (target) already, or the player's limit is not above the suggestion.
+inline std::optional<Advice> NextDivisor(double avg_shown_fps, unsigned limit_shown, unsigned refresh,
+                                         bool fifo) {
+    if (!fifo || refresh < 48 || !(avg_shown_fps > 0.0)) {
+        return std::nullopt;
+    }
+    const double target = limit_shown ? std::min<double>(limit_shown, refresh) : double(refresh);
+    if (avg_shown_fps >= target * 0.95) {
+        return std::nullopt;
+    }
+    for (unsigned k = 1; k <= 8; ++k) {
+        const unsigned f = refresh / k;
+        if (f < 30) {
+            break;
+        }
+        if (double(f) <= avg_shown_fps * 0.98) {
+            if (limit_shown && limit_shown <= f) {
+                return std::nullopt; // the player's limit is already that low or lower
+            }
+            return Advice{f, k};
+        }
+    }
+    return std::nullopt;
+}
+
+/// Aggregates the 5 s windows of the "Pacing:" lines into a 30 s summary.
+class Summary30 {
+public:
+    struct Report {
+        double game_p50 = 0, game_p99 = 0;   // ms between game frames (p99: the worst 5 s window)
+        double shown_p50 = 0, shown_p99 = 0; // ms between shown frames
+        double shown_per_game = 0, game_fps = 0, shown_fps = 0;
+        std::size_t windows = 0;
+    };
+
+    /// One 5 s window: counts and ms statistics of the flips (game frames) and presents (shown frames).
+    void Add(std::size_t game_count, double game_mean, double game_p50, double game_p99,
+             std::size_t shown_count, double shown_mean, double shown_p50, double shown_p99,
+             bool counts) {
+        if (!counts || game_count < 10 || shown_count < 10) {
+            return;
+        }
+        ++r.windows;
+        gc += double(game_count);
+        sc += double(shown_count);
+        gsum += game_mean * double(game_count);
+        ssum += shown_mean * double(shown_count);
+        g50 += game_p50 * double(game_count);
+        s50 += shown_p50 * double(shown_count);
+        r.game_p99 = std::max(r.game_p99, game_p99);
+        r.shown_p99 = std::max(r.shown_p99, shown_p99);
+    }
+
+    /// The summary of the windows added so far, and a fresh start; windows == 0 when none counted.
+    Report Take() {
+        Report out = r;
+        if (r.windows) {
+            out.game_p50 = g50 / gc;
+            out.shown_p50 = s50 / sc;
+            out.game_fps = 1000.0 / (gsum / gc);
+            out.shown_fps = 1000.0 / (ssum / sc);
+            out.shown_per_game = sc / gc;
+        }
+        *this = Summary30{};
+        return out;
+    }
+
+private:
+    Report r;
+    double gc = 0, sc = 0, gsum = 0, ssum = 0, g50 = 0, s50 = 0;
+};
+
+/// Decides when the advice is worth a line: two summaries in a row under the cap, then again every
+/// ten summaries (5 minutes) while it holds.
+class Advisor {
+public:
+    std::optional<Advice> Feed(const Summary30::Report& report, unsigned limit_shown, unsigned refresh,
+                               bool fifo) {
+        if (report.windows < 3) {
+            return std::nullopt;
+        }
+        const auto advice = NextDivisor(report.shown_fps, limit_shown, refresh, fifo);
+        if (!advice) {
+            low = since = 0;
+            return std::nullopt;
+        }
+        ++low;
+        if (low >= 2 && since == 0) {
+            since = 1;
+            return advice;
+        }
+        if (since && ++since > 10) {
+            since = 1;
+            return advice;
+        }
+        return std::nullopt;
+    }
+
+private:
+    unsigned low = 0, since = 0;
+};
+
+} // namespace Gow3Refresh
