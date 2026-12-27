@@ -1564,6 +1564,13 @@ void TextureCache::RefreshImage(Image& image) {
     const bool is_gpu_dirty = True(image.flags & ImageFlagBits::GpuDirty);
 
     Gow3Stats::image_upload_bytes.fetch_add(image.info.guest_size, std::memory_order_relaxed);
+    if (Gow3Stats::enabled && num_mips > 1) {
+        Gow3Stats::image_upload_mipped.fetch_add(1, std::memory_order_relaxed);
+        Gow3Stats::image_upload_mipped_bytes.fetch_add(image.info.guest_size,
+                                                       std::memory_order_relaxed);
+        Gow3Stats::image_upload_top_bytes.fetch_add(image.info.mips_layout[0].size,
+                                                    std::memory_order_relaxed);
+    }
     boost::container::small_vector<vk::BufferImageCopy, 14> image_copies;
     // gow3 (Low VRAM mode): levels left out of the device image are not uploaded (host_mip_base 0 = all).
     for (u32 m = image.host_mip_base; m < num_mips; m++) {

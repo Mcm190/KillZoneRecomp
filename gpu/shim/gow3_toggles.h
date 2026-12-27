@@ -122,6 +122,10 @@ inline std::atomic<std::uint64_t> t_image_query{0}, t_image_alloc{0}, t_object_n
 /// of the copies that touched at least one such page (the rest of copy_bytes / t_copy had none).
 inline std::atomic<std::uint64_t> copy_absent_src{0}, copy_absent_dst{0}, copy_absent_bytes{0},
     t_copy_absent{0};
+/// Texture uploads from guest memory that have a mip chain: images, their bytes, and the bytes of
+/// their top level alone (what an upload of the smaller levels first would put off).
+inline std::atomic<std::uint64_t> image_upload_mipped{0}, image_upload_mipped_bytes{0},
+    image_upload_top_bytes{0};
 /// Time threads spent in Scheduler::WaitHostCopies waiting for the copy threads (and copying with
 /// them). Like copy_threads_wait_ns, but never reset and only with GOW3_FRAME_STATS (stall block).
 inline std::atomic<std::uint64_t> t_copy_wait{0};

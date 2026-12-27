@@ -172,6 +172,22 @@ static size_t save_protections(uintptr_t start, uintptr_t end, ProtRun **runs, s
     }
     return count;
 }
+/* GOW3_FRAME_STATS=1: parts of mapped views that a map or unmap next to them mapped anew (Windows
+ * cannot split a view). Their pages stay in memory, but the new view's page tables start empty:
+ * the next access to every page is a page fault, about 1 us each
+ * (owl-tools/research/LEVELSTART-14.md, 4.5). */
+static uint64_t remap_events, remap_bytes;
+static void note_remap(uintptr_t a, uintptr_t b, uint64_t left, uint64_t right) {
+    static int log=-1, shown;
+    if (log<0) { const char *env=getenv("GOW3_FRAME_STATS"); log=env && env[0]=='1'; }
+    ++remap_events; remap_bytes+=left+right;
+    if (log && left+right>=((uint64_t)16<<20) && shown<60) {
+        ++shown;
+        printf("Runtime: view remap: a map or unmap of %" PRIu64 " KiB at %p mapped %" PRIu64 " MiB before it and %" PRIu64
+               " MiB after it anew (%" PRIu64 " MiB in %" PRIu64 " remaps so far)\n",
+               (uint64_t)(b-a)>>10,(void *)a,left>>20,right>>20,remap_bytes>>20,remap_events);
+    }
+}
 /* Leaves [a,b) as exactly one unmapped placeholder; returns its region index. */
 static size_t carve_host(uintptr_t a, uintptr_t b) {
     size_t first=region_index(a), last=first;
@@ -182,6 +198,7 @@ static size_t carve_host(uintptr_t a, uintptr_t b) {
     HostRegion left=regions[first], right=regions[last-1];
     int keep_left=left.mapped && lo<a, keep_right=right.mapped && b<hi;
     if (first==last-1 && !left.mapped && lo==a && hi==b) return first;
+    if (keep_left || keep_right) note_remap(a,b,keep_left ? a-lo : 0,keep_right ? hi-b : 0);
     ProtRun *runs=NULL; size_t nruns=0, capacity=0, left_runs=0;
     if (keep_left) left_runs=nruns=save_protections(lo,a,&runs,nruns,&capacity);
     if (keep_right) nruns=save_protections(b,hi,&runs,nruns,&capacity);
@@ -978,5 +995,8 @@ void runtime_memory_report(void) {
            allocations, maps, live_bytes, POOL_SIZE);
     printf("Runtime: flexible maps=%zu, in use=%" PRIu64 ", protects=%zu, queries=%zu, regions=%zu\n",
            flexible_maps, flexible_bytes, protects, queries, vma_count);
+#ifdef _WIN32
+    printf("Runtime: view remaps=%" PRIu64 ", %" PRIu64 " MiB mapped anew\n", remap_events, remap_bytes>>20);
+#endif
 }
 

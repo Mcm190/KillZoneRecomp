@@ -556,6 +556,19 @@ void VideoOutDriver::Flip(const Request& req) {
                         (copy_wait - last_copy_wait) / 1e6);
         }
         last_copy_wait = copy_wait;
+        static u64 last_mipped, last_mipped_bytes, last_top_bytes;
+        const u64 mipped = Gow3Stats::image_upload_mipped.load(),
+                  mipped_bytes = Gow3Stats::image_upload_mipped_bytes.load(),
+                  top_bytes = Gow3Stats::image_upload_top_bytes.load();
+        if (stall && mipped > last_mipped) {
+            std::printf("       uploads with a mip chain: %llu images, %.1f MB, of which the top "
+                        "level %.1f MB\n",
+                        static_cast<unsigned long long>(mipped - last_mipped),
+                        (mipped_bytes - last_mipped_bytes) / 1e6, (top_bytes - last_top_bytes) / 1e6);
+        }
+        last_mipped = mipped;
+        last_mipped_bytes = mipped_bytes;
+        last_top_bytes = top_bytes;
         static u64 last_absent_src, last_absent_dst, last_absent_bytes, last_absent_ns;
         const u64 absent_src = Gow3Stats::copy_absent_src.load(),
                   absent_dst = Gow3Stats::copy_absent_dst.load(),
