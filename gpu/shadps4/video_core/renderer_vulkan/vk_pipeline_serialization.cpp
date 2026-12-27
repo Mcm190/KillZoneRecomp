@@ -689,6 +689,13 @@ bool SoftShadowVariant(u64 pgm_hash) {
            Shader::Optimization::ShadowFilter::IsSoftShadowShader(pgm_hash);
 }
 
+namespace {
+// gow3: set when LoadShaderMeta refuses a soft shadow shader's meta only because it belongs to the
+// other position of the switch. The precompile keeps such pipeline records instead of removing them
+// as stale, so the pipelines are found again when the switch is turned back (SOFTSHADOW-CACHE-14.md).
+thread_local bool g_meta_other_soft_setting = false;
+} // namespace
+
 std::string ShaderBinaryName(u64 pgm_hash, size_t perm_idx) {
     return fmt::format("{:#018x}_{}{}", pgm_hash, perm_idx, SoftShadowVariant(pgm_hash) ? "s" : "");
 }
@@ -733,6 +740,9 @@ bool LoadShaderMeta(Serialization::Archive& ar, Shader::Info& info,
     // and resources differ): that variant is compiled at a new index instead.
     if (binary_version != ShaderBinaryNames::MetaBinaryVersion(cache_version,
                                                                SoftShadowVariant(info.pgm_hash))) {
+        if (Shader::Optimization::ShadowFilter::IsSoftShadowShader(info.pgm_hash)) {
+            g_meta_other_soft_setting = true;
+        }
         return false;
     }
 
@@ -1127,6 +1137,8 @@ void PipelineCache::WarmUp(const std::function<void(u32, u32, const char*)>& pro
     // compiled in game are saved again under a fresh record.
     std::vector<std::string> stale;
     u32 damaged = 0;
+    u32 other_soft_setting = 0; // records of the other soft shadow setting: kept
+
     // gow3: records of motion-vector pipelines cannot be preloaded either (their vertex shader
     // is compiled again in game, for this session's buffers) but hold the render state of a
     // pipeline the player uses: the newest copy of each is kept.
@@ -1146,6 +1158,7 @@ void PipelineCache::WarmUp(const std::function<void(u32, u32, const char*)>& pro
             sel.fetch_shader.reset();
             warmup_motion_program = 0;
             warmup_motion_identity = 0;
+            g_meta_other_soft_setting = false;
             bool result{};
             try {
                 Serialization::Archive ar{std::move(data)};
@@ -1169,6 +1182,8 @@ void PipelineCache::WarmUp(const std::function<void(u32, u32, const char*)>& pro
                 ++num_pipelines;
             } else if (warmup_motion_identity) {
                 motion_records[warmup_motion_identity].emplace_back(name);
+            } else if (g_meta_other_soft_setting) {
+                ++other_soft_setting;
             } else {
                 stale.emplace_back(name);
             }
@@ -1272,6 +1287,10 @@ void PipelineCache::WarmUp(const std::function<void(u32, u32, const char*)>& pro
     if (!motion_records.empty()) {
         std::printf("Pipeline warm-up: kept %zu motion-vector records (built in game)\n",
                     motion_records.size());
+    }
+    if (other_soft_setting) {
+        std::printf("Pipeline warm-up: kept %u records of the other soft shadow setting\n",
+                    other_soft_setting);
     }
     if (MotionPreload::rebased || MotionPreload::refused) {
         std::printf("Pipeline warm-up: %u motion-vector shaders loaded at this session's buffer "

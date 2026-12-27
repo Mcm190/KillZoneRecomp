@@ -169,6 +169,18 @@ class Wiring(unittest.TestCase):
         warm = (ROOT / 'gpu/shadps4/video_core/renderer_vulkan/vk_warmup.cpp').read_text(encoding='utf-8')
         self.assertIn('.spv_hash = SoftShadowVariant(info.pgm_hash)', warm)
 
+    def test_other_setting_records_are_kept(self):
+        # SOFTSHADOW-CACHE-14.md (fix1 run): the precompile removed every record it could not preload,
+        # so the plain shadow pipelines went while the switch was on and were compiled again after it.
+        ser = (ROOT / 'gpu/shadps4/video_core/renderer_vulkan/vk_pipeline_serialization.cpp').read_text(encoding='utf-8')
+        load = ser[ser.index('bool LoadShaderMeta('):ser.index('// Motion vertex shaders embed')]
+        self.assertIn('IsSoftShadowShader(info.pgm_hash)', load)
+        self.assertIn('g_meta_other_soft_setting = true;', load)
+        visit = ser[ser.index('const auto visit = [&]'):ser.index('std::unordered_set<std::string> visited;')]
+        self.assertIn('g_meta_other_soft_setting = false;', visit)
+        self.assertLess(visit.index('g_meta_other_soft_setting = false;'), visit.index('LoadGraphicsPipeline(ar)'))
+        self.assertLess(visit.index('} else if (g_meta_other_soft_setting) {'), visit.index('stale.emplace_back(name);'))
+
     def test_launcher_and_game_settings(self):
         with tempfile.TemporaryDirectory() as folder:
             ini = Path(folder) / 'settings.ini'
