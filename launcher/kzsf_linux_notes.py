@@ -49,7 +49,7 @@ TEXTS = {
             'Start it from Steam or Game Mode:',
             '1. Close Steam completely (Steam menu > Exit).',
             '2. Here, Advanced > Add to Steam: OWL is added as a non-Steam game with its picture.',
-            '3. Open Steam (or switch to Game Mode) and start "Killzone Shadow Fall (OWL)" from your library.',
+            '3. Open Steam (or switch to Game Mode) and start "Killzone Shadow Fall" from your library.',
             'With the Windows build under Proton on an NVIDIA card, set the launch options to '
             'PROTON_ENABLE_NVAPI=1 %command% (Check my setup reminds you when DLSS did not start).',
         ],

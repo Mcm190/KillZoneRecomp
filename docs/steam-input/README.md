@@ -23,11 +23,14 @@ Input pad has no touchpad.
 
 ## Add to Steam
 
-The launcher's **Add to Steam** button adds the game to your library as a non-Steam shortcut ("Killzone Shadow Fall
-(OWL)", target = the launcher, option `--play`, so no window opens and your saved options are used) in every Steam
-account, with a wide picture, a tall one and a hero banner made on your PC from `sce_sys/pic0.png` of your own game
-folder. Nothing is downloaded or shipped. Close Steam first (it rewrites the list when it quits). The old list is kept
-once as `shortcuts.vdf.owl-before` in the same folder; a second click adds nothing.
+The launcher's **Add to Steam** button adds the game to your library as a non-Steam shortcut ("Killzone Shadow Fall",
+the game's own name, target = the launcher, option `--play`, so no window opens and your saved options are used) in
+every Steam account, with a wide picture, a tall one and a hero banner made on your PC from `sce_sys/pic0.png` of your
+own game folder, only where that picture is missing: artwork tools (SteamGridDB, Steam ROM Manager, BoilR) find the
+game by its name, and their pictures are never replaced. Nothing is downloaded or shipped. Close Steam first (it
+rewrites the list when it quits). The old list is kept once as `shortcuts.vdf.owl-before` in the same folder; a second
+click adds nothing. A shortcut OWL 1.3 added as "Killzone Shadow Fall (OWL)" is renamed in place and keeps its pictures
+(Steam gives it a new id, so its play time and collections may start again under the new name).
 
 ## Credit
 
