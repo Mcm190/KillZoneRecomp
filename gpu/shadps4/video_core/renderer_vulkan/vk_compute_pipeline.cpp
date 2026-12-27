@@ -119,7 +119,8 @@ ComputePipeline::ComputePipeline(const Instance& instance, Scheduler& scheduler,
     const auto create = [&](vk::PipelineCache used_cache, Fallback::Variant variant) {
         const u32 attempts =
             Fallback::Attempts(variant, variant == Fallback::Variant::Cached,
-                               Fallback::g_state.ManyRejected(), preloading);
+                               Fallback::g_state.ManyRejected(), preloading,
+                               Fallback::TimesSkipped(key_hash) != 0);
         const auto once = [&]() -> vk::ResultValue<vk::UniquePipeline> {
             if (Fallback::TestFails(variant, key_hash)) {
                 // GOW3_PIPELINE_FAIL_TEST: the driver is not asked.

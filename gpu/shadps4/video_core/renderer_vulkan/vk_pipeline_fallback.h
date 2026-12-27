@@ -68,7 +68,13 @@ inline constexpr u32 ManyRejected = 3;
 ///   wait can cure had its second by then.
 /// - Once many pipelines were rejected: the preload tries each way once (the game makes a left
 ///   out pipeline again when it needs it); the game keeps one retry for its first compile.
-constexpr u32 Attempts(Variant variant, bool first_compile, bool many_rejected, bool preload) {
+/// - `again`: a pipeline the game skipped before and tries again later (RetryState). That try
+///   is its retry: each way once, so no wait holds up the draws that ask for it.
+constexpr u32 Attempts(Variant variant, bool first_compile, bool many_rejected, bool preload,
+                       bool again = false) {
+    if (again) {
+        return 1;
+    }
     if (variant == Variant::Restore) {
         return many_rejected ? 1 : 2;
     }

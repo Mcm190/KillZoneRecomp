@@ -174,6 +174,10 @@ void TestRules() {
     static_assert(Attempts(Variant::Capture, true, true, false) == 2);
     static_assert(Attempts(Variant::Plain, false, true, false) == 1);
     static_assert(Fallback::ManyRejected == 3 && Fallback::FullAttempts == 5);
+    // A pipeline that is tried again later: each way once.
+    static_assert(Attempts(Variant::Restore, false, false, false, true) == 1 &&
+                  Attempts(Variant::Capture, true, false, false, true) == 1 &&
+                  Attempts(Variant::Plain, false, false, false, true) == 1);
 
     using Fallback::ParseFailTest;
     static_assert(!ParseFailTest("").Active() && !ParseFailTest("off").Active());
@@ -393,6 +397,20 @@ void TestRetryLater(const std::filesystem::path& root) {
     assert(Calls(Variant::Capture) == 1);
     Fallback::g_test_override = 0;
     Fallback::g_test_times = 0;
+
+    // The later try of a skipped pipeline asks each way once (it is the retry), and waits for
+    // nothing: with its file on disk that is restore, capture and no cache, one call each.
+    assert(session.HasFile());
+    AnswerAll(Rejects);
+    std::memset(calls, 0, sizeof(calls));
+    assert(session.Create(true, 5) == vk::Result::eErrorInitializationFailed);
+    assert(Calls(Variant::Restore) == 1 && Calls(Variant::Capture) == 1 &&
+           Calls(Variant::Plain) == 1);
+    // A pipeline that was never skipped keeps its retries.
+    assert(Fallback::TimesSkipped(std::hash<Vulkan::GraphicsPipelineKey>{}(Session::Key(6))) == 0);
+    std::memset(calls, 0, sizeof(calls));
+    assert(session.Create(true, 6) == vk::Result::eErrorInitializationFailed);
+    assert(Calls(Variant::Capture) == 5 && Calls(Variant::Plain) == 2);
 }
 
 // Eight saved pipelines rejected in a row: the session restores none any more.
