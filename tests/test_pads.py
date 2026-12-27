@@ -206,6 +206,17 @@ class PageTests(unittest.TestCase):
         self.assertLess(body.index('gow3gpu_input_settings(&input);'), body.index('owl_pad_family_prompts('))
         self.assertIn('if (prompt_typed_pad!=g) prompt_pad_opened(g);', pad)
 
+    def test_prompt_reads_outside_guest_mappings_on_linux(self):
+        # Linux: the menus' rich-text builders live on the guest threads' stacks, which the runtime's memory map
+        # does not list; prompt_read refused them, so no menu legend got PC icons on Linux. It now falls back to
+        # owl_guest_read (process_vm_readv), which fails instead of faulting.
+        probe = (ROOT / 'src' / 'probe.c').read_text(encoding='utf-8')
+        body = probe[probe.index('static int prompt_read(uintptr_t address, void *out, size_t size) {'):]
+        body = body[:body.index('\n}\n')]
+        linux = body[body.index('#else'):]
+        self.assertIn('runtime_memory_clamp(address, size) == size', linux)
+        self.assertIn('return owl_guest_read(address, out, size);', linux)
+
 
 if __name__ == '__main__':
     unittest.main()
