@@ -186,7 +186,14 @@ void BufferCache::InvalidateMemory(VAddr device_addr, u64 size, bool assume_lock
 void BufferCache::RunGuestCopy(const Gow3Copy::Item& item) {
     auto* cache = static_cast<BufferCache*>(item.context);
     auto* dst = reinterpret_cast<u8*>(item.destination);
-    cache->memory->CopySparseMemory(item.source, dst, item.size);
+    if (Gow3Stats::enabled && item.size >= 64 * 1024) {
+        // GOW3_FRAME_STATS: how fast the copy threads move texture data (stall block).
+        Gow3Stats::Timer timer{Gow3Stats::t_copy};
+        Gow3Stats::copy_bytes.fetch_add(item.size, std::memory_order_relaxed);
+        cache->memory->CopySparseMemory(item.source, dst, item.size);
+    } else {
+        cache->memory->CopySparseMemory(item.source, dst, item.size);
+    }
     auto* buffer = reinterpret_cast<Buffer*>(item.extra);
     buffer->Flush(dst - buffer->mapped_data.data(), item.size);
 }

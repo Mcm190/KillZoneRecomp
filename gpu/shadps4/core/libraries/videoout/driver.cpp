@@ -10,6 +10,7 @@
 #include <time.h>
 #ifdef _WIN32
 #include <windows.h>
+#include <psapi.h>
 #endif
 #ifndef _WIN32
 #include <sys/resource.h>
@@ -423,6 +424,12 @@ void VideoOutDriver::Flip(const Request& req) {
         if (rusage usage{}; getrusage(RUSAGE_SELF, &usage) == 0) {
             proc_flt = usage.ru_minflt;
         }
+#else
+        // All threads, soft faults included (a copy into memory touched for the first time).
+        if (PROCESS_MEMORY_COUNTERS counters{};
+            K32GetProcessMemoryInfo(GetCurrentProcess(), &counters, sizeof(counters))) {
+            proc_flt = counters.PageFaultCount;
+        }
 #endif
         const u64 t_now[6] = {Gow3Stats::t_resident.load(), Gow3Stats::t_protect.load(),
                               Gow3Stats::t_image_create.load(), Gow3Stats::t_refresh.load(),
@@ -476,8 +483,8 @@ void VideoOutDriver::Flip(const Request& req) {
         // gow3 (level-start hitches): stages of a draw on the recording side, and parts inside
         // them (they overlap: bind textures holds find image, which holds register and track,
         // which holds protect).
-        static u64 last_more[16];
-        const u64 more[16] = {Gow3Stats::t_bind_textures.load(), Gow3Stats::t_bind_buffers.load(),
+        static u64 last_more[18];
+        const u64 more[18] = {Gow3Stats::t_bind_textures.load(), Gow3Stats::t_bind_buffers.load(),
                               Gow3Stats::t_begin_rendering.load(), Gow3Stats::t_pipeline_lookup.load(),
                               Gow3Stats::t_find_image.load(), Gow3Stats::t_register.load(),
                               Gow3Stats::t_track.load(), Gow3Stats::t_image_view.load(),
@@ -486,7 +493,9 @@ void VideoOutDriver::Flip(const Request& req) {
                               Gow3Stats::deferred_marked_pages.load(),
                               Gow3Stats::deferred_protect_pages.load(),
                               Gow3Stats::t_protect_deferred.load(),
-                              Gow3Stats::deferred_late_pages.load()};
+                              Gow3Stats::deferred_late_pages.load(),
+                              Gow3Stats::image_alloc_slow.load(),
+                              Gow3Stats::t_image_alloc_slow.load()};
         if (stall) {
             std::printf("       stages ms: bind textures %.1f, bind buffers %.1f, begin rendering %.1f, "
                         "pipeline lookup %.1f; inside: find image %.1f, register %.1f, track %.1f, "
@@ -505,6 +514,11 @@ void VideoOutDriver::Flip(const Request& req) {
                             static_cast<unsigned long long>(more[13] - last_more[13]),
                             static_cast<unsigned long long>(more[15] - last_more[15]),
                             (more[14] - last_more[14]) / 1e6);
+            }
+            if (more[16] != last_more[16]) {
+                std::printf("       image allocations over 0.25 ms: %llu, %.1f ms\n",
+                            static_cast<unsigned long long>(more[16] - last_more[16]),
+                            (more[17] - last_more[17]) / 1e6);
             }
         }
         std::copy(std::begin(more), std::end(more), std::begin(last_more));
@@ -530,11 +544,10 @@ void VideoOutDriver::Flip(const Request& req) {
         last_rp = rp;
         last_minflt = minflt;
         if (stall && copy_ns > last_copy_ns) {
-            std::printf("       guest copies %.1f MB in %.1f thread-ms, %.1f ms on CPU (kernel %.1f ms, "
-                        "%llu page faults in large copies) (%.2f GB/s per thread)\n",
+            // Copies of 64 KiB and more (texture uploads, large buffers); the time includes page
+            // faults and, for textures, the page protection the copy applies.
+            std::printf("       guest copies %.1f MB in %.1f thread-ms (%.2f GB/s per thread)\n",
                         (copy_bytes - last_copy_bytes) / 1e6, (copy_ns - last_copy_ns) / 1e6,
-                        (copy_cpu - last_copy_cpu) / 1e6, (copy_sys - last_copy_sys) / 1e3,
-                        static_cast<unsigned long long>(copy_flt - last_copy_flt),
                         double(copy_bytes - last_copy_bytes) / double(copy_ns - last_copy_ns));
         }
         last_copy_ns = copy_ns;

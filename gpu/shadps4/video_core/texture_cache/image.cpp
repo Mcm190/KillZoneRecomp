@@ -210,10 +210,21 @@ void UniqueImage::Create(const vk::ImageCreateInfo& image_ci) {
             if (!within_budget) {
                 try_ci.flags &= ~VMA_ALLOCATION_CREATE_WITHIN_BUDGET_BIT;
             }
+            const auto call_start = Gow3Stats::enabled ? std::chrono::steady_clock::now()
+                                                       : std::chrono::steady_clock::time_point{};
             result = ImageAllocRetry::ForcedFailure()
                          ? VK_ERROR_OUT_OF_DEVICE_MEMORY
                          : vmaCreateImage(allocator, &image_ci_unsafe, &try_ci, &unsafe_image,
                                           &allocation, &alloc_info);
+            if (Gow3Stats::enabled) {
+                const u64 ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
+                                   std::chrono::steady_clock::now() - call_start)
+                                   .count();
+                if (ns > 250'000) {
+                    Gow3Stats::image_alloc_slow.fetch_add(1, std::memory_order_relaxed);
+                    Gow3Stats::t_image_alloc_slow.fetch_add(ns, std::memory_order_relaxed);
+                }
+            }
             return ImageAllocRetry::Step{result == VK_SUCCESS, result == VK_ERROR_OUT_OF_DEVICE_MEMORY};
         },
         [&] {
