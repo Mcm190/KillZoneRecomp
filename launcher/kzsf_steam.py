@@ -3,11 +3,18 @@
 
 Add to Steam
   The game goes into every Steam account's non-Steam shortcuts (userdata/<id>/config/shortcuts.vdf, a
-  binary file) as "Killzone Shadow Fall (OWL)", target = this launcher, options = --play (issue #48: no
-  window, the saved options). The artwork (grid/<id>.png wide, <id>p.png tall, <id>_hero.png) is made from
-  the player's OWN game folder (sce_sys/pic0.png): it is copied on this PC only, nothing is shipped or
-  downloaded. Steam must be closed (it writes the file again when it quits), the old file is kept once as
-  shortcuts.vdf.owl-before, and a second click changes nothing (the same shortcut is found again).
+  binary file) as "Killzone Shadow Fall", the game's own name (so artwork tools such as SteamGridDB, Steam ROM
+  Manager or BoilR find it), target = this launcher, options = --play (issue #48: no window, the saved
+  options). The artwork (grid/<id>.png wide, <id>p.png tall, <id>_hero.png) is made from the player's OWN game
+  folder (sce_sys/pic0.png), on this PC only, nothing is shipped or downloaded, and only where that picture
+  does not exist yet: art a grid tool put there is never overwritten. Steam must be closed (it writes the file
+  again when it quits), the old file is kept once as shortcuts.vdf.owl-before, and a second click changes
+  nothing (the same shortcut is found again).
+
+  Up to 1.3 the shortcut was "Killzone Shadow Fall (OWL)". An entry OWL wrote under that name (found by this
+  launcher as its target with --play, never by the name alone) is renamed in place; its id changes with the
+  name (Steam derives it from target + name), so its pictures move to the new id. A name the player chose
+  is kept.
 
 Steam Input templates
   launcher/data/steam/*.vdf are built here (template_text) and copied into <Steam>/controller_base/templates,
@@ -32,7 +39,9 @@ import sys
 import time
 from pathlib import Path
 
-NAME = 'Killzone Shadow Fall (OWL)'
+NAME = 'Killzone Shadow Fall'
+# The names OWL itself gave the shortcut before: renamed to NAME (migrate_shortcut).
+OLD_NAMES = ('Killzone Shadow Fall (OWL)',)
 LAUNCH_OPTIONS = '--play'
 BACKUP = 'shortcuts.vdf.owl-before'
 TEMPLATE_PREFIX = 'controller_'
@@ -40,13 +49,18 @@ TEMPLATE_PREFIX = 'controller_'
 TEXTS = {
     'es': {
         'add_label': 'Agregar a Steam',
-        'add_help': 'Agrega OWL a tu biblioteca de Steam como juego que no es de Steam, con su imagen (sale de tu '
-                    'propia carpeta del juego, solo en tu PC). Así se juega desde el modo Big Picture o la Steam Deck. '
+        'add_help': 'Agrega el juego a tu biblioteca de Steam como «Killzone Shadow Fall», juego que no es de Steam, '
+                    'con su imagen (sale de tu propia carpeta del juego, solo en tu PC). Así se juega desde el modo '
+                    'Big Picture o la Steam Deck. Con el nombre original del juego, los programas de carátulas '
+                    '(SteamGridDB, Steam ROM Manager, BoilR) lo encuentran; sus imágenes nunca se reemplazan. '
                     'Cierra Steam antes.',
         'add_button': 'Agregar',
         'add_done': 'Listo: «{name}» está en Steam ({n} cuenta(s)). Abre Steam y búscalo en tu biblioteca.{art}',
-        'add_again': 'Ya estaba en Steam ({n} cuenta(s)); se actualizó la imagen.{art}',
-        'art_ok': ' Imagen: {n} archivos.',
+        'add_again': 'Ya estaba en Steam ({n} cuenta(s)).{art}',
+        'add_renamed': 'Listo: el acceso ahora se llama «{name}», el nombre original del juego ({n} cuenta(s)); sus '
+                       'imágenes pasaron con él.{art}',
+        'art_ok': ' Imagen: {n} archivos nuevos.',
+        'art_kept': ' Ya tenía imágenes: se dejaron como estaban.',
         'art_none': ' Sin imagen: no se encontró sce_sys/pic0.png en la carpeta del juego.',
         'steam_running': 'Steam está abierto. Ciérralo del todo (menú Steam > Salir) y vuelve a intentar: si no, '
                          'Steam borra el cambio al cerrarse.',
@@ -65,12 +79,17 @@ TEXTS = {
     },
     'en': {
         'add_label': 'Add to Steam',
-        'add_help': 'Adds OWL to your Steam library as a non-Steam game, with its picture (made from your own game '
-                    'folder, on this PC only). Then you can play from Big Picture or on a Steam Deck. Close Steam first.',
+        'add_help': 'Adds the game to your Steam library as "Killzone Shadow Fall", a non-Steam game, with its picture '
+                    '(made from your own game folder, on this PC only). Then you can play from Big Picture or on a '
+                    'Steam Deck. With the game\'s own name, artwork tools (SteamGridDB, Steam ROM Manager, BoilR) find '
+                    'it; their pictures are never replaced. Close Steam first.',
         'add_button': 'Add',
         'add_done': 'Done: "{name}" is in Steam ({n} account(s)). Open Steam and look in your library.{art}',
-        'add_again': 'It was already in Steam ({n} account(s)); its picture was refreshed.{art}',
-        'art_ok': ' Picture: {n} files.',
+        'add_again': 'It was already in Steam ({n} account(s)).{art}',
+        'add_renamed': 'Done: the shortcut is now called "{name}", the game\'s own name ({n} account(s)); its '
+                       'pictures moved with it.{art}',
+        'art_ok': ' Picture: {n} new files.',
+        'art_kept': ' It already had pictures: they were kept.',
         'art_none': ' No picture: sce_sys/pic0.png was not found in the game folder.',
         'steam_running': 'Steam is open. Close it completely (Steam menu > Exit) and try again: otherwise Steam '
                          'throws the change away when it closes.',
@@ -251,24 +270,90 @@ def add_shortcut(vdf_path, entry):
     return entry['appid'], True
 
 
+def migrate_shortcut(vdf_path, entry):
+    """Renames the shortcut OWL wrote under an old name (OLD_NAMES) to entry's name, in place: the entry that
+    starts this launcher with the same options, never one found by its name alone. Returns the old id when it
+    renamed one (its pictures are moved by move_art), else None. Nothing changes when the file has an entry with
+    the new name already, or when the player renamed it."""
+    vdf_path = Path(vdf_path)
+    if not vdf_path.is_file():
+        return None
+    data = vdf_path.read_bytes()
+    if not data.strip(b'\0'):
+        return None
+    tree = parse_binary_vdf(data)
+    shortcuts = tree.get('shortcuts', {})
+    exe = entry['Exe'].strip('"')
+    ours = [e for e in shortcuts.values() if isinstance(e, dict) and same_shortcut(e, exe, entry['LaunchOptions'])]
+    if not ours or any(str(e.get('AppName', e.get('appname', ''))) == entry['AppName'] for e in ours):
+        return None
+    old = next((e for e in ours if str(e.get('AppName', e.get('appname', ''))) in OLD_NAMES), None)
+    if old is None:
+        return None
+    name_key = 'AppName' if 'AppName' in old else 'appname'
+    old_id = old.get('appid')
+    old_id = (int(old_id) & 0xFFFFFFFF) if old_id is not None else \
+        shortcut_appid(str(old.get('Exe', old.get('exe', ''))), str(old[name_key]))
+    old[name_key] = entry['AppName']
+    old['appid'] = entry['appid']
+    if not (vdf_path.parent / BACKUP).exists():
+        shutil.copy2(vdf_path, vdf_path.parent / BACKUP)
+    tmp = vdf_path.with_name(vdf_path.name + '.owl-tmp')
+    tmp.write_bytes(write_binary_vdf(tree))
+    os.replace(tmp, vdf_path)
+    return old_id
+
+
 # -- artwork --------------------------------------------------------------------------------------
 
 ART = (('{id}.png', 920, 430), ('{id}p.png', 600, 900), ('{id}_hero.png', 1920, 620))
+# What follows the id in the grid folder's file names: wide, tall, hero, logo, icon (any picture type; grid tools
+# write .jpg, .webp or animated .png too), and Steam's logo position file.
+_ART_NAME = re.compile(r'^(p|_hero|_logo|_icon)?\.[A-Za-z0-9]+$')
+
+
+def art_exists(grid_dir, appid, kind=''):
+    """True when the grid folder has a picture of this kind for the id, whoever made it."""
+    try:
+        return any(p.suffix.lower() != '.json' for p in Path(grid_dir).glob(f'{appid}{kind}.*'))
+    except OSError:
+        return False
+
+
+def move_art(grid_dir, old_id, new_id):
+    """Moves the pictures of a renamed shortcut to its new id (a file the new id has already stays). Returns how
+    many moved."""
+    grid_dir = Path(grid_dir)
+    if not grid_dir.is_dir() or old_id == new_id:
+        return 0
+    moved = 0
+    for path in sorted(grid_dir.iterdir()):
+        rest = path.name[len(str(old_id)):]
+        if path.is_file() and path.name.startswith(str(old_id)) and _ART_NAME.match(rest):
+            target = grid_dir / f'{new_id}{rest}'
+            if not target.exists():
+                os.replace(path, target)
+                moved += 1
+    return moved
 
 
 def make_art(game_dir, grid_dir, appid):
     """The grid pictures from the player's own sce_sys/pic0.png: files written. Needs the picture; with Pillow
-    each is cut to Steam's size, without it the picture is copied as the wide and hero ones."""
+    each is cut to Steam's size, without it the picture is copied as the wide and hero ones. A kind of picture the
+    id already has (made by OWL before, or by a grid tool) is left as it is."""
     source = Path(game_dir or '.') / 'sce_sys' / 'pic0.png'
     if not source.is_file():
         return []
     grid_dir = Path(grid_dir)
     grid_dir.mkdir(parents=True, exist_ok=True)
     written = []
+    missing = [art for art in ART if not art_exists(grid_dir, appid, art[0][len('{id}'):-len('.png')])]
+    if not missing:
+        return []
     try:
         from PIL import Image
     except ImportError:
-        for pattern, _, _ in ART:
+        for pattern, _, _ in missing:
             if 'p.png' in pattern:
                 continue
             target = grid_dir / pattern.format(id=appid)
@@ -277,7 +362,7 @@ def make_art(game_dir, grid_dir, appid):
         return written
     with Image.open(source) as picture:
         base = picture.convert('RGB')
-    for pattern, width, height in ART:
+    for pattern, width, height in missing:
         scale = max(width / base.width, height / base.height)
         size = (max(width, round(base.width * scale)), max(height, round(base.height * scale)))
         scaled = base.resize(size, Image.LANCZOS)
@@ -320,13 +405,24 @@ def add_to_steam(core, settings, root=None, running=None):
     if sys.platform != 'win32' and not icon.is_file():
         icon = Path(core.PORT_DIR) / 'launcher' / 'kzsf.png'  # the Linux packages ship the PNG only
     entry = shortcut_entry(exe, NAME, core.PORT_DIR, icon if icon.is_file() else '', options)
-    added_any, art_files = False, 0
+    added_any, renamed_any, art_files = False, False, 0
     for user in users:
+        grid = user / 'config' / 'grid'
+        old_id = migrate_shortcut(user / 'config' / 'shortcuts.vdf', entry)
+        if old_id is not None:
+            renamed_any = True
+            move_art(grid, old_id, entry['appid'])
         appid, added = add_shortcut(user / 'config' / 'shortcuts.vdf', entry)
         added_any |= added
-        art_files += len(make_art(settings.get('game_dir', ''), user / 'config' / 'grid', appid))
-    art = tr(core, 'art_ok', n=art_files) if art_files else tr(core, 'art_none')
-    return tr(core, 'add_done' if added_any else 'add_again', name=NAME, n=len(users), art=art)
+        art_files += len(make_art(settings.get('game_dir', ''), grid, appid))
+    if art_files:
+        art = tr(core, 'art_ok', n=art_files)
+    elif (Path(settings.get('game_dir', '') or '.') / 'sce_sys' / 'pic0.png').is_file():
+        art = tr(core, 'art_kept')
+    else:
+        art = tr(core, 'art_none')
+    key = 'add_done' if added_any else 'add_renamed' if renamed_any else 'add_again'
+    return tr(core, key, name=NAME, n=len(users), art=art)
 
 
 # -- Steam Input templates ------------------------------------------------------------------------
