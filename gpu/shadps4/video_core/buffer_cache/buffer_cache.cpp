@@ -244,8 +244,10 @@ void BufferCache::RunImageProtect(const Gow3Copy::Item& item) {
 }
 
 void BufferCache::ProtectForImage(VAddr device_addr, u64 size) {
+    // Not on this thread unless it is tiny: block b9 had the levels under 4 MiB protected here,
+    // 468 textures in the level-start frame, a large part of that frame's 67 ms of protection.
     constexpr u64 Chunk = 4_MB;
-    if (Gow3Toggle::Disabled(Gow3Toggle::DeferredUploads) || size < Chunk) {
+    if (Gow3Toggle::Disabled(Gow3Toggle::DeferredUploads) || size < 256_KB) {
         page_manager.FlushDeferred(device_addr, size);
         return;
     }
