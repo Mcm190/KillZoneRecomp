@@ -500,6 +500,17 @@ void TestRestoreBreaker(const std::filesystem::path& root) {
     assert(Fallback::g_state.restore.Off() && Calls(Variant::Restore) == 16);
     assert(session.Create() == vk::Result::eSuccess);
     assert(Calls(Variant::Restore) == 16 && Calls(Variant::Capture) == 10 && session.HasFile());
+
+    // Pipelines with a saved file that no way can make say nothing about the saved binaries:
+    // nine of them in a row, and the session still restores.
+    Session none{root / "restore-breaker-none"};
+    for (int i = 0; i < 9; ++i) {
+        AnswerAll(VK_SUCCESS);
+        assert(none.Create() == vk::Result::eSuccess && none.HasFile());
+        AnswerAll(Rejects);
+        assert(none.Create() == vk::Result::eErrorInitializationFailed && !none.HasFile());
+        assert(!Fallback::g_state.restore.Off());
+    }
 }
 
 // Three pipelines in a row that fail with their binaries captured and work without: the session

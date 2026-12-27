@@ -495,35 +495,44 @@ vk::ResultValue<vk::UniquePipeline> CreateCachedGraphicsPipeline(
             restore_rejected = true;
             std::error_code remove_error;
             dropped = std::filesystem::remove(file, remove_error);
-            if (fallback.restore.Fail()) {
-                LOG_WARNING(Render_Vulkan,
-                            "gow3: the driver rejected {} saved pipelines in a row: in this "
-                            "session no saved pipeline binary is used, every pipeline is made "
-                            "from its shaders and its file is written again; {}",
-                            fallback.restore.limit, Fallback::DriverText());
-            }
         }
     } catch (const std::exception&) {
         ++binary_errors;
         destroy();
     }
     ++binary_misses;
+    // gow3: a saved binary was rejected and the pipeline could then be made from its shaders:
+    // the saved binary was what the driver did not take. Many of those in a row: no restore in
+    // this session. A pipeline that no way can make says nothing about the saved binaries.
+    const auto count_rejected_binary = [&] {
+        if (restore_rejected && fallback.restore.Fail()) {
+            LOG_WARNING(Render_Vulkan,
+                        "gow3: the driver rejected {} saved pipelines in a row: in this "
+                        "session no saved pipeline binary is used, every pipeline is made "
+                        "from its shaders and its file is written again; {}",
+                        fallback.restore.limit, Fallback::DriverText());
+        }
+    };
     flags.flags = vk::PipelineCreateFlags2{static_cast<VkPipelineCreateFlags>(info.flags)} |
                   vk::PipelineCreateFlagBits2::eCaptureDataKHR;
     auto result = create(nullptr, captured_info, Fallback::Variant::Capture);
     if (result.result != vk::Result::eSuccess) {
         ++binary_errors;
         auto last = plain(Fallback::Variant::Capture, result.result);
-        if (last.result == vk::Result::eSuccess && fallback.capture.Fail()) {
-            LOG_WARNING(Render_Vulkan,
-                        "gow3: {} pipelines in a row failed with their binaries captured and "
-                        "worked without: in this session no pipeline binaries are made or used; "
-                        "{}",
-                        fallback.capture.limit, Fallback::DriverText());
+        if (last.result == vk::Result::eSuccess) {
+            count_rejected_binary();
+            if (fallback.capture.Fail()) {
+                LOG_WARNING(Render_Vulkan,
+                            "gow3: {} pipelines in a row failed with their binaries captured "
+                            "and worked without: in this session no pipeline binaries are made "
+                            "or used; {}",
+                            fallback.capture.limit, Fallback::DriverText());
+            }
         }
         return last;
     }
     fallback.capture.Ok();
+    count_rejected_binary();
     if (restore_rejected) {
         Fallback::LogRebuilt("graphics", fmt::format("{} (file {}.bin)", hash_name, name),
                              Fallback::Variant::Restore, vk::to_string(restore_answer),

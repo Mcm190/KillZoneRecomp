@@ -237,8 +237,9 @@ struct State {
     std::atomic<u32> rebuilt{0};   ///< made by a later way after an earlier one failed
     std::atomic<u32> dropped{0};   ///< saved binary files dropped
     std::atomic<u32> skipped{0};   ///< pipelines left out (preload) or left empty (game)
-    /// Saved binaries rejected in a row: after 8 the session restores none (every pipeline is
-    /// made from its shaders and its file written again) instead of paying a retry for each.
+    /// Saved binaries rejected in a row, each of a pipeline that could then be made from its
+    /// shaders: after 8 the session restores none (every pipeline is made from its shaders and
+    /// its file written again) instead of paying a retry for each.
     Breaker restore{8};
     /// Creates that failed with their binaries captured and worked without, in a row: after 3
     /// the session captures none (no pipeline binaries, as on a driver without them).
