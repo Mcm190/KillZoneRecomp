@@ -243,7 +243,7 @@ static void test_virtual_pad(void) {
     else printf("Runtime: test pad: virtual pad failed: %s\n",SDL_GetError());
 }
 
-static void prompt_take_family(SDL_Gamepad *g);
+static void prompt_pad_opened(SDL_Gamepad *g);
 /* Opens the first gamepad SDL knows about; called under lock. */
 static SDL_Gamepad *current_gamepad(void) {
     if (!sdl_ready) sdl_ready = SDL_WasInit(SDL_INIT_GAMEPAD) ? 1 : SDL_InitSubSystem(SDL_INIT_GAMEPAD) ? 1 : -1;
@@ -258,7 +258,7 @@ static SDL_Gamepad *current_gamepad(void) {
             if (gamepad) {
                 ++connected_count;
                 printf("Runtime: gamepad connected: %s\n",SDL_GetGamepadName(gamepad));
-                prompt_take_family(gamepad);   /* before the menus lay out their button legends */
+                prompt_pad_opened(gamepad);
             }
         }
         SDL_free(ids);
@@ -669,14 +669,15 @@ static int prompt_family(SDL_Gamepad *g) {
     return family;
 }
 
-/* The prompt set Automatic gives a pad, taken once per pad as soon as it is opened. It used to be taken
- * at the pad's first read, and until then Automatic meant PS4: on a Steam Deck the main menu laid out its
- * button legend in that gap, and the PS4 legend stayed (the Deck showed cross, touchpad and options). */
-static void prompt_take_family(SDL_Gamepad *g) {
-    static SDL_Gamepad *typed;
-    if (!g || typed==g) return;
+/* The pad's prompt set, as soon as it is opened (current_gamepad): the game lays out the main menu's
+ * button legends once, before its first pad read (Steam Deck log: mainmenu.gum opened, then the first
+ * sample), so a set taken on the first read left that menu on the PS4 icons until it was laid out
+ * again. The Button prompts setting is read here too, for the same layout. */
+static SDL_Gamepad *prompt_typed_pad;
+static void prompt_pad_opened(SDL_Gamepad *g) {
+    gow3gpu_input_settings(&input);
     __atomic_store_n(&prompt_pad_set,owl_pad_family_prompts(prompt_family(g)),__ATOMIC_RELAXED);
-    typed=g;
+    prompt_typed_pad=g;
 }
 
 /* The first key-map source pressing `ps`, 0 when none. */
@@ -1027,7 +1028,7 @@ static void sample_host(PadData *d) {
         if (d->buttons || d->l2>30 || d->r2>30 || far_from_center(d->left_x,d->left_y) ||
             far_from_center(d->right_x,d->right_y))
             __atomic_store_n(&prompt_device,2,__ATOMIC_RELAXED);
-        prompt_take_family(g);
+        if (prompt_typed_pad!=g) prompt_pad_opened(g);
         swipe_pad_touchpad=SDL_GetNumGamepadTouchpads(g)>0;
         if (swipe_pad_touchpad) {
             const int fingers=SDL_GetNumGamepadTouchpadFingers(g,0);

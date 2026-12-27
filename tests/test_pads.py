@@ -178,14 +178,9 @@ class PageTests(unittest.TestCase):
         self.assertIn('id="btn-south"', html.replace('\\"', '"'))
         self.assertIn('padPicture', html)
 
-    def test_a_pads_prompt_set_is_taken_when_it_is_opened(self):
-        """The Steam Deck showed PlayStation prompts: Automatic meant PS4 until the pad's first read, and the
-        main menu laid out its legend in that gap. The set is now taken right after SDL_OpenGamepad, and the
-        rich-text hook keeps the menu copies even while PS4 icons are wanted."""
-        import re
-        pad = (ROOT / 'src' / 'runtime_pad.c').read_text(encoding='utf-8')
-        opened = pad[pad.index('gamepad=SDL_OpenGamepad(ids[0]);'):]
-        self.assertLess(opened.index('prompt_take_family(gamepad);'), opened.index('SDL_free(ids);'))
+    def test_menu_copies_kept_while_ps4_icons_are_wanted(self):
+        """With PS4 icons wanted (a pad not yet typed) the rich-text hook still notes the menu's ImageMap and
+        makes its copies, so the legend can switch at its next layout (Steam Deck, 2026-12-27)."""
         probe = (ROOT / 'src' / 'probe.c').read_text(encoding='utf-8')
         hook = probe[probe.index('static ABI void prompt_text_image('):]
         hook = hook[:hook.index('\n}\n')]
@@ -208,6 +203,19 @@ class PageTests(unittest.TestCase):
         self.assertIn('{"6", "Steam (Deck / Steam Controller)"}}', overlay)
         settings = (ROOT / 'gpu' / 'shim' / 'gow3_settings.cpp').read_text(encoding='utf-8')
         self.assertIn('v.prompt_style = std::clamp(i, 0, 6);', settings)
+
+    def test_prompt_set_before_the_first_menu(self):
+        # Steam Deck, 2026-12-27: the game laid out the main menu's legends after the pad was opened and before
+        # its first read, and the pad's set (Xbox for the Deck's controls) was taken on the first read, so the
+        # main menu kept the PS4 icons. The set and the Button prompts setting are now taken when SDL opens it.
+        pad = (ROOT / 'src' / 'runtime_pad.c').read_text(encoding='utf-8')
+        opener = pad[pad.index('static SDL_Gamepad *current_gamepad(void) {'):]
+        opener = opener[:opener.index('\n}\n')]
+        self.assertIn('prompt_pad_opened(gamepad);', opener)
+        body = pad[pad.index('static void prompt_pad_opened(SDL_Gamepad *g) {'):]
+        body = body[:body.index('\n}\n')]
+        self.assertLess(body.index('gow3gpu_input_settings(&input);'), body.index('owl_pad_family_prompts('))
+        self.assertIn('if (prompt_typed_pad!=g) prompt_pad_opened(g);', pad)
 
 
 if __name__ == '__main__':

@@ -426,11 +426,10 @@ int main(void) {
         SDL_Gamepad *g=SDL_OpenGamepad(id);
         CHECK(g);
         prompt_pad_set=OWL_PROMPTS_PS4;
-        prompt_take_family(g);
-        CHECK(prompt_pad_set==OWL_PROMPTS_STEAM);
+        prompt_pad_opened(g);
+        CHECK(prompt_pad_set==OWL_PROMPTS_STEAM && prompt_typed_pad==g);
         prompt_pad_set=OWL_PROMPTS_PS4;
-        prompt_take_family(g);                       /* once per pad */
-        CHECK(prompt_pad_set==OWL_PROMPTS_PS4);
+        prompt_typed_pad=NULL;
         SDL_CloseGamepad(g);
         SDL_DetachVirtualJoystick(id);
     }
