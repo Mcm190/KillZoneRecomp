@@ -156,6 +156,9 @@ cpu=$(grep -o 'GOW3_CPU:STRING=[a-z0-9-]*' out/gpu/CMakeCache.txt 2>/dev/null | 
 install -m755 packaging/linux/kzsf-folder/install.sh packaging/linux/kzsf-folder/undo-update.sh \
               packaging/linux/kzsf-folder/uninstall.sh "$root/"
 install -m644 packaging/linux/kzsf-folder/README-Linux.md "$root/"
+case ${need_cxx:-} in    # the GCC release whose libstdc++ first had that version
+    3.4.30) gcc='GCC 12';; 3.4.31) gcc='GCC 13.1';; 3.4.32) gcc='GCC 13.2';; 3.4.33) gcc='GCC 14';; 3.4.34) gcc='GCC 15';; *) gcc='';;
+esac
 commit=$(git rev-parse --short=7 HEAD 2>/dev/null || echo unknown)
 # The build itself patches the fsr-vulkan submodule's files: a submodule's own edits are not "local changes".
 [[ -z $(git status --porcelain --untracked-files=no --ignore-submodules=dirty 2>/dev/null) ]] || commit+=' (with local changes)'
@@ -165,7 +168,7 @@ package:   $label
 launcher:  OWL $version
 source:    $commit
 built:     $(date -u '+%Y-%m-%d %H:%M UTC') on $(. /etc/os-release && echo "$PRETTY_NAME")
-needs:     x86-64 Linux, glibc ${need:-?} or newer, libstdc++ with GLIBCXX_${need_cxx:-?} (GCC 14) or newer, a Vulkan 1.3 driver
+needs:     x86-64 Linux, glibc ${need:-?} or newer, libstdc++ with GLIBCXX_${need_cxx:-?}${gcc:+ ($gcc)} or newer, a Vulkan 1.3 driver
 cpu:       ${cpu:-generic}
 libraries: $(ls "$app/lib" | wc -l) in app/lib
 texture pack tools:${texture_tools:- none}

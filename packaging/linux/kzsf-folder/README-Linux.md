@@ -145,6 +145,8 @@ file `user/launcher.log`.
   from Steam.
 - **Controllers while Steam is open:** Steam can keep the pad to itself, so a game started from the desktop may see
   no pad. Start it from its Steam tile and pick an **OWL:** template.
+- **A DualSense on a USB cable is also a sound device.** Linux can switch the sound output to it when you plug it
+  in (it did on our test PC): if the game is silent, choose your TV or headset again in the system's sound settings.
 
 ## Not tested
 
@@ -155,8 +157,10 @@ We say so rather than guess:
 - **Other Linux systems** than Bazzite (Ubuntu, Fedora, Debian, SteamOS desktop, GNOME desktops).
 - **DualSense over Bluetooth**, and how the adaptive triggers and rumble *feel* (the game accepts them over USB).
 - **Add to Steam pressed in the launcher on a real Steam** (its code is tested on copies of a Steam folder).
-- **The folder picker window** (it was started but nobody could click it in our tests) and the launcher page in
-  browsers other than Firefox.
+- **Anything a person clicks:** our tests ran without one. The launcher page was fetched and driven by a script,
+  not opened in a browser; the folder picker window (KDE's or GNOME's own) was never clicked; `install.sh`,
+  `undo-update.sh` and `uninstall.sh` were run from a terminal, not double-clicked, so the small windows they show
+  were not seen.
 
 ## Check the download
 

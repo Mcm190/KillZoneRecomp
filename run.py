@@ -103,7 +103,7 @@ def name_gpu_user_dir(env, data, windows=WINDOWS):
     Windows keeps its folder beside the program. Returns the folder, None on Windows."""
     if windows:
         return None
-    user_dir = Path(env.get('GOW3_USER_DIR') or Path(data) / 'user').resolve()
+    user_dir = Path(env.get('GOW3_USER_DIR', Path(data) / 'user')).resolve()  # as main() names it for the game
     user_dir.mkdir(parents=True, exist_ok=True)
     env.setdefault('GOW3_GPU_USER_DIR', str(user_dir))
     return user_dir
