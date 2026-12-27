@@ -184,19 +184,24 @@ int main(void) {
     CHECK(owl_pad_family(SDL_GAMEPAD_TYPE_STEAM,0x28de,0x1302,SDL_GAMEPAD_BUTTON_LABEL_A)==OWL_PAD_STEAM);
     CHECK(owl_pad_family(SDL_GAMEPAD_TYPE_STANDARD,0x28de,0x1205,SDL_GAMEPAD_BUTTON_LABEL_A)==OWL_PAD_STEAM);
     CHECK(owl_pad_family(SDL_GAMEPAD_TYPE_STANDARD,0x28de,0x11ff,SDL_GAMEPAD_BUTTON_LABEL_A)==OWL_PAD_XBOX);
+    /* Steam's virtual pad over a Steam Deck or Steam Controller: SDL's real type says Steam. */
+    CHECK(owl_pad_family(SDL_GAMEPAD_TYPE_STEAM,0x28de,0x11ff,SDL_GAMEPAD_BUTTON_LABEL_A)==OWL_PAD_STEAM);
+    CHECK(owl_prompt_style_set(6)==OWL_PROMPTS_STEAM && OWL_PROMPTS_STEAM==GOW3_PROMPT_SET_STEAM);
     CHECK(owl_pad_family(SDL_GAMEPAD_TYPE_STANDARD,0x2dc8,0x3106,SDL_GAMEPAD_BUTTON_LABEL_B)==OWL_PAD_NINTENDO);
     CHECK(owl_pad_family(SDL_GAMEPAD_TYPE_STANDARD,0x1d50,0x6189,SDL_GAMEPAD_BUTTON_LABEL_A)==OWL_PAD_GENERIC);
     CHECK(owl_pad_family(SDL_GAMEPAD_TYPE_UNKNOWN,0x054c,0x05c4,SDL_GAMEPAD_BUTTON_LABEL_UNKNOWN)==OWL_PAD_PS4);
     CHECK(owl_pad_family_prompts(OWL_PAD_PS4)==-1 && owl_pad_family_prompts(OWL_PAD_PS5)==GOW3_PROMPT_SET_DUALSENSE);
     CHECK(owl_pad_family_prompts(OWL_PAD_NINTENDO)==GOW3_PROMPT_SET_NINTENDO);
-    CHECK(owl_pad_family_prompts(OWL_PAD_XBOX)==GOW3_PROMPT_SET_XBOX && owl_pad_family_prompts(OWL_PAD_STEAM)==GOW3_PROMPT_SET_XBOX);
+    CHECK(owl_pad_family_prompts(OWL_PAD_XBOX)==GOW3_PROMPT_SET_XBOX && owl_pad_family_prompts(OWL_PAD_STEAM)==GOW3_PROMPT_SET_STEAM);
     CHECK(owl_pad_family_prompts(OWL_PAD_GENERIC)==GOW3_PROMPT_SET_XBOX);
     CHECK(owl_pad_family_named("nintendo")==OWL_PAD_NINTENDO && owl_pad_family_named("steam")==OWL_PAD_STEAM);
     CHECK(owl_pad_family_named("dualsense")==OWL_PAD_PS5 && owl_pad_family_named("x")==-1 && owl_pad_family_named(NULL)==-1);
 
     /* The setting: 0 automatic, then keyboard, PS4, Xbox (as before), DualSense, Nintendo. */
-    static const int sets[6]={-2,GOW3_PROMPT_SET_KEYBOARD,-1,GOW3_PROMPT_SET_XBOX,GOW3_PROMPT_SET_DUALSENSE,GOW3_PROMPT_SET_NINTENDO};
-    for (int style=0;style<6;++style) {
+    static const int sets[7]={-2,GOW3_PROMPT_SET_KEYBOARD,-1,GOW3_PROMPT_SET_XBOX,GOW3_PROMPT_SET_DUALSENSE,GOW3_PROMPT_SET_NINTENDO,
+                              GOW3_PROMPT_SET_STEAM};
+    CHECK(owl_prompt_style_set(7)==-2);
+    for (int style=0;style<7;++style) {
         CHECK(owl_prompt_style_set(style)==sets[style]);
         input.prompt_style=style;
         if (style) CHECK(runtime_pad_prompt_set()==sets[style]);
@@ -216,6 +221,7 @@ int main(void) {
     /* The labels on the default pad map (EIconType 0 Triangle, 1 Circle, 2 Cross, 3 Square, 4 L2,
      * 5 R2, 6 L1, 7 R1, 8 Options, 9 the touchpad, 10/11 the stick presses). */
     static const char *const xbox[16]={"Y","B","A","X","LT","RT","LB","RB","MENU","VIEW","LS","RS","UP","RIGHT","DOWN","LEFT"};
+    static const char *const steam[16]={"Y","B","A","X","L2","R2","L1","R1","SMENU","SVIEW","L3","R3","UP","RIGHT","DOWN","LEFT"};
     static const char *const nintendo[16]={"X","A","B","Y","ZL","ZR","L","R","PLUS","MINUS","LS","RS","UP","RIGHT","DOWN","LEFT"};
     for (unsigned icon=0;icon<16;++icon) {
         char label[16];
@@ -225,6 +231,36 @@ int main(void) {
         if (icon==8) CHECK(kind==4 && !strcmp(label,"OPT5"));
         else if (icon==9) CHECK(kind==4 && !strcmp(label,"TOUCH5"));
         else CHECK(kind==0);
+        CHECK(runtime_pad_prompt_steam_binding(icon,label,sizeof(label))==4 && !strcmp(label,steam[icon]));
+    }
+    /* Every Steam pad label has OWL's own art (the rear buttons and the trackpad show when the pad map
+     * binds SDL's paddles or touchpad), drawn inside its rectangle. */
+    {
+        static const char *const all[]={"A","B","X","Y","L1","R1","L2","R2","L3","R3","L4","L5","R4","R5",
+                                        "SVIEW","SMENU","RPAD"};
+        static uint32_t pixels[64*64];
+        for (size_t i=0;i<sizeof(all)/sizeof(*all);++i) {
+            memset(pixels,0,sizeof(pixels));
+            const int32_t rect[4]={4,4,60,60};
+            CHECK(gow3_prompt_pad_art(pixels,64,rect,all[i])==1);
+            unsigned white=0, outside=0;
+            for (int y=0;y<64;++y) for (int x=0;x<64;++x) {
+                const uint32_t px=pixels[y*64+x];
+                if ((x<4 || x>=60 || y<4 || y>=60) && px) ++outside;
+                if ((px>>24)>200 && (px&0xff)>200) ++white;
+            }
+            if (!white || outside) fprintf(stderr,"%s: %u white, %u outside\n",all[i],white,outside);
+            CHECK(white>20 && !outside);
+        }
+        unsigned names=0;
+        for (size_t j=0;steam_names[j].label;++j) {
+            memset(pixels,0,sizeof(pixels));
+            const int32_t rect[4]={0,0,64,64};
+            CHECK(gow3_prompt_pad_art(pixels,64,rect,steam_names[j].label)==1);
+            names+=steam_names[j].source==SDL_GAMEPAD_BUTTON_LEFT_PADDLE1 || steam_names[j].source==SDL_GAMEPAD_BUTTON_RIGHT_PADDLE2 ||
+                   steam_names[j].source==SDL_GAMEPAD_BUTTON_TOUCHPAD || steam_names[j].source==SDL_GAMEPAD_BUTTON_BACK;
+        }
+        CHECK(names==4);
     }
     { char tiny[4]; CHECK(runtime_pad_prompt_dualsense_binding(8,tiny,sizeof(tiny))==0); }
 
@@ -371,6 +407,32 @@ int main(void) {
         const int family=family_of(pads[i].vendor,pads[i].product,pads[i].name);
         if (family!=pads[i].family) fprintf(stderr,"%04x:%04x: %s\n",pads[i].vendor,pads[i].product,owl_pad_family_names[family]);
         CHECK(family==pads[i].family);
+    }
+    /* The Deck bug: Automatic took a pad's set only at its first read and meant PS4 until then, so the
+     * main menu's legend, laid out in that gap, stayed PS4. Now the set is taken when the pad is opened. */
+    {
+        SDL_VirtualJoystickDesc desc;
+        SDL_INIT_INTERFACE(&desc);
+        desc.type=SDL_JOYSTICK_TYPE_GAMEPAD;
+        desc.naxes=SDL_GAMEPAD_AXIS_COUNT;
+        desc.nbuttons=SDL_GAMEPAD_BUTTON_COUNT;
+        desc.button_mask=(1u<<SDL_GAMEPAD_BUTTON_COUNT)-1;
+        desc.axis_mask=(1u<<SDL_GAMEPAD_AXIS_COUNT)-1;
+        desc.name="Steam Deck";
+        desc.vendor_id=0x28de;
+        desc.product_id=0x1205;
+        const SDL_JoystickID id=SDL_AttachVirtualJoystick(&desc);
+        CHECK(id!=0);
+        SDL_Gamepad *g=SDL_OpenGamepad(id);
+        CHECK(g);
+        prompt_pad_set=OWL_PROMPTS_PS4;
+        prompt_take_family(g);
+        CHECK(prompt_pad_set==OWL_PROMPTS_STEAM);
+        prompt_pad_set=OWL_PROMPTS_PS4;
+        prompt_take_family(g);                       /* once per pad */
+        CHECK(prompt_pad_set==OWL_PROMPTS_PS4);
+        SDL_CloseGamepad(g);
+        SDL_DetachVirtualJoystick(id);
     }
     SDL_Quit();
     printf("pad family tests passed\n");

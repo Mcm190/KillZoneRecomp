@@ -178,20 +178,36 @@ class PageTests(unittest.TestCase):
         self.assertIn('id="btn-south"', html.replace('\\"', '"'))
         self.assertIn('padPicture', html)
 
+    def test_a_pads_prompt_set_is_taken_when_it_is_opened(self):
+        """The Steam Deck showed PlayStation prompts: Automatic meant PS4 until the pad's first read, and the
+        main menu laid out its legend in that gap. The set is now taken right after SDL_OpenGamepad, and the
+        rich-text hook keeps the menu copies even while PS4 icons are wanted."""
+        import re
+        pad = (ROOT / 'src' / 'runtime_pad.c').read_text(encoding='utf-8')
+        opened = pad[pad.index('gamepad=SDL_OpenGamepad(ids[0]);'):]
+        self.assertLess(opened.index('prompt_take_family(gamepad);'), opened.index('SDL_free(ids);'))
+        probe = (ROOT / 'src' / 'probe.c').read_text(encoding='utf-8')
+        hook = probe[probe.index('static ABI void prompt_text_image('):]
+        hook = hook[:hook.index('\n}\n')]
+        self.assertNotIn('wanted < 0) return;', hook.split('prompt_menu_maps')[0])
+        self.assertIn('wanted >= 0 &&', hook)
+
     def test_prompt_choices(self):
         import kzsf_launcher as core
         for lang in ('en', 'es'):
-            self.assertEqual(len(core.TEXTS[lang]['prompt_styles']), 6, lang)
+            self.assertEqual(len(core.TEXTS[lang]['prompt_styles']), 7, lang)
+            self.assertEqual(core.TEXTS[lang]['prompt_styles'][6], 'Steam (Deck / Steam Controller)')
         page = (ROOT / 'launcher' / 'kzsf_web.py').read_text(encoding='utf-8')
-        self.assertIn("select('prompt_style', 'prompt_style', [0, 1, 2, 3, 4, 5]", page)
+        self.assertIn("select('prompt_style', 'prompt_style', [0, 1, 2, 3, 4, 5, 6]", page)
         import kzsf_web
         for lang in ('en', 'es'):
             for key in ('pad_picture', 'pad_pic_auto', 'pad_detected', 'pad_none', 'pad_hover_help'):
                 self.assertTrue(kzsf_web.WEB_TEXTS[lang][key], (lang, key))
         overlay = (ROOT / 'gpu' / 'shim' / 'gow3_overlay.cpp').read_text(encoding='utf-8')
-        self.assertIn('"DualSense (PS5)", "Nintendo"};', overlay)
+        self.assertIn('"DualSense (PS5)", "Nintendo", "Steam (Deck / Steam Controller)"};', overlay)
+        self.assertIn('{"6", "Steam (Deck / Steam Controller)"}}', overlay)
         settings = (ROOT / 'gpu' / 'shim' / 'gow3_settings.cpp').read_text(encoding='utf-8')
-        self.assertIn('v.prompt_style = std::clamp(i, 0, 5);', settings)
+        self.assertIn('v.prompt_style = std::clamp(i, 0, 6);', settings)
 
 
 if __name__ == '__main__':

@@ -395,6 +395,22 @@ class Templates(unittest.TestCase):
         self.assertEqual(triton['button_back_left_upper'], ['xinput_button JOYSTICK_LEFT', 'xinput_button dpad_up'])
         self.assertEqual(st.PHOTO.split(',')[0], 'key_press F8')
 
+    def test_the_two_steam_pads_share_one_layout(self):
+        """Steam Deck and Steam Controller: the same bindings on the same physical places and the same words;
+        the Steam Controller only adds its Capture button (photo mode), which the Deck does not have."""
+        deck, triton = self.inputs('deck', '7'), self.inputs('triton', '7')
+        self.assertEqual(set(triton) - set(deck), {'button_capture'})
+        self.assertEqual({k: v for k, v in triton.items() if k != 'button_capture'}, deck)
+        for gid in ('0', '3', '4', '5', '8', '9'):
+            self.assertEqual(self.groups('deck')[gid], self.groups('triton')[gid], gid)
+        self.assertEqual(dict(dict(self.blocks('deck'))['preset']), dict(dict(self.blocks('triton'))['preset']))
+        for lang in ('english', 'spanish'):
+            d = dict(dict(dict(self.blocks('deck'))['localization'])[lang])
+            t = dict(dict(dict(self.blocks('triton'))['localization'])[lang])
+            self.assertEqual(d['description'].rsplit(' Steam Deck: ', 1)[0], t['description'].rsplit(' Steam Controller: ', 1)[0], lang)
+            self.assertTrue(d['title'].startswith('OWL: Steam Deck, ') and t['title'].startswith('OWL: Steam Controller, '))
+            self.assertEqual(d['title'].split(', ', 1)[1], t['title'].split(', ', 1)[1])
+
     def test_credit_and_both_languages(self):
         text = st.template_text('deck')
         self.assertIn('Hiliston', text)
