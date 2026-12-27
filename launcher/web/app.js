@@ -301,6 +301,8 @@ function pathsStart(kind, r) {
 
 function row(item) {
   if (item.type === 'help') return h('div.row-help', helpText(item.help));
+  // A short note that is always in full view (a help text folds after two lines): the DualSense section's.
+  if (item.type === 'callout') return h('div.row-callout', h('div.banner.info', icon('info'), h('div', item.text)));
   if (item.type === 'fps_explain') return fpsExplain();
   let control;
   let wide = false;
