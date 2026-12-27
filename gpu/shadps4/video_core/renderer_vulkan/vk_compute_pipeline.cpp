@@ -7,6 +7,7 @@
 #include "shader_recompiler/info.h"
 #include "video_core/renderer_vulkan/vk_compute_pipeline.h"
 #include "video_core/renderer_vulkan/vk_instance.h"
+#include "video_core/renderer_vulkan/vk_pipeline_fallback.h"
 #include "video_core/renderer_vulkan/vk_scheduler.h"
 
 namespace Vulkan {
@@ -107,15 +108,43 @@ ComputePipeline::ComputePipeline(const Instance& instance, Scheduler& scheduler,
         .stage = shader_ci,
         .layout = *pipeline_layout,
     };
-    auto created =
-        instance.GetDevice().createComputePipelineUnique(pipeline_cache, compute_pipeline_ci);
-    for (u32 attempt = 1; RetryPipelineCreation(created.result, attempt, "compute", debug_str);
-         ++attempt) {
-        created =
-            instance.GetDevice().createComputePipelineUnique(pipeline_cache, compute_pipeline_ci);
+    // gow3: with the driver's VkPipelineCache, then without it; a pipeline the driver makes in
+    // neither way is skipped where it was asked for instead of stopping the game
+    // (vk_pipeline_fallback.h).
+    namespace Fallback = PipelineFallback;
+    Fallback::NoteDriver(instance);
+    const std::string name = fmt::format("{:#x} (shader {})", compute_key.value, debug_str);
+    const auto create = [&](vk::PipelineCache used_cache, Fallback::Variant variant) {
+        const u32 attempts =
+            Fallback::Attempts(variant, variant == Fallback::Variant::Cached,
+                               Fallback::g_state.ManyRejected(), preloading);
+        const auto once = [&]() -> vk::ResultValue<vk::UniquePipeline> {
+            if (Fallback::TestFails(variant, compute_key.value)) {
+                // GOW3_PIPELINE_FAIL_TEST: the driver is not asked.
+                return {vk::Result::eErrorInitializationFailed, vk::UniquePipeline{}};
+            }
+            return instance.GetDevice().createComputePipelineUnique(used_cache,
+                                                                    compute_pipeline_ci);
+        };
+        auto result = once();
+        for (u32 attempt = 1; RetryPipelineCreation(result.result, attempt, "compute",
+                                                    Fallback::Name(variant), attempts);
+             ++attempt) {
+            result = once();
+        }
+        return result;
+    };
+    auto created = create(pipeline_cache, Fallback::Variant::Cached);
+    if (created.result != vk::Result::eSuccess) {
+        const auto cached_answer = created.result;
+        created = create(nullptr, Fallback::Variant::Plain);
+        if (created.result != vk::Result::eSuccess) {
+            throw Fallback::Reject("compute", name, vk::to_string(created.result), preloading);
+        }
+        Fallback::LogRebuilt("compute", name, Fallback::Variant::Cached,
+                             vk::to_string(cached_answer), Fallback::Variant::Plain, false);
     }
-    ASSERT_MSG(created.result == vk::Result::eSuccess, "Failed to create compute pipeline: {}",
-               vk::to_string(created.result));
+    Fallback::NoteMade();
     pipeline = std::move(created.value);
     extern std::atomic<u64> g_gow3_driver_pipelines_created;
     g_gow3_driver_pipelines_created.fetch_add(1, std::memory_order_relaxed);

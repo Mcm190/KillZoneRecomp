@@ -29,8 +29,9 @@ class DescriptorHeap;
 
 /// gow3 (ps4_core): whether creating a pipeline that failed with `result` on `attempt` (from 1)
 /// is tried again, after waiting a little longer each time for the driver to recover.
+/// `max_attempts`: PipelineFallback::Attempts (vk_pipeline_fallback.h).
 bool RetryPipelineCreation(vk::Result result, u32 attempt, std::string_view kind,
-                           std::string_view name);
+                           std::string_view name, u32 max_attempts = 5);
 
 class Pipeline {
 public:

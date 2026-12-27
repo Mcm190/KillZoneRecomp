@@ -5,6 +5,7 @@
 #include <fstream>
 #include <xxhash.h>
 #include "video_core/renderer_vulkan/vk_instance.h"
+#include "video_core/renderer_vulkan/vk_pipeline_fallback.h"
 #include "video_core/renderer_vulkan/vk_pipeline_serialization.h"
 
 // Match the library's Vulkan-Hpp dispatcher layout, then enable test assertions.
@@ -99,6 +100,8 @@ VKAPI_ATTR VkResult VKAPI_CALL CreatePipeline(VkDevice, VkPipelineCache cache, u
 VKAPI_ATTR void VKAPI_CALL DestroyPipeline(VkDevice, VkPipeline, const VkAllocationCallbacks*) {}
 
 void TestDriverFallback(const std::filesystem::path& root) {
+    // No wait between the attempts (the waits are RetryPipelineCreation's own business).
+    Vulkan::PipelineFallback::g_retry_delay_ms = 0;
     auto& dispatch = VULKAN_HPP_DEFAULT_DISPATCHER;
     const auto original = dispatch;
     dispatch.vkGetPipelineKeyKHR = GetKey;
@@ -151,9 +154,9 @@ void TestDriverFallback(const std::filesystem::path& root) {
     reject_binary = false;
     reject_pipeline = true;
     create();
-    // The driver's unknown error is retried (RetryPipelineCreation: five attempts) before
-    // the pipeline is compiled again.
-    assert(compiled == 3 && restored == 6 && destroyed == 11 && released == 3);
+    // The driver's unknown error is retried once (PipelineFallback::Attempts: a restore
+    // compiles nothing, so two attempts) before the pipeline is compiled again.
+    assert(compiled == 3 && restored == 3 && destroyed == 11 && released == 3);
     reject_pipeline = false;
     const auto file = std::filesystem::directory_entry(root / "0304.bin");
     {

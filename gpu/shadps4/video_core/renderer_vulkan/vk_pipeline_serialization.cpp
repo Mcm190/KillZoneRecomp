@@ -38,6 +38,7 @@
 #include "video_core/renderer_vulkan/vk_key_layout.h"
 #include "video_core/renderer_vulkan/vk_lighting_test.h"
 #include "video_core/renderer_vulkan/vk_pipeline_cache.h"
+#include "video_core/renderer_vulkan/vk_pipeline_fallback.h"
 #include "video_core/renderer_vulkan/vk_shader_util.h"
 #include "video_core/renderer_vulkan/vk_texture_pack.h"
 #include "video_core/renderer_vulkan/vk_warmup_inbox.h"
@@ -214,7 +215,8 @@ bool Save(const std::filesystem::path& file, std::span<const u8> bytes) {
     return renamed;
 }
 std::optional<std::vector<Binary>> Load(const std::filesystem::path& file, const Key& global,
-                                        const Key& pipeline, u64 graphics_hash) {
+                                        const Key& pipeline, u64 graphics_hash,
+                                        bool or_untagged) {
     std::ifstream stream(file, std::ios::binary | std::ios::ate);
     if (!stream) {
         return std::nullopt;
@@ -227,6 +229,14 @@ std::optional<std::vector<Binary>> Load(const std::filesystem::path& file, const
     stream.seekg(0);
     if (!stream.read(reinterpret_cast<char*>(bytes.data()), bytes.size())) {
         return std::nullopt;
+    }
+    if (or_untagged && bytes.size() >= 16) {
+        // The stored hash follows the magic and the version (Encode).
+        u64 stored;
+        std::memcpy(&stored, bytes.data() + 8, sizeof(stored));
+        if (stored == 0) {
+            graphics_hash = 0;
+        }
     }
     return Decode(bytes, global, pipeline, graphics_hash);
 }
@@ -309,14 +319,35 @@ vk::ResultValue<vk::UniquePipeline> CreateCachedGraphicsPipeline(
     const GraphicsPipelineKey& key, const vk::PipelineBinaryKeyKHR& global_key,
     const std::filesystem::path& directory) {
     using namespace PipelineBinaryCache;
+    namespace Fallback = PipelineFallback;
     const auto& dispatch = VULKAN_HPP_DEFAULT_DISPATCHER;
-    const bool enabled = global_key.keySize && EmulatorSettings.IsPipelineCacheEnabled();
-    const auto create = [&](vk::PipelineCache used_cache, const auto& used_info, bool restored) {
+    // gow3: the order in which a pipeline is tried, and what a failure does: vk_pipeline_fallback.h.
+    auto& fallback = Fallback::g_state;
+    // A driver that fails pipelines whose binaries are captured gets none in this session.
+    const bool enabled = global_key.keySize && EmulatorSettings.IsPipelineCacheEnabled() &&
+                         !fallback.capture.Off();
+    const u64 key_hash = std::hash<GraphicsPipelineKey>{}(key);
+    const std::string hash_name = fmt::format("{:#x}", key_hash);
+    bool compiled_before = false;
+    const auto create = [&](vk::PipelineCache used_cache, const auto& used_info,
+                            Fallback::Variant variant) {
+        const bool restored = variant == Fallback::Variant::Restore;
+        const u32 attempts = Fallback::Attempts(variant, !restored && !compiled_before,
+                                                fallback.ManyRejected(), Fallback::t_preload);
+        compiled_before |= !restored;
+        const auto once = [&]() -> vk::ResultValue<vk::UniquePipeline> {
+            if (Fallback::TestFails(variant, key_hash)) {
+                // GOW3_PIPELINE_FAIL_TEST: the driver is not asked.
+                return {vk::Result::eErrorInitializationFailed, vk::UniquePipeline{}};
+            }
+            return device.createGraphicsPipelineUnique(used_cache, used_info);
+        };
         const auto started = std::chrono::steady_clock::now();
-        auto result = device.createGraphicsPipelineUnique(used_cache, used_info);
-        for (u32 attempt = 1;
-             RetryPipelineCreation(result.result, attempt, "graphics", "(cached)"); ++attempt) {
-            result = device.createGraphicsPipelineUnique(used_cache, used_info);
+        auto result = once();
+        for (u32 attempt = 1; RetryPipelineCreation(result.result, attempt, "graphics",
+                                                    Fallback::Name(variant), attempts);
+             ++attempt) {
+            result = once();
         }
         const auto ns = u64(std::chrono::duration_cast<std::chrono::nanoseconds>(
                                 std::chrono::steady_clock::now() - started)
@@ -331,8 +362,25 @@ vk::ResultValue<vk::UniquePipeline> CreateCachedGraphicsPipeline(
         }
         return result;
     };
+    // The last way: from the shaders with no cache of ours, so that a saved cache the driver
+    // chokes on cannot be the reason. `failed`: the way that failed before it.
+    const auto plain = [&](Fallback::Variant failed, vk::Result failed_result) {
+        auto result = create(nullptr, info, Fallback::Variant::Plain);
+        if (result.result == vk::Result::eSuccess) {
+            Fallback::LogRebuilt("graphics", hash_name, failed, vk::to_string(failed_result),
+                                 Fallback::Variant::Plain, false);
+        }
+        return result;
+    };
+    // Without pipeline binaries: with the driver's VkPipelineCache, then without it.
+    const auto cached_then_plain = [&] {
+        auto result = create(cache, info, Fallback::Variant::Cached);
+        return result.result == vk::Result::eSuccess
+                   ? std::move(result)
+                   : plain(Fallback::Variant::Cached, result.result);
+    };
     if (!enabled) {
-        return create(cache, info, false);
+        return cached_then_plain();
     }
     SCOPE_EXIT {
         const auto count = binary_hits.load() + binary_misses.load();
@@ -357,7 +405,7 @@ vk::ResultValue<vk::UniquePipeline> CreateCachedGraphicsPipeline(
         !ValidKey(global) || !ValidKey(BinaryKey(pipeline_key))) {
         ++binary_errors;
         ++binary_misses;
-        return create(cache, info, false);
+        return cached_then_plain();
     }
     const auto pipeline_id = BinaryKey(pipeline_key);
     std::string name;
@@ -376,13 +424,22 @@ vk::ResultValue<vk::UniquePipeline> CreateCachedGraphicsPipeline(
         handles.clear();
     };
     SCOPE_EXIT { destroy(); };
+    // gow3: a file carries the GPU and driver version it was made with (0 in files from before):
+    // one of another driver version is not given to the driver, whatever its global key says.
+    const u64 driver_tag = Fallback::DriverTag();
+    bool restore_rejected = false, dropped = false;
+    vk::Result restore_answer = vk::Result::eSuccess;
     try {
         const auto load_started = std::chrono::steady_clock::now();
-        auto binaries = Load(file, global, pipeline_id, 0);
-        if (!binaries) {
-            binaries = LoadLegacyBinary(directory, name, global, pipeline_id);
-            if (binaries) {
-                Save(file, Encode(global, pipeline_id, 0, *binaries));
+        std::optional<std::vector<Binary>> binaries;
+        // (After many rejected binaries in a row none is restored: Fallback::State::restore.)
+        if (!fallback.restore.Off()) {
+            binaries = Load(file, global, pipeline_id, driver_tag, true);
+            if (!binaries) {
+                binaries = LoadLegacyBinary(directory, name, global, pipeline_id);
+                if (binaries) {
+                    Save(file, Encode(global, pipeline_id, driver_tag, *binaries));
+                }
             }
         }
         binary_load_ns += ElapsedNs(load_started);
@@ -418,14 +475,31 @@ vk::ResultValue<vk::UniquePipeline> CreateCachedGraphicsPipeline(
                     vk::PipelineCreateFlags2{static_cast<VkPipelineCreateFlags>(info.flags)};
                 auto restored_info = info;
                 restored_info.pNext = &restored;
-                auto result = create(nullptr, restored_info, true);
+                auto result = create(nullptr, restored_info, Fallback::Variant::Restore);
                 if (result.result == vk::Result::eSuccess) {
                     ++binary_hits;
+                    fallback.restore.Ok();
                     return result;
                 }
+                restore_answer = result.result;
+            } else {
+                restore_answer = static_cast<vk::Result>(handles_result);
             }
             ++binary_rejected;
             destroy();
+            // gow3: the driver rejected this pipeline's saved binaries. The entry is dropped
+            // (this one file, never the cache) and the pipeline is made from its shaders below,
+            // which writes the file again.
+            restore_rejected = true;
+            std::error_code remove_error;
+            dropped = std::filesystem::remove(file, remove_error);
+            if (fallback.restore.Fail()) {
+                LOG_WARNING(Render_Vulkan,
+                            "gow3: the driver rejected {} saved pipelines in a row: in this "
+                            "session no saved pipeline binary is used, every pipeline is made "
+                            "from its shaders and its file is written again; {}",
+                            fallback.restore.limit, Fallback::DriverText());
+            }
         }
     } catch (const std::exception&) {
         ++binary_errors;
@@ -434,10 +508,24 @@ vk::ResultValue<vk::UniquePipeline> CreateCachedGraphicsPipeline(
     ++binary_misses;
     flags.flags = vk::PipelineCreateFlags2{static_cast<VkPipelineCreateFlags>(info.flags)} |
                   vk::PipelineCreateFlagBits2::eCaptureDataKHR;
-    auto result = create(nullptr, captured_info, false);
+    auto result = create(nullptr, captured_info, Fallback::Variant::Capture);
     if (result.result != vk::Result::eSuccess) {
         ++binary_errors;
-        return create(cache, info, false);
+        auto last = plain(Fallback::Variant::Capture, result.result);
+        if (last.result == vk::Result::eSuccess && fallback.capture.Fail()) {
+            LOG_WARNING(Render_Vulkan,
+                        "gow3: {} pipelines in a row failed with their binaries captured and "
+                        "worked without: in this session no pipeline binaries are made or used; "
+                        "{}",
+                        fallback.capture.limit, Fallback::DriverText());
+        }
+        return last;
+    }
+    fallback.capture.Ok();
+    if (restore_rejected) {
+        Fallback::LogRebuilt("graphics", fmt::format("{} (file {}.bin)", hash_name, name),
+                             Fallback::Variant::Restore, vk::to_string(restore_answer),
+                             Fallback::Variant::Capture, dropped);
     }
     VkReleaseCapturedPipelineDataInfoKHR release{
         VK_STRUCTURE_TYPE_RELEASE_CAPTURED_PIPELINE_DATA_INFO_KHR};
@@ -492,7 +580,7 @@ vk::ResultValue<vk::UniquePipeline> CreateCachedGraphicsPipeline(
             binary.data.resize(size);
             binaries.push_back(std::move(binary));
         }
-        const auto encoded = Encode(global, pipeline_id, 0, binaries);
+        const auto encoded = Encode(global, pipeline_id, driver_tag, binaries);
         if (Save(file, encoded)) {
             ++binary_saved;
         } else {
@@ -595,6 +683,9 @@ private:
             const auto job_started = std::chrono::steady_clock::now();
             try {
                 ok = job();
+            } catch (const PipelineFallback::Rejected& rejected) {
+                // gow3: the driver cannot make it (vk_pipeline_fallback.h): left out.
+                PipelineFallback::NoteSkipped("preloaded", 0, rejected.what());
             } catch (const std::exception& e) {
                 LOG_ERROR(Render_Vulkan, "gow3: warm-up pipeline failed: {}", e.what());
             } catch (...) {
@@ -820,9 +911,16 @@ bool PipelineCache::LoadComputePipeline(Serialization::Archive& ar) {
             return true;
         });
     } else {
-        it.value() = std::make_unique<ComputePipeline>(instance, scheduler, desc_heap, profile,
-                                                       *pipeline_cache, compute_key,
-                                                       *sel.infos[0], sel.modules[0], sdata, true);
+        try {
+            it.value() = std::make_unique<ComputePipeline>(
+                instance, scheduler, desc_heap, profile, *pipeline_cache, compute_key,
+                *sel.infos[0], sel.modules[0], sdata, true);
+        } catch (const PipelineFallback::Rejected& rejected) {
+            // gow3: the driver cannot make it: the record stays, the slot goes, and the game
+            // makes the pipeline again if it needs it.
+            PipelineFallback::NoteSkipped("preloaded", 0, rejected.what());
+            compute_pipelines.erase(compute_key);
+        }
     }
 
     sel.infos.fill(nullptr);
@@ -918,9 +1016,15 @@ bool PipelineCache::LoadGraphicsPipeline(Serialization::Archive& ar) {
             return true;
         });
     } else {
-        it.value() = std::make_unique<GraphicsPipeline>(
-            instance, scheduler, desc_heap, profile, sel.graphics_key, *pipeline_cache, sel.infos,
-            sel.runtime_infos, sel.fetch_shader, sel.modules, sdata, true);
+        try {
+            it.value() = std::make_unique<GraphicsPipeline>(
+                instance, scheduler, desc_heap, profile, sel.graphics_key, *pipeline_cache,
+                sel.infos, sel.runtime_infos, sel.fetch_shader, sel.modules, sdata, true);
+        } catch (const PipelineFallback::Rejected& rejected) {
+            // gow3: as for the compute pipeline above.
+            PipelineFallback::NoteSkipped("preloaded", 0, rejected.what());
+            graphics_pipelines.erase(sel.graphics_key);
+        }
     }
 
     sel.infos.fill(nullptr);

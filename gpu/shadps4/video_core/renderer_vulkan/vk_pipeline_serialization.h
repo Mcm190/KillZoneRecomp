@@ -27,8 +27,11 @@ std::vector<u8> Encode(const Key& global, const Key& pipeline, u64 graphics_hash
 std::optional<std::vector<Binary>> Decode(std::span<const u8> bytes, const Key& global,
                                           const Key& pipeline, u64 graphics_hash);
 bool Save(const std::filesystem::path& file, std::span<const u8> bytes);
+/// `or_untagged`: a file whose stored hash is 0 loads too (a file from before the driver tags,
+/// PipelineFallback::DriverTag, which CreateCachedGraphicsPipeline stores in that field).
 std::optional<std::vector<Binary>> Load(const std::filesystem::path& file, const Key& global,
-                                        const Key& pipeline, u64 graphics_hash);
+                                        const Key& pipeline, u64 graphics_hash,
+                                        bool or_untagged = false);
 } // namespace PipelineBinaryCache
 
 vk::ResultValue<vk::UniquePipeline> CreateCachedGraphicsPipeline(

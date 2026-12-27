@@ -486,6 +486,10 @@ TEXTS = {
                           'Avanzado → Idioma del juego.',
         'hint_gpu_assert': 'Falló una comprobación del renderizador. Si se repite en el mismo lugar, '
                            'reportalo en GitHub con los dos archivos de log.',
+        'hint_pipeline_driver': 'El controlador gráfico rechazó todos los shaders (pipelines) que pidió el juego, '
+                                'así que no se podía dibujar nada. Actualizá el controlador gráfico o reinstalalo '
+                                'en limpio, reiniciá la PC y probá de nuevo. Si sigue pasando, reportalo en GitHub '
+                                'con los dos archivos de log: ahí figuran el controlador y el pipeline.',
         'hint_game_file': 'Archivo en el disco: {file}',
         'hint_version': 'Esta versión de OWL es para la versión de EE. UU. 01.81 (CUSA00190); la versión europea '
                         'CUSA00002 no está confirmada (tu copia: {copy}). Mandá el archivo de soporte (botón '
@@ -909,6 +913,10 @@ TEXTS = {
                           'copy is from another region, choose its language in Advanced → Game language.',
         'hint_gpu_assert': 'A renderer check failed. If it happens again at the same place, report it '
                            'on GitHub with both log files.',
+        'hint_pipeline_driver': 'The graphics driver rejected every shader (pipeline) the game asked for, so '
+                                'nothing could be drawn. Update the graphics driver or reinstall it cleanly, '
+                                'restart the PC and try again. If it still happens, report it on GitHub with both '
+                                'log files: they name the driver and the pipeline.',
         'hint_game_file': 'File on disk: {file}',
         'hint_version': 'This OWL build is for the US 01.81 version (CUSA00190); the EU version CUSA00002 is not '
                         'confirmed (your copy: {copy}). Please send the support file (Logs button): it names the '
@@ -1000,6 +1008,7 @@ def crash_hint(run_dir):
         ('hint_memory', ('of guest memory', 'page file large enough')),
         ('hint_vram', ('ErrorOutOfDeviceMemory', 'OutOfDeviceMemory', 'out of video memory')),
         ('hint_device_lost', ('ErrorDeviceLost', 'DeviceLost', 'Device lost')),
+        ('hint_pipeline_driver', ('the GPU driver could not create any of the',)),
         ('hint_gpu_assert', ('GPU library assertion failed',)),
         ('hint_view_network', ('is on a network share',)),
         ('hint_view_links', ('cannot be read through links', 'cannot be combined: Windows could not make the link')),

@@ -16,6 +16,7 @@
 #include "video_core/renderer_vulkan/vk_graphics_pipeline.h"
 #include "video_core/renderer_vulkan/vk_instance.h"
 #include "video_core/renderer_vulkan/vk_lighting_test.h"
+#include "video_core/renderer_vulkan/vk_pipeline_fallback.h"
 #include "video_core/renderer_vulkan/vk_pipeline_serialization.h"
 #include "common/elf_info.h"
 #include "video_core/renderer_vulkan/vk_scheduler.h"
@@ -55,6 +56,9 @@ GraphicsPipeline::GraphicsPipeline(
       fetch_shader{std::move(fetch_shader_)} {
     const auto started = Clock::now();
     const vk::Device device = instance.GetDevice();
+    // gow3: for the fallback's log lines, and its smaller retry budget in the preload.
+    PipelineFallback::NoteDriver(instance);
+    const PipelineFallback::ScopedPreload fallback_scope{preloading};
     std::ranges::copy(infos, stages.begin());
     BuildDescSetLayout(preloading);
     const auto debug_str = GetDebugString();
@@ -457,8 +461,16 @@ GraphicsPipeline::GraphicsPipeline(
     auto [pipeline_result, pipe] =
         CreateCachedGraphicsPipeline(device, pipeline_cache, pipeline_info, key,
                                      instance.GetPipelineBinaryGlobalKey(), binary_directory);
-    ASSERT_MSG(pipeline_result == vk::Result::eSuccess, "Failed to create graphics pipeline: {}",
-               vk::to_string(pipeline_result));
+    if (pipeline_result != vk::Result::eSuccess) {
+        // gow3: the driver made it in no way (CreateCachedGraphicsPipeline tried them all). This
+        // stopped the game ("Failed to create graphics pipeline"); now the pipeline is skipped
+        // where it was asked for (vk_pipeline_fallback.h).
+        throw PipelineFallback::Reject(
+            "graphics",
+            fmt::format("{:#x} (shaders {})", std::hash<GraphicsPipelineKey>{}(key), debug_str),
+            vk::to_string(pipeline_result), preloading);
+    }
+    PipelineFallback::NoteMade();
     pipeline = std::move(pipe);
     SetObjectName(device, *pipeline, "Graphics Pipeline {}", debug_str);
     RecordWaveSizes();
@@ -472,8 +484,14 @@ GraphicsPipeline::GraphicsPipeline(
         auto [square_result, square] =
             CreateCachedGraphicsPipeline(device, pipeline_cache, square_info, key,
                                          instance.GetPipelineBinaryGlobalKey(), binary_directory);
-        ASSERT_MSG(square_result == vk::Result::eSuccess,
-                   "Failed to create the squaring pipeline: {}", vk::to_string(square_result));
+        if (square_result != vk::Result::eSuccess) {
+            // gow3: a draw needs both passes: the whole pipeline is skipped.
+            throw PipelineFallback::Reject(
+                "graphics",
+                fmt::format("{:#x} (squaring pass; shaders {})",
+                            std::hash<GraphicsPipelineKey>{}(key), debug_str),
+                vk::to_string(square_result), preloading);
+        }
         square_pipeline = std::move(square);
         SetObjectName(device, *square_pipeline, "Graphics Pipeline {} squaring pass", debug_str);
     }

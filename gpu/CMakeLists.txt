@@ -362,6 +362,20 @@ if (WIN32)
         -include ${CMAKE_CURRENT_SOURCE_DIR}/../src/compat_win.h)
     target_link_libraries(pipeline-binary-cache-test PRIVATE onecore)
 endif()
+# A pipeline the driver rejects: retry, another way, then skip (vk_pipeline_fallback.h).
+add_executable(pipeline-fallback-test EXCLUDE_FROM_ALL ../tests/test_pipeline_fallback.cpp
+    ../tests/test_gpu_runtime_stubs.cpp)
+target_compile_definitions(pipeline-fallback-test PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+target_include_directories(pipeline-fallback-test PRIVATE shim shadps4 third_party/gcn/include)
+target_link_libraries(pipeline-fallback-test PRIVATE gow3gpu)
+target_compile_options(pipeline-fallback-test PRIVATE -fPIC)
+if (WIN32)
+    target_sources(pipeline-fallback-test PRIVATE ../src/compat_win.c)
+    target_compile_definitions(pipeline-fallback-test PRIVATE sigjmp_buf=gow3_jmp_buf)
+    target_compile_options(pipeline-fallback-test PRIVATE
+        -include ${CMAKE_CURRENT_SOURCE_DIR}/../src/compat_win.h)
+    target_link_libraries(pipeline-fallback-test PRIVATE onecore)
+endif()
 add_executable(pipeline-binary-initialization-test EXCLUDE_FROM_ALL
     ../tests/test_pipeline_binary_initialization.cpp ../tests/test_gpu_runtime_stubs.cpp)
 target_compile_definitions(pipeline-binary-initialization-test PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
@@ -607,7 +621,7 @@ endif()
 # gow3 (Windows): SDL3 brings -mwindows. A test prints its failures; it must not open a box that
 # waits for a click.
 if (WIN32)
-    foreach(test pad-map-test audio-downmix-test pipeline-binary-cache-test
+    foreach(test pad-map-test audio-downmix-test pipeline-binary-cache-test pipeline-fallback-test
             pipeline-binary-initialization-test motion-shader-test copy-shader-streamout-test
             scene-resolution-test taa-shader-test camera-motion-test)
         target_link_options(${test} PRIVATE -Wl,--subsystem,console)

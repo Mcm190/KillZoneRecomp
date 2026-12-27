@@ -425,6 +425,23 @@ class HealthTests(unittest.TestCase):
             self.assertIn('NTFS', hint)
             self.assertNotIn('hint_view_links', hint)
 
+    def test_a_driver_that_makes_no_pipeline_has_its_own_hint(self):
+        # vk_pipeline_common.cpp, PipelineFallback::Reject: the stop line of a driver that rejects everything.
+        run = self.root / 'run'
+        write(run / 'errors.log', b'STOP: the GPU driver could not create any of the 32 pipelines the game asked '
+                                  b'for (the last one: graphics pipeline 0x1, answer ErrorInitializationFailed); '
+                                  b'driver x. Update the GPU driver or reinstall it cleanly, restart the PC and '
+                                  b'start the game again.\n')
+        for lang, words in (('en', 'graphics driver rejected every shader'), ('es', 'controlador gráfico rechazó')):
+            with mock.patch.object(core, 'LANG', lang):
+                hint = core.crash_hint(run)
+            self.assertIn(words, hint)
+            self.assertNotIn('hint_pipeline_driver', hint)
+        # One rejected pipeline is not a stop: the old renderer line keeps its own hint.
+        write(run / 'errors.log', b'STOP: GPU library assertion failed (see GPU log above); thread x\n')
+        with mock.patch.object(core, 'LANG', 'en'):
+            self.assertIn('renderer check failed', core.crash_hint(run))
+
     def test_a_view_that_cannot_be_made_has_the_same_hint(self):
         run = self.root / 'run'
         write(run / 'errors.log', b'The game and its update cannot be combined: Windows could not make the link x (y)')
