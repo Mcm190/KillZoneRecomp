@@ -93,10 +93,6 @@ struct Values {
     /// OWL 1.4: the same session runs the game at 60 while no 3D scene is up (a prerendered movie,
     /// a 2D screen; Gow3Pacing::FlatFrames), outside loading screens. GOW3_CAP_MOVIE_FPS.
     std::atomic<int> cap_movie_fps{1};
-    /// OWL 1.4 (issue #11): with frame generation, the game's own limit follows what the game manages
-    /// in a heavy scene (gow3_adaptive_base.h) instead of missing its slot; off by default.
-    /// GOW3_FG_ADAPT.
-    std::atomic<int> fg_adaptive{0};
     std::atomic<bool> game_menu_open{false};
     /// NVIDIA Reflex (VK_NV_low_latency2): 0 off, 1 on, 2 on with boost. GOW3_REFLEX.
     std::atomic<int> reflex{0};

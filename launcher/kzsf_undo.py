@@ -57,7 +57,7 @@ TEXTS = {
 # Settings key -> the launcher's text key for its name.
 LABELS = {'render_resolution': 'render_res', 'rcas': 'sharpen', 'mip_lod_bias': 'mip_bias',
           'game_dir': 'game_folder', 'update_dir': 'update_folder'}
-ON_OFF = {'vsync', 'frame_pacer', 'fast_loading', 'fg_adaptive', 'fsr1', 'rcas', 'smaa', 'hdr_output', 'motion_blur', 'depth_of_field', 'bloom', 'film_grain',
+ON_OFF = {'vsync', 'frame_pacer', 'fast_loading', 'fsr1', 'rcas', 'smaa', 'hdr_output', 'motion_blur', 'depth_of_field', 'bloom', 'film_grain',
           'camera_shake', 'async_shaders', 'stale_readback', 'deferred_readback', 'smart_pending', 'precompile',
           'draw_pipe', 'nowait_writes', 'fast_locks', 'discord_rpc', 'soft_shadows', 'mouse_look', 'mouse_invert',
           'quick_menu', 'quick_menu_hint', 'trophy_popups', 'owl_menu', 'third_person'}
