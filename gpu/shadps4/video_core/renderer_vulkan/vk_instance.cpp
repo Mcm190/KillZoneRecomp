@@ -1165,7 +1165,19 @@ void Instance::ApplyVramBudget() {
     const char* env = std::getenv("GOW3_VRAM_BUDGET_MB");
     const u64 mb = env ? std::strtoull(env, nullptr, 10) : 0;
     ApplyLowVramMode(mb);
-    if (mb == 0 || IsIntegrated()) {
+    if (mb == 0) {
+        return;
+    }
+    if (IsIntegrated()) {
+        // (Steam Deck: its profile sets 4096.) Not a limit here: the usage of an integrated GPU
+        // covers the buffers backing guest memory as well, and a fixed budget under it made the
+        // texture cache evict images used a frame or two ago on every submission (it follows the
+        // driver's current budget instead: TextureCache::GarbageCollectImages). Said in the log so
+        // nobody reads the number as a cap; Low VRAM mode (ApplyLowVramMode) still uses it.
+        std::printf("GPU: GOW3_VRAM_BUDGET_MB=%llu is not a limit on integrated graphics (shared "
+                    "with system memory): the texture cache follows the driver's budget, %llu MiB "
+                    "at the start; only Low VRAM mode decides with the number\n",
+                    (unsigned long long)mb, (unsigned long long)(total_memory_budget >> 20));
         return;
     }
     const u64 wanted = mb << 20;

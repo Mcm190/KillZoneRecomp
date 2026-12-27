@@ -262,7 +262,8 @@ def main():
     env.update(graphics_options.environment(graphics))
     if graphics.get('vram_budget', 'auto') != 'auto':
         print(f"Graphics: video memory budget {graphics['vram_budget']} MB passed as GOW3_VRAM_BUDGET_MB "
-              '(the game keeps its video memory use under it: GPU copy buffers and texture cache; '
+              '(on a graphics card the game keeps its video memory use under it: GPU copy buffers and texture '
+              'cache; integrated graphics such as the Steam Deck share system memory and it is not a limit there; '
               'the "GPU: GOW3_VRAM_BUDGET_MB" line below shows what it applied)', flush=True)
     # Sun shadow quality (scripts/shadow_options.py): lowered with little video memory; the game reads
     # GOW3_SHADOW_QUALITY before settings.ini, so a lowered level is passed that way.
