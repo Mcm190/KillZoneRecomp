@@ -117,6 +117,14 @@ inline std::atomic<std::uint64_t> t_bind_textures{0}, t_bind_buffers{0}, t_begin
 /// Parts of t_image_create (and of t_image_view for the names): the driver's format query, the
 /// image and its memory (VMA), and the debug names of images and views.
 inline std::atomic<std::uint64_t> t_image_query{0}, t_image_alloc{0}, t_object_name{0};
+/// GOW3_COPY_PROBE=1: before each guest copy of 64 KiB or more, the source and destination pages
+/// that were not in the working set (a page fault each inside the copy), and the bytes and time
+/// of the copies that touched at least one such page (the rest of copy_bytes / t_copy had none).
+inline std::atomic<std::uint64_t> copy_absent_src{0}, copy_absent_dst{0}, copy_absent_bytes{0},
+    t_copy_absent{0};
+/// Time threads spent in Scheduler::WaitHostCopies waiting for the copy threads (and copying with
+/// them). Like copy_threads_wait_ns, but never reset and only with GOW3_FRAME_STATS (stall block).
+inline std::atomic<std::uint64_t> t_copy_wait{0};
 /// Image allocations that took over 0.25 ms (a new block of device memory, as a rule) and their time.
 inline std::atomic<std::uint64_t> image_alloc_slow{0}, t_image_alloc_slow{0};
 /// Page protection of new textures that the copy threads applied instead of the recording thread

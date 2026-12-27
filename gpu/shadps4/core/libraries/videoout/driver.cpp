@@ -17,6 +17,7 @@
 #endif
 #include "common/assert.h"
 #include "gow3_toggles.h"
+#include "gow3_copy.h"
 #include "video_core/renderer_vulkan/vk_anti_lag.h"
 #include "video_core/renderer_vulkan/vk_low_latency.h"
 #include "gow3_pacing.h"
@@ -419,6 +420,8 @@ void VideoOutDriver::Flip(const Request& req) {
         last_si = si;
         last_sm = sm;
         const u64 copy_ns = Gow3Stats::t_copy.load(), copy_bytes = Gow3Stats::copy_bytes.load();
+        static u64 last_copy_wait;
+        const u64 copy_wait = Gow3Stats::t_copy_wait.load();
         u64 proc_flt = 0;
 #ifndef _WIN32
         if (rusage usage{}; getrusage(RUSAGE_SELF, &usage) == 0) {
@@ -546,10 +549,34 @@ void VideoOutDriver::Flip(const Request& req) {
         if (stall && copy_ns > last_copy_ns) {
             // Copies of 64 KiB and more (texture uploads, large buffers); the time includes page
             // faults and, for textures, the page protection the copy applies.
-            std::printf("       guest copies %.1f MB in %.1f thread-ms (%.2f GB/s per thread)\n",
+            std::printf("       guest copies %.1f MB in %.1f thread-ms (%.2f GB/s per thread); "
+                        "waiting for the copy threads %.1f ms\n",
                         (copy_bytes - last_copy_bytes) / 1e6, (copy_ns - last_copy_ns) / 1e6,
-                        double(copy_bytes - last_copy_bytes) / double(copy_ns - last_copy_ns));
+                        double(copy_bytes - last_copy_bytes) / double(copy_ns - last_copy_ns),
+                        (copy_wait - last_copy_wait) / 1e6);
         }
+        last_copy_wait = copy_wait;
+        static u64 last_absent_src, last_absent_dst, last_absent_bytes, last_absent_ns;
+        const u64 absent_src = Gow3Stats::copy_absent_src.load(),
+                  absent_dst = Gow3Stats::copy_absent_dst.load(),
+                  absent_bytes = Gow3Stats::copy_absent_bytes.load(),
+                  absent_ns = Gow3Stats::t_copy_absent.load();
+        if (stall && copy_ns > last_copy_ns && Gow3Copy::ProbeEnabled()) {
+            // GOW3_COPY_PROBE=1: which copies ran into page faults, and how fast the others were.
+            const u64 clean_bytes = (copy_bytes - last_copy_bytes) - (absent_bytes - last_absent_bytes);
+            const u64 clean_ns = (copy_ns - last_copy_ns) - (absent_ns - last_absent_ns);
+            std::printf("       copy probe: %llu source and %llu destination pages were not in the "
+                        "working set; copies that touched such pages: %.1f MB in %.1f thread-ms, "
+                        "the others: %.1f MB in %.1f thread-ms\n",
+                        static_cast<unsigned long long>(absent_src - last_absent_src),
+                        static_cast<unsigned long long>(absent_dst - last_absent_dst),
+                        (absent_bytes - last_absent_bytes) / 1e6, (absent_ns - last_absent_ns) / 1e6,
+                        clean_bytes / 1e6, clean_ns / 1e6);
+        }
+        last_absent_src = absent_src;
+        last_absent_dst = absent_dst;
+        last_absent_bytes = absent_bytes;
+        last_absent_ns = absent_ns;
         last_copy_ns = copy_ns;
         last_copy_cpu = copy_cpu;
         last_copy_sys = copy_sys;

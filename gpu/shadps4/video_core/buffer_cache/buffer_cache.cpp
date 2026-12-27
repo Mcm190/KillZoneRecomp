@@ -188,9 +188,26 @@ void BufferCache::RunGuestCopy(const Gow3Copy::Item& item) {
     auto* dst = reinterpret_cast<u8*>(item.destination);
     if (Gow3Stats::enabled && item.size >= 64 * 1024) {
         // GOW3_FRAME_STATS: how fast the copy threads move texture data (stall block).
-        Gow3Stats::Timer timer{Gow3Stats::t_copy};
-        Gow3Stats::copy_bytes.fetch_add(item.size, std::memory_order_relaxed);
+        u64 absent = 0;
+        if (Gow3Copy::ProbeEnabled()) {
+            // GOW3_COPY_PROBE=1: the pages that will cost a page fault inside this copy.
+            const u64 source = Gow3Copy::AbsentPages(item.source, item.size);
+            const u64 destination = Gow3Copy::AbsentPages(item.destination, item.size);
+            Gow3Stats::copy_absent_src.fetch_add(source, std::memory_order_relaxed);
+            Gow3Stats::copy_absent_dst.fetch_add(destination, std::memory_order_relaxed);
+            absent = source + destination;
+        }
+        const auto start = std::chrono::steady_clock::now();
         cache->memory->CopySparseMemory(item.source, dst, item.size);
+        const u64 ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
+                           std::chrono::steady_clock::now() - start)
+                           .count();
+        Gow3Stats::t_copy.fetch_add(ns, std::memory_order_relaxed);
+        Gow3Stats::copy_bytes.fetch_add(item.size, std::memory_order_relaxed);
+        if (absent) {
+            Gow3Stats::t_copy_absent.fetch_add(ns, std::memory_order_relaxed);
+            Gow3Stats::copy_absent_bytes.fetch_add(item.size, std::memory_order_relaxed);
+        }
     } else {
         cache->memory->CopySparseMemory(item.source, dst, item.size);
     }

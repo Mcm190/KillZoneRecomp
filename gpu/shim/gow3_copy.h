@@ -37,6 +37,13 @@ void FlushBatch();
 /// has finished.
 void WaitAsync();
 
+/// Diagnostics, GOW3_COPY_PROBE=1 (with GOW3_FRAME_STATS=1): true when the probe is on.
+bool ProbeEnabled();
+
+/// Pages of [address, address + size) that are not in the process's working set, so that a copy
+/// touching them takes a page fault each. 0 where the system cannot tell (not Windows).
+unsigned long long AbsentPages(unsigned long long address, unsigned long long size);
+
 /// Starts the calling thread's batch and runs `callback` once every task passed to Async() so
 /// far has finished (at once when none is pending), on whichever thread finishes last.
 /// Callbacks run in the order they were registered.

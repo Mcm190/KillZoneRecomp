@@ -16,6 +16,17 @@
 #include "gow3_toggles.h"
 #include "common/thread.h"
 
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#include <psapi.h>
+#endif
+
 namespace Gow3Copy {
 namespace {
 
@@ -302,6 +313,42 @@ void ParallelFor(std::size_t count, const std::function<void(std::size_t)>& task
         return;
     }
     GetPool().Run(count, task);
+}
+
+bool ProbeEnabled() {
+    static const bool on = [] {
+        const char* env = std::getenv("GOW3_COPY_PROBE");
+        return env && env[0] == '1';
+    }();
+    return on;
+}
+
+unsigned long long AbsentPages(unsigned long long address, unsigned long long size) {
+#ifdef _WIN32
+    constexpr unsigned long long Page = 4096;
+    unsigned long long absent = 0;
+    PSAPI_WORKING_SET_EX_INFORMATION info[256];
+    const HANDLE process = GetCurrentProcess();
+    unsigned long long page = address & ~(Page - 1);
+    const unsigned long long end = address + size;
+    while (page < end) {
+        DWORD count = 0;
+        for (; count < 256 && page < end; ++count, page += Page) {
+            info[count].VirtualAddress = reinterpret_cast<PVOID>(page);
+        }
+        if (!K32QueryWorkingSetEx(process, info, count * sizeof(info[0]))) {
+            break;
+        }
+        for (DWORD i = 0; i < count; ++i) {
+            absent += info[i].VirtualAttributes.Valid ? 0 : 1;
+        }
+    }
+    return absent;
+#else
+    (void)address;
+    (void)size;
+    return 0;
+#endif
 }
 
 } // namespace Gow3Copy
