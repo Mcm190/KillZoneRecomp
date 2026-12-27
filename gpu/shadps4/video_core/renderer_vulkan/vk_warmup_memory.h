@@ -103,21 +103,40 @@ inline void LogMemory(const char* phase) {
     std::fflush(stdout);
 }
 
-/// GOW3_WARMUP_MEMORY: "auto" (default), "low" (behave as a PC without memory: no warm-up) or
-/// "off" (no memory checks: the old behaviour).
+/// GOW3_WARMUP_MEMORY: "auto" (default), "low" (behave as a PC without memory: no warm-up),
+/// "small" (the small warm-up whatever is free: tests) or "off" (no memory checks: the old behaviour).
 inline const char* MemoryMode() {
     const char* env = std::getenv("GOW3_WARMUP_MEMORY");
     return env && *env ? env : "auto";
 }
 
-/// Whether the machine has too little free commit for any warm-up: the game would not get its
-/// guest memory afterwards. Pipelines then compile when they are needed, as without a warm-up.
-inline bool LowMemory() {
+/// Which warm-up this machine's free commit allows now (SizeForCommit): None when the game would not
+/// get its guest memory afterwards (pipelines then compile when they are needed, as without a
+/// warm-up), Small between that and the full warm-up's 12000 MiB.
+inline WarmupSize SizeNow() {
     const char* mode = MemoryMode();
     if (!std::strcmp(mode, "low")) {
-        return true;
+        return WarmupSize::None;
     }
-    return std::strcmp(mode, "off") != 0 && IsLowCommit(CurrentMemoryUse().free_commit_mib);
+    if (!std::strcmp(mode, "small")) {
+        return WarmupSize::Small;
+    }
+    if (!std::strcmp(mode, "off")) {
+        return WarmupSize::Full;
+    }
+    return SizeForCommit(CurrentMemoryUse().free_commit_mib);
+}
+
+/// The small warm-up's stop line (MiB of free commit), 0 while the warm-up is not the small one.
+/// GOW3_WARMUP_SMALL_STOP_MB=N overrides SmallStopCommitMiB (tests: a stop in the middle of a preload).
+inline std::atomic<u64> g_small_stop_mib{0};
+inline void StartSmallWarmup() {
+    const char* env = std::getenv("GOW3_WARMUP_SMALL_STOP_MB");
+    const u64 stop = env && *env ? std::strtoull(env, nullptr, 10) : SmallStopCommitMiB;
+    g_small_stop_mib.store(std::max<u64>(stop, 1));
+}
+inline bool SmallWarmup() {
+    return g_small_stop_mib.load(std::memory_order_relaxed) != 0;
 }
 
 /// The free RAM the preload leaves for the game (KeepRamReserveMiB of this PC's RAM).
@@ -171,6 +190,9 @@ public:
         if (mode) {
             return mode == 1;
         }
+        if (SmallWarmup()) {
+            return false; // the driver's cache only
+        }
         if ((calls.fetch_add(1, std::memory_order_relaxed) & 15u) == 0) {
             const MemoryUse m = CurrentMemoryUse();
             keep.store(KeepPipeline(m.free_commit_mib, m.free_ram_mib, RamReserveMiB()),
@@ -178,11 +200,37 @@ public:
         }
         return keep.load(std::memory_order_relaxed);
     }
+    /// The small warm-up: whether the preload has to stop here (the free commit, read on every call,
+    /// is under the stop line). Once it stops it stays stopped: what is left is built in game.
+    bool Stopped() {
+        const u64 stop = g_small_stop_mib.load(std::memory_order_relaxed);
+        if (!stop) {
+            return false;
+        }
+        if (!stopped.load(std::memory_order_relaxed) &&
+            SmallPreloadStops(CurrentMemoryUse().free_commit_mib, stop)) {
+            stopped.store(true, std::memory_order_relaxed);
+        }
+        return stopped.load(std::memory_order_relaxed);
+    }
+    /// One pipeline the small warm-up left for the game to build; `queued`: its record was read (and
+    /// counted as a pipeline of the preload) before the stop.
+    void CountLeft(bool queued) {
+        (queued ? left_queued : left_unread).fetch_add(1, std::memory_order_relaxed);
+    }
+    u32 Left() const {
+        return left_queued.load(std::memory_order_relaxed) + left_unread.load(std::memory_order_relaxed);
+    }
+    u32 LeftQueued() const {
+        return left_queued.load(std::memory_order_relaxed);
+    }
 
 private:
     int mode = 0; ///< 0 auto, 1 all, 2 none
     std::atomic<u32> calls{0};
     std::atomic<bool> keep{true};
+    std::atomic<bool> stopped{false};
+    std::atomic<u32> left_queued{0}, left_unread{0};
 };
 
 /// The pipeline use file (ParseUses) in the cache folder.
@@ -250,6 +298,25 @@ inline void LogTightMemory(u32 kept, u32 total, u32 driver_only) {
                 static_cast<unsigned long long>(m.free_ram_mib),
                 static_cast<unsigned long long>(m.total_ram_mib), kept, total, driver_only,
                 static_cast<unsigned long long>(PackStopRamMiB));
+    std::fflush(stdout);
+}
+
+/// The player's line after a small warm-up (SizeForCommit): how many pipelines are in the driver's
+/// cache and how many were left for the game. The same prefix as the page-file note above.
+inline void LogSmallMemory(u32 built, u32 left) {
+    const MemoryUse m = CurrentMemoryUse();
+    std::printf("OWL note: Windows' memory limit is tight: %llu MB of it (RAM + page file) is free "
+                "after the shader preload, which ran in its small mode: %u shaders are ready in the "
+                "graphics driver's cache (the ones you use most first)",
+                static_cast<unsigned long long>(m.free_commit_mib), built);
+    if (left) {
+        std::printf(" and %u more are built when the game needs them, which can stutter the first "
+                    "time",
+                    left);
+    }
+    std::printf(". To help: close other programs before playing, or let Windows manage the page file "
+                "size (Settings > System > About > Advanced system settings > Performance > Advanced > "
+                "Virtual memory).\n");
     std::fflush(stdout);
 }
 

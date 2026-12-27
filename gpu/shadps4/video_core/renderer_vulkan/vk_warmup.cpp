@@ -103,6 +103,13 @@ bool LoadShipped(Shipped& out) {
     return true;
 }
 
+/// GOW3_WARMUP_WHOLE_FILES=1: the seed loads each game file whole, as before 1.4 (A/B; up to 1.5 GiB
+/// a thread). By default only the blocks that hold a shader are read (Warmup::ExtractShaders).
+bool WholeFiles() {
+    const char* value = std::getenv("GOW3_WARMUP_WHOLE_FILES");
+    return value && *value && std::strcmp(value, "0");
+}
+
 /// Reads the wanted shaders out of the game files (each file once, on two threads).
 std::map<CodeKey, std::vector<u32>> LoadCode(const Warmup::ShaderIndex& index,
                                              const std::set<CodeKey>& wanted, u32& files_read) {
@@ -122,11 +129,36 @@ std::map<CodeKey, std::vector<u32>> LoadCode(const Warmup::ShaderIndex& index,
     std::map<CodeKey, std::vector<u32>> code;
     std::mutex mutex;
     std::atomic<size_t> next{0};
+    std::atomic<u64> file_bytes{0}, blocks{0};
+    std::atomic<u32> chained{0};
+    const bool whole = WholeFiles();
     const auto read = [&] {
         for (size_t i; (i = next++) < files.size();) {
             const std::string& name = index.Files()[files[i].first];
             std::vector<u8> data;
             const auto patch = GameFile(name + ".patch");
+            if (!whole) {
+                std::vector<Warmup::WantedShader> shaders;
+                shaders.reserve(files[i].second.size());
+                for (const Item& item : files[i].second) {
+                    shaders.push_back({item.location, item.key.first});
+                }
+                Warmup::ExtractStats stats;
+                if (!Warmup::ExtractShaders(GameFile(name), patch, shaders, &stats)) {
+                    std::printf("Shader warm-up: cannot read %s\n", name.c_str());
+                    continue;
+                }
+                file_bytes += stats.file_bytes;
+                blocks += stats.blocks;
+                chained += stats.chained;
+                std::scoped_lock lock{mutex};
+                for (size_t k = 0; k < shaders.size(); ++k) {
+                    if (shaders[k].found) {
+                        code.emplace(files[i].second[k].key, std::move(shaders[k].code));
+                    }
+                }
+                continue;
+            }
             if (!Warmup::LoadGameFile(GameFile(name), patch, data)) {
                 std::printf("Shader warm-up: cannot read %s\n", name.c_str());
                 continue;
@@ -141,14 +173,21 @@ std::map<CodeKey, std::vector<u32>> LoadCode(const Warmup::ShaderIndex& index,
         }
     };
     {
-        // One thread reads when RAM is short: each holds a whole decompressed game file.
+        // One thread reads when RAM is short: with GOW3_WARMUP_WHOLE_FILES each holds a whole
+        // decompressed game file.
         std::optional<std::jthread> second;
-        if (Warmup::ThreadsForMemory(2) > 1) {
+        if (!whole || Warmup::ThreadsForMemory(2) > 1) {
             second.emplace(read);
         }
         read();
     }
     files_read = u32(files.size());
+    if (!whole) {
+        std::printf("Shader warm-up: read %llu MiB of the game files (%llu blocks; %u files had to "
+                    "be unpacked from their start)\n",
+                    static_cast<unsigned long long>(file_bytes.load() >> 20),
+                    static_cast<unsigned long long>(blocks.load()), chained.load());
+    }
     return code;
 }
 
@@ -511,10 +550,16 @@ private:
     std::filesystem::path path;
 };
 
-/// Seeding is on by default (it only fills an EMPTY cache, so it runs once for a new player);
-/// GOW3_WARMUP_SEED=0 turns it off.
+/// Seeding is on by default (it fills an EMPTY cache, so it runs once for a new player, and a cache
+/// that was never seeded: Warmup::IsLateSeed); GOW3_WARMUP_SEED=0 turns it off.
 bool SeedOn() {
     const char* value = std::getenv("GOW3_WARMUP_SEED");
+    return !value || !*value || std::strcmp(value, "0");
+}
+
+/// GOW3_WARMUP_LATE_SEED=0: a cache that is not empty and has no stamp is left alone (the 1.3 rule).
+bool LateSeedOn() {
+    const char* value = std::getenv("GOW3_WARMUP_LATE_SEED");
     return !value || !*value || std::strcmp(value, "0");
 }
 
@@ -599,7 +644,8 @@ bool PipelineCache::RunShaderWarmup(const Progress& progress) {
     // A cache seeded by an older list (the same build and game, another list): the new list's
     // missing recipes are added once ("top-up"); the player's own entries are never touched.
     bool topup = false;
-    if (Warmup::ReadWholeFile(stamp_path, bytes)) {
+    const bool stamped = Warmup::ReadWholeFile(stamp_path, bytes);
+    if (stamped) {
         const std::string_view old_stamp{reinterpret_cast<const char*>(bytes.data()), bytes.size()};
         if (old_stamp == stamp) {
             std::printf("Shader warm-up seed: this cache was seeded already\n");
@@ -608,10 +654,18 @@ bool PipelineCache::RunShaderWarmup(const Progress& progress) {
         topup = Warmup::IsTopUp(old_stamp, stamp);
     }
     const bool interrupted = std::filesystem::exists(state_path, error);
+    // gow3: a cache that was never seeded gets the list now, as a top-up (which never touches the
+    // player's own entries): a PC that once started in low memory mode was left without the seed
+    // for good, because that start's own shaders made the cache "not empty".
+    bool late = false;
     if (!interrupted && !topup && (db.CountBlobs(Storage::BlobType::ShaderBinary) ||
                          db.CountBlobs(Storage::BlobType::PipelineKey))) {
-        std::printf("Shader warm-up seed: the cache is not empty, nothing seeded\n");
-        return marker.Retry();
+        late = LateSeedOn() && Warmup::IsLateSeed(stamped, interrupted, false);
+        if (!late) {
+            std::printf("Shader warm-up seed: the cache is not empty, nothing seeded\n");
+            return marker.Retry();
+        }
+        topup = true;
     }
     const auto write_text = [](const std::filesystem::path& path, const std::string& text) {
         if (std::FILE* file = std::fopen(path.string().c_str(), "wb")) {
@@ -619,7 +673,11 @@ bool PipelineCache::RunShaderWarmup(const Progress& progress) {
             std::fclose(file);
         }
     };
-    write_text(state_path, stamp);
+    // (A top-up needs no state file: run again it skips what it wrote, by the cache's own contents.
+    // Continuing it as an interrupted first seed would take the player's variants for the list's.)
+    if (!topup) {
+        write_text(state_path, stamp);
+    }
 
     const auto started = Clock::now();
     const auto& variants = shipped.list.variants;
@@ -632,8 +690,11 @@ bool PipelineCache::RunShaderWarmup(const Progress& progress) {
     CacheHoldings cached;
     if (topup && !interrupted) {
         cached = CachedSpecs();
-        std::printf("Shader warm-up seed: a newer list than this cache was seeded with: adding "
-                    "what the cache lacks (%zu variants in it)\n",
+        std::printf(late ? "Shader warm-up seed: this cache was never seeded (a start in low memory "
+                           "mode or an older version filled it): adding what the cache lacks (%zu "
+                           "variants in it)\n"
+                         : "Shader warm-up seed: a newer list than this cache was seeded with: adding "
+                           "what the cache lacks (%zu variants in it)\n",
                     cached.specs.size());
         std::fflush(stdout);
     }
@@ -682,7 +743,7 @@ bool PipelineCache::RunShaderWarmup(const Progress& progress) {
                 "shaders from %u game files in %.1f s%s%s\n",
                 variants.size(), shipped.list.pipeline_keys.size(), to_build.size(), code.size(),
                 files, Seconds(started), interrupted ? " (continuing an interrupted run)" : "",
-                topup ? " (top-up)" : "");
+                late ? " (late seed)" : topup ? " (top-up)" : "");
     std::fflush(stdout);
 
     Warmup::LogMemory("after reading the game files");

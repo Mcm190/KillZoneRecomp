@@ -458,17 +458,29 @@ class PageTests(unittest.TestCase):
 
 
 class WarmupTests(unittest.TestCase):
-    """The launcher's note on the game's shader warm-up rule (free commit 12000 / 14000 MiB, free RAM 2500)."""
+    """The launcher's note on the game's shader warm-up rule (free commit 8500 / 12000 / 14000 MiB, free RAM 2500)."""
 
     def test_edges(self):
-        for free, mode in ((0, 'skip'), (11999, 'skip'), (12000, 'light'), (13999, 'light'), (14000, 'light'),
-                           (14001, 'keep'), (60000, 'keep')):
+        for free, mode in ((0, 'skip'), (8499, 'skip'), (8500, 'small'), (8914, 'small'), (11999, 'small'),
+                           (12000, 'light'), (13999, 'light'), (14000, 'light'), (14001, 'keep'), (60000, 'keep')):
             self.assertEqual(health.warmup_mode(free), mode, free)
+
+    def test_small_rule_matches_the_game(self):
+        # vk_warmup_files.h: SmallCommitMiB = GuestPoolMiB + SmallGameMiB + 368, LowCommitMiB = 12000.
+        import re
+        from pathlib import Path
+        text = (Path(__file__).resolve().parent.parent / 'gpu/shadps4/video_core/renderer_vulkan/vk_warmup_files.h').read_text(encoding='utf-8')
+        value = lambda name: int(re.search(rf'inline constexpr u64 {name} = (\d+);', text).group(1))
+        self.assertEqual(value('GuestPoolMiB') + value('SmallGameMiB') + 368, health.WARMUP_SMALL_MB)
+        self.assertIn('SmallCommitMiB = SmallStopCommitMiB + 368;', text)
+        self.assertEqual(value('LowCommitMiB'), health.WARMUP_SKIP_MB)
+        self.assertEqual(value('KeepCommitMiB'), health.WARMUP_KEEP_MB)
 
     def test_little_free_ram_is_light_even_with_commit_to_spare(self):
         self.assertEqual(health.warmup_mode(40000, 2500), 'light')
         self.assertEqual(health.warmup_mode(40000, 2501), 'keep')
-        self.assertEqual(health.warmup_mode(11000, 99999), 'skip')
+        self.assertEqual(health.warmup_mode(11000, 99999), 'small')
+        self.assertEqual(health.warmup_mode(8000, 99999), 'skip')
 
     def test_ram_reserve_follows_the_pcs_ram(self):
         # Mirrors KeepRamReserveMiB: a quarter of the RAM, 2500..8192 MiB (a 32 GB PC kept down to 2.4 GB free).
@@ -517,7 +529,8 @@ class WarmupTests(unittest.TestCase):
         import guest_memory  # noqa: F401
         for lang, word in (('en', 'warm-up'), ('es', 'precompilación')):
             start = health.GAME_START_PRIVATE_MB  # the launcher's snapshot is taken before the game's own start-up
-            for free, mode in ((11999 + start, 'skip'), (12000 + start, 'light'), (14001 + start, None)):
+            for free, mode in ((8499 + start, 'skip'), (8914 + start, 'small'), (12000 + start, 'light'),
+                               (14001 + start, None)):
                 a, b = self.with_memory(free, lang=lang)
                 with a, b:
                     note = health.warmup_note(core)

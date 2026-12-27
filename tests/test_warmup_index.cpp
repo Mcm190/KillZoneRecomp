@@ -3,15 +3,20 @@
 // Reader of the shader warm-up (vk_warmup_files). Without arguments: checks on built data.
 //
 //   warmup-index-test <ship folder> [<game folder> <dump folder> [count]]
+//   warmup-index-test --streamed <ship folder> <game folder> [files]
 //
+// --streamed: every shader of the index is read from the game files both ways (the whole file, and
+// only its blocks: ExtractShaders) and the two must agree; the game folder is only read.
 // The ship folder holds ship-locations.tsv and variants.list.gz (warmup/ in the source tree).
 // With a game folder and a folder of OWL shader dumps (GOW3_DUMP_SHADERS), every listed shader
 // that has a dump is read from the game files and compared with it byte for byte.
 // Failures print FAIL and exit 1: no assert(), which would open a dialog on Windows.
 
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <fstream>
 #include <map>
 #include <set>
 #include <string>
@@ -48,6 +53,18 @@ static void RecipeClasses() {
 static void MemoryRules() {
     using namespace Vulkan::Warmup;
     Check(IsLowCommit(11999) && !IsLowCommit(12000), "low commit threshold");
+    // The small warm-up between "nothing" and the full one (report 235951: 8914 MiB free on a 16 GB PC).
+    Check(SizeForCommit(8914) == WarmupSize::Small, "the reporter's 8.9 GB: the small warm-up, not nothing");
+    Check(SizeForCommit(SmallCommitMiB - 1) == WarmupSize::None && SizeForCommit(SmallCommitMiB) == WarmupSize::Small,
+          "under the small warm-up's need: nothing, as before");
+    Check(SizeForCommit(11999) == WarmupSize::Small && SizeForCommit(12000) == WarmupSize::Full &&
+              SizeForCommit(40000) == WarmupSize::Full,
+          "12000 MiB and more: the full warm-up, unchanged");
+    Check(SmallStopCommitMiB == GuestPoolMiB + SmallGameMiB && SmallCommitMiB > SmallStopCommitMiB,
+          "the small preload stops with the guest memory and the game's start still free");
+    Check(!SmallPreloadStops(SmallStopCommitMiB) && SmallPreloadStops(SmallStopCommitMiB - 1) &&
+              SmallPreloadStops(9000, 9500) && !SmallPreloadStops(9000, 9000),
+          "the stop line");
     Check(KeepPipeline(38000, 19000), "plenty of memory: keep");
     Check(!KeepPipeline(38000, 2000), "RAM short: do not keep");
     Check(!KeepPipeline(13000, 40000), "commit short: do not keep");
@@ -117,6 +134,270 @@ static void TopUpStamps() {
     Check(!IsTopUp("", now), "empty stamp");
     Check(!IsTopUp("something else binary 8 game 01.81\n", now), "foreign stamp");
     Check(!IsTopUp("list 00000000000000bb\n", now), "stamp without a build");
+    // A cache that was never seeded (filled by a start in low memory mode) gets the list once.
+    Check(IsLateSeed(false, false, false), "no stamp, not empty: late seed");
+    Check(!IsLateSeed(true, false, false), "a stamped cache is never a late seed");
+    Check(!IsLateSeed(false, true, false), "an interrupted first seed continues instead");
+    Check(!IsLateSeed(false, false, true), "an empty cache gets the first seed");
+}
+
+static void PutBytes(std::vector<u8>& out, const std::string& text) {
+    out.insert(out.end(), text.begin(), text.end());
+}
+
+/// An LZ4 sequence: `literals`, then (when `match`) a copy of `match` bytes from `distance` back.
+static void PutLz4(std::vector<u8>& out, const std::string& literals, size_t distance = 0,
+                   size_t match = 0) {
+    const auto extend = [&](size_t value) {
+        for (value -= 15; value >= 255; value -= 255) {
+            out.push_back(255);
+        }
+        out.push_back(u8(value));
+    };
+    const size_t lit = literals.size(), mat = match ? match - 4 : 0;
+    out.push_back(u8((std::min<size_t>(lit, 15) << 4) | std::min<size_t>(mat, 15)));
+    if (lit >= 15) {
+        extend(lit);
+    }
+    PutBytes(out, literals);
+    if (match) {
+        out.push_back(u8(distance));
+        out.push_back(u8(distance >> 8));
+        if (mat >= 15) {
+            extend(mat);
+        }
+    }
+}
+
+/// A shader's code followed, `gap` bytes later, by its footer.
+static std::string ShaderBytes(const std::string& code, u32 type, u64 hash, size_t gap) {
+    std::vector<u8> out;
+    PutBytes(out, code);
+    out.resize(out.size() + gap, u8('.'));
+    PutBytes(out, "OrbShdr");
+    out.push_back(0);
+    Put32(out, (u32(code.size()) << 8) | (type << 2));
+    Put32(out, 0);
+    Put32(out, u32(hash));
+    Put32(out, u32(hash >> 32));
+    Put32(out, 0);
+    return std::string(out.begin(), out.end());
+}
+
+static void WriteFile(const std::filesystem::path& path, const std::vector<u8>& bytes) {
+    std::ofstream out{path, std::ios::binary | std::ios::trunc};
+    out.write(reinterpret_cast<const char*>(bytes.data()), std::streamsize(bytes.size()));
+}
+
+/// Both ways of reading `wanted` out of a file must give the same shaders.
+static ExtractStats SameBothWays(const std::filesystem::path& file, const std::filesystem::path& patch,
+                                 std::vector<WantedShader> wanted, size_t expect_found,
+                                 const std::string& what) {
+    std::vector<u8> data;
+    const bool loaded = LoadGameFile(file, patch, data);
+    ExtractStats stats;
+    const bool streamed = ExtractShaders(file, patch, wanted, &stats);
+    Check(loaded == streamed, what + ": one way reads the file, the other does not");
+    size_t found = 0;
+    for (const WantedShader& shader : wanted) {
+        std::vector<u32> code;
+        const bool whole = loaded && ExtractShader(data, shader.location, shader.hash, code);
+        Check(whole == shader.found && (!whole || code == shader.code),
+              what + ": the two ways differ for a shader");
+        found += shader.found;
+    }
+    Check(found == expect_found, what + ": " + std::to_string(found) + " shaders found");
+    return stats;
+}
+
+static void StreamedData() {
+    const auto dir = std::filesystem::temp_directory_path() /
+                     ("owl-warmup-index-" + std::to_string(std::chrono::steady_clock::now()
+                                                               .time_since_epoch()
+                                                               .count()));
+    std::filesystem::create_directories(dir);
+    // 4096 bytes a block (more than the footer search). Block 0: shader A (footer 3 bytes after the
+    // code). Shader B's code crosses from block 1 into block 2, where its footer is. Block 3: stored
+    // raw, shader C at its end with the footer in block 4. Block 5: shader D; when `chained` the
+    // block starts with a copy out of block 4 (a block that needs the one before it).
+    const u32 block = 4096;
+    const auto build = [&](bool chained) {
+        std::string plain(block * 6, '-');
+        const auto place = [&](size_t at, const std::string& bytes) { plain.replace(at, bytes.size(), bytes); };
+        place(5, ShaderBytes("AAAAaaaa", 1, 0xA1, 3));
+        place(block * 2 - 10, ShaderBytes("BBBBbbbbBBBB", 0, 0xB2, 20));
+        place(block * 3 + 4088, ShaderBytes("CCCCcccc", 6, 0xC3, 4));
+        place(block * 5 + 10, ShaderBytes("DDDDdddd", 1, 0xD4, 0));
+        if (chained) {
+            // The first 8 bytes of block 5 repeat the last 8 of block 4.
+            place(block * 5, plain.substr(block * 5 - 8, 8));
+        }
+        std::vector<u8> core;
+        Put32(core, 0xCB10C183);
+        Put32(core, block);
+        Put32(core, u32(plain.size()));
+        Put32(core, 0);
+        core.resize(32);
+        std::vector<std::vector<u8>> packed(6);
+        for (size_t b = 0; b < 6; ++b) {
+            const std::string bytes = plain.substr(b * block, block);
+            if (b == 3) {
+                PutBytes(packed[b], bytes); // stored
+            } else if (b == 5 && chained) {
+                PutLz4(packed[b], "", 8, 8);
+                PutLz4(packed[b], bytes.substr(8));
+            } else if (b == 1) {
+                // Literals and a match inside the block: bytes 40..47 repeat bytes 32..39.
+                std::string own = bytes;
+                own.replace(40, 8, own.substr(32, 8));
+                plain.replace(b * block, block, own);
+                PutLz4(packed[b], own.substr(0, 40), 8, 8);
+                PutLz4(packed[b], own.substr(48));
+            } else {
+                PutLz4(packed[b], bytes);
+            }
+            Put32(core, u32(packed[b].size()));
+        }
+        for (const auto& bytes : packed) {
+            core.insert(core.end(), bytes.begin(), bytes.end());
+        }
+        return std::pair{core, plain};
+    };
+    const std::vector<WantedShader> all{{{0, 1, 5, 8}, 0xA1},
+                                        {{0, 0, block * 2 - 10, 12}, 0xB2},
+                                        {{0, 6, block * 3 + 4088, 8}, 0xC3},
+                                        {{0, 1, block * 5 + 10, 8}, 0xD4},
+                                        {{0, 1, 5, 8}, 0xEE},               // another hash: not found
+                                        {{0, 1, block * 6 - 4, 8}, 0xA1}};  // past the end: not found
+    {
+        const auto [core, plain] = build(false);
+        WriteFile(dir / "plain.core", core);
+        std::vector<u8> out;
+        Check(DecodeCore(core, out) && std::string(out.begin(), out.end()) == plain, "the built .core unpacks");
+        const ExtractStats stats = SameBothWays(dir / "plain.core", "", all, 4, "blocks on their own");
+        Check(!stats.chained && stats.blocks == 6, "every block holds a shader or a footer here");
+        const ExtractStats one = SameBothWays(dir / "plain.core", "", {all[0]}, 1, "one shader");
+        Check(!one.chained && one.blocks == 1 && one.file_bytes < core.size(),
+              "one shader: one block is read, not the file");
+        const ExtractStats late = SameBothWays(dir / "plain.core", "", {all[2]}, 1, "a footer in the next block");
+        Check(late.blocks == 2, "the shader's block and the footer's");
+        SameBothWays(dir / "plain.core", "", {}, 0, "nothing wanted");
+
+        // The same file as a base and a patch. The base lacks 4 bytes and differs in bytes 40..99:
+        // the result takes 0..9 from the base, 10..99 from the patch's new data (the header and the
+        // block table are in there), and the rest from the base, 4 bytes earlier.
+        std::vector<u8> base = core, patch;
+        for (size_t i = 40; i < 100; ++i) {
+            base[i] ^= 0x5a;
+        }
+        base.erase(base.begin() + 10, base.begin() + 14);
+        Put32(patch, 0);
+        Put32(patch, 90);
+        Put32(patch, u32(core.size()));
+        Put32(patch, 0x80000000u);
+        Put32(patch, 0);
+        Put32(patch, 10);
+        Put32(patch, 0);
+        Put32(patch, 0x80000000u | 100);
+        Put32(patch, 96);
+        patch.insert(patch.end(), core.begin() + 10, core.begin() + 100);
+        WriteFile(dir / "base.core", base);
+        WriteFile(dir / "base.core.patch", patch);
+        std::vector<u8> patched;
+        Check(ApplyPatch(base, patch, patched) && patched == core, "the built patch gives the file back");
+        SameBothWays(dir / "base.core", dir / "base.core.patch", all, 4, "a patched file");
+        patch.resize(patch.size() - 1);
+        WriteFile(dir / "bad.core.patch", patch);
+        SameBothWays(dir / "base.core", dir / "bad.core.patch", all, 0, "a damaged patch");
+        SameBothWays(dir / "missing.core", "", all, 0, "a missing file");
+
+        std::vector<u8> cut = core;
+        cut.resize(cut.size() - 30);
+        WriteFile(dir / "cut.core", cut);
+        std::vector<WantedShader> first{all[0]};
+        Check(ExtractShaders(dir / "cut.core", "", first) && first[0].found,
+              "a file cut after the blocks that are needed still gives its shader");
+        std::vector<WantedShader> last{all[3]};
+        Check(!ExtractShaders(dir / "cut.core", "", last), "a cut block is refused");
+    }
+    {
+        const auto [core, plain] = build(true);
+        WriteFile(dir / "chained.core", core);
+        std::vector<u8> out;
+        Check(DecodeCore(core, out) && std::string(out.begin(), out.end()) == plain, "the chained .core unpacks");
+        const ExtractStats stats = SameBothWays(dir / "chained.core", "", {all[3]}, 1, "a block that needs the one before");
+        Check(stats.chained, "the chained block was noticed and the file unpacked in order");
+        const ExtractStats near = SameBothWays(dir / "chained.core", "", all, 4, "chained, every block wanted");
+        Check(!near.chained, "blocks read one after the other keep their history");
+    }
+    {
+        // A file that is not a .core (eboot.bin): read where the shaders are.
+        std::vector<u8> raw(9000, u8('#'));
+        const std::string shader = ShaderBytes("EEEEeeee", 1, 0xE5, 7);
+        std::copy(shader.begin(), shader.end(), raw.begin() + 5123);
+        WriteFile(dir / "eboot.bin", raw);
+        const ExtractStats stats =
+            SameBothWays(dir / "eboot.bin", "", {{{0, 1, 5123, 8}, 0xE5}, {{0, 1, 0, 8}, 0xE5}}, 1, "a plain file");
+        Check(stats.file_bytes < raw.size(), "a plain file is not read whole");
+    }
+    std::error_code error;
+    std::filesystem::remove_all(dir, error);
+}
+
+/// Every shader of the index, read from the game files both ways.
+static void StreamedGameData(const std::filesystem::path& ship, const std::filesystem::path& game,
+                             size_t max_files) {
+    std::vector<u8> text;
+    ShaderIndex index;
+    std::string error;
+    Check(ReadWholeFile(ship / "ship-locations.tsv", text) &&
+              index.Parse({reinterpret_cast<const char*>(text.data()), text.size()}, error),
+          "ship-locations.tsv: " + error);
+    std::map<u32, std::vector<WantedShader>> by_file;
+    for (const auto& [hash, location] : index.Shaders()) {
+        by_file[location.file].push_back({location, hash});
+    }
+    size_t files = 0, shaders = 0, found = 0, differ = 0, chained = 0;
+    u64 bytes = 0, whole_bytes = 0, blocks = 0;
+    double whole_s = 0, streamed_s = 0;
+    for (auto& [file, wanted] : by_file) {
+        if (files >= max_files) {
+            break;
+        }
+        const auto path = game / index.Files()[file];
+        auto patch = path;
+        patch += ".patch";
+        const std::filesystem::path patch_path = std::filesystem::exists(patch) ? patch : "";
+        auto started = std::chrono::steady_clock::now();
+        ExtractStats stats;
+        const bool streamed = ExtractShaders(path, patch_path, wanted, &stats);
+        streamed_s += std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+        started = std::chrono::steady_clock::now();
+        std::vector<u8> data;
+        const bool loaded = LoadGameFile(path, patch_path, data);
+        whole_s += std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+        Check(loaded && streamed, "cannot read " + index.Files()[file]);
+        for (const WantedShader& shader : wanted) {
+            std::vector<u32> code;
+            const bool whole = loaded && ExtractShader(data, shader.location, shader.hash, code);
+            differ += whole != shader.found || (whole && code != shader.code);
+            found += shader.found;
+        }
+        ++files;
+        shaders += wanted.size();
+        bytes += stats.file_bytes;
+        blocks += stats.blocks;
+        chained += stats.chained;
+        std::error_code ec;
+        whole_bytes += std::filesystem::file_size(path, ec);
+    }
+    Check(differ == 0, std::to_string(differ) + " shaders differ between the two ways");
+    Check(found == shaders, std::to_string(shaders - found) + " shaders of the index were not found");
+    std::printf("streamed: %zu files, %zu shaders, %zu found, %zu differ; read %llu MiB in %.1f s (%llu "
+                "blocks, %zu files unpacked from their start) against %llu MiB in %.1f s whole\n",
+                files, shaders, found, differ, static_cast<unsigned long long>(bytes >> 20), streamed_s,
+                static_cast<unsigned long long>(blocks), chained,
+                static_cast<unsigned long long>(whole_bytes >> 20), whole_s);
 }
 
 static void BuiltData() {
@@ -277,7 +558,14 @@ int main(int argc, char** argv) {
     MemoryRules();
     RecipeClasses();
     BuiltData();
-    if (argc > 1) {
+    StreamedData();
+    if (argc > 1 && !std::strcmp(argv[1], "--streamed")) {
+        if (argc < 4) {
+            std::printf("usage: %s --streamed <ship folder> <game folder> [files]\n", argv[0]);
+            return 1;
+        }
+        StreamedGameData(argv[2], argv[3], argc > 4 ? std::strtoull(argv[4], nullptr, 10) : SIZE_MAX);
+    } else if (argc > 1) {
         if (argc < 4) {
             std::printf("usage: %s [<ship folder> <game folder> <dump folder> [count]]\n", argv[0]);
             return 1;

@@ -908,6 +908,12 @@ bool PipelineCache::LoadComputePipeline(Serialization::Archive& ar) {
         // The slot stays null until WarmUp moves the built pipeline in (the map may rehash).
         warmup_pool->Push([this, key = compute_key, info = sel.infos[0], module = sel.modules[0],
                            sdata]() mutable {
+            if (g_warmup_gate.Stopped()) {
+                // The small warm-up ran out of memory to use (Warmup::KeepGate): built in game.
+                g_warmup_gate.CountLeft(true);
+                ++g_warmup_filled;
+                return true;
+            }
             auto pipeline = std::make_unique<ComputePipeline>(instance, scheduler, desc_heap,
                                                               profile, *pipeline_cache, key, *info,
                                                               module, sdata, true);
@@ -1014,6 +1020,11 @@ bool PipelineCache::LoadGraphicsPipeline(Serialization::Archive& ar) {
         warmup_pool->Push([this, key = sel.graphics_key, infos = sel.infos,
                            runtime_infos = sel.runtime_infos, fetch = sel.fetch_shader,
                            modules = sel.modules, sdata]() mutable {
+            if (g_warmup_gate.Stopped()) {
+                g_warmup_gate.CountLeft(true);
+                ++g_warmup_filled;
+                return true;
+            }
             auto pipeline = std::make_unique<GraphicsPipeline>(
                 instance, scheduler, desc_heap, profile, key, *pipeline_cache, infos,
                 runtime_infos, fetch, modules, sdata, true);
@@ -1242,8 +1253,10 @@ void PipelineCache::WarmUp(const std::function<void(u32, u32, const char*)>& pro
                     static_cast<unsigned long long>(pack_mib),
                     static_cast<unsigned long long>(Warmup::RamReserveMiB()));
     }
+    // (The small warm-up always builds on a pool thread: the inline path keeps every pipeline.)
     const u32 warmup_threads =
-        WarmupPool::Threads() ? Warmup::ThreadsForMemory(WarmupPool::Threads()) : 0;
+        WarmupPool::Threads() ? Warmup::ThreadsForMemory(WarmupPool::Threads())
+                              : Warmup::SmallWarmup() ? 1 : 0;
     std::unique_ptr<WarmupPool> pool;
     if (warmup_threads) {
         pool = std::make_unique<WarmupPool>(warmup_threads);
@@ -1284,6 +1297,18 @@ void PipelineCache::WarmUp(const std::function<void(u32, u32, const char*)>& pro
     // pipeline the player uses: the newest copy of each is kept.
     std::unordered_map<u64, std::vector<std::string>> motion_records;
     const auto visit = [&](std::string_view name, std::vector<u8>&& data) {
+            // gow3: the small warm-up (Warmup::SizeForCommit) reads a batch, waits for it to be
+            // built, and reads no more once memory is short: the rest is built in game.
+            if (Warmup::SmallWarmup()) {
+                while (pool && pool->Queued() >= Warmup::SmallBatch) {
+                    std::this_thread::sleep_for(std::chrono::milliseconds(2));
+                    report();
+                }
+                if (g_warmup_gate.Stopped()) {
+                    g_warmup_gate.CountLeft(false);
+                    return;
+                }
+            }
             ++num_total_pipelines;
             report();
             const auto read_started = std::chrono::steady_clock::now();
@@ -1393,18 +1418,30 @@ void PipelineCache::WarmUp(const std::function<void(u32, u32, const char*)>& pro
         double PeakWorkingSetSize;
     } memory{double(Warmup::CurrentMemoryUse().peak_working_set_mib) * 1048576.0};
 #endif
+    // gow3: the small warm-up's records that were read but not built any more (it had stopped)
+    // are not pipelines of this preload; each still counts in g_warmup_filled (an empty slot).
+    const u32 small_left = g_warmup_gate.Left();
+    num_pipelines -= std::min(num_pipelines, g_warmup_gate.LeftQueued());
     std::printf("Pipeline warm-up: %u of %u pipelines in %.2f s (%u threads), peak process memory "
                 "%.0f MiB\n",
                 num_pipelines, num_total_pipelines,
                 std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count(),
                 warmup_threads, memory.PeakWorkingSetSize / 1048576.0);
-    if (g_warmup_filled) {
+    if (Warmup::SmallWarmup()) {
+        std::printf("Pipeline warm-up: small memory mode: %u pipelines are in the driver's cache, "
+                    "%u were left for the game to build when it needs them (the preload stops "
+                    "under %llu MiB of free commit)\n",
+                    num_pipelines, small_left,
+                    static_cast<unsigned long long>(Warmup::g_small_stop_mib.load()));
+    } else if (g_warmup_filled) {
         std::printf("Pipeline warm-up: %u pipelines were built into the driver's cache only (memory "
                     "limits), %u kept ready\n",
                     g_warmup_filled.load(), num_pipelines - g_warmup_filled.load());
     }
     Warmup::LogMemory("after the pipeline preload");
-    if (g_warmup_filled) {
+    if (Warmup::SmallWarmup()) {
+        Warmup::LogSmallMemory(num_pipelines, small_left);
+    } else if (g_warmup_filled) {
         Warmup::LogTightMemory(num_pipelines - g_warmup_filled.load(), num_pipelines,
                                g_warmup_filled.load());
     }

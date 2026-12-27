@@ -379,14 +379,28 @@ Presenter::Presenter(Frontend::WindowSDL& window_, AmdGpu::Liverpool* liverpool_
     bool seeded = false;
     // gow3: a PC with too little free commit for the game's guest memory after a warm-up: no
     // warm-up, no seed; pipelines compile when they are needed (GOW3_WARMUP_MEMORY=off: old way).
-    if (Warmup::LowMemory()) {
+    // Between that and the full warm-up's need the small warm-up runs (Warmup::SizeForCommit).
+    const Warmup::WarmupSize warmup_size = Warmup::SizeNow();
+    if (warmup_size == Warmup::WarmupSize::None) {
         const auto m = Warmup::CurrentMemoryUse();
         std::printf("Warm-up: low memory mode, only %llu MiB of commit free (%llu MiB needed): no "
                     "shader seed and no pipeline preload, shaders compile when needed\n",
                     static_cast<unsigned long long>(m.free_commit_mib),
-                    static_cast<unsigned long long>(Warmup::LowCommitMiB));
+                    static_cast<unsigned long long>(Warmup::SmallCommitMiB));
         rasterizer->GetPipelineCache().StartOnDemand();
         return;
+    }
+    const bool small_warmup = warmup_size == Warmup::WarmupSize::Small;
+    if (small_warmup) {
+        Warmup::StartSmallWarmup();
+        const auto m = Warmup::CurrentMemoryUse();
+        std::printf("Warm-up: small memory mode, %llu MiB of commit free (%llu MiB for the full "
+                    "warm-up): the shader seed and the pipeline preload still run, the most used "
+                    "pipelines first, %u at a time, into the driver's cache only, and stop if less "
+                    "than %llu MiB stays free\n",
+                    static_cast<unsigned long long>(m.free_commit_mib),
+                    static_cast<unsigned long long>(Warmup::LowCommitMiB), Warmup::SmallBatch,
+                    static_cast<unsigned long long>(Warmup::g_small_stop_mib.load()));
     }
     if (PipelineCache::ShaderWarmupRequested()) {
         Gow3Overlay::SetLoading(true, 0, 0);
@@ -397,9 +411,11 @@ Presenter::Presenter(Frontend::WindowSDL& window_, AmdGpu::Liverpool* liverpool_
     // gow3: GOW3_PRECOMPILE (launcher option): build every cached pipeline before the game
     // starts, even where the driver's pipeline binaries would restore them on demand.
     const bool precompile = seeded || EmulatorSettingsImpl::Flag("GOW3_PRECOMPILE", false);
+    // (The small warm-up never loads in the background: that keeps every pipeline alive.)
     if (!precompile &&
-        UseOnDemandPipelines(binary_cache, instance.GetPipelineBinaryGlobalKey().keySize != 0,
-                             capture_only)) {
+        (small_warmup ||
+         UseOnDemandPipelines(binary_cache, instance.GetPipelineBinaryGlobalKey().keySize != 0,
+                              capture_only))) {
         rasterizer->GetPipelineCache().StartOnDemand();
         return;
     }

@@ -54,6 +54,30 @@ def resident(k32, psapi, handle, base, size):
     return count * PAGE
 
 
+def peek(k32, handle, region):
+    """' zero N/64, bytes ...': all-zero pages among 64 sampled across the region, and its first 24 bytes."""
+    k32.ReadProcessMemory.argtypes = [wintypes.HANDLE, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_size_t, ctypes.POINTER(ctypes.c_size_t)]
+    pages = [(base, size) for base, size in region['parts']]
+    total = sum(size for _, size in pages)
+    zero = read = 0
+    first = b''
+    buf = (ctypes.c_char * PAGE)()
+    got = ctypes.c_size_t(0)
+    for i in range(64):
+        offset = (total // 64) * i // PAGE * PAGE
+        for base, size in pages:
+            if offset < size:
+                if k32.ReadProcessMemory(handle, ctypes.c_void_p(base + offset), buf, PAGE, ctypes.byref(got)) and got.value == PAGE:
+                    read += 1
+                    data = bytes(buf)
+                    zero += not any(data)
+                    if i == 0:
+                        first = data[:24]
+                break
+            offset -= size
+    return f'  zero {zero}/{read}, bytes {first.hex()}'
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--pid', type=int)
@@ -62,6 +86,7 @@ def main():
     ap.add_argument('--min-mb', type=int, default=64)
     ap.add_argument('--csv')
     ap.add_argument('--scan-spirv', action='store_true', help='count SPIR-V blobs (magic 0x07230203 + version 1.x) in private memory')
+    ap.add_argument('--peek', action='store_true', help='for each big region: how many of 64 sampled pages are all zero, and its first bytes (to tell tables from heaps)')
     a = ap.parse_args()
     pid = a.pid or find_pid(a.name)
     if not pid:
@@ -144,7 +169,21 @@ def main():
     big = sorted((r for r in regions if r['size'] >= (a.min_mb << 20)), key=lambda r: -r['size'])[:a.top]
     print(f'\nbiggest {len(big)} regions >= {a.min_mb} MiB:')
     for r in big:
-        print(f'  {r["type"]:8} {r["size"] >> 20:7} MiB  in RAM {r["ws"] >> 20:7} MiB  @0x{r["base"]:x} {r.get("file", "")}')
+        print(f'  {r["type"]:8} {r["size"] >> 20:7} MiB  in RAM {r["ws"] >> 20:7} MiB  @0x{r["base"]:x} {r.get("file", "")}{peek(k32, h, r) if a.peek else ""}')
+    # Private memory by region size: driver heaps are many 16-255 MiB regions, tables are single big ones.
+    classes = [(1, '< 1 MiB'), (16, '1-15 MiB'), (48, '16-47 MiB'), (256, '48-255 MiB'), (1 << 30, '>= 256 MiB')]
+    rows = {name: [0, 0, 0] for _, name in classes}
+    for r in regions:
+        if r['type'] != 'Private':
+            continue
+        name = next(n for limit, n in classes if (r['size'] >> 20) < limit)
+        rows[name][0] += r['size']
+        rows[name][1] += r['ws']
+        rows[name][2] += 1
+    print('\nprivate regions by size:')
+    for _, name in classes:
+        c, w, n = rows[name]
+        print(f'  {name:12} {c >> 20:7} MiB committed  {w >> 20:7} MiB in RAM  {n:6} regions')
     if a.csv:
         with open(a.csv, 'w', newline='') as f:
             w = csv.writer(f)

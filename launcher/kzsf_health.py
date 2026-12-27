@@ -334,6 +334,11 @@ TEXTS = {
                        'dar más tirones la primera vez que pases por cada zona. No impide que el juego funcione. Cerrar otros '
                        'programas ayuda. (Es una instantánea: el juego vuelve a comprobarlo al iniciar, después de usar unos 3 GB '
                        'para arrancar.)',
+        'warmup_small': 'Ahora hay poca memoria libre ({free} GB). La precompilación de shaders funcionará en modo reducido: '
+                        'prepara en la caché del controlador gráfico los shaders que más usas, en tandas pequeñas, y se '
+                        'detiene si falta memoria, así que el juego puede dar más tirones la primera vez que pases por '
+                        'algunas zonas. No impide que el juego funcione. Cerrar otros programas ayuda. (Es una instantánea: '
+                        'el juego vuelve a comprobarlo al iniciar, después de usar unos 3 GB para arrancar.)',
         'warmup_light': 'Ahora hay algo poca memoria libre ({free} GB). La precompilación de shaders será más ligera, así que el '
                         'juego puede dar más tirones la primera vez que pases por algunas zonas. No impide que el juego '
                         'funcione. Cerrar otros programas ayuda. (Es una instantánea: el juego vuelve a comprobarlo al iniciar, '
@@ -704,6 +709,11 @@ TEXTS = {
                        'more the first time through each area. It will not stop the game from running. Closing other '
                        'programs helps. (A snapshot: the game checks again when it starts, after it has used about 3 GB to '
                        'start up.)',
+        'warmup_small': 'Free memory is low right now ({free} GB). The shader warm-up will run in its small mode: it '
+                        'prepares the shaders you use most in the graphics driver\'s cache, in small batches, and stops if '
+                        'memory runs short, so the game may stutter more the first time through some areas. It will not '
+                        'stop the game from running. Closing other programs helps. (A snapshot: the game checks again when '
+                        'it starts, after it has used about 3 GB to start up.)',
         'warmup_light': 'Free memory is a little low right now ({free} GB). The shader warm-up will run lighter, so the game '
                         'may stutter more the first time through some areas. It will not stop the game from running. '
                         'Closing other programs helps. (A snapshot: the game checks again when it starts, after it has used '
@@ -1433,12 +1443,15 @@ def check_disk(ctx):
     return ctx.check('disk', OK, ctx.t('disk_ok', free=text))
 
 
-# The shader warm-up's rule in the game (gpu/shadps4 .../vk_warmup_files.h LowCommitMiB / KeepCommitMiB /
-# KeepRamMiB / KeepRamReserveMiB), read once at game start from the whole system's free commit (RAM + page file -
-# what is committed): under 12000 MiB no warm-up, 12000..14000 the warm-up fills the driver cache but keeps nothing
-# alive, above 14000 it keeps pipelines while more free RAM than the reserve is left (a quarter of the RAM, 2500 to
-# 8192 MiB; 2500 when the RAM is not known). Keep these numbers in step with the game.
+# The shader warm-up's rule in the game (gpu/shadps4 .../vk_warmup_files.h SmallCommitMiB / LowCommitMiB /
+# KeepCommitMiB / KeepRamMiB / KeepRamReserveMiB), read once at game start from the whole system's free commit (RAM +
+# page file - what is committed): under 8500 MiB no warm-up; 8500..12000 the small warm-up (the most used pipelines
+# first, in batches, into the driver cache only, stopping while 8132 MiB stay free: the game's 5632 MiB of guest memory
+# and 2500 for its start); 12000..14000 the warm-up fills the driver cache but keeps nothing alive; above 14000 it
+# keeps pipelines while more free RAM than the reserve is left (a quarter of the RAM, 2500 to 8192 MiB; 2500 when the
+# RAM is not known). Keep these numbers in step with the game.
 WARMUP_SKIP_MB, WARMUP_KEEP_MB, WARMUP_KEEP_RAM_MB = 12000, 14000, 2500
+WARMUP_SMALL_MB = 8500   # SmallCommitMiB: under WARMUP_SKIP_MB the warm-up is the small one down to here
 WARMUP_KEEP_RAM_MAX_MB = 8192
 
 
@@ -1458,10 +1471,12 @@ GAME_START_PRIVATE_MB = 3300
 
 
 def warmup_mode(commit_free, ram_free=None, ram_total=None):
-    """'skip' | 'light' | 'keep': what the game's shader warm-up will do with this much free commit (MiB).
+    """'skip' | 'small' | 'light' | 'keep': what the game's shader warm-up will do with this much free commit (MiB).
     ram_free None (not known): only the commit counts."""
-    if commit_free < WARMUP_SKIP_MB:
+    if commit_free < WARMUP_SMALL_MB:
         return 'skip'
+    if commit_free < WARMUP_SKIP_MB:
+        return 'small'
     if commit_free > WARMUP_KEEP_MB and (ram_free is None or ram_free > warmup_ram_reserve(ram_total)):
         return 'keep'
     return 'light'

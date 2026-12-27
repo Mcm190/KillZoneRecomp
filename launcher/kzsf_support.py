@@ -381,6 +381,8 @@ def collect_shaders(core, latest_log):
         seeded = 'unknown (no game log: the game has not run)'
     elif done and int(done[-1][1]) > 0:
         seeded = f'yes: the last warm-up built {done[-1][1]} of {done[-1][2]} pipelines'
+        if any('Warm-up: small memory mode' in line for line in latest_log.splitlines()):
+            seeded += ' (small memory mode: free memory was low, so into the driver\'s cache only and in batches)'
     elif any('low memory mode' in line or 'Warm-up: low memory' in line for line in latest_log.splitlines()):
         seeded = 'no: the warm-up was skipped because free memory was low'
     else:

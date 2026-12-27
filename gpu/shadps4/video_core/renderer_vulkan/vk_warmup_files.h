@@ -93,10 +93,26 @@ RecipeUse ClassifyRecipe(bool all_stages_available, bool has_vertex_attributes,
 /// The warm-up's memory rules (MiB), pure so they can be tested. The game needs, after the warm-up,
 /// its guest memory (5632 MiB of commit, charged when the runtime starts) plus its own and the
 /// driver's memory in a level (about 4-8 GiB), and the RAM to hold them.
-inline constexpr u64 LowCommitMiB = 12000;  ///< less free commit than this: no warm-up at all
+inline constexpr u64 LowCommitMiB = 12000;  ///< less free commit than this: no full warm-up (the small one, below)
 inline constexpr u64 KeepCommitMiB = 14000; ///< preloaded pipelines stay alive while more is free
 inline constexpr u64 KeepRamMiB = 2500;     ///< ... and more free RAM than this (below it Windows would page)
 bool IsLowCommit(u64 free_commit_mib);
+/// The small warm-up (1.4, owl-tools/research/RAM5-14.md): with less free commit than LowCommitMiB the
+/// warm-up used to be skipped whole (a 16 GB PC with 8.9 GB free: 116 waits for a compile in a session).
+/// It now still seeds the cache and preloads pipelines, the ones the player used most first, a batch
+/// (SmallBatch) at a time and into the driver's cache only (none stays alive), and stops once the free
+/// commit is under SmallStopCommitMiB: the game's guest memory (GuestPoolMiB, charged right after the
+/// warm-up) plus SmallGameMiB for the start of the game. With less free than SmallCommitMiB (the stop
+/// line plus room for a first batch) nothing runs, as before.
+inline constexpr u64 GuestPoolMiB = 5632;
+inline constexpr u64 SmallGameMiB = 2500;
+inline constexpr u64 SmallStopCommitMiB = GuestPoolMiB + SmallGameMiB; ///< 8132
+inline constexpr u64 SmallCommitMiB = SmallStopCommitMiB + 368;        ///< 8500
+inline constexpr u32 SmallBatch = 64;
+enum class WarmupSize { None, Small, Full };
+WarmupSize SizeForCommit(u64 free_commit_mib);
+/// Whether the small preload has to stop with this much free commit (`stop_mib`: its stop line).
+bool SmallPreloadStops(u64 free_commit_mib, u64 stop_mib = SmallStopCommitMiB);
 /// The free RAM the preload leaves for the game in a level: a quarter of the PC's RAM, at least
 /// KeepRamMiB and at most 8 GiB (32 GB PC: 7965 MiB); a selected texture pack, which loads after the
 /// preload, adds its expected residency (`pack_ram_mib`) so the preload leaves room for it, up to 5/8 of the RAM.
@@ -134,6 +150,10 @@ inline constexpr size_t MaxUseNames = 32768;
 /// older or newer list than `stamp` for the same build and game: the cache then only needs the
 /// recipes it lacks. Another build or game, or a stamp that is not one of ours, is not.
 bool IsTopUp(std::string_view old_stamp, std::string_view stamp);
+/// A "late seed": the cache holds shaders or pipelines but has no stamp, so it was never seeded (a
+/// start in low memory mode, which seeds nothing, filled it while the player played; or it is from
+/// before the seed existed). The list is then added to it the way a top-up is, once.
+bool IsLateSeed(bool stamped, bool interrupted, bool empty);
 /// A .core.patch applied to the compressed .core (same rules as scripts/dlc_keys.py).
 bool ApplyPatch(std::span<const u8> base, std::span<const u8> patch, std::vector<u8>& out);
 /// A Decima .core file's LZ4 blocks.
@@ -145,5 +165,29 @@ bool LoadGameFile(const std::filesystem::path& file, const std::filesystem::path
 /// Copies a shader's code out of a loaded file and checks the footer that follows it.
 bool ExtractShader(std::span<const u8> data, const Location& location, u64 hash,
                    std::vector<u32>& code);
+
+/// One shader wanted from a game file, and its code once ExtractShaders has found it.
+struct WantedShader {
+    Location location;
+    u64 hash;
+    std::vector<u32> code{};
+    bool found = false;
+};
+/// What ExtractShaders read, for the log and the tests.
+struct ExtractStats {
+    u64 file_bytes = 0;   ///< read from the game file and its patch
+    u64 blocks = 0;       ///< .core blocks unpacked
+    bool chained = false; ///< a block needed the one before it: unpacked from the start of the file
+};
+/// The wanted shaders of one game file, with the results of LoadGameFile + ExtractShader but without
+/// holding the file: the patch is applied a piece at a time and only the .core blocks that hold a
+/// wanted shader (or the footer after it) are read and unpacked. The game's blocks unpack on their
+/// own; one that needs the block before it is noticed (its back reference leaves the block) and the
+/// file is then unpacked in order from its start, a block at a time. The seed used to hold whole
+/// files (the largest: 532 MiB packed and 955 MiB unpacked, twice with two reader threads: 2.5 GiB
+/// of commit at its peak) to copy about 60 MiB of shader code out of 37 GiB.
+/// False when the file cannot be read (as LoadGameFile); `found` says which shaders are there.
+bool ExtractShaders(const std::filesystem::path& file, const std::filesystem::path& patch,
+                    std::span<WantedShader> wanted, ExtractStats* stats = nullptr);
 
 } // namespace Vulkan::Warmup

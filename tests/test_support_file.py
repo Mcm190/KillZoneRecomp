@@ -304,8 +304,13 @@ class Contents(Base):
         self.assertIn('yes: the last warm-up built 8000 of 10000', text)
         self.assertNotIn('SPV-MARKER', text)
         self.assertIn('unknown', sf.collect_shaders(self.core, '').text)
-        low = sf.collect_shaders(self.core, 'Warm-up: low memory mode, only 9000 MiB of commit free\n').text
+        low = sf.collect_shaders(self.core, 'Warm-up: low memory mode, only 8000 MiB of commit free\n').text
         self.assertIn('skipped because free memory was low', low)
+        small = sf.collect_shaders(self.core, 'Warm-up: small memory mode, 8914 MiB of commit free (12000 MiB for the '
+                                              'full warm-up)\nPipeline warm-up: 9000 of 9000 pipelines in 60.00 s (2 '
+                                              'threads)\n').text
+        self.assertIn('yes: the last warm-up built 9000 of 9000', small)
+        self.assertIn('small memory mode', small)
 
     def test_addons_names_and_sizes_only(self):
         dlc = Path(self.tmp) / 'DLC'
