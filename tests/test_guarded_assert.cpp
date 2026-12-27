@@ -162,13 +162,17 @@ void TestStop(const char* mode) {
     }
     std::ifstream file{output};
     const std::string text{std::istreambuf_iterator<char>{file}, std::istreambuf_iterator<char>{}};
+    file.close(); // Windows does not delete a file that is still open
     const auto has = [&](const char* part) { return text.find(part) != std::string::npos; };
     if (!has("Unreachable code!") || !has("data_fmt = 7") ||
         !has("GPU library assertion failed") || !has("thread guard-probe")) {
         std::printf("FAIL: %s: stop text is:\n%s\n", mode, text.c_str());
         ++failures;
     }
-    std::remove(output.c_str());
+    if (std::remove(output.c_str()) != 0) {
+        std::printf("FAIL: %s: %s was left behind\n", mode, output.c_str());
+        ++failures;
+    }
 }
 
 } // namespace
