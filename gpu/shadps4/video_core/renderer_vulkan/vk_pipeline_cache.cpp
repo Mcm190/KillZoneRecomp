@@ -869,6 +869,122 @@ struct CompileTimer {
         }
     }
 };
+
+// gow3 (GOW3_COMPILE_WAIT_LOG=1): a pipeline the game asks for is not loaded. Is one loaded with
+// the same shaders, and which key fields differ from the nearest one? (The first 600 of a
+// session; what makes a preloaded pipeline miss at a level start.) GPU command thread only.
+template <typename Map>
+void LogMissingPipeline(const GraphicsPipelineKey& key, const Map& loaded) {
+    static const bool on = [] {
+        const char* env = std::getenv("GOW3_COMPILE_WAIT_LOG");
+        return env && env[0] == '1';
+    }();
+    static u32 shown = 0;
+    if (!on || shown >= 600) {
+        return;
+    }
+    ++shown;
+    const auto raw = [](const auto& value) {
+        u32 out = 0;
+        std::memcpy(&out, &value, std::min(sizeof(value), sizeof(out)));
+        return out;
+    };
+    // The fields that differ between `key` and `other`, as text; returns how many.
+    const auto diff = [&](const GraphicsPipelineKey& other, std::string* text) {
+        u32 count = 0;
+        const auto note = [&](const char* name, u32 mine, u32 theirs, int index = -1) {
+            ++count;
+            if (text) {
+                *text += index < 0 ? fmt::format(" {} {:#x} (loaded {:#x})", name, mine, theirs)
+                                   : fmt::format(" {}[{}] {:#x} (loaded {:#x})", name, index, mine,
+                                                 theirs);
+            }
+        };
+        const auto each = [&](const char* name, const auto& mine, const auto& theirs) {
+            for (size_t i = 0; i < mine.size(); ++i) {
+                if (std::memcmp(&mine[i], &theirs[i], sizeof(mine[i])) != 0) {
+                    note(name, raw(mine[i]), raw(theirs[i]), int(i));
+                    return;
+                }
+            }
+        };
+        each("vertex_buffer_formats", key.vertex_buffer_formats, other.vertex_buffer_formats);
+        each("color_buffers", key.color_buffers, other.color_buffers);
+        each("blend_controls", key.blend_controls, other.blend_controls);
+        each("write_masks", key.write_masks, other.write_masks);
+        each("color_samples", key.color_samples, other.color_samples);
+#define GOW3_KEY_FIELD(field)                                                                      \
+    if (raw(key.field) != raw(other.field)) {                                                      \
+        note(#field, raw(key.field), raw(other.field));                                            \
+    }
+        GOW3_KEY_FIELD(patch_control_points)
+        GOW3_KEY_FIELD(num_color_attachments)
+        GOW3_KEY_FIELD(cb_shader_mask)
+        GOW3_KEY_FIELD(logic_op)
+        GOW3_KEY_FIELD(num_samples)
+        GOW3_KEY_FIELD(depth_samples)
+        GOW3_KEY_FIELD(mrt_mask)
+        GOW3_KEY_FIELD(motion_vectors)
+#undef GOW3_KEY_FIELD
+#define GOW3_KEY_BITS(field)                                                                       \
+    if (u32(key.field) != u32(other.field)) {                                                      \
+        note(#field, u32(key.field), u32(other.field));                                            \
+    }
+        GOW3_KEY_BITS(z_format)
+        GOW3_KEY_BITS(stencil_format)
+        GOW3_KEY_BITS(depth_clamp_enable)
+        GOW3_KEY_BITS(prim_type)
+        GOW3_KEY_BITS(polygon_mode)
+        GOW3_KEY_BITS(clip_space)
+        GOW3_KEY_BITS(provoking_vtx_last)
+        GOW3_KEY_BITS(depth_clip_enable)
+#undef GOW3_KEY_BITS
+        return count;
+    };
+    u32 same_shaders = 0, best = ~0u;
+    const GraphicsPipelineKey* nearest = nullptr;
+    std::array<bool, MaxShaderStages> stage_known{};
+    for (auto it = loaded.begin(); it != loaded.end(); ++it) {
+        const GraphicsPipelineKey& other = it->first;
+        for (u32 i = 0; i < MaxShaderStages; ++i) {
+            stage_known[i] = stage_known[i] || other.stage_hashes[i] == key.stage_hashes[i];
+        }
+        if (other.stage_hashes != key.stage_hashes) {
+            continue;
+        }
+        ++same_shaders;
+        if (const u32 count = diff(other, nullptr); count < best) {
+            best = count;
+            nearest = &other;
+        }
+    }
+    std::string text;
+    for (u32 i = 0; i < MaxShaderStages; ++i) {
+        if (key.stage_hashes[i]) {
+            text += fmt::format(" {}:{:016x}{}", i, key.stage_hashes[i], stage_known[i] ? "" : "(new)");
+        }
+    }
+    std::string fields;
+    if (nearest) {
+        diff(*nearest, &fields);
+        // Bytes that differ although every field is equal: padding (the key is hashed and compared
+        // as raw memory).
+        const auto* mine = reinterpret_cast<const u8*>(&key);
+        const auto* theirs = reinterpret_cast<const u8*>(nearest);
+        u32 raw = 0;
+        std::string bytes;
+        for (size_t i = 0; i < sizeof(key); ++i) {
+            if (mine[i] != theirs[i] && ++raw <= 8) {
+                bytes += fmt::format(" +{}: {:#04x} (loaded {:#04x})", i, mine[i], theirs[i]);
+            }
+        }
+        fields += fmt::format("; {} raw bytes differ{}", raw, bytes);
+    }
+    std::printf("Missing pipeline: g_%#018llx stages%s; %u loaded with the same shaders of %zu "
+                "loaded%s%s\n",
+                static_cast<unsigned long long>(std::hash<GraphicsPipelineKey>{}(key)), text.c_str(),
+                same_shaders, loaded.size(), nearest ? "; nearest differs in:" : "", fields.c_str());
+}
 } // namespace
 
 bool PipelineCache::QueueShader(Program& program, HwStage stage, SwStage l_stage,
@@ -1231,6 +1347,7 @@ const GraphicsPipeline* PipelineCache::GetGraphicsPipeline(const DrawIndirectPar
                        : NoteUse(pipeline, std::hash<GraphicsPipelineKey>{}(sel.graphics_key), 'g');
         }
         if (!pending_graphics.contains(sel.graphics_key) && compiler->HasCapacity()) {
+            LogMissingPipeline(sel.graphics_key, graphics_pipelines);
             PhaseTimer capture{g_gow3_snapshot_ns};
             auto build = std::make_shared<AsyncGraphicsCompilation>();
             build->selection = sel;
@@ -1263,6 +1380,9 @@ const GraphicsPipeline* PipelineCache::GetGraphicsPipeline(const DrawIndirectPar
         ++g_gow3_pending_draws;
         lookup_pending = true;
         return nullptr;
+    }
+    if (!graphics_pipelines.contains(sel.graphics_key)) {
+        LogMissingPipeline(sel.graphics_key, graphics_pipelines);
     }
     const auto [it, is_new] = graphics_pipelines.try_emplace(sel.graphics_key);
     if (is_new) {
