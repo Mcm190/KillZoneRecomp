@@ -13,20 +13,23 @@
 //   vertex_b10g11r11      B10G11R11 float vertex attributes are bound as R32_UINT and unpacked in
 //                         the vertex shader.
 //   float_guard           1: colour exports to float targets write 0 for NaN and clamp to the
-//                         format's largest value (FloatGuardLimit); the exported alpha, a blend
-//                         factor, gets 0 for NaN and -Inf and 1 for +Inf. 2 (test): a pixel with a
+//                         format's largest value (FloatGuardLimit); where the target stores no
+//                         alpha (FloatTargetStoresAlpha) the exported alpha is only a blend factor
+//                         and gets 0 for NaN and -Inf and 1 for +Inf. 2 (test): a pixel with a
 //                         NaN or Inf export is painted in the shader's mark colour (MarkColorOf),
 //                         with black stripes when an interpolated input was NaN or Inf already.
 //                         Issue #29 (white dots in the menu on Arc).
-//   nan_minmax            V_MIN_F32 / V_MAX_F32 (and the three-operand forms) drop a NaN operand,
-//                         as the console does; SPIR-V's FMin / FMax leave that case to the driver.
+//   nan_minmax            V_MIN_F32 / V_MAX_F32, the three-operand forms and V_MED3_F32 drop a NaN
+//                         operand, as the console does; SPIR-V's FMin / FMax leave that case to
+//                         the driver. The legacy forms find their NaN from the bits.
 //   quad_derivative       the quad broadcast of DS_SWIZZLE_B32 (the game's own derivatives, 786
 //                         fragment shaders) is built from fine derivatives and the pixel's place in
 //                         its 2x2 quad instead of the subgroup operation, whose result is undefined
 //                         where a helper invocation is not kept alive.
 //   test_quad_self,       tests on any GPU, never set for players: a quad broadcast returns the
 //   test_minmax_nan       pixel's own value / min and max return NaN when an operand is NaN. They
-//                         reproduce what a driver may do, so the mark can show the picture.
+//                         reproduce what a driver may do, so the mark can show the picture. They
+//                         stand for the driver: where the matching fix is on, the fix decides.
 
 #pragma once
 
@@ -112,7 +115,14 @@ inline float GuardFloatExport(float value, float limit) {
     return value > limit ? limit : value < -limit ? -limit : value;
 }
 
-/// What the guard (mode 1) writes for the exported alpha. Alpha is a blend factor: an infinite
+/// Whether a float target keeps the alpha a shader exports. Where it does not (10_11_11,
+/// 11_11_10 and the formats of one to three channels) that alpha is only the blend factor.
+inline constexpr bool FloatTargetStoresAlpha(AmdGpu::DataFormat data_format) {
+    return data_format == AmdGpu::DataFormat::Format16_16_16_16 ||
+           data_format == AmdGpu::DataFormat::Format32_32_32_32;
+}
+
+/// What the guard (mode 1) writes for an exported alpha that is only a blend factor: an infinite
 /// one times the colour gave the black and white blocks of issue #29 round 3 with the colour rule
 /// (64512 x source + (1 - 64512) x target). +Inf means "covered" here, so 1; NaN and -Inf 0.
 inline float GuardFloatExportAlpha(float value, float limit) {
@@ -137,18 +147,30 @@ inline float NanDroppingMax(float a, float b) {
     return a != a ? b : b != b ? a : a > b ? a : b;
 }
 
+/// V_MED3_F32 on the console: with a NaN among the three, the smallest of them by the rule above;
+/// otherwise the middle one. The reference for IR::MedianWithNanRule.
+inline float NanDroppingMedian(float a, float b, float c) {
+    if (a != a || b != b || c != c) {
+        return NanDroppingMin(NanDroppingMin(a, b), c);
+    }
+    const float low = a < b ? a : b, high = a < b ? b : a;
+    return c < low ? low : c > high ? high : c;
+}
+
 /// The mark colour of a fragment shader (float_guard 2), so a photo of the screen names the shader
-/// that wrote the NaN: six colours. The five float-target writers of the main menu (issue #29,
-/// owl-tools/research/ISSUE-29-ARC-ROUND3.md) have fixed, different ones; every other shader gets
-/// one from its hash, and game.log lists each shader with its colour.
+/// that wrote the NaN. The five float-target writers of the main menu (issue #29,
+/// owl-tools/research/ISSUE-29-ARC-ROUND3.md) have fixed, different colours that no other shader
+/// gets; every other shader is magenta or orange by its hash, and game.log lists each shader the
+/// translator saw with its colour.
 struct MarkColor {
     float r, g, b;
     const char* name;
 };
 inline constexpr MarkColor MarkColorOf(std::uint64_t pgm_hash) {
-    constexpr MarkColor palette[6]{{1.0f, 0.0f, 1.0f, "magenta"}, {0.0f, 1.0f, 0.0f, "green"},
+    constexpr MarkColor palette[7]{{1.0f, 0.0f, 1.0f, "magenta"}, {0.0f, 1.0f, 0.0f, "green"},
                                    {1.0f, 1.0f, 0.0f, "yellow"},  {0.0f, 1.0f, 1.0f, "cyan"},
-                                   {1.0f, 0.0f, 0.0f, "red"},     {0.0f, 0.0f, 1.0f, "blue"}};
+                                   {1.0f, 0.0f, 0.0f, "red"},     {0.0f, 0.0f, 1.0f, "blue"},
+                                   {1.0f, 0.5f, 0.0f, "orange"}};
     switch (pgm_hash) {
     case 0x436205b6ull: // UI with edge anti-aliasing (the suspect)
         return palette[1];
@@ -161,7 +183,7 @@ inline constexpr MarkColor MarkColorOf(std::uint64_t pgm_hash) {
     case 0x0cf20c1aull: // constant colour
         return palette[5];
     default:
-        return palette[(((pgm_hash ^ (pgm_hash >> 32)) * 0x9E3779B1ull) >> 16) % 6];
+        return palette[((((pgm_hash ^ (pgm_hash >> 32)) * 0x9E3779B1ull) >> 16) & 1) ? 6 : 0];
     }
 }
 

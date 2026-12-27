@@ -22,10 +22,6 @@ Id EmitLaneId(EmitContext& ctx) {
 
 Id EmitQuadBroadcast(EmitContext& ctx, Id value, Id index) {
     const auto& fallbacks = ActiveDeviceFallbacks();
-    if (fallbacks.test_quad_self) {
-        // A test: what a driver gives that does not look into the other lanes.
-        return value;
-    }
     if (fallbacks.quad_derivative && ctx.info.hw_stage == HwStage::Fragment) {
         // gow3 (issue #29, round 3): the value of lane `index` (bit 0: the right column, bit 1:
         // the lower row of the 2x2 quad) from this pixel's own value and its fine derivatives.
@@ -56,6 +52,11 @@ Id EmitQuadBroadcast(EmitContext& ctx, Id value, Id index) {
         // Its own lane: the value untouched, bit for bit.
         return ctx.OpSelect(ctx.U32[1], ctx.OpLogicalAnd(boolean, same_x, same_y), value,
                             ctx.OpBitcast(ctx.U32[1], moved));
+    }
+    if (fallbacks.test_quad_self) {
+        // A test: what a driver gives that does not look into the other lanes. It stands for the
+        // driver's subgroup operation, so the fix above, which does not use that, comes first.
+        return value;
     }
     return ctx.OpGroupNonUniformQuadBroadcast(ctx.U32[1], SubgroupScope(ctx), value, index);
 }

@@ -173,8 +173,12 @@ void Translator::ExportRenderTarget(const GcnInst& inst) {
             }
             striped = BadInputStripes();
         }
+        // The target's alpha comes from export channel swizzle.Map(3). A target that stores no
+        // alpha only blends with it.
+        const u32 blend_alpha =
+            FloatTargetStoresAlpha(color_buffer.data_format) ? 4u : color_buffer.swizzle.Map(3);
         IR::ApplyFloatExportGuard(ir, components, fallbacks.float_guard, guard_limit,
-                                  {mark.r, mark.g, mark.b}, striped);
+                                  {mark.r, mark.g, mark.b}, striped, blend_alpha);
     }
 
     // Swizzle components and export

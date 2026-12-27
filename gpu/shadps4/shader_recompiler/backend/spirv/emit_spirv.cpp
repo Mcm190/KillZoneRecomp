@@ -303,11 +303,11 @@ void SetupCapabilities(const Info& info, const Profile& profile, const RuntimeIn
         ctx.AddCapability(spv::Capability::GroupNonUniform);
     }
     if (const auto& fallbacks = ActiveDeviceFallbacks(); !info.uses_group_quad) {
-    } else if (fallbacks.test_quad_self) {
-        // gow3 (a test): the broadcast is the value itself, no capability needed.
     } else if (fallbacks.quad_derivative && info.hw_stage == HwStage::Fragment) {
         // gow3 (issue #29, round 3): quad broadcasts from fine derivatives (emit_spirv_warp.cpp).
         ctx.AddCapability(spv::Capability::DerivativeControl);
+    } else if (fallbacks.test_quad_self) {
+        // gow3 (a test): the broadcast is the value itself, no capability needed.
     } else {
         ctx.AddCapability(spv::Capability::GroupNonUniformQuad);
     }

@@ -336,6 +336,16 @@ void TestRound3() {
     assert(GuardFloatExportAlpha(1.0e9f, limit) == limit);
     // The colour rule is unchanged.
     assert(Shader::GuardFloatExport(inf, limit) == limit);
+    // The alpha rule is for targets that store no alpha: there the exported alpha only blends.
+    using AmdGpu::DataFormat;
+    using Shader::FloatTargetStoresAlpha;
+    assert(FloatTargetStoresAlpha(DataFormat::Format16_16_16_16));
+    assert(FloatTargetStoresAlpha(DataFormat::Format32_32_32_32));
+    for (const auto format : {DataFormat::Format10_11_11, DataFormat::Format11_11_10,
+                              DataFormat::Format16, DataFormat::Format16_16, DataFormat::Format32,
+                              DataFormat::Format32_32, DataFormat::Format32_32_32}) {
+        assert(!FloatTargetStoresAlpha(format));
+    }
 
     // The console's V_MIN_F32 / V_MAX_F32: a NaN operand is dropped, whichever side it is on.
     using Shader::NanDroppingMax;
@@ -345,6 +355,13 @@ void TestRound3() {
     assert(NanDroppingMin(1.0f, 2.0f) == 1.0f && NanDroppingMax(1.0f, 2.0f) == 2.0f);
     assert(NanDroppingMin(inf, 2.0f) == 2.0f && NanDroppingMax(-inf, 2.0f) == 2.0f);
     assert(NanDroppingMin(nan, nan) != NanDroppingMin(nan, nan)); // both NaN: NaN
+    // V_MED3_F32: the middle one; with a NaN among them the smallest of the others.
+    using Shader::NanDroppingMedian;
+    assert(NanDroppingMedian(1.0f, 3.0f, 2.0f) == 2.0f && NanDroppingMedian(3.0f, 2.0f, 1.0f) == 2.0f);
+    assert(NanDroppingMedian(2.0f, 0.0f, 1.0f) == 1.0f && NanDroppingMedian(-1.0f, 0.0f, 1.0f) == 0.0f);
+    assert(NanDroppingMedian(nan, 0.0f, 1.0f) == 0.0f && NanDroppingMedian(2.0f, nan, 1.0f) == 1.0f);
+    assert(NanDroppingMedian(0.5f, 0.0f, nan) == 0.0f && NanDroppingMedian(nan, nan, 1.0f) == 1.0f);
+    assert(NanDroppingMedian(nan, nan, nan) != NanDroppingMedian(nan, nan, nan));
     // The main-menu edge alpha of issue #29: X = (1 / fw) * max(0, min(t, fw)); with fw = 0 it is
     // Inf * 0 = NaN, and alpha = min(X_u, X_v) keeps the other axis only when the NaN is dropped.
     const float x_u = (1.0f / 0.0f) * NanDroppingMax(0.0f, NanDroppingMin(0.25f, 0.0f));
@@ -361,10 +378,18 @@ void TestRound3() {
         }
     }
     assert(std::string_view{MarkColorOf(0x436205b6ull).name} == "green");
+    // Every other shader is magenta or orange: a menu colour always names its menu shader.
+    bool magenta = false, orange = false;
     for (std::uint64_t hash = 1; hash < 4000; hash += 7) {
-        const auto color = MarkColorOf(hash * 0x100000001ull);
+        // Program hashes are 32 bits wide.
+        const auto color = MarkColorOf((hash * 2654435761ull) & 0xFFFFFFFFull);
         assert(color.r + color.g + color.b >= 1.0f && color.name[0] != 0);
+        const std::string_view name{color.name};
+        assert(name == "magenta" || name == "orange");
+        magenta |= name == "magenta";
+        orange |= name == "orange";
     }
+    assert(magenta && orange);
 }
 
 int main() {

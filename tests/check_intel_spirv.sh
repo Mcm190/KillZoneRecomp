@@ -49,8 +49,15 @@ expect edge-quad-self.spv OpGroupNonUniform 0
 expect edge-quad-self.spv OpDPdxFine 0
 # min / max: two selects each in both modes, on the bits (no OpIsNan a driver may fold away).
 expect edge-nan-minmax.spv OpIsNan 0
-expect edge-nan-minmax.spv "OpSelect %f32_id" 4
-expect edge-minmax-nan-test.spv "OpSelect %f32_id" 2
+# Two min / max with the rule (2 selects each) and the median (two more min steps and its own).
+expect edge-nan-minmax.spv "OpSelect %f32_id" 9
+expect edge-minmax-nan-test.spv "OpSelect %f32_id" 3
+# A fix with the test switch that stands for the failure: the fix's code, not the failure's.
+expect edge-quad-self-fixed.spv OpGroupNonUniform 0
+expect edge-quad-self-fixed.spv OpDPdxFine 3
+expect edge-quad-self-fixed.spv "OpCapability DerivativeControl" 1
+expect edge-minmax-nan-fixed.spv "OpSelect %f32_id" 9
+expect edge-minmax-nan-fixed.spv OpIsNan 0
 expect edge-all-guard.spv OpGroupNonUniform 0
 expect edge-all-mark.spv OpGroupNonUniform 0
 echo "round 3 operation checks: $failed failed"

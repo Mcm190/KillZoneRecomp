@@ -158,6 +158,9 @@ int main(int argc, char** argv) {
           EdgeCase{"edge-quad-self.spv", {.test_quad_self = true}},
           EdgeCase{"edge-nan-minmax.spv", {.nan_minmax = true}},
           EdgeCase{"edge-minmax-nan-test.spv", {.test_minmax_nan = true}},
+          // A fix and the test switch that stands for the driver's failure: the fix decides.
+          EdgeCase{"edge-quad-self-fixed.spv", {.quad_derivative = true, .test_quad_self = true}},
+          EdgeCase{"edge-minmax-nan-fixed.spv", {.nan_minmax = true, .test_minmax_nan = true}},
           EdgeCase{"edge-all-guard.spv",
                    {.float_guard = 1, .nan_minmax = true, .quad_derivative = true}},
           EdgeCase{"edge-all-mark.spv",
@@ -196,7 +199,11 @@ int main(int argc, char** argv) {
                                                    fallbacks.nan_minmax,
                                                    fallbacks.test_minmax_nan)};
         const IR::F32 alpha{ir.FPMul(IR::F32{ir.FPDiv(ir.Imm32(1.0f), fw)}, inside)};
-        std::array<IR::F32, 4> components{x, y, fw, alpha};
+        // V_MED3_F32 as a clamp, under the same two switches.
+        const IR::F32 clamped{IR::MedianWithNanRule(ir, fw, zero, ir.Imm32(1.0f),
+                                                    fallbacks.nan_minmax,
+                                                    fallbacks.test_minmax_nan)};
+        std::array<IR::F32, 4> components{x, y, clamped, alpha};
         if (fallbacks.float_guard) {
             // The stripes of the mark: "an input was NaN or Inf" stands in for the translator's
             // BadInputStripes (export.cpp), which needs a game shader.
@@ -208,7 +215,8 @@ int main(int argc, char** argv) {
             IR::ApplyFloatExportGuard(
                 ir, components, fallbacks.float_guard,
                 FloatGuardLimit(AmdGpu::DataFormat::Format10_11_11, AmdGpu::NumberFormat::Float),
-                {mark.r, mark.g, mark.b}, striped);
+                {mark.r, mark.g, mark.b}, striped,
+                FloatTargetStoresAlpha(AmdGpu::DataFormat::Format10_11_11) ? 4u : 3u);
         }
         for (u32 component = 0; component < 4; ++component) {
             info.stores.Set(IR::Attribute::RenderTarget0, component);
