@@ -26,6 +26,7 @@ import kzsf_fps
 import kzsf_health
 import kzsf_paths
 import kzsf_pads
+import kzsf_selfhelp  # the Copy summary button
 
 import kzsf_shaders
 import kzsf_genpad
@@ -1030,6 +1031,7 @@ class Api(kzsf_wave2_api.Wave2Api):
                 'update_previous_failed', 'cleared', 'bug_report', 'benchmark', 'bench_copy', 'bench_copied')
         texts = {k: t(k) for k in keys}
         texts.update(kzsf_health.texts(self._core))
+        texts.update(kzsf_selfhelp.texts(self._core))
         texts.update({k: t(k) for k in self._core.kzsf_dlc.TEXTS['en']})
         texts.update({k: t(k) for k in self._core.kzsf_trophy.TEXTS['en']})
         texts.update(kzsf_trophy_page.texts(self._core))
@@ -1162,6 +1164,20 @@ class Api(kzsf_wave2_api.Wave2Api):
     def health_action(self, action):
         kzsf_health.perform(self._core, action, self._settings, self._graphics)
         return {'values': self._values()}
+
+    def summary_copy(self):
+        """The "Copy summary" button (kzsf_selfhelp): the summary goes to the clipboard here (the page's own clipboard
+        is not always allowed); when that fails the text comes back for the page to show. Runs the checks (a few
+        seconds), so the page calls it from a click, never on load."""
+        c = self._core
+        try:
+            text = kzsf_selfhelp.summary_text(c, dict(self._settings), dict(self._graphics),
+                                              self._run_dir if self._process is None else None)
+        except Exception as error:  # noqa: BLE001
+            return {'error': f'{type(error).__name__}: {error}'}
+        copied = kzsf_selfhelp.copy_to_clipboard(text)
+        return {'copied': copied, 'text': text, 'message': kzsf_selfhelp.tr(c, 'summary_copied') if copied
+                else kzsf_selfhelp.tr(c, 'summary_select', text=text)}
 
     # -- create support file (kzsf_support.py) --------------------------------------------------
 
@@ -2464,7 +2480,8 @@ class Api(kzsf_wave2_api.Wave2Api):
             self._emit('undo', {'text': undo, 'logs': self._t('open_logs_q'), 'later': kzsf_undo.tr(c, 'not_now'),
                                 'restore': kzsf_undo.tr(c, 'restore')})
         else:
-            self._emit('message', {'text': c.game_ended_text(code, self._run_dir), 'level': 'error', 'logs': True})
+            self._emit('message', {'text': c.game_ended_text(code, self._run_dir, help=True), 'level': 'error', 'logs': True,
+                                   'help': True})
 
     def restore_settings(self):
         """The page's answer to 'undo': the options of the last start that worked (kzsf_undo)."""

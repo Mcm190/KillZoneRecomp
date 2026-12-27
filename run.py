@@ -54,6 +54,16 @@ def game_copy(game, env):
             f'version ({US_TITLE_ID}, eboot.bin {US_EBOOT_SHA256[:8]}); the EU version CUSA00002 is not confirmed.')
 
 
+def game_file_lines(game):
+    """Plain facts about the game's files for game.log (scripts/game_facts.py: sizes, hashes, which build the
+    eboot.bin is, dlcldr.prx and its export NIDs): a report carries them, never the files."""
+    try:
+        import game_facts
+        return game_facts.lines(game_facts.collect(game), full=True)
+    except Exception as error:  # noqa: BLE001  (a log line must never stop the start)
+        return [f'could not be read ({type(error).__name__})']
+
+
 def fail(message):
     print(message, file=sys.stderr)
     sys.exit(1)
@@ -285,6 +295,8 @@ def main():
         game = update_view
         print(f'Game and update combined from {env["GOW3_PATCH_DIR"]}', flush=True)
     print(game_copy(game, env), flush=True)
+    for line in game_file_lines(game):
+        print(f'Game files: {line}', flush=True)
     original_game = game.resolve()
     game = Path(run_script('mods.py', game, '--out', out,
                            '--mods-dir', env.get('GOW3_MODS_DIR', data / 'mods'),

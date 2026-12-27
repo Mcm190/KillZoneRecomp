@@ -93,6 +93,133 @@ class HealthTests(unittest.TestCase):
 
     # -- game folder --------------------------------------------------------------------------
 
+    # -- self-service help: facts, "when to open an issue", texture pack and RAM ----------------------
+
+    def test_facts_name_the_build_without_any_file(self):
+        import game_facts
+        sha = hashlib.sha256((self.game / 'eboot.bin').read_bytes()).hexdigest()
+        with mock.patch.object(health, 'links_allowed', return_value=True):
+            other = self.run_one(health.check_facts)
+            with mock.patch.dict(game_facts.KNOWN_EBOOTS, {sha: 'us0181'}):
+                us = self.run_one(health.check_facts)
+            with mock.patch.dict(game_facts.KNOWN_EBOOTS, {sha: 'dlcldr'}):
+                dlcldr = self.run_one(health.check_facts)
+        self.assertEqual((other.status, us.status, dlcldr.status), ('warn', 'ok', 'ok'))
+        self.assertIn('a build OWL has not seen', other.detail)
+        self.assertIn('Copy summary', other.fix)
+        self.assertIn('the US 01.81 build OWL is made for', us.detail)
+        self.assertIn('loads dlcldr.prx', dlcldr.detail)
+        self.assertIn('10 bytes', us.detail)
+        self.assertIn(sha[:8], us.detail)
+        self.assertNotIn(sha, us.detail)            # the page shows the short form, the support file the whole hash
+        self.assertIn('dlcldr.prx: not there.', us.detail)
+        self.assertIn('sce_discmap_patch.plt: 10 bytes.', us.detail)
+        self.assertIn('Symbolic links: allowed.', us.detail)
+
+    def test_facts_with_dlcldr_prx_and_without_links(self):
+        write(self.game / 'dlcldr.prx', b'abc')
+        import link_modules
+        with mock.patch.object(health, 'links_allowed', return_value=False), \
+                mock.patch.object(link_modules, 'module', return_value={'symbols': [
+                    dict(name='n#L#M', section=2, identity=('n', 'L', 'M'))]}):
+            result = self.run_one(health.check_facts)
+        self.assertIn('dlcldr.prx: 3 bytes', result.detail)
+        self.assertIn('1 exports', result.detail)
+        self.assertIn('Developer Mode is off', result.detail)
+
+    def test_facts_unreadable_eboot_is_a_problem_with_the_antivirus_hint(self):
+        import game_facts
+        with mock.patch.object(game_facts, 'sha256_of', return_value=''):
+            result = self.run_one(health.check_facts)
+        self.assertEqual(result.status, 'problem')
+        self.assertIn('antivirus', result.detail + result.fix)
+        self.assertTrue(result.when)
+
+    def test_facts_say_nothing_without_a_game_folder_or_eboot(self):
+        self.assertIsNone(health.check_facts(health.Context(core, {'game_dir': ''}, {})))
+        (self.game / 'eboot.bin').unlink()
+        self.assertIsNone(self.run_one(health.check_facts))
+
+    def test_facts_report_has_the_full_hashes_for_the_support_file(self):
+        with mock.patch.object(health, 'links_allowed', return_value=True):
+            lines = health.facts_report(core, {'game_dir': str(self.game), 'update_dir': ''})
+        sha = hashlib.sha256((self.game / 'eboot.bin').read_bytes()).hexdigest()
+        self.assertIn(f'SHA-256 {sha}', lines[0])
+        self.assertEqual(lines[-1], 'Symbolic links: allowed')
+        self.assertEqual(health.facts_report(core, {'game_dir': ''}), ['Game files: no game folder chosen'])
+
+    def test_every_warning_and_problem_says_when_to_open_an_issue(self):
+        for lang in ('en', 'es'):
+            with mock.patch.object(core, 'LANG', lang):
+                ctx = self.context()
+                for cid in ('version', 'files', 'update', 'dlcldr', 'pathlen', 'view', 'names', 'onedrive', 'drive', 'write', 'gpu',
+                            'vram', 'disk', 'memory', 'warmup', 'network', 'layers', 'hooks', 'facts', 'texpack', 'webview'):
+                    ctx_check = ctx.check(cid, 'warn', 'x') if (cid + '_title') in health.TEXTS[lang] else None
+                    self.assertIsNotNone(ctx_check, (cid, lang))
+                    self.assertTrue(ctx_check.when, (cid, lang))
+                    self.assertIn('when_' + cid, health.TEXTS[lang], (cid, lang))   # its own sentence, not the default
+                self.assertEqual(ctx.check('files', 'ok', 'x').when, '')           # nothing to do: nothing to add
+
+    def test_the_issue_hint_is_in_the_report_and_the_page_text(self):
+        result = self.run_one(health.check_files)
+        self.assertEqual(result.status, 'ok')
+        (self.game / LUMP).unlink()
+        result = self.run_one(health.check_files)
+        shown = health.view(core, [result])
+        self.assertTrue(shown['items'][0]['when'].startswith('Only if'))
+        self.assertEqual(health.texts(core)['health_when_label'], 'When to open an issue:')
+
+    def test_the_16_gb_texture_pack_case(self):
+        for ram, preset, expected in ((16000, 'best', 'warn'), (32000, 'best', None), (16000, 'balanced', None),
+                                      (8000, 'balanced', 'warn'), (16000, '', None)):
+            with mock.patch.object(guest_memory, 'physical_memory_mb', return_value=ram), \
+                    mock.patch.object(health, 'active_texture_pack', return_value=('pack' if preset else '', preset)):
+                result = self.run_one(health.check_texpack_ram)
+            self.assertEqual(result.status if result else None, expected, (ram, preset))
+        with mock.patch.object(guest_memory, 'physical_memory_mb', return_value=16000), \
+                mock.patch.object(health, 'active_texture_pack', return_value=('pack', 'best')):
+            result = self.run_one(health.check_texpack_ram)
+        self.assertIn('16 GB of RAM', result.detail)
+        self.assertEqual(result.action, 'texture_pack_off')
+        self.assertIn('Balanced', result.fix)
+
+    def test_the_summary_has_what_a_helper_needs_and_no_file_contents(self):
+        import kzsf_selfhelp
+        run = self.port / 'user' / 'logs' / '2026-12-26_10-00-00'
+        run.mkdir(parents=True)
+        (run / 'errors.log').write_text('GPU [Render.Vulkan] <Warning> ext\nSTOP: out of guest memory\n', encoding='utf-8')
+        (self.game / 'eboot.bin').write_bytes(b'SECRET-EBOOT-CONTENT')
+        settings = {'game_dir': str(self.game), 'update_dir': ''}
+        with mock.patch.object(health, 'links_allowed', return_value=False):
+            results = health.view(core, health.run_checks(self.context(), (health.check_version, health.check_facts)))
+            text = kzsf_selfhelp.summary_text(core, settings, {}, run, results)
+        self.assertIn(f'OWL {core.OWL_VERSION}', text)
+        self.assertIn('eboot.bin: 20 bytes', text)
+        self.assertIn('SHA-256 ' + hashlib.sha256(b'SECRET-EBOOT-CONTENT').hexdigest(), text)
+        self.assertNotIn('SECRET-EBOOT-CONTENT', text)
+        self.assertIn('Symbolic links: not allowed (Developer Mode off)', text)
+        self.assertIn('Check my setup: 1 finding(s):', text)           # the unknown build of the fake eboot
+        self.assertIn('Last error line: STOP: out of guest memory', text)
+        self.assertIn('Folders: game local', text)
+
+    def test_the_summary_button_copies_or_hands_the_text_back(self):
+        import kzsf_selfhelp
+        import kzsf_web
+        api = kzsf_web.Api.__new__(kzsf_web.Api)
+        api._core, api._settings, api._graphics, api._run_dir, api._process = core, {}, {}, None, None
+        with mock.patch.object(kzsf_selfhelp, 'summary_text', return_value='SUMMARY\n'), \
+                mock.patch.object(kzsf_selfhelp, 'copy_to_clipboard', return_value=True):
+            done = api.summary_copy()
+        self.assertEqual((done['copied'], done['text']), (True, 'SUMMARY\n'))
+        self.assertIn('copied', done['message'])
+        with mock.patch.object(kzsf_selfhelp, 'summary_text', return_value='SUMMARY\n'), \
+                mock.patch.object(kzsf_selfhelp, 'copy_to_clipboard', return_value=False):
+            done = api.summary_copy()
+        self.assertFalse(done['copied'])
+        self.assertIn('SUMMARY', done['message'])
+        with mock.patch.object(kzsf_selfhelp, 'summary_text', side_effect=RuntimeError('boom')):
+            self.assertIn('RuntimeError', api.summary_copy()['error'])
+
     def test_a_good_dump_passes(self):
         for check in (health.check_version, health.check_files, health.check_update_copy):
             self.assertEqual(self.run_one(check).status, 'ok', check.__name__)

@@ -8,6 +8,8 @@ What goes in (every file is listed in MANIFEST.txt, with what it is):
   MANIFEST.txt                   every file, what it is, how much of it was kept
   check-my-setup.txt             the "Check my setup" report (graphics card and driver, memory, processor,
                                  Windows, game version and files, DLC count)
+  game-files.txt                 sizes and SHA-256 hashes of eboot.bin and dlcldr.prx, the export names of
+                                 dlcldr.prx, which build it is: facts, never the files
   system.txt                     Windows, processor, graphics cards and drivers
   paths.txt                      the SHAPE of the folders (length, depth, spaces, accents, OneDrive): no names
   addons.txt                     the add-on (DLC) folders: folder names and sizes only
@@ -282,6 +284,16 @@ def collect_check(core, settings, graphics, health):
                  'Windows, game version and files, DLC count', '')
 
 
+def collect_facts(core, settings):
+    """Plain facts about the game files: sizes, SHA-256 hashes, which build the eboot.bin is, dlcldr.prx and its
+    export NIDs (scripts/game_facts.py). Never the files themselves."""
+    lines = ['Facts about the game files, so a helper knows which build this is without any file being sent.', '']
+    lines.extend(kzsf_health.facts_report(core, settings))
+    return Entry('game-files.txt', redact('\n'.join(lines) + '\n'),
+                 'sizes and SHA-256 hashes of eboot.bin and dlcldr.prx, its export names, which build it is '
+                 '(never the files)', '')
+
+
 def collect_paths(core, settings):
     lines = ['The shape of the folders OWL uses: the length, depth and kinds of characters. The names are not '
              'included.', '']
@@ -473,6 +485,7 @@ def collect(core, settings, graphics, health=None, cap=LOG_CAP):
     for name, function in (
             ('system facts', lambda: collect_system(core)),
             ('setup check', lambda: collect_check(core, settings, graphics, health)),
+            ('game file facts', lambda: collect_facts(core, settings)),
             ('paths', lambda: collect_paths(core, settings)),
             ('add-on folders', lambda: collect_addons(core, settings))):
         bundle.add(part(name, function))

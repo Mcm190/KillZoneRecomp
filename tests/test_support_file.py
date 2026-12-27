@@ -265,7 +265,7 @@ class Contents(Base):
         path, _ = sf.write_zip(self.core, bundle, Path(self.tmp))
         names = set(zip_texts(path))
         self.assertEqual(names, {
-            'README.txt', 'MANIFEST.txt', 'check-my-setup.txt', 'system.txt', 'paths.txt', 'addons.txt',
+            'README.txt', 'MANIFEST.txt', 'check-my-setup.txt', 'game-files.txt', 'system.txt', 'paths.txt', 'addons.txt',
             'shader-cache.txt', 'settings.ini', 'launcher.json', 'launcher.log',
             'logs/2026-12-02_10-00-00/game.log', 'logs/2026-12-02_10-00-00/errors.log',
             'logs/2026-12-01_10-00-00/game.log', 'logs/2026-12-01_10-00-00/errors.log'})
@@ -332,7 +332,7 @@ class Contents(Base):
         session = sf.Session(self.core, fake_health)
         shown = session.prepare({}, {})
         self.assertEqual(shown['files'][0]['name'], 'README.txt')
-        self.assertEqual(len(shown['files']), 14)
+        self.assertEqual(len(shown['files']), 15)
         self.assertRegex(shown['name_hint'], r'^OWL-support-\d{8}-\d{4}\.zip$')
         (self.core.LOGS_DIR / '2026-12-02_10-00-00' / 'game.log').write_text('CHANGED AFTER PREVIEW\n')
         path, _ = session.create({}, {}, Path(self.tmp))
