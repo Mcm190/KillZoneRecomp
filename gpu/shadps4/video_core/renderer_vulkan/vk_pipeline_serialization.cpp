@@ -381,6 +381,16 @@ struct SharedBinary {
 std::mutex shared_mutex;
 std::vector<SharedBinary> shared_binaries;
 std::atomic<u64> shared_uses{}, shared_rewritten{};
+// gow3 (RAM5): GOW3_BINARY_RESTORE=0: a pipeline that has a file is still made from its shaders
+// (measurement: what a pipeline that stays alive costs, restored against made from its shaders).
+std::atomic<u64> from_shaders{}, from_shaders_ns{};
+bool RestoreOn() {
+    static const bool on = [] {
+        const char* v = std::getenv("GOW3_BINARY_RESTORE");
+        return !(v && v[0] == '0');
+    }();
+    return on;
+}
 bool SharedBinariesOn() {
     static const bool on = [] {
         const char* env = std::getenv("GOW3_SHARED_BINARIES");
@@ -578,13 +588,20 @@ void ReportPipelineBinaryCache() {
     const auto hits = binary_hits.load();
     const auto misses = binary_misses.load();
     // gow3: what the shared binaries did, at the end of the same line (the start is parsed).
-    char shared[160] = "";
+    char shared[280] = "";
+    int at = 0;
     if (shared_uses.load() || shared_rewritten.load()) {
-        std::snprintf(shared, sizeof(shared),
-                      "; %llu restored from a binary that is kept once, %llu files rewritten "
-                      "without their copy of it",
-                      static_cast<unsigned long long>(shared_uses.load()),
-                      static_cast<unsigned long long>(shared_rewritten.load()));
+        at = std::snprintf(shared, sizeof(shared),
+                           "; %llu restored from a binary that is kept once, %llu files rewritten "
+                           "without their copy of it",
+                           static_cast<unsigned long long>(shared_uses.load()),
+                           static_cast<unsigned long long>(shared_rewritten.load()));
+    }
+    if (from_shaders.load()) {
+        std::snprintf(shared + at, sizeof(shared) - at,
+                      "; %llu made from their shaders with their file left alone (%.3f ms each)",
+                      static_cast<unsigned long long>(from_shaders.load()),
+                      from_shaders_ns.load() / 1e6 / from_shaders.load());
     }
     std::printf("Pipeline binary cache: %llu hits, %llu compiled, %llu rejected, %llu saved, "
                 "%llu cache errors (restore %.3f ms, compile %.3f ms, file read %.3f ms each)%s\n",
@@ -737,6 +754,15 @@ vk::ResultValue<vk::UniquePipeline> CreateCachedGraphicsPipeline(
             }
         }
         binary_load_ns += ElapsedNs(load_started);
+        if (binaries && !RestoreOn()) {
+            const auto started = std::chrono::steady_clock::now();
+            auto result = create(nullptr, info, false);
+            if (result.result == vk::Result::eSuccess) {
+                from_shaders_ns += ElapsedNs(started);
+                ++from_shaders;
+                return result;
+            }
+        }
         if (binaries) {
             // gow3: `used` is what the pipeline is restored from, in the file's order. The small
             // binaries get handles of this call's own, made together as before; a large binary

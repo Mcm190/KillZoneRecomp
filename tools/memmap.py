@@ -54,6 +54,64 @@ def resident(k32, psapi, handle, base, size):
     return count * PAGE
 
 
+def resident_runs(psapi, handle, base, size):
+    """Runs (address, bytes) of the pages of [base, base+size) that are in the working set."""
+    pages = size // PAGE
+    step = 16384
+    start = None
+    for first in range(0, pages, step):
+        n = min(step, pages - first)
+        arr = (ctypes.c_size_t * (2 * n))()
+        arr[0:2 * n:2] = list(range(base + first * PAGE, base + (first + n) * PAGE, PAGE))
+        flags = arr[1:2 * n:2] if psapi.QueryWorkingSetEx(handle, arr, ctypes.sizeof(arr)) else [0] * n
+        for i, f in enumerate(flags):
+            if f & 1:
+                if start is None:
+                    start = base + (first + i) * PAGE
+            elif start is not None:
+                yield start, base + (first + i) * PAGE - start
+                start = None
+    if start is not None:
+        yield start, base + pages * PAGE - start
+
+
+def count_bytes(k32, psapi, handle, regions, patterns):
+    """How often each of `patterns` is in the private memory that is in RAM (pages that are not are left alone:
+    reading them would bring them in). Returns ([copies], MiB read, [{region size class: copies}])."""
+    k32.ReadProcessMemory.argtypes = [wintypes.HANDLE, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_size_t, ctypes.POINTER(ctypes.c_size_t)]
+    total = [0] * len(patterns)
+    read = 0
+    per_class = [{} for _ in patterns]
+    keep = max(len(p) for p in patterns) - 1
+    for r in regions:
+        if r['type'] != 'Private':
+            continue
+        k = 'regions >= 256 MiB' if r['size'] >= (256 << 20) else 'regions 48-255 MiB' if r['size'] >= (48 << 20) else 'regions 16-47 MiB' if r['size'] >= (16 << 20) else 'regions < 16 MiB'
+        for base, size in r['parts']:
+            for start, length in resident_runs(psapi, handle, base, size):
+                tail = b''
+                off = 0
+                while off < length:
+                    n = min(32 << 20, length - off)
+                    buf = (ctypes.c_char * n)()
+                    got = ctypes.c_size_t(0)
+                    if not k32.ReadProcessMemory(handle, ctypes.c_void_p(start + off), buf, n, ctypes.byref(got)) or got.value != n:
+                        tail = b''
+                        off += n
+                        continue
+                    data = tail + buf.raw
+                    for i, p in enumerate(patterns):
+                        # Of the bytes kept from the read before, only as many as cannot hold all of `p`.
+                        found = data.count(p, max(0, len(tail) - (len(p) - 1)))
+                        if found:
+                            total[i] += found
+                            per_class[i][k] = per_class[i].get(k, 0) + found
+                    tail = data[len(data) - keep:] if keep else b''
+                    read += n
+                    off += n
+    return total, read >> 20, per_class
+
+
 def peek(k32, handle, region):
     """' zero N/64, bytes ...': all-zero pages among 64 sampled across the region, and its first 24 bytes."""
     k32.ReadProcessMemory.argtypes = [wintypes.HANDLE, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_size_t, ctypes.POINTER(ctypes.c_size_t)]
@@ -86,6 +144,7 @@ def main():
     ap.add_argument('--min-mb', type=int, default=64)
     ap.add_argument('--csv')
     ap.add_argument('--scan-spirv', action='store_true', help='count SPIR-V blobs (magic 0x07230203 + version 1.x) in private memory')
+    ap.add_argument('--count-bytes', metavar='HEX', nargs='+', help='count how often these bytes are in the private memory that is in RAM (for example the first bytes of a blob that may be held many times)')
     ap.add_argument('--peek', action='store_true', help='for each big region: how many of 64 sampled pages are all zero, and its first bytes (to tell tables from heaps)')
     a = ap.parse_args()
     pid = a.pid or find_pid(a.name)
@@ -137,6 +196,11 @@ def main():
         t[0] += r['size']
         t[1] += r['ws']
         t[2] += 1
+    if a.count_bytes:
+        patterns = [bytes.fromhex(p) for p in a.count_bytes]
+        copies, mib, per_class = count_bytes(k32, psapi, h, regions, patterns)
+        for p, c, k in zip(patterns, copies, per_class):
+            print(f'bytes {p.hex()}: {c} copies in the private memory that is in RAM ({mib} MiB read); {k}')
     if a.scan_spirv:
         import re
         k32.ReadProcessMemory.argtypes = [wintypes.HANDLE, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_size_t, ctypes.POINTER(ctypes.c_size_t)]

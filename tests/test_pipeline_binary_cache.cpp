@@ -723,12 +723,95 @@ void TestDriverMemory(const std::filesystem::path& directory, u32 count, u32 dyn
                 static_cast<unsigned long long>(files), bytes / 1048576.0,
                 files ? bytes / 1024.0 / files : 0.0);
 }
+
+// --device-memory <blocks> [MiB each, default 64]: what video memory costs this process in commit
+// (off screen, on the real driver). Blocks of each kind of memory are allocated, bound to a buffer,
+// and freed again; the lines say how the process's private commit, its working set and the system's
+// free commit moved. RAM5: on NVIDIA (Windows) the game's private commit holds a block of the same
+// size, never touched, for each block of video memory.
+void TestDeviceMemory(u32 blocks, u32 block_mib) {
+    Vulkan::Instance instance(0, false);
+    static vk::detail::DynamicLoader loader;
+    VULKAN_HPP_DEFAULT_DISPATCHER.init(
+        loader.getProcAddress<PFN_vkGetInstanceProcAddr>("vkGetInstanceProcAddr"));
+    VULKAN_HPP_DEFAULT_DISPATCHER.init(instance.GetInstance());
+    VULKAN_HPP_DEFAULT_DISPATCHER.init(instance.GetDevice());
+    const auto device = instance.GetDevice();
+    const auto& properties = instance.GetMemoryProperties();
+    const u64 size = u64(block_mib) << 20;
+    {
+        // What the driver says about pipeline binaries and its own cache.
+        const auto chain = instance.GetPhysicalDevice()
+                               .getProperties2<vk::PhysicalDeviceProperties2,
+                                               vk::PhysicalDevicePipelineBinaryPropertiesKHR>();
+        const auto& binary = chain.get<vk::PhysicalDevicePipelineBinaryPropertiesKHR>();
+        std::printf("Pipeline binaries: internal cache %u, internal cache control %u, prefers its "
+                    "internal cache %u, precompiled internal cache %u, compressed data %u\n",
+                    binary.pipelineBinaryInternalCache, binary.pipelineBinaryInternalCacheControl,
+                    binary.pipelineBinaryPrefersInternalCache,
+                    binary.pipelineBinaryPrecompiledInternalCache,
+                    binary.pipelineBinaryCompressedData);
+    }
+    for (u32 type = 0; type < properties.memoryTypeCount; ++type) {
+        const auto flags = properties.memoryTypes[type].propertyFlags;
+        const auto heap = properties.memoryTypes[type].heapIndex;
+        const bool device_heap = bool(properties.memoryHeaps[heap].flags &
+                                      vk::MemoryHeapFlagBits::eDeviceLocal);
+        const auto before = Vulkan::Warmup::CurrentMemoryUse();
+        std::vector<vk::UniqueDeviceMemory> memory;
+        std::vector<vk::UniqueBuffer> buffers;
+        bool failed = false;
+        for (u32 i = 0; i < blocks && !failed; ++i) {
+            auto [buffer_result, buffer] = device.createBufferUnique(
+                {.size = size,
+                 .usage = vk::BufferUsageFlagBits::eTransferSrc |
+                          vk::BufferUsageFlagBits::eTransferDst});
+            if (buffer_result != vk::Result::eSuccess ||
+                !(device.getBufferMemoryRequirements(*buffer).memoryTypeBits & (1u << type))) {
+                failed = true;
+                break;
+            }
+            auto [result, block] =
+                device.allocateMemoryUnique({.allocationSize = size, .memoryTypeIndex = type});
+            if (result != vk::Result::eSuccess ||
+                device.bindBufferMemory(*buffer, *block, 0) != vk::Result::eSuccess) {
+                failed = true;
+                break;
+            }
+            memory.push_back(std::move(block));
+            buffers.push_back(std::move(buffer));
+        }
+        const auto held = Vulkan::Warmup::CurrentMemoryUse();
+        const u64 allocated = memory.size() * u64(block_mib);
+        buffers.clear();
+        memory.clear();
+        const auto after = Vulkan::Warmup::CurrentMemoryUse();
+        std::printf("Device memory: type %u (flags 0x%x, heap %u %s): %llu MiB in %zu blocks of %u "
+                    "MiB%s: private %+lld MiB, working set %+lld MiB, free commit %+lld MiB; after "
+                    "freeing them: private %+lld MiB against the start\n",
+                    type, static_cast<u32>(flags), heap, device_heap ? "video" : "system",
+                    static_cast<unsigned long long>(allocated), memory.size() ? memory.size() : size_t(allocated / block_mib),
+                    block_mib, failed ? " (stopped: this type cannot hold it)" : "",
+                    static_cast<long long>(held.private_mib) - static_cast<long long>(before.private_mib),
+                    static_cast<long long>(held.working_set_mib) -
+                        static_cast<long long>(before.working_set_mib),
+                    static_cast<long long>(held.free_commit_mib) -
+                        static_cast<long long>(before.free_commit_mib),
+                    static_cast<long long>(after.private_mib) - static_cast<long long>(before.private_mib));
+        std::fflush(stdout);
+    }
+}
 } // namespace
 
 int main(int argc, char** argv) {
 #ifdef _WIN32
     _set_error_mode(_OUT_TO_STDERR);
 #endif
+    if (argc >= 3 && std::string_view(argv[1]) == "--device-memory") {
+        TestDeviceMemory(u32(std::strtoul(argv[2], nullptr, 10)),
+                         argc > 3 ? u32(std::strtoul(argv[3], nullptr, 10)) : 64);
+        return 0;
+    }
     if (argc >= 4 && std::string_view(argv[1]) == "--gpu-memory") {
         TestDriverMemory(argv[2], u32(std::strtoul(argv[3], nullptr, 10)),
                          argc > 4 ? u32(std::strtoul(argv[4], nullptr, 10)) : 20,
