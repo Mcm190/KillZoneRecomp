@@ -3,6 +3,7 @@
 #include <cstdio>
 
 #include "gow3_refresh_advice.h"
+#include "gow3_vrr.h"
 
 using namespace Gow3Refresh;
 
@@ -53,6 +54,22 @@ int main() {
         assert(!adv.Feed(low, 120, 120, true));
     }
     assert(adv.Feed(low, 120, 120, true));
+    // With frame generation 2x the advice carries the game's own rate (60 shown: the game at 30).
+    {
+        Advisor fg;
+        Summary30::Report two;
+        two.windows = 5;
+        two.shown_fps = 87.0;
+        two.shown_per_game = 2.0;
+        assert(!fg.Feed(two, 120, 120, true));
+        const auto got = fg.Feed(two, 120, 120, true);
+        assert(got && got->suggest == 60 && got->game == 30 && got->game < FrameGenFloor);
+        assert(GameRate(120, 1.0) == 0 && GameRate(120, 2.97) == 40 && GameRate(72, 1.94) == 36);
+    }
+    // VRR flags of the NVIDIA driver: bit 0 active, bit 1 possible (0x12 = possible, as on the test PC's desktop).
+    assert(Gow3Vrr::FromNvFlags(0x12) == Gow3Vrr::State::Capable);
+    assert(Gow3Vrr::FromNvFlags(0x13) == Gow3Vrr::State::Active);
+    assert(Gow3Vrr::FromNvFlags(0x0) == Gow3Vrr::State::NotCapable);
     low.shown_fps = 118.0; // recovered: nothing, and the count starts over
     assert(!adv.Feed(low, 120, 120, true));
     low.shown_fps = 87.0;

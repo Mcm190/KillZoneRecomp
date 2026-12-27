@@ -21,6 +21,7 @@
 #include "gow3_pacing.h"
 #include "gow3_adaptive_base.h"
 #include "gow3_refresh_advice.h"
+#include "gow3_vrr.h"
 #include "gow3_thread_times.h"
 #include "gow3_settings.h"
 #include "gow3_frame_gen_live.h"
@@ -798,7 +799,13 @@ void VideoOutDriver::PresentThread(std::stop_token token) {
     Gow3Pacing::FlipPacer pacer;
     Gow3Pacing::LoadingDetector loading;
     // gow3 (OWL 1.4, issue #11): fg_adaptive lowers the game's limit to what a heavy scene manages.
-    Gow3Adaptive::Controller adaptive;
+    // GOW3_FG_ADAPT_SAFETY / _LATE_LO / _LATE_HI (percent) and _STEP (FPS) tune it for A/B runs.
+    Gow3Adaptive::Config adaptive_config;
+    adaptive_config.safety = double(EmulatorSettingsImpl::Number("GOW3_FG_ADAPT_SAFETY", 97)) / 100.0;
+    adaptive_config.late_lo = double(EmulatorSettingsImpl::Number("GOW3_FG_ADAPT_LATE_LO", 10)) / 100.0;
+    adaptive_config.late_hi = double(EmulatorSettingsImpl::Number("GOW3_FG_ADAPT_LATE_HI", 30)) / 100.0;
+    adaptive_config.raise_step = u32(EmulatorSettingsImpl::Number("GOW3_FG_ADAPT_STEP", 2));
+    Gow3Adaptive::Controller adaptive{adaptive_config};
     // gow3 (OWL 1.4, B12): the "Pacing summary" every 30 s and the refresh-aware advice.
     Gow3Refresh::Summary30 summary30;
     Gow3Refresh::Advisor advisor;
@@ -905,23 +912,39 @@ void VideoOutDriver::PresentThread(std::stop_token token) {
             if (r.windows) {
                 const unsigned hz = Gow3DisplayRefreshHz();
                 const bool fifo = Gow3Settings::Get().present_mode_used == Gow3Settings::PresentFifo;
+                const auto vrr = Gow3Vrr::Query();
                 const u32 shown_limit = frame_limit
                                             ? u32(frame_limit * std::max(1.0, std::round(r.shown_per_game)))
                                             : 0u;
                 std::printf("Pacing summary (30 s, %zu windows): game frame p50 %.1f ms, p99 %.1f ms "
                             "(worst 5 s); shown spacing p50 %.1f ms, p99 %.1f ms (worst 5 s); %.2f shown "
                             "per game frame; game %.1f FPS, shown %.1f FPS; limit %u FPS shown; display "
-                            "%u Hz, %s\n",
+                            "%u Hz, %s, %s\n",
                             r.windows, r.game_p50, r.game_p99, r.shown_p50, r.shown_p99,
                             r.shown_per_game, r.game_fps, r.shown_fps, shown_limit, hz,
-                            fifo ? "VSync (Fifo)" : "no fixed-refresh wait");
-                if (const auto advice = advisor.Feed(r, shown_limit, hz, fifo)) {
+                            fifo ? "VSync (Fifo)" : "no fixed-refresh wait", Gow3Vrr::Name(vrr));
+                // Advice only for fixed-refresh presentation: with VRR active any steady rate is shown evenly.
+                if (const auto advice =
+                        advisor.Feed(r, shown_limit, hz, fifo && vrr != Gow3Vrr::State::Active)) {
+                    char game[160] = "";
+                    if (advice->game) {
+                        std::snprintf(game, sizeof(game), ", the game itself at %u%s", advice->game,
+                                      advice->game < Gow3Refresh::FrameGenFloor
+                                          ? ": low for frame generation, so frame generation off at that "
+                                            "limit answers faster"
+                                          : "");
+                    }
                     std::printf("Pacing advice: the game shows about %.0f frames a second under the limit "
                                 "of %u on this %u Hz screen with VSync, so frames wait for the next refresh "
-                                "unevenly; a limit of %u shown frames (refresh / %u) would be steadier. "
-                                "The saved limit is unchanged. [avg=%.0f limit=%u hz=%u suggest=%u]\n",
-                                r.shown_fps, shown_limit, hz, advice->suggest, advice->divisor,
-                                r.shown_fps, shown_limit, hz, advice->suggest);
+                                "unevenly; a limit of %u shown frames (refresh / %u%s) would be steadier%s. "
+                                "The saved limit is unchanged. [avg=%.0f limit=%u hz=%u suggest=%u game=%u "
+                                "vrr=%d]\n",
+                                r.shown_fps, shown_limit, hz, advice->suggest, advice->divisor, game,
+                                vrr == Gow3Vrr::State::Capable
+                                    ? "; this screen can do G-Sync / VRR, which is not active for the game"
+                                    : "",
+                                r.shown_fps, shown_limit, hz, advice->suggest, advice->game,
+                                vrr == Gow3Vrr::State::Capable ? 1 : 0);
                 }
                 std::fflush(stdout);
             }
@@ -971,8 +994,9 @@ void VideoOutDriver::PresentThread(std::stop_token token) {
             const u32 target = wanted_limit;
             wanted_limit = adaptive.Apply(target);
             if (wanted_limit != frame_limit) {
-                std::printf("Adaptive base: the game runs at %u FPS (player's limit %u)\n", wanted_limit,
-                            target);
+                std::printf("Adaptive base: the game runs at %u FPS (player's limit %u; %.0f%% of the "
+                            "last frames were late)\n",
+                            wanted_limit, target, adaptive.LateShare() * 100.0);
             }
         } else if (adaptive.Target()) {
             adaptive.Apply(0);

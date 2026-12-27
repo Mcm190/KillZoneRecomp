@@ -18,7 +18,17 @@ namespace Gow3Refresh {
 struct Advice {
     unsigned suggest = 0;  // shown frames per second to ask for
     unsigned divisor = 0;  // refresh / divisor
+    unsigned game = 0;     // the game's own rate at that limit with frame generation (0: no frame generation)
 };
+
+/// Frame generation needs a game rate of at least this to answer well (kzsf_fps.FG_FLOOR).
+inline constexpr unsigned FrameGenFloor = 40;
+
+/// The game's own frame rate when `shown` frames are asked for and `per_game` are shown per game frame.
+inline unsigned GameRate(unsigned shown, double per_game) {
+    const unsigned k = per_game >= 1.5 ? unsigned(per_game + 0.5) : 1;
+    return k > 1 ? shown / k : 0;
+}
 
 /// The largest refresh/k (k = 1..8) the measured rate reaches, at least 30; nothing when the rate
 /// is within 5 % of the cap (target) already, or the player's limit is not above the suggestion.
@@ -102,7 +112,10 @@ public:
         if (report.windows < 3) {
             return std::nullopt;
         }
-        const auto advice = NextDivisor(report.shown_fps, limit_shown, refresh, fifo);
+        auto advice = NextDivisor(report.shown_fps, limit_shown, refresh, fifo);
+        if (advice) {
+            advice->game = GameRate(advice->suggest, report.shown_per_game);
+        }
         if (!advice) {
             low = since = 0;
             return std::nullopt;

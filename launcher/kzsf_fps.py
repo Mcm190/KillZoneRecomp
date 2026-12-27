@@ -33,14 +33,16 @@ FG_ADVISED = 60
 FG_FLOOR = 40
 REFRESH_LINE = re.compile(r'vblank follows the display refresh rate, (\d+) Hz')
 # The game's own advice line (driver.cpp "Pacing advice:"), its numbers in brackets at the end.
-ADVICE_LINE = re.compile(r'Pacing advice:.*\[avg=(\d+) limit=(\d+) hz=(\d+) suggest=(\d+)\]')
+ADVICE_LINE = re.compile(r'Pacing advice:.*\[avg=(\d+) limit=(\d+) hz=(\d+) suggest=(\d+)(?: game=(\d+))?(?: vrr=(\d))?\]')
 
 TEXTS = {
     'es': {
         'base_fps': 'Frames base del juego',
         'fps_advice': 'La última vez el juego mostró unos {avg} cuadros por segundo en tu pantalla de {hz} Hz, por debajo '
-                      'del límite de {limit}, y con VSync eso se ve irregular. Un límite de {suggest} sería más parejo. '
-                      'Tu límite guardado no cambia.',
+                      'del límite de {limit}, y con VSync eso se ve irregular. Un límite de {suggest}{game} sería más '
+                      'parejo{vrr}. Tu límite guardado no cambia.',
+        'fps_advice_game': ' (el juego a {game})',
+        'fps_advice_vrr': '; tu pantalla admite G-Sync / VRR, que no estaba activo en el juego',
     },
     'en': {
         'base_fps': 'Base frame rate',
@@ -73,8 +75,10 @@ TEXTS = {
         'fps_60hz': 'On a 60 Hz screen without G-Sync / FreeSync, frame generation means the game runs at 30: you are '
                     'usually better off without it.',
         'fps_advice': 'Last time the game showed about {avg} frames a second on your {hz} Hz screen, under the {limit} '
-                      'limit, and with VSync that looks uneven. A limit of {suggest} would be steadier. Your saved limit '
-                      'is not changed.',
+                      'limit, and with VSync that looks uneven. A limit of {suggest}{game} would be steadier{vrr}. Your '
+                      'saved limit is not changed.',
+        'fps_advice_game': ' (the game itself at {game})',
+        'fps_advice_vrr': '; your screen can do G-Sync / VRR, which was not active for the game',
         'fps_vrr': 'Smoothest with a G-Sync / FreeSync (VRR) screen: turn VRR on and keep the frames you see under the '
                    'refresh rate ("Match my monitor" does that). VSync on when the frame rate is steady, off when it '
                    'jumps around.',
@@ -212,7 +216,9 @@ def refresh_hz(core, fresh=False):
 
 
 def last_advice(logs_dir):
-    """The numbers of the newest game.log's last "Pacing advice:" line (avg, limit, hz, suggest), or None. Only
+    """The numbers of the newest game.log's last "Pacing advice:" line (avg, limit, hz, suggest, game, vrr), or None:
+    game is the game's own rate at the suggestion with frame generation (0 without), vrr 1 when the screen can do
+    variable refresh that was not active. Only
     the last session counts; the file's tail (2 MB) is read."""
     try:
         runs = sorted((p for p in logs_dir.iterdir() if p.is_dir()), key=lambda p: p.name, reverse=True)
@@ -227,7 +233,7 @@ def last_advice(logs_dir):
         except OSError:
             return None
         found = ADVICE_LINE.findall(tail)
-        return tuple(int(v) for v in found[-1]) if found else None
+        return tuple(int(v or 0) for v in found[-1]) if found else None
     return None
 
 
@@ -236,8 +242,10 @@ def advice(core):
     found = last_advice(core.LOGS_DIR)
     if not found:
         return None
-    avg, limit, hz, suggest = found
-    return tr(core.LANG, 'fps_advice', avg=avg, limit=limit, hz=hz, suggest=suggest)
+    avg, limit, hz, suggest, game, vrr = found
+    return tr(core.LANG, 'fps_advice', avg=avg, limit=limit, hz=hz, suggest=suggest,
+              game=tr(core.LANG, 'fps_advice_game', game=game) if game else '',
+              vrr=tr(core.LANG, 'fps_advice_vrr') if vrr else '')
 
 
 def fixed_note(lang, settings, graphics, fg_max=2):

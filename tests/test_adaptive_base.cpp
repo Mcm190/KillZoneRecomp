@@ -78,7 +78,7 @@ int main() {
         assert(adapt.stdev_ms <= fixed.stdev_ms * 1.05); // not worse (the real proof is on the GPU)
         assert(adapt.mean_fps > fixed.mean_fps - 4.0); // gives up a few FPS, not more
     }
-    // v2: hitches are ignored. A 14 ms game (71 FPS) with a 70 ms stall every 20th frame keeps the
+    // Hitches are left out. A 14 ms game (71 FPS) with a 70 ms stall every 20th frame keeps the
     // limit of 60: the old 90th-percentile rule would have seen the stalls as the game's rate.
     {
         Controller c;
