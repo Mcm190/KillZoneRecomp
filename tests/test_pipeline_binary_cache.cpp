@@ -3,10 +3,12 @@
 #include <cstdio>
 #include <chrono>
 #include <fstream>
+#include <set>
 #include <xxhash.h>
 #include "video_core/renderer_vulkan/vk_instance.h"
 #include "video_core/renderer_vulkan/vk_pipeline_fallback.h"
 #include "video_core/renderer_vulkan/vk_pipeline_serialization.h"
+#include "video_core/renderer_vulkan/vk_warmup_memory.h"
 
 // Match the library's Vulkan-Hpp dispatcher layout, then enable test assertions.
 #undef NDEBUG
@@ -272,12 +274,467 @@ void TestRealDriver(const std::filesystem::path& directory) {
     assert(files == 2);
     Vulkan::ReportPipelineBinaryCache();
 }
+
+// ---- Shared binaries: a driver whose pipelines each hold two binaries of their own and one large
+// binary that is the same for all of them (NVIDIA's dictionary). ----
+namespace Shared {
+constexpr size_t LargeSize = 300 * 1024;
+u8 pipeline_id = 1;
+unsigned made_small{}, made_large{}, destroyed_small{}, destroyed_large{}, compiled{}, restored{};
+uintptr_t next_handle = 100;
+std::set<uintptr_t> large_handles;
+uintptr_t restored_large{};
+std::vector<u8> LargeBytes() {
+    std::vector<u8> bytes(LargeSize);
+    for (size_t i = 0; i < bytes.size(); ++i) {
+        bytes[i] = u8(i * 7 + (i >> 8));
+    }
+    return bytes;
+}
+VKAPI_ATTR VkResult VKAPI_CALL GetKey(VkDevice, const VkPipelineCreateInfoKHR*,
+                                      VkPipelineBinaryKeyKHR* key) {
+    key->keySize = 2;
+    key->key[0] = 0x10;
+    key->key[1] = pipeline_id;
+    return VK_SUCCESS;
+}
+VKAPI_ATTR VkResult VKAPI_CALL CreateBinaries(VkDevice, const VkPipelineBinaryCreateInfoKHR* info,
+                                              const VkAllocationCallbacks*,
+                                              VkPipelineBinaryHandlesInfoKHR* out) {
+    if (info->pKeysAndDataInfo) {
+        const auto& stored = *info->pKeysAndDataInfo;
+        assert(out->pipelineBinaryCount == stored.binaryCount);
+        for (u32 i = 0; i < stored.binaryCount; ++i) {
+            if (stored.pPipelineBinaryData[i].dataSize >= LargeSize) {
+                // The large binary is never made together with a pipeline's own.
+                assert(stored.binaryCount == 1 && stored.pPipelineBinaryKeys[i].key[0] == 0x99);
+                ++made_large;
+                large_handles.insert(next_handle);
+            } else {
+                ++made_small;
+            }
+            out->pPipelineBinaries[i] = reinterpret_cast<VkPipelineBinaryKHR>(next_handle++);
+        }
+        return VK_SUCCESS;
+    }
+    assert(info->pipeline);
+    out->pipelineBinaryCount = 3;
+    if (out->pPipelineBinaries) {
+        for (uintptr_t i = 0; i < 3; ++i) {
+            out->pPipelineBinaries[i] = reinterpret_cast<VkPipelineBinaryKHR>(i + 1);
+        }
+    }
+    return VK_SUCCESS;
+}
+VKAPI_ATTR void VKAPI_CALL DestroyBinary(VkDevice, VkPipelineBinaryKHR binary,
+                                         const VkAllocationCallbacks*) {
+    const auto handle = reinterpret_cast<uintptr_t>(binary);
+    if (handle >= 100) {
+        ++(large_handles.contains(handle) ? destroyed_large : destroyed_small);
+    }
+}
+// The captured binaries of a compiled pipeline: its own (1 and 3) and the large one (2).
+VKAPI_ATTR VkResult VKAPI_CALL GetData(VkDevice, const VkPipelineBinaryDataInfoKHR* info,
+                                       VkPipelineBinaryKeyKHR* key, size_t* size, void* data) {
+    const auto which = reinterpret_cast<uintptr_t>(info->pipelineBinary);
+    std::vector<u8> bytes;
+    if (which == 2) {
+        key->keySize = 1;
+        key->key[0] = 0x99;
+        bytes = LargeBytes();
+    } else {
+        key->keySize = 3;
+        key->key[0] = 0x20;
+        key->key[1] = pipeline_id;
+        key->key[2] = u8(which);
+        bytes.assign(16 + which, pipeline_id);
+    }
+    if (data) {
+        assert(*size >= bytes.size());
+        std::memcpy(data, bytes.data(), bytes.size());
+    }
+    *size = bytes.size();
+    return VK_SUCCESS;
+}
+VKAPI_ATTR VkResult VKAPI_CALL ReleaseData(VkDevice, const VkReleaseCapturedPipelineDataInfoKHR*,
+                                           const VkAllocationCallbacks*) {
+    return VK_SUCCESS;
+}
+VKAPI_ATTR VkResult VKAPI_CALL CreatePipeline(VkDevice, VkPipelineCache, uint32_t,
+                                              const VkGraphicsPipelineCreateInfo* info,
+                                              const VkAllocationCallbacks*, VkPipeline* pipeline) {
+    const auto* first = static_cast<const VkBaseInStructure*>(info->pNext);
+    if (first && first->sType == VK_STRUCTURE_TYPE_PIPELINE_BINARY_INFO_KHR) {
+        const auto* binaries = reinterpret_cast<const VkPipelineBinaryInfoKHR*>(first);
+        // In the file's order: own, large, own.
+        assert(binaries->binaryCount == 3);
+        const auto large = reinterpret_cast<uintptr_t>(binaries->pPipelineBinaries[1]);
+        assert(large_handles.contains(large));
+        assert(!large_handles.contains(reinterpret_cast<uintptr_t>(binaries->pPipelineBinaries[0])));
+        assert(!large_handles.contains(reinterpret_cast<uintptr_t>(binaries->pPipelineBinaries[2])));
+        restored_large = large;
+        ++restored;
+    } else {
+        ++compiled;
+    }
+    *pipeline = reinterpret_cast<VkPipeline>(uintptr_t{21});
+    return VK_SUCCESS;
+}
+} // namespace Shared
+
+void TestSharedBinaries(const std::filesystem::path& root) {
+    using namespace Vulkan::PipelineBinaryCache;
+    auto& dispatch = VULKAN_HPP_DEFAULT_DISPATCHER;
+    const auto original = dispatch;
+    dispatch.vkGetPipelineKeyKHR = Shared::GetKey;
+    dispatch.vkCreatePipelineBinariesKHR = Shared::CreateBinaries;
+    dispatch.vkDestroyPipelineBinaryKHR = Shared::DestroyBinary;
+    dispatch.vkGetPipelineBinaryDataKHR = Shared::GetData;
+    dispatch.vkReleaseCapturedPipelineDataKHR = Shared::ReleaseData;
+    dispatch.vkCreateGraphicsPipelines = Shared::CreatePipeline;
+    dispatch.vkDestroyPipeline = DestroyPipeline;
+    ForgetShared();
+    const vk::Device device{reinterpret_cast<VkDevice>(uintptr_t{1})};
+    const vk::GraphicsPipelineCreateInfo info{};
+    const Vulkan::GraphicsPipelineKey key;
+    const vk::PipelineBinaryKeyKHR global{.keySize = 2, .key = std::array<u8, 32>{1, 2}};
+    const Key global_key{1, 2}, large_key{0x99};
+    const auto create = [&](u8 id) {
+        Shared::pipeline_id = id;
+        auto result = Vulkan::CreateCachedGraphicsPipeline(device, {}, info, key, global, root);
+        assert(result.result == vk::Result::eSuccess && result.value);
+    };
+    const auto file = [&](u8 id) { return root / fmt::format("10{:02x}.bin", id); };
+    const auto is_reference = [&](u8 id) {
+        const auto binaries = Load(file(id), global_key, Key{0x10, id}, 0);
+        assert(binaries && binaries->size() == 3);
+        assert(!(*binaries)[0].Shared() && !(*binaries)[2].Shared());
+        if ((*binaries)[1].Shared()) {
+            assert((*binaries)[1].data.empty() && (*binaries)[1].shared_size == Shared::LargeSize);
+            assert(std::filesystem::file_size(file(id)) < 1024);
+            return true;
+        }
+        assert((*binaries)[1].data == Shared::LargeBytes());
+        return false;
+    };
+    const auto shared_file = SharedFile(root, large_key);
+    assert(shared_file.filename() == "99.shared");
+
+    // Cold: the first pipeline keeps the large binary's bytes, the second one makes it a shared
+    // file, and from then on a pipeline's file has a reference.
+    create(1);
+    assert(Shared::compiled == 1 && !is_reference(1) && !std::filesystem::exists(shared_file));
+    create(2);
+    assert(Shared::compiled == 2 && is_reference(2));
+    assert(LoadShared(shared_file, global_key, large_key) == Shared::LargeBytes());
+    create(3);
+    assert(Shared::compiled == 3 && is_reference(3) && Shared::restored == 0);
+    assert(Shared::made_large == 0);
+
+    // Warm: one handle of the large binary for every pipeline, made once, never destroyed; a
+    // pipeline's own binaries are made and destroyed with each restore, as before.
+    create(2);
+    assert(Shared::restored == 1 && Shared::made_large == 1 && Shared::made_small == 2);
+    const auto handle = Shared::restored_large;
+    create(3);
+    assert(Shared::restored == 2 && Shared::made_large == 1 && Shared::restored_large == handle);
+    assert(Shared::destroyed_small == 4 && Shared::destroyed_large == 0);
+    // The first pipeline's file still has the bytes (an older cache is all like that): it is
+    // restored from the same handle and written again as a reference.
+    create(1);
+    assert(Shared::restored == 3 && Shared::made_large == 1 && Shared::restored_large == handle);
+    assert(is_reference(1) && Shared::compiled == 3);
+    create(1);
+    assert(Shared::restored == 4 && Shared::made_large == 1 && Shared::compiled == 3);
+
+    // Another start, with the shared file damaged: a pipeline whose file is a reference is
+    // compiled again and the shared file comes back with the second one.
+    ForgetShared();
+    {
+        std::ofstream damaged(shared_file, std::ios::binary | std::ios::trunc);
+        damaged << "broken";
+    }
+    create(2);
+    assert(Shared::compiled == 4 && Shared::restored == 4 && !is_reference(2));
+    create(3);
+    assert(Shared::compiled == 5 && Shared::restored == 4 && is_reference(3));
+    assert(LoadShared(shared_file, global_key, large_key) == Shared::LargeBytes());
+    create(1);
+    assert(Shared::compiled == 5 && Shared::restored == 5 && Shared::made_large == 2);
+    create(2); // its own bytes again: restored from the shared handle, rewritten as a reference
+    assert(Shared::compiled == 5 && Shared::restored == 6 && Shared::made_large == 2);
+    assert(is_reference(2) && Shared::destroyed_large == 0);
+
+    // Another start with a good cache: the shared file is read for the first pipeline only.
+    ForgetShared();
+    std::filesystem::remove(file(3));
+    create(1);
+    create(2);
+    assert(Shared::restored == 8 && Shared::made_large == 3 && Shared::compiled == 5);
+    create(3); // its file is gone: compiled, and stored as a reference at once (the file is good)
+    assert(Shared::compiled == 6 && is_reference(3));
+
+    // A shared file of another driver version (global key) or binary is not taken.
+    assert(!LoadShared(shared_file, Key{9, 9}, large_key));
+    assert(!LoadShared(shared_file, global_key, Key{0x98}));
+    ForgetShared();
+    dispatch = original;
+}
+
+// A fragment shader of `terms` sin() terms over gl_FragCoord.x (written out word by word): large
+// enough that the driver packs its binary the way it packs a game shader's (NVIDIA: with the
+// dictionary that then is one more binary of every such pipeline). `seed` makes each one distinct.
+//   out vec4 colour; void main() { float a = 0; for each i: a += sin(gl_FragCoord.x * K[i]);
+//                                  colour = vec4(a, 0, 0, 1); }
+std::vector<u32> LargeFragment(u32 terms, float seed) {
+    const u32 first_constant = 20, first_temp = first_constant + terms;
+    const u32 result = first_temp + 3 * terms, bound = result + 1;
+    std::vector<u32> w{
+        0x07230203, 0x00010000, 0, bound, 0,
+        (2u << 16) | 17, 1,                                           // OpCapability Shader
+        (6u << 16) | 11, 8, 0x4c534c47, 0x6474732e, 0x3035342e, 0,    // %8 = "GLSL.std.450"
+        (3u << 16) | 14, 0, 1,                                        // OpMemoryModel
+        (7u << 16) | 15, 4, 1, 0x6e69616d, 0, 2, 9,                   // OpEntryPoint Fragment
+        (3u << 16) | 16, 1, 7,                                        // OriginUpperLeft
+        (4u << 16) | 71, 2, 30, 0,                                    // %2 Location 0
+        (4u << 16) | 71, 9, 11, 15,                                   // %9 BuiltIn FragCoord
+        (2u << 16) | 19, 3,                                           // %3 void
+        (3u << 16) | 33, 4, 3,                                        // %4 void()
+        (3u << 16) | 22, 5, 32,                                       // %5 float
+        (4u << 16) | 23, 6, 5, 4,                                     // %6 vec4
+        (4u << 16) | 32, 7, 3, 6,                                     // %7 Output vec4*
+        (4u << 16) | 59, 7, 2, 3,                                     // %2 colour
+        (4u << 16) | 32, 10, 1, 6,                                    // %10 Input vec4*
+        (4u << 16) | 59, 10, 9, 1,                                    // %9 gl_FragCoord
+        (4u << 16) | 21, 11, 32, 0,                                   // %11 uint
+        (4u << 16) | 43, 11, 12, 0,                                   // %12 = 0u
+        (4u << 16) | 32, 13, 1, 5,                                    // %13 Input float*
+        (4u << 16) | 43, 5, 14, 0,                                    // %14 = 0.0
+        (4u << 16) | 43, 5, 15, 0x3f800000};                          // %15 = 1.0
+    for (u32 i = 0; i < terms; ++i) {
+        const float k = seed + 0.37f * float(i);
+        u32 bits;
+        std::memcpy(&bits, &k, sizeof(bits));
+        w.insert(w.end(), {(4u << 16) | 43, 5, first_constant + i, bits});
+    }
+    w.insert(w.end(), {(5u << 16) | 54, 3, 1, 0, 4,      // %1 = OpFunction
+                       (2u << 16) | 248, 16,             // %16 = OpLabel
+                       (5u << 16) | 65, 13, 17, 9, 12,   // %17 = &gl_FragCoord.x
+                       (4u << 16) | 61, 5, 18, 17});     // %18 = OpLoad
+    u32 sum = 14;
+    for (u32 i = 0; i < terms; ++i) {
+        const u32 product = first_temp + 3 * i, sine = product + 1, added = product + 2;
+        w.insert(w.end(), {(5u << 16) | 133, 5, product, 18, first_constant + i, // OpFMul
+                           (6u << 16) | 12, 5, sine, 8, 13, product,             // sin()
+                           (5u << 16) | 129, 5, added, sum, sine});              // OpFAdd
+        sum = added;
+    }
+    w.insert(w.end(), {(7u << 16) | 80, 6, result, sum, 14, 14, 15, // OpCompositeConstruct
+                       (3u << 16) | 62, 2, result,                  // OpStore
+                       (1u << 16) | 253, (1u << 16) | 56});         // OpReturn, OpFunctionEnd
+    return w;
+}
+
+// --gpu-memory <folder> <count>: what a pipeline that stays alive costs on this driver, compiled
+// (first pass) and restored from its binaries (second pass). `count` pipelines that differ in one
+// constant of the vertex shader; the process's commit and working set before and after each pass.
+// Run it with GOW3_SHARED_BINARIES=0 and without, each in an empty folder: the difference is what
+// the shared handles save.
+void TestDriverMemory(const std::filesystem::path& directory, u32 count, u32 dynamic, u32 terms) {
+    Vulkan::Instance instance(0, false);
+    static vk::detail::DynamicLoader loader;
+    VULKAN_HPP_DEFAULT_DISPATCHER.init(
+        loader.getProcAddress<PFN_vkGetInstanceProcAddr>("vkGetInstanceProcAddr"));
+    VULKAN_HPP_DEFAULT_DISPATCHER.init(instance.GetInstance());
+    VULKAN_HPP_DEFAULT_DISPATCHER.init(instance.GetDevice());
+    const auto device = instance.GetDevice();
+    const auto& global = instance.GetPipelineBinaryGlobalKey();
+    assert(global.keySize && "VK_KHR_pipeline_binary must be enabled for this measurement");
+    // GLSL 450: void main() { gl_Position = vec4(0.0, 0.0, 0.0, 1.0); } with the 1.0 replaced.
+    std::vector<u32> code{
+        0x7230203, 0x10000,    0x8000b,    0x15,       0x0,        0x20011,    0x1,
+        0x6000b,   0x1,        0x4c534c47, 0x6474732e, 0x3035342e, 0x0,        0x3000e,
+        0x0,       0x1,        0x6000f,    0x0,        0x4,        0x6e69616d, 0x0,
+        0xd,       0x30003,    0x2,        0x1c2,      0x40005,    0x4,        0x6e69616d,
+        0x0,       0x60005,    0xb,        0x505f6c67, 0x65567265, 0x78657472, 0x0,
+        0x60006,   0xb,        0x0,        0x505f6c67, 0x7469736f, 0x6e6f69,   0x70006,
+        0xb,       0x1,        0x505f6c67, 0x746e696f, 0x657a6953, 0x0,        0x70006,
+        0xb,       0x2,        0x435f6c67, 0x4470696c, 0x61747369, 0x65636e,   0x70006,
+        0xb,       0x3,        0x435f6c67, 0x446c6c75, 0x61747369, 0x65636e,   0x30005,
+        0xd,       0x0,        0x30047,    0xb,        0x2,        0x50048,    0xb,
+        0x0,       0xb,        0x0,        0x50048,    0xb,        0x1,        0xb,
+        0x1,       0x50048,    0xb,        0x2,        0xb,        0x3,        0x50048,
+        0xb,       0x3,        0xb,        0x4,        0x20013,    0x2,        0x30021,
+        0x3,       0x2,        0x30016,    0x6,        0x20,       0x40017,    0x7,
+        0x6,       0x4,        0x40015,    0x8,        0x20,       0x0,        0x4002b,
+        0x8,       0x9,        0x1,        0x4001c,    0xa,        0x6,        0x9,
+        0x6001e,   0xb,        0x7,        0x6,        0xa,        0xa,        0x40020,
+        0xc,       0x3,        0xb,        0x4003b,    0xc,        0xd,        0x3,
+        0x40015,   0xe,        0x20,       0x1,        0x4002b,    0xe,        0xf,
+        0x0,       0x4002b,    0x6,        0x10,       0x0,        0x4002b,    0x6,
+        0x11,      0x3f800000, 0x7002c,    0x7,        0x12,       0x10,       0x10,
+        0x10,      0x11,       0x40020,    0x13,       0x3,        0x7,        0x50036,
+        0x2,       0x4,        0x0,        0x3,        0x200f8,    0x5,        0x50041,
+        0x13,      0x14,       0xd,        0xf,        0x3003e,    0x14,       0x12,
+        0x100fd,   0x10038};
+    const auto constant = std::ranges::find(code, 0x3f800000u);
+    assert(constant != code.end());
+    // A fragment shader that writes one constant colour (written out by hand):
+    //   layout(location = 0) out vec4 colour; void main() { colour = vec4(K, 0.0, 0.0, 1.0); }
+    std::vector<u32> fragment_code{
+        0x07230203, 0x00010000, 0, 13, 0,
+        (2u << 16) | 17, 1,                        // OpCapability Shader
+        (3u << 16) | 14, 0, 1,                     // OpMemoryModel Logical GLSL450
+        (6u << 16) | 15, 4, 1, 0x6e69616d, 0, 2,   // OpEntryPoint Fragment %1 "main" %2
+        (3u << 16) | 16, 1, 7,                     // OpExecutionMode %1 OriginUpperLeft
+        (4u << 16) | 71, 2, 30, 0,                 // OpDecorate %2 Location 0
+        (2u << 16) | 19, 3,                        // %3 = OpTypeVoid
+        (3u << 16) | 33, 4, 3,                     // %4 = OpTypeFunction %3
+        (3u << 16) | 22, 5, 32,                    // %5 = OpTypeFloat 32
+        (4u << 16) | 23, 6, 5, 4,                  // %6 = OpTypeVector %5 4
+        (4u << 16) | 32, 7, 3, 6,                  // %7 = OpTypePointer Output %6
+        (4u << 16) | 59, 7, 2, 3,                  // %2 = OpVariable %7 Output
+        (4u << 16) | 43, 5, 8, 0x40000000,         // %8 = OpConstant %5 K
+        (4u << 16) | 43, 5, 9, 0,                  // %9 = OpConstant %5 0.0
+        (4u << 16) | 43, 5, 10, 0x3f800000,        // %10 = OpConstant %5 1.0
+        (7u << 16) | 44, 6, 11, 8, 9, 9, 10,       // %11 = OpConstantComposite %6 %8 %9 %9 %10
+        (5u << 16) | 54, 3, 1, 0, 4,               // %1 = OpFunction %3 None %4
+        (2u << 16) | 248, 12,                      // %12 = OpLabel
+        (3u << 16) | 62, 2, 11,                    // OpStore %2 %11
+        (1u << 16) | 253,                          // OpReturn
+        (1u << 16) | 56};                          // OpFunctionEnd
+    const auto fragment_constant = std::ranges::find(fragment_code, 0x40000000u);
+    assert(fragment_constant != fragment_code.end());
+    auto layout = device.createPipelineLayoutUnique({});
+    assert(layout.result == vk::Result::eSuccess);
+    const vk::PipelineVertexInputStateCreateInfo vertex{};
+    const vk::PipelineInputAssemblyStateCreateInfo assembly{
+        .topology = vk::PrimitiveTopology::eTriangleList};
+    const vk::Viewport viewport{0, 0, 1, 1, 0, 1};
+    const vk::Rect2D scissor{{0, 0}, {1, 1}};
+    // `dynamic`: how many of the game's dynamic states the pipelines have (vk_graphics_pipeline.cpp).
+    const std::vector<vk::DynamicState> all_dynamic{
+        vk::DynamicState::eViewportWithCount,  vk::DynamicState::eScissorWithCount,
+        vk::DynamicState::eBlendConstants,     vk::DynamicState::eDepthTestEnable,
+        vk::DynamicState::eDepthWriteEnable,   vk::DynamicState::eDepthCompareOp,
+        vk::DynamicState::eDepthBiasEnable,    vk::DynamicState::eDepthBias,
+        vk::DynamicState::eStencilTestEnable,  vk::DynamicState::eStencilReference,
+        vk::DynamicState::eStencilCompareMask, vk::DynamicState::eStencilWriteMask,
+        vk::DynamicState::eStencilOp,          vk::DynamicState::eCullMode,
+        vk::DynamicState::eFrontFace,          vk::DynamicState::eRasterizerDiscardEnable,
+        vk::DynamicState::eLineWidth,          vk::DynamicState::ePrimitiveRestartEnable,
+        vk::DynamicState::eColorWriteMaskEXT,  vk::DynamicState::eVertexInputEXT};
+    const std::vector<vk::DynamicState> dynamic_states(
+        all_dynamic.begin(), all_dynamic.begin() + std::min<size_t>(dynamic, all_dynamic.size()));
+    const vk::PipelineDynamicStateCreateInfo dynamic_info{
+        .dynamicStateCount = u32(dynamic_states.size()), .pDynamicStates = dynamic_states.data()};
+    const vk::PipelineViewportStateCreateInfo viewport_info{
+        .viewportCount = dynamic >= 1 ? 0u : 1u,
+        .pViewports = &viewport,
+        .scissorCount = dynamic >= 2 ? 0u : 1u,
+        .pScissors = &scissor};
+    const vk::PipelineRasterizationStateCreateInfo raster{.polygonMode = vk::PolygonMode::eFill,
+                                                          .lineWidth = 1};
+    const vk::PipelineDepthStencilStateCreateInfo depth{};
+    const vk::PipelineMultisampleStateCreateInfo samples{.rasterizationSamples =
+                                                             vk::SampleCountFlagBits::e1};
+    const vk::Format colour = vk::Format::eR8G8B8A8Unorm;
+    const vk::PipelineRenderingCreateInfo rendering{.colorAttachmentCount = 1,
+                                                    .pColorAttachmentFormats = &colour};
+    const vk::PipelineColorBlendAttachmentState blend_attachment{
+        .colorWriteMask = vk::ColorComponentFlagBits::eR | vk::ColorComponentFlagBits::eG |
+                          vk::ColorComponentFlagBits::eB | vk::ColorComponentFlagBits::eA};
+    const vk::PipelineColorBlendStateCreateInfo blend{.attachmentCount = 1,
+                                                      .pAttachments = &blend_attachment};
+    const Vulkan::GraphicsPipelineKey key;
+    const auto line = [](const char* what) {
+        const auto m = Vulkan::Warmup::CurrentMemoryUse();
+        std::printf("Memory %s: private %llu MiB, working set %llu MiB\n", what,
+                    static_cast<unsigned long long>(m.private_mib),
+                    static_cast<unsigned long long>(m.working_set_mib));
+        std::fflush(stdout);
+        return m;
+    };
+    const auto pass = [&](const char* name) {
+        const auto before = line("before");
+        std::vector<vk::UniquePipeline> alive;
+        const auto started = std::chrono::steady_clock::now();
+        for (u32 i = 0; i < count; ++i) {
+            const float value = 2.0f + float(i);
+            std::memcpy(&*constant, &value, sizeof(value));
+            auto shader = device.createShaderModuleUnique(
+                {.codeSize = code.size() * sizeof(u32), .pCode = code.data()});
+            assert(shader.result == vk::Result::eSuccess);
+            std::memcpy(&*fragment_constant, &value, sizeof(value));
+            if (terms) {
+                fragment_code = LargeFragment(terms, value);
+            }
+            auto fragment = device.createShaderModuleUnique(
+                {.codeSize = fragment_code.size() * sizeof(u32), .pCode = fragment_code.data()});
+            assert(fragment.result == vk::Result::eSuccess);
+            const vk::PipelineShaderStageCreateInfo stages[]{
+                {.stage = vk::ShaderStageFlagBits::eVertex, .module = *shader.value, .pName = "main"},
+                {.stage = vk::ShaderStageFlagBits::eFragment,
+                 .module = *fragment.value,
+                 .pName = "main"}};
+            const vk::GraphicsPipelineCreateInfo info{.pNext = &rendering,
+                                                      .stageCount = 2,
+                                                      .pStages = stages,
+                                                      .pVertexInputState = &vertex,
+                                                      .pInputAssemblyState = &assembly,
+                                                      .pViewportState = &viewport_info,
+                                                      .pRasterizationState = &raster,
+                                                      .pMultisampleState = &samples,
+                                                      .pDepthStencilState = &depth,
+                                                      .pColorBlendState = &blend,
+                                                      .pDynamicState =
+                                                          dynamic ? &dynamic_info : nullptr,
+                                                      .layout = *layout.value};
+            auto pipeline =
+                Vulkan::CreateCachedGraphicsPipeline(device, {}, info, key, global, directory);
+            assert(pipeline.result == vk::Result::eSuccess && pipeline.value);
+            alive.push_back(std::move(pipeline.value));
+        }
+        const double seconds =
+            std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+        const auto after = line("with the pipelines alive");
+        std::printf("Driver memory: %s: %u pipelines alive in %.2f s: private +%lld MiB (%.3f MiB "
+                    "each), working set +%lld MiB (%.3f MiB each)\n",
+                    name, count, seconds, static_cast<long long>(after.private_mib) -
+                                              static_cast<long long>(before.private_mib),
+                    (double(after.private_mib) - double(before.private_mib)) / count,
+                    static_cast<long long>(after.working_set_mib) -
+                        static_cast<long long>(before.working_set_mib),
+                    (double(after.working_set_mib) - double(before.working_set_mib)) / count);
+        alive.clear();
+        line("after destroying them");
+        Vulkan::ReportPipelineBinaryCache();
+    };
+    pass("compiled");
+    pass("restored from binaries");
+    u64 files = 0, bytes = 0;
+    for (const auto& entry : std::filesystem::directory_iterator(directory)) {
+        if (entry.path().extension() == ".bin") {
+            ++files;
+            bytes += entry.file_size();
+        }
+    }
+    std::printf("Driver memory: %llu binary files, %.1f MiB on disk (%.1f KiB each)\n",
+                static_cast<unsigned long long>(files), bytes / 1048576.0,
+                files ? bytes / 1024.0 / files : 0.0);
+}
 } // namespace
 
 int main(int argc, char** argv) {
 #ifdef _WIN32
     _set_error_mode(_OUT_TO_STDERR);
 #endif
+    if (argc >= 4 && std::string_view(argv[1]) == "--gpu-memory") {
+        TestDriverMemory(argv[2], u32(std::strtoul(argv[3], nullptr, 10)),
+                         argc > 4 ? u32(std::strtoul(argv[4], nullptr, 10)) : 20,
+                         argc > 5 ? u32(std::strtoul(argv[5], nullptr, 10)) : 600);
+        return 0;
+    }
     if (argc == 3 && std::string_view(argv[1]) == "--gpu") {
         TestRealDriver(argv[2]);
         return 0;
@@ -299,7 +756,8 @@ int main(int argc, char** argv) {
         std::memcpy(bytes.data() + bytes.size() - 8, &checksum, 8);
         assert(!Decode(bytes, global, pipeline, 42));
     };
-    malformed(4, 2);   // Unsupported version, with a valid checksum.
+    malformed(4, 3);   // Unsupported version, with a valid checksum.
+    malformed(4, 2);   // Version 2 has a kind before each binary's bytes: this body has none.
     malformed(16, 33); // Global key exceeds Vulkan's bound.
     malformed(28, MaxBinaries + 1);
     malformed(37, u32(MaxFileSize + 1)); // Binary data length must be bounded.
@@ -316,6 +774,52 @@ int main(int argc, char** argv) {
     }
     assert(Encode({}, pipeline, 42, binaries).empty());
     assert(Encode(global, pipeline, 42, {}).empty());
+    {
+        // gow3: a reference to a shared binary (version 2) next to a binary with its bytes.
+        std::vector<Binary> mixed = binaries;
+        Binary reference;
+        reference.key = {7};
+        reference.shared_size = 2097152;
+        reference.shared_hash = 0x1122334455667788;
+        mixed.insert(mixed.begin() + 1, reference);
+        const auto bytes = Encode(global, pipeline, 42, mixed);
+        u32 version;
+        std::memcpy(&version, bytes.data() + 4, 4);
+        assert(version == 2);
+        const auto back = Decode(bytes, global, pipeline, 42);
+        assert(back && back->size() == 3 && (*back)[0].data == binaries[0].data);
+        assert((*back)[1].Shared() && (*back)[1].key == Key{7} && (*back)[1].data.empty());
+        assert((*back)[1].shared_size == 2097152 && (*back)[1].shared_hash == 0x1122334455667788);
+        assert(!(*back)[2].Shared() && (*back)[2].data == binaries[1].data);
+        for (size_t i = 0; i < bytes.size(); ++i) {
+            assert(!Decode(std::span(bytes).first(i), global, pipeline, 42));
+            auto corrupt = bytes;
+            corrupt[i] ^= 0x80;
+            assert(!Decode(corrupt, global, pipeline, 42));
+        }
+        // Without a reference the file is version 1, byte for byte what it was.
+        std::memcpy(&version, encoded.data() + 4, 4);
+        assert(version == 1);
+        // A reference with bytes, or bytes missing without a reference, is not a file.
+        auto both = mixed;
+        both[1].data = {1};
+        assert(Encode(global, pipeline, 42, both).empty());
+        auto neither = mixed;
+        neither[1].shared_size = 0;
+        assert(Encode(global, pipeline, 42, neither).empty());
+        // The shared file: its bytes, bound to the driver version and the binary's key.
+        const std::vector<u8> data{1, 2, 3, 4, 5};
+        const auto shared = EncodeShared(global, Key{7}, data);
+        assert(DecodeShared(shared, global, Key{7}) == data);
+        assert(!DecodeShared(shared, Key{2}, Key{7}) && !DecodeShared(shared, global, Key{8}));
+        for (size_t i = 0; i < shared.size(); ++i) {
+            assert(!DecodeShared(std::span(shared).first(i), global, Key{7}));
+            auto corrupt = shared;
+            corrupt[i] ^= 0x80;
+            assert(!DecodeShared(corrupt, global, Key{7}));
+        }
+        assert(EncodeShared(global, Key{7}, {}).empty() && EncodeShared({}, Key{7}, data).empty());
+    }
     assert(Encode(global, pipeline, 42, std::vector<Binary>(MaxBinaries + 1, binaries[0])).empty());
     const auto root = std::filesystem::temp_directory_path() /
                       ("gow3-binary-test-" +
@@ -340,6 +844,7 @@ int main(int argc, char** argv) {
     }
     assert(!Load(file, global, pipeline, 42));
     TestDriverFallback(root / "driver");
+    TestSharedBinaries(root / "shared");
     std::filesystem::remove_all(root);
     std::puts("pipeline-binary-cache-test: passed");
 }

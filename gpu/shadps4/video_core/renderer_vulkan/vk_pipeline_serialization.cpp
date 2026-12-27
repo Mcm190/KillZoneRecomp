@@ -111,19 +111,31 @@ std::vector<u8> Encode(const Key& global, const Key& pipeline, u64 graphics_hash
         append(u32(data.size()));
         bytes.insert(bytes.end(), data.begin(), data.end());
     };
+    // gow3: version 2 only where a binary is a reference to its shared file: a cache without one
+    // stays readable by older builds.
+    const bool references = std::ranges::any_of(binaries, &Binary::Shared);
     append(u32{0x31425047}); // GPB1, little-endian Windows/Linux cache format.
-    append(u32{1});
+    append(u32{references ? 2u : 1u});
     append(graphics_hash);
     blob(global);
     blob(pipeline);
     append(u32(binaries.size()));
     for (const auto& binary : binaries) {
-        if (!ValidKey(binary.key) || binary.data.empty() || binary.data.size() > MaxFileSize ||
-            bytes.size() + binary.key.size() + binary.data.size() + 16 > MaxFileSize) {
+        if (!ValidKey(binary.key) || binary.Shared() != binary.data.empty() ||
+            binary.data.size() > MaxFileSize || binary.shared_size > MaxFileSize ||
+            bytes.size() + binary.key.size() + binary.data.size() + 32 > MaxFileSize) {
             return {};
         }
         blob(binary.key);
-        blob(binary.data);
+        if (references) {
+            append(u32{binary.Shared() ? 1u : 0u});
+        }
+        if (binary.Shared()) {
+            append(binary.shared_size);
+            append(binary.shared_hash);
+        } else {
+            blob(binary.data);
+        }
     }
     append(u64{XXH3_64bits(bytes.data(), bytes.size())});
     return bytes;
@@ -161,7 +173,7 @@ std::optional<std::vector<Binary>> Decode(std::span<const u8> bytes, const Key& 
     u32 magic, version, count;
     u64 stored_hash;
     Key stored_global, stored_pipeline;
-    if (!read(magic) || magic != 0x31425047 || !read(version) || version != 1 ||
+    if (!read(magic) || magic != 0x31425047 || !read(version) || (version != 1 && version != 2) ||
         !read(stored_hash) || stored_hash != graphics_hash || !blob(stored_global, 32) ||
         stored_global != global || !blob(stored_pipeline, 32) || stored_pipeline != pipeline ||
         !read(count) || !count || count > MaxBinaries) {
@@ -169,11 +181,87 @@ std::optional<std::vector<Binary>> Decode(std::span<const u8> bytes, const Key& 
     }
     std::vector<Binary> binaries(count);
     for (auto& binary : binaries) {
-        if (!blob(binary.key, 32) || !blob(binary.data, MaxFileSize)) {
+        u32 kind = 0;
+        if (!blob(binary.key, 32) || (version == 2 && (!read(kind) || kind > 1))) {
+            return std::nullopt;
+        }
+        if (kind == 1) {
+            if (!read(binary.shared_size) || !read(binary.shared_hash) || !binary.shared_size ||
+                binary.shared_size > MaxFileSize) {
+                return std::nullopt;
+            }
+        } else if (!blob(binary.data, MaxFileSize)) {
             return std::nullopt;
         }
     }
     return offset == bytes.size() ? std::optional{std::move(binaries)} : std::nullopt;
+}
+std::filesystem::path SharedFile(const std::filesystem::path& directory, const Key& key) {
+    std::string name;
+    for (const auto byte : key) {
+        name += fmt::format("{:02x}", byte);
+    }
+    return directory / (name + ".shared");
+}
+std::vector<u8> EncodeShared(const Key& global, const Key& key, std::span<const u8> data) {
+    if (!ValidKey(global) || !ValidKey(key) || data.empty() || data.size() + 128 > MaxFileSize) {
+        return {};
+    }
+    std::vector<u8> bytes;
+    const auto append = [&](const auto& value) {
+        const auto* p = reinterpret_cast<const u8*>(&value);
+        bytes.insert(bytes.end(), p, p + sizeof(value));
+    };
+    const auto blob = [&](const auto& part) {
+        append(u32(part.size()));
+        bytes.insert(bytes.end(), part.begin(), part.end());
+    };
+    append(u32{0x53425047}); // GPBS
+    append(u32{1});
+    blob(global);
+    blob(key);
+    blob(data);
+    append(u64{XXH3_64bits(bytes.data(), bytes.size())});
+    return bytes;
+}
+std::optional<std::vector<u8>> DecodeShared(std::span<const u8> bytes, const Key& global,
+                                            const Key& key) {
+    if (bytes.size() < 8 || bytes.size() > MaxFileSize || !ValidKey(global) || !ValidKey(key)) {
+        return std::nullopt;
+    }
+    u64 checksum;
+    std::memcpy(&checksum, bytes.data() + bytes.size() - 8, 8);
+    bytes = bytes.first(bytes.size() - 8);
+    if (checksum != XXH3_64bits(bytes.data(), bytes.size())) {
+        return std::nullopt;
+    }
+    size_t offset = 0;
+    const auto read = [&](u32& value) {
+        if (sizeof(value) > bytes.size() - offset) {
+            return false;
+        }
+        std::memcpy(&value, bytes.data() + offset, sizeof(value));
+        offset += sizeof(value);
+        return true;
+    };
+    const auto blob = [&](std::vector<u8>& part, size_t limit) {
+        u32 size;
+        if (!read(size) || !size || size > limit || size > bytes.size() - offset) {
+            return false;
+        }
+        part.assign(bytes.begin() + offset, bytes.begin() + offset + size);
+        offset += size;
+        return true;
+    };
+    u32 magic, version;
+    Key stored_global, stored_key;
+    std::vector<u8> data;
+    if (!read(magic) || magic != 0x53425047 || !read(version) || version != 1 ||
+        !blob(stored_global, 32) || stored_global != global || !blob(stored_key, 32) ||
+        stored_key != key || !blob(data, MaxFileSize) || offset != bytes.size()) {
+        return std::nullopt;
+    }
+    return data;
 }
 bool Save(const std::filesystem::path& file, std::span<const u8> bytes) {
     if (bytes.empty() || bytes.size() > MaxFileSize) {
@@ -240,6 +328,23 @@ std::optional<std::vector<Binary>> Load(const std::filesystem::path& file, const
     }
     return Decode(bytes, global, pipeline, graphics_hash);
 }
+std::optional<std::vector<u8>> LoadShared(const std::filesystem::path& file, const Key& global,
+                                          const Key& key) {
+    std::ifstream stream(file, std::ios::binary | std::ios::ate);
+    if (!stream) {
+        return std::nullopt;
+    }
+    const auto size = stream.tellg();
+    if (size <= 0 || size > std::streamoff(MaxFileSize)) {
+        return std::nullopt;
+    }
+    std::vector<u8> bytes(static_cast<size_t>(size));
+    stream.seekg(0);
+    if (!stream.read(reinterpret_cast<char*>(bytes.data()), bytes.size())) {
+        return std::nullopt;
+    }
+    return DecodeShared(bytes, global, key);
+}
 } // namespace PipelineBinaryCache
 
 namespace {
@@ -256,6 +361,175 @@ PipelineBinaryCache::Key BinaryKey(const vk::PipelineBinaryKeyKHR& key) {
         return {};
     }
     return {key.key.begin(), key.key.begin() + key.keySize};
+}
+
+// gow3: shared binaries (PipelineBinaryCache::SharedBinaryBytes). One table for the process: the
+// handle every pipeline is restored from, and whether the binary's shared file is known good.
+// The table is small on purpose: a driver whose large binaries all differ fills it and then
+// works as before (a handle per pipeline, the bytes in each pipeline's file).
+// GOW3_SHARED_BINARIES=0: nothing is shared and no reference is written; references that are in
+// the files are still read.
+constexpr size_t MaxSharedBinaries = 16;
+struct SharedBinary {
+    PipelineBinaryCache::Key key;
+    u64 hash = 0;
+    u64 size = 0;
+    VkPipelineBinaryKHR handle = VK_NULL_HANDLE; ///< made by the first restore that needs it
+    u32 holders = 0;                             ///< pipelines of this run that hold it
+    std::filesystem::path good_file;             ///< its shared file, once known to be good
+};
+std::mutex shared_mutex;
+std::vector<SharedBinary> shared_binaries;
+std::atomic<u64> shared_uses{}, shared_rewritten{};
+bool SharedBinariesOn() {
+    static const bool on = [] {
+        const char* env = std::getenv("GOW3_SHARED_BINARIES");
+        return !env || std::strcmp(env, "0") != 0;
+    }();
+    return on;
+}
+/// The table's entry of a binary, added while there is room. Null: no room, or the key is there
+/// with other bytes (then it is not one binary). The caller holds shared_mutex.
+SharedBinary* SharedEntry(const PipelineBinaryCache::Key& key, u64 hash, u64 size) {
+    for (auto& shared : shared_binaries) {
+        if (shared.key == key) {
+            return shared.hash == hash && shared.size == size ? &shared : nullptr;
+        }
+    }
+    if (shared_binaries.size() >= MaxSharedBinaries) {
+        return nullptr;
+    }
+    SharedBinary added;
+    added.key = key;
+    added.hash = hash;
+    added.size = size;
+    shared_binaries.push_back(std::move(added));
+    return &shared_binaries.back();
+}
+VkPipelineBinaryKHR MakeBinaryHandle(vk::Device device, const PipelineBinaryCache::Key& binary_key,
+                                     std::span<const u8> bytes) {
+    VkPipelineBinaryKeyKHR key{VK_STRUCTURE_TYPE_PIPELINE_BINARY_KEY_KHR};
+    key.keySize = u32(binary_key.size());
+    std::ranges::copy(binary_key, key.key);
+    VkPipelineBinaryDataKHR data{bytes.size(), const_cast<u8*>(bytes.data())};
+    VkPipelineBinaryKeysAndDataKHR stored{1, &key, &data};
+    VkPipelineBinaryCreateInfoKHR info{VK_STRUCTURE_TYPE_PIPELINE_BINARY_CREATE_INFO_KHR};
+    info.pKeysAndDataInfo = &stored;
+    VkPipelineBinaryKHR handle = VK_NULL_HANDLE;
+    VkPipelineBinaryHandlesInfoKHR output{VK_STRUCTURE_TYPE_PIPELINE_BINARY_HANDLES_INFO_KHR};
+    output.pipelineBinaryCount = 1;
+    output.pPipelineBinaries = &handle;
+    if (VULKAN_HPP_DEFAULT_DISPATCHER.vkCreatePipelineBinariesKHR(device, &info, nullptr,
+                                                                  &output) != VK_SUCCESS) {
+        return VK_NULL_HANDLE;
+    }
+    return handle;
+}
+/// The handle to restore a pipeline from a large binary or from a reference to a shared file.
+/// `hash`: XXH3 of the bytes. `owned`: the handle is the caller's to destroy (nothing is shared:
+/// the switch is off or the table is full); else it is the table's and lives with the device.
+/// Null: the bytes cannot be had or the driver refuses them, the pipeline is compiled again.
+VkPipelineBinaryKHR LargeHandle(vk::Device device, const std::filesystem::path& directory,
+                                const PipelineBinaryCache::Key& global,
+                                const PipelineBinaryCache::Binary& binary, u64 hash, bool& owned) {
+    using namespace PipelineBinaryCache;
+    owned = false;
+    const u64 size = binary.Shared() ? binary.shared_size : binary.data.size();
+    std::scoped_lock lock{shared_mutex};
+    SharedBinary* entry = SharedBinariesOn() ? SharedEntry(binary.key, hash, size) : nullptr;
+    if (entry && entry->handle) {
+        ++shared_uses;
+        return entry->handle;
+    }
+    std::vector<u8> loaded;
+    std::span<const u8> bytes = binary.data;
+    if (binary.Shared()) {
+        const auto file = SharedFile(directory, binary.key);
+        auto there = LoadShared(file, global, binary.key);
+        if (!there || there->size() != size || XXH3_64bits(there->data(), there->size()) != hash) {
+            return VK_NULL_HANDLE;
+        }
+        loaded = std::move(*there);
+        bytes = loaded;
+        if (entry) {
+            entry->good_file = file;
+        }
+    }
+    const auto handle = MakeBinaryHandle(device, binary.key, bytes);
+    if (!handle) {
+        return VK_NULL_HANDLE;
+    }
+    if (!entry) {
+        owned = true;
+        return handle;
+    }
+    entry->handle = handle;
+    ++shared_uses;
+    std::printf("Pipeline binary cache: a binary of %llu KiB is kept once for every pipeline that "
+                "holds it\n",
+                static_cast<unsigned long long>(size / 1024));
+    std::fflush(stdout);
+    return handle;
+}
+/// Whether a large binary (with its bytes, `hash` their XXH3) goes into a pipeline's file as a
+/// reference: its shared file is good, or a second pipeline of this run holds it and the shared
+/// file could be written now. The first pipeline keeps the bytes (a lone large binary of another
+/// driver is not worth a file of its own).
+bool StoreShared(const std::filesystem::path& directory, const PipelineBinaryCache::Key& global,
+                 const PipelineBinaryCache::Binary& binary, u64 hash) {
+    using namespace PipelineBinaryCache;
+    if (!SharedBinariesOn() || binary.data.size() < SharedBinaryBytes) {
+        return false;
+    }
+    std::scoped_lock lock{shared_mutex};
+    SharedBinary* entry = SharedEntry(binary.key, hash, binary.data.size());
+    if (!entry) {
+        return false;
+    }
+    ++entry->holders;
+    const auto file = SharedFile(directory, binary.key);
+    if (entry->good_file == file) {
+        return true;
+    }
+    if (const auto there = LoadShared(file, global, binary.key);
+        there && there->size() == binary.data.size() &&
+        XXH3_64bits(there->data(), there->size()) == hash) {
+        entry->good_file = file;
+        return true;
+    }
+    if (entry->holders < 2 || !Save(file, EncodeShared(global, binary.key, binary.data))) {
+        return false;
+    }
+    entry->good_file = file;
+    return true;
+}
+/// A pipeline's binaries as they go into its file: the large ones that are shared as references.
+/// `changed`: at least one became a reference.
+std::vector<PipelineBinaryCache::Binary> ForFile(
+    const std::filesystem::path& directory, const PipelineBinaryCache::Key& global,
+    const std::vector<PipelineBinaryCache::Binary>& binaries, bool& changed) {
+    using namespace PipelineBinaryCache;
+    changed = false;
+    std::vector<Binary> out;
+    out.reserve(binaries.size());
+    for (const auto& binary : binaries) {
+        if (binary.Shared() || binary.data.size() < SharedBinaryBytes) {
+            out.push_back(binary);
+            continue;
+        }
+        const u64 hash = XXH3_64bits(binary.data.data(), binary.data.size());
+        if (StoreShared(directory, global, binary, hash)) {
+            Binary reference;
+            reference.key = binary.key;
+            reference.shared_size = binary.data.size();
+            reference.shared_hash = hash;
+            out.push_back(std::move(reference));
+            changed = true;
+        } else {
+            out.push_back(binary);
+        }
+    }
+    return out;
 }
 
 std::optional<std::vector<PipelineBinaryCache::Binary>> LoadLegacyBinary(
@@ -303,16 +577,34 @@ std::optional<std::vector<PipelineBinaryCache::Binary>> LoadLegacyBinary(
 void ReportPipelineBinaryCache() {
     const auto hits = binary_hits.load();
     const auto misses = binary_misses.load();
+    // gow3: what the shared binaries did, at the end of the same line (the start is parsed).
+    char shared[160] = "";
+    if (shared_uses.load() || shared_rewritten.load()) {
+        std::snprintf(shared, sizeof(shared),
+                      "; %llu restored from a binary that is kept once, %llu files rewritten "
+                      "without their copy of it",
+                      static_cast<unsigned long long>(shared_uses.load()),
+                      static_cast<unsigned long long>(shared_rewritten.load()));
+    }
     std::printf("Pipeline binary cache: %llu hits, %llu compiled, %llu rejected, %llu saved, "
-                "%llu cache errors (restore %.3f ms, compile %.3f ms, file read %.3f ms each)\n",
+                "%llu cache errors (restore %.3f ms, compile %.3f ms, file read %.3f ms each)%s\n",
                 static_cast<unsigned long long>(hits), static_cast<unsigned long long>(misses),
                 static_cast<unsigned long long>(binary_rejected.load()),
                 static_cast<unsigned long long>(binary_saved.load()),
                 static_cast<unsigned long long>(binary_errors.load()),
                 binary_restore_ns.load() / 1e6 / std::max(u64{1}, binary_restore_calls.load()),
                 binary_compile_ns.load() / 1e6 / std::max(u64{1}, binary_compile_calls.load()),
-                binary_load_ns.load() / 1e6 / std::max(u64{1}, hits + misses));
+                binary_load_ns.load() / 1e6 / std::max(u64{1}, hits + misses), shared);
 }
+
+namespace PipelineBinaryCache {
+void ForgetShared() {
+    std::scoped_lock lock{shared_mutex};
+    shared_binaries.clear();
+    shared_uses = 0;
+    shared_rewritten = 0;
+}
+} // namespace PipelineBinaryCache
 
 vk::ResultValue<vk::UniquePipeline> CreateCachedGraphicsPipeline(
     vk::Device device, vk::PipelineCache cache, const vk::GraphicsPipelineCreateInfo& info,
@@ -446,13 +738,26 @@ vk::ResultValue<vk::UniquePipeline> CreateCachedGraphicsPipeline(
         }
         binary_load_ns += ElapsedNs(load_started);
         if (binaries) {
-            std::vector<VkPipelineBinaryKeyKHR> keys(binaries->size());
-            std::vector<VkPipelineBinaryDataKHR> data(binaries->size());
+            // gow3: `used` is what the pipeline is restored from, in the file's order. The small
+            // binaries get handles of this call's own, made together as before; a large binary
+            // or a reference gets the handle that all its pipelines share (LargeHandle).
+            const auto handles_started = std::chrono::steady_clock::now();
+            std::vector<VkPipelineBinaryKHR> used(binaries->size(), VK_NULL_HANDLE);
+            std::vector<size_t> own, large;
             for (size_t i = 0; i < binaries->size(); ++i) {
-                keys[i].sType = VK_STRUCTURE_TYPE_PIPELINE_BINARY_KEY_KHR;
-                keys[i].keySize = u32((*binaries)[i].key.size());
-                std::ranges::copy((*binaries)[i].key, keys[i].key);
-                data[i] = {(*binaries)[i].data.size(), (*binaries)[i].data.data()};
+                const auto& binary = (*binaries)[i];
+                const bool is_large = binary.Shared() ||
+                                      (binary.data.size() >= SharedBinaryBytes && SharedBinariesOn());
+                (is_large ? large : own).push_back(i);
+            }
+            std::vector<VkPipelineBinaryKeyKHR> keys(own.size());
+            std::vector<VkPipelineBinaryDataKHR> data(own.size());
+            for (size_t n = 0; n < own.size(); ++n) {
+                auto& binary = (*binaries)[own[n]];
+                keys[n].sType = VK_STRUCTURE_TYPE_PIPELINE_BINARY_KEY_KHR;
+                keys[n].keySize = u32(binary.key.size());
+                std::ranges::copy(binary.key, keys[n].key);
+                data[n] = {binary.data.size(), binary.data.data()};
             }
             VkPipelineBinaryKeysAndDataKHR stored{u32(keys.size()), keys.data(), data.data()};
             VkPipelineBinaryCreateInfoKHR binary_info{
@@ -463,15 +768,34 @@ vk::ResultValue<vk::UniquePipeline> CreateCachedGraphicsPipeline(
                 VK_STRUCTURE_TYPE_PIPELINE_BINARY_HANDLES_INFO_KHR};
             output.pipelineBinaryCount = u32(handles.size());
             output.pPipelineBinaries = handles.data();
-            const auto handles_started = std::chrono::steady_clock::now();
-            const auto handles_result =
-                dispatch.vkCreatePipelineBinariesKHR(device, &binary_info, nullptr, &output);
+            auto handles_result =
+                own.empty() ? VK_SUCCESS
+                            : dispatch.vkCreatePipelineBinariesKHR(device, &binary_info, nullptr,
+                                                                   &output);
+            for (size_t n = 0; n < own.size(); ++n) {
+                used[own[n]] = handles[n];
+            }
+            bool inline_large = false;
+            for (size_t n = 0; n < large.size() && handles_result == VK_SUCCESS; ++n) {
+                const auto& binary = (*binaries)[large[n]];
+                inline_large |= !binary.Shared();
+                const u64 hash = binary.Shared()
+                                     ? binary.shared_hash
+                                     : XXH3_64bits(binary.data.data(), binary.data.size());
+                bool owned = false;
+                used[large[n]] = LargeHandle(device, directory, global, binary, hash, owned);
+                if (!used[large[n]]) {
+                    handles_result = VK_ERROR_UNKNOWN;
+                } else if (owned) {
+                    handles.push_back(used[large[n]]);
+                }
+            }
             binary_handles_ns += ElapsedNs(handles_started);
             if (handles_result == VK_SUCCESS) {
                 VkPipelineBinaryInfoKHR restored{VK_STRUCTURE_TYPE_PIPELINE_BINARY_INFO_KHR};
                 restored.pNext = &flags;
-                restored.binaryCount = u32(handles.size());
-                restored.pPipelineBinaries = handles.data();
+                restored.binaryCount = u32(used.size());
+                restored.pPipelineBinaries = used.data();
                 // CAPTURE_DATA is only for compilation, never for binary-backed creation.
                 flags.flags =
                     vk::PipelineCreateFlags2{static_cast<VkPipelineCreateFlags>(info.flags)};
@@ -481,6 +805,17 @@ vk::ResultValue<vk::UniquePipeline> CreateCachedGraphicsPipeline(
                 if (result.result == vk::Result::eSuccess) {
                     ++binary_hits;
                     fallback.restore.Ok();
+                    // gow3: a file that still has its own copy of a shared binary is written
+                    // again without it (an older cache: 2 MiB a pipeline on NVIDIA). The driver
+                    // has just taken these binaries: the file gets this driver's tag.
+                    if (inline_large) {
+                        bool changed = false;
+                        const auto for_file = ForFile(directory, global, *binaries, changed);
+                        if (changed &&
+                            Save(file, Encode(global, pipeline_id, driver_tag, for_file))) {
+                            ++shared_rewritten;
+                        }
+                    }
                     return result;
                 }
                 restore_answer = result.result;
@@ -591,7 +926,9 @@ vk::ResultValue<vk::UniquePipeline> CreateCachedGraphicsPipeline(
             binary.data.resize(size);
             binaries.push_back(std::move(binary));
         }
-        const auto encoded = Encode(global, pipeline_id, driver_tag, binaries);
+        bool shared_any = false;
+        const auto encoded = Encode(global, pipeline_id, driver_tag,
+                                    ForFile(directory, global, binaries, shared_any));
         if (Save(file, encoded)) {
             ++binary_saved;
         } else {
