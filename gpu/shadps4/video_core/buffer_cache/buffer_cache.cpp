@@ -189,9 +189,11 @@ void BufferCache::RunGuestCopy(const Gow3Copy::Item& item) {
     if (Gow3Stats::enabled && item.size >= 64 * 1024) {
         // GOW3_FRAME_STATS: how fast the copy threads move texture data (stall block).
         u64 absent = 0;
+        u64 absent_source = 0;
+        std::vector<unsigned char> absent_map;
         if (Gow3Copy::ProbeEnabled()) {
             // GOW3_COPY_PROBE=1: the pages that will cost a page fault inside this copy.
-            const u64 source = Gow3Copy::AbsentPages(item.source, item.size);
+            const u64 source = absent_source = Gow3Copy::AbsentMap(item.source, item.size, absent_map);
             const u64 destination = Gow3Copy::AbsentPages(item.destination, item.size);
             Gow3Stats::copy_absent_src.fetch_add(source, std::memory_order_relaxed);
             Gow3Stats::copy_absent_dst.fetch_add(destination, std::memory_order_relaxed);
@@ -207,6 +209,11 @@ void BufferCache::RunGuestCopy(const Gow3Copy::Item& item) {
         if (absent) {
             Gow3Stats::t_copy_absent.fetch_add(ns, std::memory_order_relaxed);
             Gow3Stats::copy_absent_bytes.fetch_add(item.size, std::memory_order_relaxed);
+        }
+        if (absent_source) {
+            // Which upload it was, and whether those pages held anything (after the timing).
+            Gow3Copy::ProbeNote(item.source, item.size, absent_source,
+                                Gow3Copy::ZeroPages(item.source, item.size, absent_map));
         }
     } else {
         cache->memory->CopySparseMemory(item.source, dst, item.size);

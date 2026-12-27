@@ -585,6 +585,9 @@ void VideoOutDriver::Flip(const Request& req) {
                         static_cast<unsigned long long>(absent_dst - last_absent_dst),
                         (absent_bytes - last_absent_bytes) / 1e6, (absent_ns - last_absent_ns) / 1e6,
                         clean_bytes / 1e6, clean_ns / 1e6);
+            Gow3Copy::ProbeReport(true, 24);
+        } else if (Gow3Copy::ProbeEnabled()) {
+            Gow3Copy::ProbeReport(false, 0);
         }
         last_absent_src = absent_src;
         last_absent_dst = absent_dst;

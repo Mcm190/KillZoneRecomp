@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <atomic>
 #include <condition_variable>
+#include <cstdio>
 #include <cstdlib>
 #include <deque>
 #include <memory>
@@ -359,6 +360,132 @@ unsigned long long AbsentPages(unsigned long long address, unsigned long long si
     (void)size;
     return 0;
 #endif
+}
+
+unsigned long long AbsentMap(unsigned long long address, unsigned long long size,
+                             std::vector<unsigned char>& map) {
+    constexpr unsigned long long Page = 4096;
+    const unsigned long long first = address & ~(Page - 1);
+    map.assign((address + size - first + Page - 1) / Page, 0);
+    unsigned long long absent = 0;
+#ifdef _WIN32
+    PSAPI_WORKING_SET_EX_INFORMATION info[256];
+    const HANDLE process = GetCurrentProcess();
+    for (std::size_t index = 0; index < map.size();) {
+        DWORD count = 0;
+        for (; count < 256 && index + count < map.size(); ++count) {
+            info[count].VirtualAddress = reinterpret_cast<PVOID>(first + (index + count) * Page);
+        }
+        if (!K32QueryWorkingSetEx(process, info, count * sizeof(info[0]))) {
+            break;
+        }
+        for (DWORD i = 0; i < count; ++i) {
+            if (!info[i].VirtualAttributes.Valid) {
+                map[index + i] = 1;
+                ++absent;
+            }
+        }
+        index += count;
+    }
+#endif
+    return absent;
+}
+
+unsigned long long ZeroPages(unsigned long long address, unsigned long long size,
+                             const std::vector<unsigned char>& map) {
+    constexpr unsigned long long Page = 4096;
+    const unsigned long long first = address & ~(Page - 1);
+    const unsigned long long end = address + size;
+    unsigned long long zero = 0;
+    for (std::size_t index = 0; index < map.size(); ++index) {
+        if (!map[index]) {
+            continue;
+        }
+        // Only the part of the page inside the range: the rest is not this copy's memory.
+        const unsigned long long from = std::max(first + index * Page, address);
+        const unsigned long long to = std::min(first + (index + 1) * Page, end);
+        const auto* bytes = reinterpret_cast<const unsigned char*>(from);
+        zero += std::all_of(bytes, bytes + (to - from), [](unsigned char b) { return b == 0; });
+    }
+    return zero;
+}
+
+namespace {
+struct ProbeUpload {
+    unsigned long long address, size;
+    std::string text;
+    unsigned long long absent = 0, zero = 0;
+    unsigned copies = 0, reports = 0;
+};
+std::mutex probe_mutex;
+std::vector<ProbeUpload> probe_uploads;
+unsigned long long probe_other_absent = 0, probe_other_zero = 0;
+} // namespace
+
+void ProbeDescribe(unsigned long long address, unsigned long long size, std::string text) {
+    std::scoped_lock lock{probe_mutex};
+    probe_uploads.push_back({address, size, std::move(text)});
+}
+
+void ProbeNote(unsigned long long address, unsigned long long size, unsigned long long absent,
+               unsigned long long zero) {
+    std::scoped_lock lock{probe_mutex};
+    // The newest upload that holds the copy: an address can be uploaded again.
+    for (auto it = probe_uploads.rbegin(); it != probe_uploads.rend(); ++it) {
+        if (address >= it->address && address + size <= it->address + it->size) {
+            it->absent += absent;
+            it->zero += zero;
+            ++it->copies;
+            return;
+        }
+    }
+    probe_other_absent += absent;
+    probe_other_zero += zero;
+}
+
+void ProbeReport(bool print, unsigned lines) {
+    std::scoped_lock lock{probe_mutex};
+    if (print) {
+        std::vector<const ProbeUpload*> hit;
+        unsigned long long absent = 0, zero = 0, bytes = 0, all_zero_uploads = 0, all_zero_bytes = 0;
+        for (const auto& upload : probe_uploads) {
+            if (upload.absent == 0) {
+                continue;
+            }
+            hit.push_back(&upload);
+            absent += upload.absent;
+            zero += upload.zero;
+            bytes += upload.size;
+            // Every page of the upload was outside the working set and held zeros: nothing had
+            // written the memory this upload read.
+            if (upload.zero * 4096 + 4096 > upload.size && upload.zero == upload.absent) {
+                ++all_zero_uploads;
+                all_zero_bytes += upload.size;
+            }
+        }
+        if (!hit.empty() || probe_other_absent) {
+            std::printf("       copy probe: %zu uploads (%.1f MB) had %llu source pages outside the "
+                        "working set, %llu of them all zero; %llu uploads (%.1f MB) were zeros from "
+                        "end to end; copies that are no image upload: %llu such pages, %llu zero\n",
+                        hit.size(), bytes / 1e6, absent, zero, all_zero_uploads, all_zero_bytes / 1e6,
+                        probe_other_absent, probe_other_zero);
+            std::sort(hit.begin(), hit.end(),
+                      [](const auto* a, const auto* b) { return a->absent > b->absent; });
+            for (std::size_t i = 0; i < hit.size() && i < lines; ++i) {
+                std::printf("         %#llx %llu KiB: %llu pages, %llu zero: %s\n", hit[i]->address,
+                            hit[i]->size >> 10, hit[i]->absent, hit[i]->zero, hit[i]->text.c_str());
+            }
+        }
+    }
+    // An upload whose copy has not run yet stays for one more report.
+    std::erase_if(probe_uploads, [](const ProbeUpload& upload) {
+        return upload.copies != 0 || upload.reports != 0;
+    });
+    for (auto& upload : probe_uploads) {
+        ++upload.reports;
+    }
+    probe_other_absent = 0;
+    probe_other_zero = 0;
 }
 
 } // namespace Gow3Copy

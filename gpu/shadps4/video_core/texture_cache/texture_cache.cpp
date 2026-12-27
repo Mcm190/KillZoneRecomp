@@ -5,6 +5,7 @@
 #include <xxhash.h>
 #include "video_core/amdgpu/liverpool.h"
 
+#include "gow3_copy.h"
 #include "gow3_toggles.h"
 #include "common/assert.h"
 #include "common/debug.h"
@@ -1623,6 +1624,21 @@ void TextureCache::RefreshImage(Image& image) {
         !is_gpu_modified && image.info.guest_size <= 4096
             ? XXH3_64bits(std::bit_cast<const u8*>(image.info.guest_address), image.info.guest_size)
             : 0;
+    if (Gow3Copy::ProbeEnabled()) {
+        // GOW3_COPY_PROBE=1: what this upload is, for the report on copies whose source pages
+        // were not in the working set.
+        Gow3Copy::ProbeDescribe(
+            image.info.guest_address, image.info.guest_size,
+            fmt::format("{}x{}x{} {}, {} levels, {} layers{}{}{}{}{}{}", image.info.size.width,
+                        image.info.size.height, image.info.size.depth,
+                        vk::to_string(image.info.pixel_format), num_mips, num_layers,
+                        image.usage.texture ? ", texture" : "",
+                        image.usage.storage ? ", storage" : "",
+                        image.usage.render_target ? ", render target" : "",
+                        image.usage.depth_target ? ", depth target" : "",
+                        image.usage.vo_surface ? ", display surface" : "",
+                        is_gpu_modified ? ", GPU-modified" : ""));
+    }
     const auto [in_buffer, in_offset] =
         buffer_cache.ObtainBufferForImage(image.info.guest_address, image.info.guest_size);
     const auto [buffer, offset] = tile_manager.DetileImage(in_buffer, in_offset, image.info);
