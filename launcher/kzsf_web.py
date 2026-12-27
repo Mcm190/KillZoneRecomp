@@ -2295,7 +2295,10 @@ class Api(kzsf_wave2_api.Wave2Api):
         def work():
             try:
                 archive = c.kzsf_update.download(release, c.UPDATE_DIR, progress)
-                self._emit('status', {'text': c.tr('update_unpacking'), 'busy': True})
+                # 'sha256': the zip is the one the release lists. 'size': the release lists no checksum; said so.
+                checked = release.get('checked') == 'sha256'
+                self._emit('status', {'text': c.tr('update_unpacking' if checked else 'update_unpacking_unchecked'),
+                                      'busy': True})
                 unpacked = c.UPDATE_DIR / 'new'
                 source = c.kzsf_update.extract(archive, unpacked, Path(sys.executable).name)
                 keep, keep_text = self._w2_keep_for_update(release)  # the current version, kept (kzsf_keep)

@@ -239,6 +239,12 @@ class ChecksumDownloadTests(unittest.TestCase):
             self.assertIn(word, text)
             self.assertIn('{error}', core.TEXTS[lang]['update_failed'])
         self.assertIn('your current version stays', core.TEXTS['en']['update_bad_sum'])
+        # A release that lists no checksum: the launcher says the download was checked by size only.
+        self.assertIn('only the size', core.TEXTS['en']['update_unpacking_unchecked'])
+        self.assertIn('solo se comprobó el tamaño', core.TEXTS['es']['update_unpacking_unchecked'])
+        web = (ROOT / 'launcher' / 'kzsf_web.py').read_text(encoding='utf-8')
+        self.assertIn("'update_unpacking' if checked else 'update_unpacking_unchecked'", web)
+        self.assertIn("c.tr('update_bad_sum') if isinstance(e, c.kzsf_update.ChecksumError)", web)
         self.assertIn('tu versión actual queda', core.TEXTS['es']['update_bad_sum'])
 
 
