@@ -14,8 +14,6 @@
 #include <algorithm>
 #include <atomic>
 #include <condition_variable>
-#include <cstdlib>
-#include <emmintrin.h>
 #include <boost/asio/io_context.hpp>
 #include "common/polyfill_thread.h"
 #include "video_core/renderdoc.h"
@@ -113,31 +111,6 @@ void MemoryManager::InvalidateMemory(VAddr address, u64 size) {
 u64 MemoryManager::ClampRangeSize(VAddr virtual_addr, u64 size) {
     return runtime_memory_clamp(virtual_addr, size);
 }
-// gow3, GOW3_COPY_STREAM=1 (experiment, off by default): guest copies of 64 KiB and more use
-// non-temporal stores. Their destinations are staging and buffer memory that only the GPU reads,
-// so the bytes need not pass through the cache; into ordinary (not write-combined) memory that
-// was 20 GB/s against 12.5 GB/s for memcpy on four threads (owl-tools/research/LEVELSTART-14.md).
-static const bool copy_stream = [] {
-    const char* env = std::getenv("GOW3_COPY_STREAM");
-    return env && env[0] == '1';
-}();
-static void CopyStream(u8* dst, const u8* src, u64 size) {
-    const u64 head = (16 - (reinterpret_cast<uintptr_t>(dst) & 15)) & 15;
-    std::memcpy(dst, src, head);
-    dst += head; src += head; size -= head;
-    for (; size >= 64; dst += 64, src += 64, size -= 64) {
-        const __m128i a = _mm_loadu_si128(reinterpret_cast<const __m128i*>(src));
-        const __m128i b = _mm_loadu_si128(reinterpret_cast<const __m128i*>(src + 16));
-        const __m128i c = _mm_loadu_si128(reinterpret_cast<const __m128i*>(src + 32));
-        const __m128i d = _mm_loadu_si128(reinterpret_cast<const __m128i*>(src + 48));
-        _mm_stream_si128(reinterpret_cast<__m128i*>(dst), a);
-        _mm_stream_si128(reinterpret_cast<__m128i*>(dst + 16), b);
-        _mm_stream_si128(reinterpret_cast<__m128i*>(dst + 32), c);
-        _mm_stream_si128(reinterpret_cast<__m128i*>(dst + 48), d);
-    }
-    _mm_sfence();
-    std::memcpy(dst, src, size);
-}
 static void CopySparseSerial(VAddr source, u8* dest, u64 size) {
     while (size) {
         uintptr_t start = 0, end = 0;
@@ -146,9 +119,8 @@ static void CopySparseSerial(VAddr source, u8* dest, u64 size) {
             end = source + size;
         }
         const u64 n = std::min<u64>(size, end - source);
-        if (!mapped) std::memset(dest, 0, n);
-        else if (copy_stream && n >= 64 * 1024) CopyStream(dest, reinterpret_cast<const u8*>(source), n);
-        else std::memcpy(dest, reinterpret_cast<const void*>(source), n);
+        if (mapped) std::memcpy(dest, reinterpret_cast<const void*>(source), n);
+        else std::memset(dest, 0, n);
         source += n; dest += n; size -= n;
     }
 }
