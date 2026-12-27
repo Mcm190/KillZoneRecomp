@@ -1255,11 +1255,23 @@ void PipelineCache::WarmUp(const std::function<void(u32, u32, const char*)>& pro
         for (auto& [key, pipeline] : warmup_compute) {
             compute_pipelines[key] = std::move(pipeline);
         }
+        u32 empty_slots = 0;
         for (auto it = graphics_pipelines.begin(); it != graphics_pipelines.end();) {
+            empty_slots += !it->second;
             it = it->second ? std::next(it) : graphics_pipelines.erase(it);
         }
         for (auto it = compute_pipelines.begin(); it != compute_pipelines.end();) {
+            empty_slots += !it->second;
             it = it->second ? std::next(it) : compute_pipelines.erase(it);
+        }
+        // A slot stays empty when its build failed or was not kept (memory). More than that means
+        // built pipelines went in under another key than their record's and the game will not find
+        // them (the key's padding bytes once did this: vk_graphics_pipeline.h).
+        if (const u32 explained = pool->failed.load() + g_warmup_filled.load();
+            empty_slots > explained) {
+            std::printf("Pipeline warm-up: %u preloaded pipelines are not reachable under their "
+                        "record's key and will be compiled again in game (a bug, please report it)\n",
+                        empty_slots - explained);
         }
         num_pipelines -= pool->failed;
         warmup_graphics.clear();
