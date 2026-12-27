@@ -350,6 +350,18 @@ class PackagingTests(unittest.TestCase):
         script = (ROOT / 'packaging' / 'windows' / 'release_check.sh').read_text(encoding='utf-8')
         self.assertIn('third_party_notices.py --check-zip "$zip"', script)
 
+    def test_the_release_notes_sentence_about_the_upscaler_libraries(self):
+        sentence = 'These upscaler libraries are separate third-party files under their own licences; you can delete them.'
+        template = (ROOT / 'docs' / 'release-notes' / 'TEMPLATE.md').read_text(encoding='utf-8')
+        self.assertIn('\n' + sentence + '\n', template)
+        self.assertIn('licenses\\THIRD-PARTY-NOTICES.md', template)
+        script = (ROOT / 'packaging' / 'windows' / 'release_check.sh').read_text(encoding='utf-8')
+        self.assertIn(f"upscaler_sentence='{sentence}'", script)
+        self.assertIn('grep -qF "$upscaler_sentence" "$notes"', script)
+        for name in ('nvngx_dlss.dll', 'nvngx_dlssg.dll', 'libxess.dll'):  # the vendor files the package script ships
+            self.assertIn(name, script)
+            self.assertIn(name, (ROOT / 'packaging' / 'windows' / 'package_kzsf.sh').read_text(encoding='utf-8'))
+
     def test_the_source_code_paragraph(self):
         text = (ROOT / 'packaging' / 'windows' / 'SOURCE-OFFER.md').read_text(encoding='utf-8')
         self.assertTrue(text.startswith('## Source code'))  # the tables point at it by this name
