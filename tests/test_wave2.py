@@ -23,6 +23,7 @@ import kzsf_web  # noqa: E402
 import kzsf_wizard as kw  # noqa: E402
 from graphics_options import read_ini  # noqa: E402
 from test_bench import Base, pacing  # noqa: E402
+import no_windows  # noqa: E402
 
 RTX4090 = ('NVIDIA GeForce RTX 4090', 24564)
 RTX4060 = ('NVIDIA GeForce RTX 4060 Laptop GPU', 8188)
@@ -520,11 +521,11 @@ class KeepBase(Base):
 
 
 def run_cmd(script):
-    """Runs a generated .cmd without its last `start` (nothing may open on the screen in a test)."""
-    lines = [line for line in Path(script).read_text(encoding='utf-8').split('\r\n') if not line.startswith('start ')]
-    quiet = Path(script).with_name('test-' + Path(script).name)
-    quiet.write_text('\r\n'.join(lines), encoding='utf-8')
-    subprocess.run(['cmd.exe', '/c', str(quiet)], capture_output=True, timeout=120,
+    """Runs a generated .cmd without its `start` lines: the restart would start the fake launcher .exe, which
+    Windows answers with the 'Unsupported 16-Bit Application' dialog (nothing may open on the screen)."""
+    quiet = no_windows.without_start(script)
+    assert not any(no_windows.START.match(line) for line in quiet.read_text(encoding='utf-8').splitlines())
+    subprocess.run(['cmd.exe', '/c', str(quiet)], capture_output=True, timeout=120, stdin=subprocess.DEVNULL,
                    creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
 
 
