@@ -1191,6 +1191,8 @@ void PipelineCache::SeedWorkerCaches() {
 }
 
 void PipelineCache::ReportCompilerStats() {
+    // gow3: with the 5 s statistics: the draws skipped for pipelines the driver refused.
+    PipelineFallback::Report();
     if (compiler) {
         std::printf("Compiler stats: capture queue %zu, compile queue %zu; queue waits: capture "
                     "%.1f ms, compile %.1f ms; pools retained %zu, reused %u\n",
@@ -1326,6 +1328,7 @@ const GraphicsPipeline* PipelineCache::GetGraphicsPipeline(const DrawIndirectPar
             // (until RetryEmptySlots lets it be tried again).
             g_empty_slots.emplace_back(pipeline_hash, sel.graphics_key);
             sel.fetch_shader.reset();
+            PipelineFallback::g_state.draws_skipped.fetch_add(1, std::memory_order_relaxed);
             return nullptr;
         }
 
@@ -1343,7 +1346,12 @@ const GraphicsPipeline* PipelineCache::GetGraphicsPipeline(const DrawIndirectPar
         sel.fetch_shader.reset();
     }
     const auto* pipeline = it->second.get();
-    return !pipeline || pipeline->owl_use_noted
+    if (!pipeline) {
+        // gow3: an empty slot: the driver refused this pipeline, the draw is skipped.
+        PipelineFallback::g_state.draws_skipped.fetch_add(1, std::memory_order_relaxed);
+        return nullptr;
+    }
+    return pipeline->owl_use_noted
                ? pipeline
                : NoteUse(pipeline, std::hash<GraphicsPipelineKey>{}(sel.graphics_key), 'g');
 }
@@ -1369,6 +1377,7 @@ const ComputePipeline* PipelineCache::GetComputePipeline() {
         if (!it.value()) {
             // gow3: as for a graphics pipeline: the slot stays empty, its dispatches are skipped.
             g_empty_slots.emplace_back(pipeline_hash, compute_key);
+            PipelineFallback::g_state.draws_skipped.fetch_add(1, std::memory_order_relaxed);
             return nullptr;
         }
         RegisterPipelineData(compute_key, sdata);
@@ -1380,7 +1389,12 @@ const ComputePipeline* PipelineCache::GetComputePipeline() {
         }
     }
     const auto* pipeline = it->second.get();
-    return !pipeline || pipeline->owl_use_noted ? pipeline : NoteUse(pipeline, compute_key.value, 'c');
+    if (!pipeline) {
+        // gow3: as for a draw: the dispatch of a pipeline the driver refused is skipped.
+        PipelineFallback::g_state.draws_skipped.fetch_add(1, std::memory_order_relaxed);
+        return nullptr;
+    }
+    return pipeline->owl_use_noted ? pipeline : NoteUse(pipeline, compute_key.value, 'c');
 }
 
 bool PipelineCache::RefreshGraphicsKey(PipelineSelection& sel) {

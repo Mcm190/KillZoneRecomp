@@ -458,6 +458,37 @@ GraphicsPipeline::GraphicsPipeline(
 
     const auto binary_directory = Common::FS::GetUserPath(Common::FS::PathType::CacheDir) /
         Common::ElfInfo::Instance().GameSerial() / "pipeline-binaries";
+    // gow3: this pipeline in words, for the lines the fallback writes when the driver refuses
+    // it (built only then): which shaders, what it draws to, and who asked for it.
+    const u64 key_hash = std::hash<GraphicsPipelineKey>{}(key);
+    const std::function<std::string()> subject = [&] {
+        std::string variants, colors, inputs;
+        for (const u64 stage_hash : key.stage_hashes) {
+            if (stage_hash) {
+                variants += fmt::format("{}{:#x}", variants.empty() ? "" : ",", stage_hash);
+            }
+        }
+        for (u32 i = 0; i < key.num_color_attachments; ++i) {
+            colors += fmt::format("{}{}", i ? "," : "", vk::to_string(color_formats[i]));
+        }
+        if (instance.IsVertexInputDynamicState()) {
+            inputs = "dynamic";
+        } else {
+            for (const auto& attribute : sdata.vertex_attributes) {
+                inputs += fmt::format("{}{}", inputs.empty() ? "" : ",",
+                                      vk::to_string(attribute.format));
+            }
+        }
+        return fmt::format(
+            "{:#x} ({}; shaders {}; shader variants {}; colour {}; depth {}; stencil {}; samples "
+            "{}; topology {}; vertex input {})",
+            key_hash, preloading ? "for the preload" : "for a draw", debug_str, variants,
+            colors.empty() ? "none" : colors,
+            vk::to_string(pipeline_rendering_ci.depthAttachmentFormat),
+            vk::to_string(pipeline_rendering_ci.stencilAttachmentFormat), u32(key.num_samples),
+            vk::to_string(topology), inputs.empty() ? "none" : inputs);
+    };
+    const PipelineFallback::ScopedSubject fallback_subject{subject};
     auto [pipeline_result, pipe] =
         CreateCachedGraphicsPipeline(device, pipeline_cache, pipeline_info, key,
                                      instance.GetPipelineBinaryGlobalKey(), binary_directory);
@@ -465,10 +496,8 @@ GraphicsPipeline::GraphicsPipeline(
         // gow3: the driver made it in no way (CreateCachedGraphicsPipeline tried them all). This
         // stopped the game ("Failed to create graphics pipeline"); now the pipeline is skipped
         // where it was asked for (vk_pipeline_fallback.h).
-        throw PipelineFallback::Reject(
-            "graphics",
-            fmt::format("{:#x} (shaders {})", std::hash<GraphicsPipelineKey>{}(key), debug_str),
-            vk::to_string(pipeline_result), preloading);
+        throw PipelineFallback::Reject("graphics", key_hash, vk::to_string(pipeline_result),
+                                       preloading);
     }
     PipelineFallback::NoteMade();
     pipeline = std::move(pipe);
@@ -486,11 +515,8 @@ GraphicsPipeline::GraphicsPipeline(
                                          instance.GetPipelineBinaryGlobalKey(), binary_directory);
         if (square_result != vk::Result::eSuccess) {
             // gow3: a draw needs both passes: the whole pipeline is skipped.
-            throw PipelineFallback::Reject(
-                "graphics",
-                fmt::format("{:#x} (squaring pass; shaders {})",
-                            std::hash<GraphicsPipelineKey>{}(key), debug_str),
-                vk::to_string(square_result), preloading);
+            throw PipelineFallback::Reject("graphics", key_hash, vk::to_string(square_result),
+                                           preloading, "its squaring pass");
         }
         square_pipeline = std::move(square);
         SetObjectName(device, *square_pipeline, "Graphics Pipeline {} squaring pass", debug_str);

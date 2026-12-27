@@ -2,10 +2,12 @@
 //
 // gow3: what happens when the driver refuses to create a pipeline.
 //
-// A player's report (Radeon RX 9070 XT, Adrenalin 26.11.2, OWL 1.3.0): creating a pipeline
-// failed with ErrorInitializationFailed in every way the game tried, and the game stopped with
-// "Failed to create graphics pipeline" (exit code 23) during shader compilation. Why that driver
-// refuses is not known (no such card here): the game no longer depends on the answer.
+// A player's report (Radeon RX 9070 XT, Adrenalin 26.11.2, OWL 1.3.0; 1.2.0 works for him):
+// creating some graphics pipeline failed with ErrorInitializationFailed at every attempt, also
+// with an emptied cache, and the game stopped with "Failed to create graphics pipeline" (exit
+// code 23) during shader compilation. Which pipeline his driver refuses and why is not known (no
+// such card here): the lines written here name it (SubjectText), and the game no longer depends
+// on the answer.
 //
 // One pipeline is now tried in this order, and the first way that works is used:
 //   Restore  from the pipeline binaries saved on disk (VK_KHR_pipeline_binary)
@@ -24,6 +26,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstdlib>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <stdexcept>
@@ -68,8 +71,9 @@ inline constexpr u32 ManyRejected = 3;
 ///   wait can cure had its second by then.
 /// - Once many pipelines were rejected: the preload tries each way once (the game makes a left
 ///   out pipeline again when it needs it); the game keeps one retry for its first compile.
-/// - `again`: a pipeline the game skipped before and tries again later (RetryState). That try
-///   is its retry: each way once, so no wait holds up the draws that ask for it.
+/// - `again`: a pipeline the driver refused before in this session (RefusedBefore): one the
+///   game skipped and tries again later (RetryState), or one the preload was refused and a draw
+///   now needs. That try is its retry: each way once, so no wait holds up the draws.
 constexpr u32 Attempts(Variant variant, bool first_compile, bool many_rejected, bool preload,
                        bool again = false) {
     if (again) {
@@ -242,6 +246,9 @@ struct State {
     std::atomic<u32> reported{0}; ///< rejected + rebuilt at the last Report line
     std::atomic<u32> made{0};          ///< pipelines made (NoteMade)
     std::atomic<u32> game_rejected{0}; ///< rejected ones the game asked for (not the preload)
+    /// Draws and dispatches not done because their pipeline is one the driver refused.
+    std::atomic<u64> draws_skipped{0};
+    std::atomic<u64> reported_draws{0}; ///< draws_skipped at the last Report line
 
     bool ManyRejected() const {
         return rejected.load(std::memory_order_relaxed) >= PipelineFallback::ManyRejected;
@@ -252,6 +259,9 @@ inline State g_state;
 void ForgetSkipped();
 /// (vk_pipeline_common.cpp) How often the game has skipped the pipeline `hash`.
 u32 TimesSkipped(u64 hash);
+/// (vk_pipeline_common.cpp) The driver refused the pipeline `hash` before in this session, for the
+/// preload or for a draw: the next ask tries each way once (Attempts' `again`).
+bool RefusedBefore(u64 hash);
 /// Tests start from a session in which nothing has happened.
 inline void ResetForTests() {
     ForgetSkipped();
@@ -262,12 +272,17 @@ inline void ResetForTests() {
     }
     g_state.restore.off.store(false);
     g_state.capture.off.store(false);
+    g_state.draws_skipped.store(0);
+    g_state.reported_draws.store(0);
 }
 
 /// Each kind of line is written in full this many times, then only counted (Report).
 inline constexpr u32 LoggedInFull = 12;
-inline bool LogThis(std::atomic<u32>& counter) {
-    return counter.fetch_add(1, std::memory_order_relaxed) < LoggedInFull;
+/// The lines that name a pipeline the driver refused in every way are what tells which
+/// pipelines a driver cannot make: more of those are written.
+inline constexpr u32 RefusedInFull = 200;
+inline bool LogThis(std::atomic<u32>& counter, u32 limit = LoggedInFull) {
+    return counter.fetch_add(1, std::memory_order_relaxed) < limit;
 }
 
 inline FailTest EnvFailTest() {
@@ -308,6 +323,27 @@ struct ScopedPreload {
     bool before;
 };
 
+/// The pipeline being made on this thread in words, for the log lines: its hash, who asked for
+/// it (the preload or a draw), its shaders (stage and program hash) and, for a graphics pipeline,
+/// the formats it draws to. Set by the pipeline constructors (ScopedSubject); the text is built
+/// only when a line is written.
+inline thread_local const std::function<std::string()>* t_subject = nullptr;
+struct ScopedSubject {
+    explicit ScopedSubject(const std::function<std::string()>& subject) : before{t_subject} {
+        t_subject = &subject;
+    }
+    ~ScopedSubject() {
+        t_subject = before;
+    }
+    ScopedSubject(const ScopedSubject&) = delete;
+    ScopedSubject& operator=(const ScopedSubject&) = delete;
+    const std::function<std::string()>* before;
+};
+/// Empty when no constructor is at work (the create functions alone, in tests).
+inline std::string SubjectText() {
+    return t_subject && *t_subject ? (*t_subject)() : std::string{};
+}
+
 /// The GPU and driver, for the log lines and the saved files (SetDriver: once, by the first
 /// pipeline; tests call it themselves).
 struct Driver {
@@ -347,11 +383,12 @@ void NoteDriver(const Instance& instance);
 /// `dropped`: the pipeline's saved binary file was removed.
 void LogRebuilt(std::string_view kind, std::string_view name, Variant failed,
                 std::string_view failed_result, Variant worked, bool dropped);
-/// No way made the pipeline: counted; the exception to throw, its text names the pipeline, the
-/// driver's last answer and the driver. `preload`: the preload asked for it, not the game. Does
-/// not return when the driver makes nothing the game asks for (HopelessRun): the game stops.
-Rejected Reject(std::string_view kind, std::string_view name, std::string_view result,
-                bool preload);
+/// No way made the pipeline: counted; the exception to throw. Its text names the pipeline
+/// (SubjectText, else the hash; `note` after it), the driver's last answer and the driver.
+/// `preload`: the preload asked for it, not a draw; its hash is kept (RefusedBefore). Does not
+/// return when the driver makes nothing the game asks for (HopelessRun): the game stops.
+Rejected Reject(std::string_view kind, u64 hash, std::string_view result, bool preload,
+                std::string_view note = {});
 /// A pipeline was made (the pipeline constructors).
 inline void NoteMade() {
     if (g_state.made.load(std::memory_order_relaxed) == 0) {
@@ -378,7 +415,8 @@ enum class Retry : u8 { Wait, Now, Never };
 /// What to do with the empty slot of the pipeline `hash`. Now: answered once per failure; the
 /// caller empties the slot, so the next draw that needs the pipeline builds it again.
 Retry RetryState(u64 hash, std::chrono::steady_clock::time_point now);
-/// One line with the session's numbers, when they moved since the last one.
+/// One line with the session's numbers, when they moved since the last one (also called with
+/// the statistics every 5 s, PipelineCache::ReportCompilerStats: the skipped draws).
 void Report();
 
 /// A pipeline the game needs now, built on the calling thread: null when the driver cannot make

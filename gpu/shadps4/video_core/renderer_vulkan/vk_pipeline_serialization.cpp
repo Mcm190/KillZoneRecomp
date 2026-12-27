@@ -329,7 +329,7 @@ vk::ResultValue<vk::UniquePipeline> CreateCachedGraphicsPipeline(
     const u64 key_hash = std::hash<GraphicsPipelineKey>{}(key);
     const std::string hash_name = fmt::format("{:#x}", key_hash);
     bool compiled_before = false;
-    const bool again = Fallback::TimesSkipped(key_hash) != 0;
+    const bool again = Fallback::RefusedBefore(key_hash);
     const auto create = [&](vk::PipelineCache used_cache, const auto& used_info,
                             Fallback::Variant variant) {
         const bool restored = variant == Fallback::Variant::Restore;

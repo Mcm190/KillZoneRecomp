@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
+#include <functional>
 #include <string>
 #include <vector>
 #include "video_core/renderer_vulkan/vk_instance.h"
@@ -111,12 +112,17 @@ void OnHopeless(const std::string& line) {
     stop_line = line;
 }
 
-/// What GraphicsPipeline's constructor does with the chain's answer.
+/// What GraphicsPipeline's constructor does with the chain's answer: it says what the pipeline
+/// is (ScopedSubject) and throws what Reject gives it.
 struct Probe {
-    explicit Probe(vk::Result result, bool preload = false) {
+    explicit Probe(vk::Result result, bool preload = false, u64 hash = 0x1) {
+        const std::function<std::string()> subject = [&] {
+            return std::string{"0x1 ("} + (preload ? "for the preload" : "for a draw") +
+                   "; shaders vs_0x11,fs_0x22; colour R8G8B8A8Unorm; depth D32Sfloat)";
+        };
+        const Fallback::ScopedSubject scope{subject};
         if (result != vk::Result::eSuccess) {
-            throw Fallback::Reject("graphics", "0x1 (shaders vs_0x11,fs_0x22)",
-                                   vk::to_string(result), preload);
+            throw Fallback::Reject("graphics", hash, vk::to_string(result), preload);
         }
         Fallback::NoteMade();
     }
@@ -270,8 +276,11 @@ void TestSkip(const std::filesystem::path& root) {
     } catch (const Fallback::Rejected& rejected) {
         thrown = true;
         const std::string text = rejected.what();
-        assert(text.find("ErrorInitializationFailed") != std::string::npos &&
-               text.find("vs_0x11,fs_0x22") != std::string::npos &&
+        // The line names the pipeline: who asked, its shaders, what it draws to; then the
+        // driver's answer and the driver.
+        assert(text.starts_with("driver refused graphics pipeline 0x1 (for a draw; shaders "
+                                "vs_0x11,fs_0x22; colour R8G8B8A8Unorm; depth D32Sfloat) in "
+                                "every way (last answer ErrorInitializationFailed); ") &&
                text.find("Radeon test driver 26.11.2") != std::string::npos);
     }
     assert(thrown && state.rejected == 1);
@@ -327,7 +336,7 @@ void TestHopeless(const std::filesystem::path& root) {
         // The launcher's hint looks for these words (kzsf_launcher.py, crash_hint).
         assert(stop_line.starts_with("STOP: the GPU driver could not create any of the 32 "
                                      "pipelines the game asked for"));
-        assert(stop_line.find("graphics pipeline 0x1 (shaders vs_0x11,fs_0x22)") !=
+        assert(stop_line.find("graphics pipeline 0x1 (for a draw; shaders vs_0x11,fs_0x22") !=
                    std::string::npos &&
                stop_line.find("ErrorInitializationFailed") != std::string::npos &&
                stop_line.find("Radeon test driver 26.11.2") != std::string::npos);
@@ -411,6 +420,72 @@ void TestRetryLater(const std::filesystem::path& root) {
     std::memset(calls, 0, sizeof(calls));
     assert(session.Create(true, 6) == vk::Result::eErrorInitializationFailed);
     assert(Calls(Variant::Capture) == 5 && Calls(Variant::Plain) == 2);
+}
+
+// What the lines say about a refused pipeline, and what a refusal in the preload means for the
+// draw that needs the pipeline later.
+void TestSubjectAndPreload(const std::filesystem::path& root) {
+    Session session{root / "subject"};
+    auto& state = Fallback::g_state;
+    // No constructor at work: the hash and the note name the pipeline.
+    assert(Fallback::SubjectText().empty());
+    const std::string bare =
+        Fallback::Reject("compute", 0xabc, "ErrorUnknown", true, "its squaring pass").what();
+    assert(bare.starts_with("driver refused compute pipeline 0xabc (its squaring pass) in every "
+                            "way (last answer ErrorUnknown); "));
+    // The subject is this thread's and ends with its scope; an inner one gives way again.
+    {
+        const std::function<std::string()> outer = [] { return std::string{"outer"}; };
+        const Fallback::ScopedSubject outer_scope{outer};
+        {
+            const std::function<std::string()> inner = [] { return std::string{"inner"}; };
+            const Fallback::ScopedSubject inner_scope{inner};
+            assert(Fallback::SubjectText() == "inner");
+        }
+        assert(Fallback::SubjectText() == "outer");
+    }
+    assert(Fallback::SubjectText().empty());
+    // The preload's pipeline says so in its line.
+    try {
+        Probe probe{vk::Result::eErrorInitializationFailed, true, 0x51};
+        assert(false);
+    } catch (const Fallback::Rejected& rejected) {
+        assert(std::string{rejected.what()}.find("0x1 (for the preload; shaders") !=
+               std::string::npos);
+    }
+    // Refused for the preload (0xabc, 0x51) or skipped by the game: known from then on.
+    assert(Fallback::RefusedBefore(0xabc) && Fallback::RefusedBefore(0x51) &&
+           !Fallback::RefusedBefore(0xdef));
+    Fallback::NoteSkipped("graphics", 0xdef, "x");
+    assert(Fallback::RefusedBefore(0xdef) && Fallback::TimesSkipped(0xabc) == 0);
+    assert(state.rejected == 2 && state.game_rejected == 0);
+    // The numbers line, with skipped draws alone as well (the 5 s statistics).
+    state.draws_skipped = 7;
+    Fallback::Report();
+    assert(state.reported_draws == 7);
+
+    // A pipeline the preload was refused, asked for by a draw: each way once, no waits.
+    Fallback::ResetForTests();
+    assert(!Fallback::RefusedBefore(0xabc) && state.draws_skipped == 0);
+    AnswerAll(Rejects);
+    const u64 hash = std::hash<Vulkan::GraphicsPipelineKey>{}(Session::Key(9));
+    std::memset(calls, 0, sizeof(calls));
+    {
+        const Fallback::ScopedPreload preload{true};
+        assert(session.Create(true, 9) == vk::Result::eErrorInitializationFailed);
+    }
+    assert(Calls(Variant::Capture) == 5 && Calls(Variant::Plain) == 2);
+    assert(!Fallback::MakeOrSkip<Probe>("preloaded", 0, vk::Result::eErrorInitializationFailed,
+                                        true, hash));
+    assert(Fallback::RefusedBefore(hash) && Fallback::TimesSkipped(hash) == 0);
+    std::memset(calls, 0, sizeof(calls));
+    assert(session.Create(true, 9) == vk::Result::eErrorInitializationFailed);
+    assert(Calls(Variant::Capture) == 1 && Calls(Variant::Plain) == 1);
+    // The driver makes it for the draw after all: used, nothing is skipped.
+    AnswerAll(VK_SUCCESS);
+    std::memset(calls, 0, sizeof(calls));
+    assert(Fallback::MakeOrSkip<Probe>("graphics", hash, session.Create(true, 9)));
+    assert(Calls(Variant::Capture) == 1 && Fallback::TimesSkipped(hash) == 0);
 }
 
 // Eight saved pipelines rejected in a row: the session restores none any more.
@@ -540,6 +615,7 @@ int main() {
     TestManyRejected(root);
     TestHopeless(root);
     TestRetryLater(root);
+    TestSubjectAndPreload(root);
     TestRestoreBreaker(root);
     TestCaptureBreaker(root);
     TestWithoutBinaries(root);

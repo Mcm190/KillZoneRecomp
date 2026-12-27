@@ -115,12 +115,17 @@ ComputePipeline::ComputePipeline(const Instance& instance, Scheduler& scheduler,
     Fallback::NoteDriver(instance);
     // The hash the pipeline cache knows it by (its skipped pipelines, the fail test).
     const u64 key_hash = std::hash<ComputePipelineKey>{}(compute_key);
-    const std::string name = fmt::format("{:#x} (shader {})", key_hash, debug_str);
+    const std::string name = fmt::format("{:#x}", key_hash);
+    const std::function<std::string()> subject = [&] {
+        return fmt::format("{:#x} ({}; shader {})", key_hash,
+                           preloading ? "for the preload" : "for a dispatch", debug_str);
+    };
+    const Fallback::ScopedSubject fallback_subject{subject};
     const auto create = [&](vk::PipelineCache used_cache, Fallback::Variant variant) {
         const u32 attempts =
             Fallback::Attempts(variant, variant == Fallback::Variant::Cached,
                                Fallback::g_state.ManyRejected(), preloading,
-                               Fallback::TimesSkipped(key_hash) != 0);
+                               Fallback::RefusedBefore(key_hash));
         const auto once = [&]() -> vk::ResultValue<vk::UniquePipeline> {
             if (Fallback::TestFails(variant, key_hash)) {
                 // GOW3_PIPELINE_FAIL_TEST: the driver is not asked.
@@ -142,7 +147,8 @@ ComputePipeline::ComputePipeline(const Instance& instance, Scheduler& scheduler,
         const auto cached_answer = created.result;
         created = create(nullptr, Fallback::Variant::Plain);
         if (created.result != vk::Result::eSuccess) {
-            throw Fallback::Reject("compute", name, vk::to_string(created.result), preloading);
+            throw Fallback::Reject("compute", key_hash, vk::to_string(created.result),
+                                   preloading);
         }
         Fallback::LogRebuilt("compute", name, Fallback::Variant::Cached,
                              vk::to_string(cached_answer), Fallback::Variant::Plain, false);
