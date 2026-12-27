@@ -7,7 +7,13 @@ replace OWL with the original port). Installing downloads the release zip into u
 and hands over to a small .cmd script that waits for the launcher to exit, copies the new files
 over the port folder (user/ is never touched: saves, settings, caches and logs stay), and starts
 the launcher again.
+
+The downloaded zip is compared with the SHA-256 that GitHub lists for it: the "digest" of the release
+asset in the API's answer, or else a "<zip name>.sha256" file among the release's assets. A zip that
+does not match is deleted and nothing is unpacked or installed: the version in use stays as it is.
+A release that has neither is checked by its size alone, as before (release['checked'] says which).
 """
+import hashlib
 import http.client
 import json
 import re
@@ -23,6 +29,13 @@ RELEASES_PAGE = f'https://github.com/{REPO}/releases'
 ASSET = re.compile(r'^KillzoneShadowFall-OWL-[\d.]+-windows\.zip$')
 USER_AGENT = 'KillzoneShadowFall-OWL-launcher'
 SYSTEM32 = r'%SystemRoot%\System32'
+SHA256_HEX = re.compile(r'^[0-9a-f]{64}$')
+CHECKSUM_FILE_LIMIT = 4096  # a "<zip name>.sha256" asset is one line; more than this is not one
+
+
+class ChecksumError(OSError):
+    """The downloaded zip is not the file the release lists (its SHA-256 differs), or the release's
+    checksum file could not be read. Nothing was unpacked: the version in use stays."""
 
 
 def parse_version(text):
@@ -38,15 +51,70 @@ def newest_release(releases):
         version = parse_version(release.get('tag_name', ''))
         if release.get('draft') or version is None:
             continue
-        asset = next((a for a in release.get('assets', []) if ASSET.match(a.get('name', ''))), None)
+        assets = release.get('assets', [])
+        asset = next((a for a in assets if ASSET.match(a.get('name', ''))), None)
         if asset is None:
             continue
         if best is None or version > best['version_tuple']:
+            sums = next((a for a in assets if a.get('name') == asset['name'] + '.sha256'), None)
             best = {'version_tuple': version, 'version': '.'.join(map(str, version)),
                     'page': release.get('html_url') or RELEASES_PAGE, 'notes': release.get('body') or '',
                     'url': asset['browser_download_url'], 'size': int(asset.get('size') or 0),
-                    'name': asset['name']}
+                    'name': asset['name'], 'digest': asset_digest(asset),
+                    'digest_url': (sums or {}).get('browser_download_url') or ''}
     return best
+
+
+def asset_digest(asset):
+    """The SHA-256 GitHub lists for a release asset ("digest": "sha256:<64 hex>"), lower case; '' without one."""
+    kind, _, value = str(asset.get('digest') or '').strip().partition(':')
+    value = value.strip().lower()
+    return value if kind.lower() == 'sha256' and SHA256_HEX.match(value) else ''
+
+
+def parse_checksum_file(text, name):
+    """The SHA-256 a "<zip name>.sha256" file gives for `name`, lower case; '' when the file does not give one.
+    Its lines are "<64 hex>", "<64 hex>  <file>" or "<64 hex> *<file>"; a line for another file does not count."""
+    for line in str(text).lstrip('\ufeff').splitlines():
+        parts = line.strip().split(None, 1)
+        if not parts or not SHA256_HEX.match(parts[0].lower()):
+            continue
+        listed = parts[1].strip().lstrip('*').replace('\\', '/').rsplit('/', 1)[-1] if len(parts) > 1 else name
+        if listed == name:
+            return parts[0].lower()
+    return ''
+
+
+def expected_sha256(release, timeout=30):
+    """The SHA-256 the release lists for its zip: the API's digest, else the "<zip name>.sha256" asset; '' when the
+    release has neither. A checksum file that is there but cannot be read raises ChecksumError: a zip that should
+    be checked and cannot be is not installed."""
+    digest = str(release.get('digest') or '').lower()
+    if SHA256_HEX.match(digest):
+        return digest
+    if not release.get('digest_url'):
+        return ''
+    request = urllib.request.Request(release['digest_url'], headers={'User-Agent': USER_AGENT})
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            text = response.read(CHECKSUM_FILE_LIMIT + 1)
+    except (OSError, http.client.HTTPException) as error:
+        getattr(error, 'close', lambda: None)()  # an HTTP error answer holds its connection open
+        raise ChecksumError(f'the checksum file of this release could not be downloaded ({error}); '
+                            'nothing was installed') from error
+    digest = parse_checksum_file(text.decode('utf-8', 'replace'), release['name']) \
+        if len(text) <= CHECKSUM_FILE_LIMIT else ''
+    if not digest:
+        raise ChecksumError('the checksum file of this release does not name its zip; nothing was installed')
+    return digest
+
+
+def file_sha256(path):
+    digest = hashlib.sha256()
+    with open(path, 'rb') as file:
+        while chunk := file.read(1 << 20):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 def check(current, timeout=10):
@@ -61,7 +129,10 @@ def check(current, timeout=10):
 
 
 def download(release, folder, progress=None, timeout=30):
-    """Downloads the release zip into `folder`; progress(done_bytes, total_bytes)."""
+    """Downloads the release zip into `folder`; progress(done_bytes, total_bytes).
+    A zip whose SHA-256 is not the one the release lists (release['digest'], or the file at
+    release['digest_url']) is deleted and ChecksumError is raised: nothing is left to unpack.
+    release['checked'] becomes 'sha256', or 'size' when the release lists no checksum."""
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     target = folder / release['name']
@@ -81,6 +152,15 @@ def download(release, folder, progress=None, timeout=30):
     if release.get('size') and partial.stat().st_size != release['size']:
         partial.unlink(missing_ok=True)
         raise OSError('incomplete download')
+    try:
+        expected = expected_sha256(release, timeout)
+        if expected and file_sha256(partial) != expected:
+            raise ChecksumError('the downloaded file is not the one GitHub lists for this release '
+                                '(its SHA-256 checksum differs); it was deleted and nothing was installed')
+    except ChecksumError:
+        partial.unlink(missing_ok=True)
+        raise
+    release['checked'] = 'sha256' if expected else 'size'
     partial.replace(target)
     return target
 

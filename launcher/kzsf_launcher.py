@@ -411,7 +411,12 @@ TEXTS = {
                           'Tus partidas, opciones y caché (carpeta user) no se tocan.\n\n¿Actualizar ahora?',
         'update_downloading': 'Descargando actualización… {percent} %',
         'update_unpacking': 'Preparando actualización…',
+        'update_unpacking_unchecked': 'Preparando actualización… (esta versión no publica suma de verificación: '
+                                      'solo se comprobó el tamaño de la descarga)',
         'update_failed': 'No se pudo actualizar: {error}\n\nPodés descargarla a mano desde GitHub.',
+        'update_bad_sum': 'el archivo descargado no es el que GitHub publica para esta versión (su suma de '
+                          'verificación SHA-256 no coincide). Se borró, no se instaló nada y tu versión actual '
+                          'queda como está',
         'update_none': 'Ya tenés la última versión ({version}).',
         'update_check_failed': 'No se pudo buscar actualizaciones: {error}',
         'update_close_game': 'Cerrá el juego antes de actualizar.',
@@ -831,7 +836,12 @@ TEXTS = {
                           'Your saves, settings and cache (user folder) are kept.\n\nUpdate now?',
         'update_downloading': 'Downloading update… {percent} %',
         'update_unpacking': 'Preparing update…',
+        'update_unpacking_unchecked': 'Preparing update… (this release lists no checksum: only the size of the '
+                                      'download was checked)',
         'update_failed': 'The update failed: {error}\n\nYou can download it by hand from GitHub.',
+        'update_bad_sum': 'the downloaded file is not the one GitHub lists for this version (its SHA-256 checksum '
+                          'does not match). It was deleted, nothing was installed and your current version stays '
+                          'as it is',
         'update_none': 'You have the latest version ({version}).',
         'update_check_failed': 'Could not check for updates: {error}',
         'update_close_game': 'Close the game before updating.',
