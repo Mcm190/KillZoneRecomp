@@ -1282,7 +1282,12 @@ const GraphicsPipeline* PipelineCache::GetGraphicsPipeline(const DrawIndirectPar
         const auto found = graphics_pipelines.find(sel.graphics_key);
         if (found != graphics_pipelines.end()) {
             const auto* pipeline = found->second.get();
-            return !pipeline || pipeline->owl_use_noted
+            if (!pipeline) {
+                // gow3: an empty slot: this pipeline could not be made, the draw is skipped.
+                PipelineFallback::g_state.draws_skipped.fetch_add(1, std::memory_order_relaxed);
+                return nullptr;
+            }
+            return pipeline->owl_use_noted
                        ? pipeline
                        : NoteUse(pipeline, std::hash<GraphicsPipelineKey>{}(sel.graphics_key), 'g');
         }
