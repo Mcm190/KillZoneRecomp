@@ -1,6 +1,9 @@
 // SPDX-FileCopyrightText: Copyright 2024 shadPS4 Emulator Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include <atomic>
+#include <cstdio>
+
 #include "shader_recompiler/device_fallbacks.h"
 #include "shader_recompiler/frontend/translate/translate.h"
 #include "shader_recompiler/ir/position.h"
@@ -110,6 +113,27 @@ void Translator::ExportRenderTarget(const GcnInst& inst) {
     const auto& fallbacks = ActiveDeviceFallbacks();
     const u32 srgb_channels = IR::SrgbFallbackChannels(
         color_buffer.data_format, color_buffer.num_format, fallbacks.srgb_r8, fallbacks.srgb_r8g8);
+
+    // gow3 (issue #29, Intel compatibility): NaN or Inf exported to a float target. The likely
+    // cause of white dots in the main menu on an Arc A750: a NaN or Inf kept in a B10G11R11 target
+    // stays white through the blur and bloom passes. The guard writes 0 for NaN and the format's
+    // largest value for +-Inf. Mark mode (a test on any GPU) turns the whole pixel magenta when any
+    // channel is NaN or Inf.
+    const float guard_limit =
+        fallbacks.float_guard ? FloatGuardLimit(color_buffer.data_format, color_buffer.num_format)
+                              : 0.0f;
+    if (guard_limit > 0.0f) {
+        static std::atomic<bool> logged{false};
+        if (!logged.exchange(true, std::memory_order_relaxed)) {
+            std::printf("Intel compatibility: float output guard%s in fragment shaders (first: fs "
+                        "%016llx, target %u, data format %u)\n",
+                        fallbacks.float_guard == 2 ? " (mark: NaN/Inf pixels magenta)" : "",
+                        static_cast<unsigned long long>(info.pgm_hash), color_buffer_idx,
+                        static_cast<unsigned>(color_buffer.data_format));
+            std::fflush(stdout);
+        }
+        IR::ApplyFloatExportGuard(ir, components, fallbacks.float_guard, guard_limit);
+    }
 
     // Swizzle components and export
     for (u32 i = 0; i < 4; ++i) {

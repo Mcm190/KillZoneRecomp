@@ -104,6 +104,48 @@ inline Value UnpackB10G11R11(IREmitter& ir, const U32& word) {
     return ir.CompositeConstruct(r, g, b, ir.Imm32(1.0f));
 }
 
+/// gow3 (issue #29): the float output guard on the exported channels (empty ones stay empty),
+/// before the swizzle. NaN and Inf are found from the bits (exponent all ones), not with float
+/// compares a driver without SignedZeroInfNanPreserve may fold away. mode 1: NaN to 0, +-Inf to
+/// +-limit, finite values clamped to +-limit (Shader::GuardFloatExport is the reference). mode 2
+/// (test): when any channel is NaN or Inf the pixel becomes magenta (1, 0, 1, 1); R and B being
+/// equal keeps it magenta under the RGBA and BGRA swizzles.
+inline void ApplyFloatExportGuard(IREmitter& ir, std::array<F32, 4>& components, u32 mode,
+                                  float limit) {
+    const auto magnitude = [&ir](const F32& value) {
+        return U32{ir.BitwiseAnd(ir.BitCast<U32>(value), ir.Imm32(0x7FFFFFFFu))};
+    };
+    if (mode == 2) {
+        U1 bad{ir.Imm1(false)};
+        for (const auto& comp : components) {
+            if (!comp.IsEmpty()) {
+                bad = ir.LogicalOr(bad,
+                                   ir.IGreaterThanEqual(magnitude(comp), ir.Imm32(0x7F800000u), false));
+            }
+        }
+        constexpr std::array<float, 4> mark{1.0f, 0.0f, 1.0f, 1.0f};
+        for (u32 i = 0; i < 4; ++i) {
+            if (!components[i].IsEmpty()) {
+                components[i] = F32{ir.Select(bad, ir.Imm32(mark[i]), components[i])};
+            }
+        }
+        return;
+    }
+    for (auto& comp : components) {
+        if (comp.IsEmpty()) {
+            continue;
+        }
+        const U32 abs_bits{magnitude(comp)};
+        const U1 special{ir.IGreaterThanEqual(abs_bits, ir.Imm32(0x7F800000u), false)};
+        const U1 nan{ir.IGreaterThan(abs_bits, ir.Imm32(0x7F800000u), false)};
+        const U1 negative{ir.ILessThan(ir.BitCast<U32>(comp), ir.Imm32(0u), true)};
+        const F32 infinite{ir.Select(negative, ir.Imm32(-limit), ir.Imm32(limit))};
+        const F32 replaced{ir.Select(nan, ir.Imm32(0.0f), infinite)};
+        const F32 clamped{ir.FPClamp(comp, ir.Imm32(-limit), ir.Imm32(limit))};
+        comp = F32{ir.Select(special, replaced, clamped)};
+    }
+}
+
 inline Value ApplyForceDegamma(IREmitter& ir, const Value& value) {
     auto x = F32{ir.CompositeExtract(value, 0)};
     auto y = F32{ir.CompositeExtract(value, 1)};

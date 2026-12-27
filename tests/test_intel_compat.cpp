@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <string>
+#include <limits>
 #include <vector>
 
 #include "shader_recompiler/device_fallbacks.h"
@@ -43,13 +44,20 @@ void TestParse() {
     assert(IntelCompat::ParseOverride("auto") == -1);
     assert(IntelCompat::ParseOverride("1") == 1);
     assert(IntelCompat::ParseOverride("0") == 0);
+    // GOW3_INTEL_FLOAT_GUARD also takes "mark"; the other switches do not.
+    assert(IntelCompat::ParseGuardOverride("mark") == IntelCompat::FloatGuardMark);
+    assert(IntelCompat::ParseGuardOverride("MARK") == IntelCompat::FloatGuardMark);
+    assert(IntelCompat::ParseGuardOverride("1") == 1);
+    assert(IntelCompat::ParseGuardOverride("off") == 0);
+    assert(IntelCompat::ParseGuardOverride(nullptr) == -1);
+    assert(IntelCompat::ParseOverride("mark") == -1);
 }
 
 void TestResolve() {
     using IntelCompat::Flags;
     using IntelCompat::Mode;
     using IntelCompat::Resolve;
-    const Flags all{true, true, true, true};
+    const Flags all{true, true, true, true, IntelCompat::FloatGuardOn};
     const Flags none{};
     // AUTO: Intel only.
     assert(Resolve(Mode::Auto, IntelCompat::IntelVendorId) == all);
@@ -63,6 +71,7 @@ void TestResolve() {
     only_rect.vertex_input_static = 0;
     only_rect.srgb_decode = 0;
     only_rect.vertex_b10g11r11 = 0;
+    only_rect.float_guard = 0;
     assert((Resolve(Mode::Auto, IntelCompat::IntelVendorId, only_rect) ==
             Flags{.rectlist_gs = true}));
     IntelCompat::Overrides force_vertex;
@@ -72,16 +81,29 @@ void TestResolve() {
     IntelCompat::Overrides drop_srgb;
     drop_srgb.srgb_decode = 0;
     assert((Resolve(Mode::On, Amd, drop_srgb) ==
-            Flags{.vertex_input_static = true, .rectlist_gs = true, .vertex_b10g11r11 = true}));
+            Flags{.vertex_input_static = true, .rectlist_gs = true, .vertex_b10g11r11 = true,
+                  .float_guard = IntelCompat::FloatGuardOn}));
+    // Issue #29: the float guard is on with the others on Intel, off elsewhere, and its mark mode
+    // can be forced alone on any GPU (the 4090 test).
+    IntelCompat::Overrides mark;
+    mark.float_guard = IntelCompat::FloatGuardMark;
+    assert((Resolve(Mode::Auto, Nvidia, mark) ==
+            Flags{.float_guard = IntelCompat::FloatGuardMark}));
+    IntelCompat::Overrides no_guard;
+    no_guard.float_guard = 0;
+    assert((Resolve(Mode::Auto, IntelCompat::IntelVendorId, no_guard) ==
+            Flags{true, true, true, true, 0}));
 }
 
 void TestMarker() {
     using IntelCompat::Marker;
     using IntelCompat::Mode;
-    const IntelCompat::Flags all{true, true, true, true};
+    const IntelCompat::Flags all{true, true, true, true, IntelCompat::FloatGuardOn};
     assert(Marker(Mode::Auto, IntelCompat::IntelVendorId, all) ==
            "Intel compatibility: auto (Intel GPU): vertex-input-static rectlist-geometry-shader "
-           "srgb-decode vertex-b10g11r11");
+           "srgb-decode vertex-b10g11r11 float-guard");
+    assert((Marker(Mode::Auto, Nvidia, IntelCompat::Flags{.float_guard = IntelCompat::FloatGuardMark}) ==
+            "Intel compatibility: auto (not an Intel GPU): float-guard-mark"));
     assert(Marker(Mode::Auto, Nvidia, {}) ==
            "Intel compatibility: auto (not an Intel GPU): all switches off");
     assert(Marker(Mode::Off, IntelCompat::IntelVendorId, {}) ==
@@ -155,9 +177,14 @@ void TestShaderBinaryVersionFields() {
     assert(Shader::Toggles::ComposeShaderBinarySalt(false, false, false, true, false, false, true) ==
            64u);
     assert((Shader::ShaderBinarySalt({.srgb_r8 = true}) == 1u));
+    assert((Shader::ShaderBinarySalt({.float_guard = 1}) == 8u));
+    assert((Shader::ShaderBinarySalt({.float_guard = 2}) == 16u));
+    assert((Shader::ShaderBinarySalt(
+                {.srgb_r8 = true, .srgb_r8g8 = true, .vertex_b10g11r11 = true, .float_guard = 2}) ==
+            (1u << Shader::DeviceFallbackSaltBits) - 1u - 8u));
 
     // Every combination gives its own version.
-    std::vector<bool> seen(1u << 16);
+    std::vector<bool> seen(1u << 19);
     for (std::uint32_t l = 0; l < lighting_salts; ++l) {
         for (std::uint32_t t = 0; t < toggle_salts; ++t) {
             for (std::uint32_t f = 0; f < fallback_salts; ++f) {
@@ -229,6 +256,42 @@ void TestSrgb() {
 
 } // namespace
 
+// Issue #29: what the float output guard writes, and for which targets.
+void TestFloatGuard() {
+    using AmdGpu::DataFormat;
+    using AmdGpu::NumberFormat;
+    using Shader::FloatGuardLimit;
+    using Shader::GuardFloatExport;
+    // Float targets only, with the largest value each format holds (all channels of B10G11R11 at
+    // the 10-bit channel's 64512, which the unpack reference agrees is its largest normal).
+    assert(FloatGuardLimit(DataFormat::Format10_11_11, NumberFormat::Float) == 64512.0f);
+    assert(FloatGuardLimit(DataFormat::Format11_11_10, NumberFormat::Float) == 64512.0f);
+    assert(IntelCompat::UnpackSmallFloat((30u << 5) | 31u, 5) == 64512.0f);
+    assert(FloatGuardLimit(DataFormat::Format16_16_16_16, NumberFormat::Float) == 65504.0f);
+    assert(FloatGuardLimit(DataFormat::Format16, NumberFormat::Float) == 65504.0f);
+    assert(FloatGuardLimit(DataFormat::Format32, NumberFormat::Float) ==
+           std::numeric_limits<float>::max());
+    assert(FloatGuardLimit(DataFormat::Format8_8_8_8, NumberFormat::Unorm) == 0.0f);
+    assert(FloatGuardLimit(DataFormat::Format10_11_11, NumberFormat::Unorm) == 0.0f);
+    assert(FloatGuardLimit(DataFormat::Format16_16_16_16, NumberFormat::Unorm) == 0.0f);
+    assert(FloatGuardLimit(DataFormat::Format2_10_10_10, NumberFormat::Float) == 0.0f);
+    // NaN to 0, Inf to the limit, everything finite inside it unchanged.
+    const float limit = 64512.0f;
+    const float inf = std::numeric_limits<float>::infinity();
+    assert(GuardFloatExport(std::numeric_limits<float>::quiet_NaN(), limit) == 0.0f);
+    assert(GuardFloatExport(-std::numeric_limits<float>::quiet_NaN(), limit) == 0.0f);
+    assert(GuardFloatExport(inf, limit) == limit);
+    assert(GuardFloatExport(-inf, limit) == -limit);
+    assert(GuardFloatExport(1.0e9f, limit) == limit);
+    for (const float v : {0.0f, -0.0f, 1.0f, 0.25f, -3.5f, 64512.0f, 1.0e-30f}) {
+        assert(GuardFloatExport(v, limit) == v);
+    }
+    // f32 targets: only NaN and Inf change.
+    const float fmax = std::numeric_limits<float>::max();
+    assert(GuardFloatExport(inf, fmax) == fmax);
+    assert(GuardFloatExport(3.0e38f, fmax) == 3.0e38f);
+}
+
 int main() {
 #ifdef _WIN32
     _set_error_mode(_OUT_TO_STDERR);
@@ -240,6 +303,7 @@ int main() {
     TestShaderBinaryVersionFields();
     TestB10G11R11();
     TestSrgb();
+    TestFloatGuard();
     std::puts("intel-compat-test: ok");
     return 0;
 }

@@ -9,6 +9,7 @@
 #include <map>
 #include <mutex>
 #include <ranges>
+#include <vector>
 #include "common/assert.h"
 #include "video_core/renderer_vulkan/liverpool_to_vk.h"
 #include "video_core/renderer_vulkan/vk_instance.h"
@@ -336,6 +337,35 @@ Image::Image(const Vulkan::Instance& instance, Vulkan::Runtime& runtime_,
     supported_samples = image_format_properties.result == vk::Result::eSuccess
                             ? image_format_properties.value.imageFormatProperties.sampleCounts
                             : vk::SampleCountFlagBits::e1;
+
+    // gow3 (issue #29): the first image of each format this GPU cannot use as the image needs
+    // (Instance::CollectImageFormatInfo lists the formats; this says which ones the game makes,
+    // when, and how big). An image made anyway reads and renders undefined values.
+    vk::FormatFeatureFlags2 missing{};
+    if (!instance.IsFormatSupported(supported_format, format_features)) {
+        for (u64 bit = 1; bit != 0 && bit <= u64(VkFormatFeatureFlags2(format_features)); bit <<= 1) {
+            const auto flag = vk::FormatFeatureFlags2(VkFormatFeatureFlags2(bit));
+            if ((format_features & flag) && !instance.IsFormatSupported(supported_format, flag)) {
+                missing |= flag;
+            }
+        }
+    }
+    if (missing) {
+        static std::mutex logged_mutex;
+        static std::vector<vk::Format> logged;
+        std::scoped_lock lock{logged_mutex};
+        if (logged.size() < 16 &&
+            std::find(logged.begin(), logged.end(), supported_format) == logged.end()) {
+            logged.push_back(supported_format);
+            std::printf("Image format: first %s image %ux%u (%s, guest 0x%llx) needs %s that this "
+                        "GPU lacks\n",
+                        vk::to_string(supported_format).c_str(), info.size.width, info.size.height,
+                        info.props.is_depth ? "depth" : "colour",
+                        static_cast<unsigned long long>(info.guest_address),
+                        vk::to_string(missing).c_str());
+            std::fflush(stdout);
+        }
+    }
 
     const vk::ImageCreateInfo image_ci = {
         .flags = flags,
