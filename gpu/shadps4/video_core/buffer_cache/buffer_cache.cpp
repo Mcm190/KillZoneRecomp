@@ -234,6 +234,34 @@ void BufferCache::RunImageGuestCopy(const Gow3Copy::Item& item) {
     RunGuestCopy(item);
 }
 
+// The levels a reduced image does not upload (ProtectForImage): the protection alone.
+void BufferCache::RunImageProtect(const Gow3Copy::Item& item) {
+    const u64 pages =
+        static_cast<BufferCache*>(item.context)->page_manager.FlushDeferred(item.source, item.size);
+    if (pages) {
+        Gow3Stats::deferred_protect_pages.fetch_add(pages, std::memory_order_relaxed);
+    }
+}
+
+void BufferCache::ProtectForImage(VAddr device_addr, u64 size) {
+    constexpr u64 Chunk = 4_MB;
+    if (Gow3Toggle::Disabled(Gow3Toggle::DeferredUploads) || size < Chunk) {
+        page_manager.FlushDeferred(device_addr, size);
+        return;
+    }
+    for (u64 offset = 0; offset < size; offset += Chunk) {
+        const Gow3Copy::Item item{
+            .run = &RunImageProtect,
+            .context = this,
+            .source = device_addr + offset,
+            .destination = 0,
+            .size = std::min(Chunk, size - offset),
+            .extra = 0,
+        };
+        Gow3Copy::Async([item] { item.run(item); });
+    }
+}
+
 // Small guest copies run on the recording thread (it spins for work: no wakeup, and it is
 // idle most of the time); PoolSmallCopies (toggle 524288) batches them for the copy threads.
 void BufferCache::SmallGuestCopy(const Gow3Copy::Item& item) {

@@ -162,6 +162,9 @@ public:
     /// gow3 (Low VRAM mode): how many top mip levels the device image leaves out; guest level m
     /// is device level m - host_mip_base. 0 (always, unless Instance::GetLowVramMaxDim) = all.
     u8 host_mip_base = 0;
+    /// gow3 (paced uploads, upload_pace.h): the levels are left out only until a later frame
+    /// makes the image whole (TextureCache::TickUploadPace). Never set in Low VRAM mode.
+    bool paced_upload = false;
     /// gow3: what total_used_memory counts for it while registered (image_counted_size.h).
     u64 counted_bytes = 0;
     struct {

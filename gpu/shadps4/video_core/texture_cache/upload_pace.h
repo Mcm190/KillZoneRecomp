@@ -1,0 +1,105 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+#pragma once
+
+// gow3 (level-start hitches): paced texture uploads. A level start binds about 800 textures for
+// the first time in one frame and copies 1.7-1.9 GB of texels for them; at 20 GB/s (what this
+// kind of PC copies on four threads) that alone is 95 ms, and about half of those bytes are top
+// mip levels (owl-tools/research/LEVELSTART-14.md 4.6, 4.7).
+//
+// With GOW3_UPLOAD_PACE_MB set, a frame that has already copied more texture bytes than that
+// budget creates further big block-compressed textures without their top one or two mip levels:
+// the Low VRAM mode image (Image::host_mip_base), which every path of the texture cache already
+// handles. Only the levels it keeps are copied. The frames after it make those textures whole
+// again within the same budget (Runtime::PromoteImage, the call any operation that needs the
+// whole image already makes). Until then such a texture is one or two levels less sharp.
+//
+// No Vulkan here (tests/test_upload_pace.cpp).
+
+#include <algorithm>
+#include <atomic>
+#include <cstdint>
+#include <cstdlib>
+
+namespace VideoCore::UploadPace {
+
+/// Smallest level worth putting off: below it the second device image and the second upload of
+/// the small levels cost more than the copy that is moved.
+inline constexpr std::uint64_t MinLevelBytes = 512 * 1024;
+/// Levels a reduced image keeps at least (the Low VRAM rule: base + 4 < levels).
+inline constexpr unsigned MinKeptLevels = 4;
+
+/// GOW3_UPLOAD_PACE_MB: texture megabytes a frame copies before new textures are reduced, and
+/// what a later frame copies to make them whole. Not set, 0 or not a number: off (0).
+inline std::uint64_t BudgetBytes(const char* value) {
+    if (!value || !*value) {
+        return 0;
+    }
+    char* end = nullptr;
+    const unsigned long long megabytes = std::strtoull(value, &end, 10);
+    if (end == value || *end != '\0' || megabytes == 0) {
+        return 0;
+    }
+    return std::clamp<unsigned long long>(megabytes, 16, 4096) << 20;
+}
+
+/// GOW3_UPLOAD_PACE_LEVELS: how many top levels a texture may leave for later, 1 or 2 (2).
+inline unsigned MaxLevels(const char* value) {
+    return value && value[0] == '1' && value[1] == '\0' ? 1 : 2;
+}
+
+/// How many top levels a new texture leaves for later frames (0: none, it is uploaded whole).
+/// `frame_bytes`: texture bytes this frame has copied so far; `level_bytes(m)`: guest bytes of
+/// level m. The caller has checked that the image is of the kind Low VRAM mode reduces.
+template <typename LevelBytes>
+unsigned PutOffLevels(std::uint64_t budget, std::uint64_t frame_bytes, std::uint64_t guest_bytes,
+                      unsigned levels, unsigned max_levels, LevelBytes&& level_bytes) {
+    if (budget == 0 || frame_bytes + guest_bytes <= budget) {
+        return 0;
+    }
+    unsigned base = 0;
+    while (base < max_levels && base + MinKeptLevels < levels &&
+           std::uint64_t(level_bytes(base)) >= MinLevelBytes) {
+        ++base;
+    }
+    return base;
+}
+
+/// Shared between the image constructor (decides), the upload (counts) and the frame tick.
+struct State {
+    /// Texture bytes copied from guest memory since the last tick.
+    std::atomic<std::uint64_t> frame_bytes{0};
+    /// Bytes the last tick copied to make textures whole: they are copied during this frame.
+    std::atomic<std::uint64_t> tick_bytes{0};
+    /// False until the first tick, and while a texture pack or dump reads guest memory at the
+    /// first sample (it needs whole images).
+    std::atomic<bool> allowed{false};
+    /// For the log line of an episode: textures reduced, bytes they left for later, textures
+    /// made whole again (by the tick or by an operation that needed the whole image).
+    std::atomic<std::uint64_t> reduced{0}, put_off_bytes{0}, promoted{0};
+};
+
+inline State& Shared() {
+    static State state;
+    return state;
+}
+
+inline std::uint64_t Budget() {
+    static const std::uint64_t budget = BudgetBytes(std::getenv("GOW3_UPLOAD_PACE_MB"));
+    return budget;
+}
+
+inline unsigned Levels() {
+    static const unsigned levels = MaxLevels(std::getenv("GOW3_UPLOAD_PACE_LEVELS"));
+    return levels;
+}
+
+/// GOW3_UPLOAD_TAIL=0: a reduced image copies its whole guest range again (as before).
+inline bool TailOnly() {
+    static const bool enabled = [] {
+        const char* value = std::getenv("GOW3_UPLOAD_TAIL");
+        return !(value && value[0] == '0');
+    }();
+    return enabled;
+}
+
+} // namespace VideoCore::UploadPace

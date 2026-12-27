@@ -18,6 +18,7 @@
 #include "video_core/texture_cache/blit_helper.h"
 #include "video_core/texture_cache/image.h"
 #include "video_core/texture_cache/image_alloc_retry.h"
+#include "video_core/texture_cache/upload_pace.h"
 
 #include <vk_mem_alloc.h>
 
@@ -297,10 +298,32 @@ Image::Image(const Vulkan::Instance& instance, Vulkan::Runtime& runtime_,
     // the device image holds at most Instance::GetLowVramMaxDim() texels per side. Guest mip m
     // is device mip m - host_mip_base (uploads, views and barriers translate; anything that
     // needs the whole image makes it full again: Runtime::PromoteImage).
-    if (const u32 cap = instance.GetLowVramMaxDim();
-        cap != 0 && info.props.is_block && !info.props.is_depth && !info.props.is_volume &&
-        info.type == AmdGpu::ImageType::Color2D && info.resources.layers == 1 &&
-        info.num_samples == 1 && info.guest_samples == 1) {
+    const bool reducible = info.props.is_block && !info.props.is_depth && !info.props.is_volume &&
+                           info.type == AmdGpu::ImageType::Color2D && info.resources.layers == 1 &&
+                           info.num_samples == 1 && info.guest_samples == 1;
+    const u32 cap = instance.GetLowVramMaxDim();
+    if (cap == 0 && reducible) {
+        // gow3 (paced uploads, upload_pace.h): outside Low VRAM mode the same kind of image leaves
+        // its top levels out for a few frames when this frame has copied its budget already.
+        if (const u64 budget = UploadPace::Budget(); budget != 0) {
+            auto& pace = UploadPace::Shared();
+            if (pace.allowed.load(std::memory_order_relaxed)) {
+                const u64 copied = pace.frame_bytes.load(std::memory_order_relaxed) +
+                                   pace.tick_bytes.load(std::memory_order_relaxed);
+                const u32 base = UploadPace::PutOffLevels(
+                    budget, copied, info.guest_size, info.resources.levels, UploadPace::Levels(),
+                    [&](u32 m) { return info.mips_layout[m].size; });
+                if (base != 0) {
+                    host_mip_base = static_cast<u8>(base);
+                    paced_upload = true;
+                    pace.reduced.fetch_add(1, std::memory_order_relaxed);
+                    pace.put_off_bytes.fetch_add(info.mips_layout[base].offset,
+                                                 std::memory_order_relaxed);
+                }
+            }
+        }
+    }
+    if (cap != 0 && reducible) {
         u32 base = 0;
         while (base + 4 < info.resources.levels &&
                (std::max(info.size.width, info.size.height) >> base) > cap) {

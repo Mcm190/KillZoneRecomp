@@ -1873,6 +1873,7 @@ void Rasterizer::OnSubmit() {
     texture_cache.RunGarbageCollector();
     texture_pack->Tick(); // after the drain: no draw is binding textures now
     texture_cache.TickDeferredProtection(!texture_pack->Busy());
+    texture_cache.TickUploadPace(!texture_pack->Busy());
     runtime.TickFrame();
 }
 

@@ -16,6 +16,7 @@
 #include "core/memory.h"
 #include "video_core/buffer_cache/buffer_cache.h"
 #include "video_core/texture_cache/image_counted_size.h"
+#include "video_core/texture_cache/upload_pace.h"
 #include "video_core/page_manager.h"
 #include "video_core/renderer_vulkan/vk_instance.h"
 #include "video_core/renderer_vulkan/vk_runtime.h"
@@ -1564,13 +1565,20 @@ void TextureCache::RefreshImage(Image& image) {
     const bool is_gpu_modified = True(image.flags & ImageFlagBits::GpuModified);
     const bool is_gpu_dirty = True(image.flags & ImageFlagBits::GpuDirty);
 
-    Gow3Stats::image_upload_bytes.fetch_add(image.info.guest_size, std::memory_order_relaxed);
+    // gow3: a reduced image (Low VRAM mode, paced uploads) copies only the levels it keeps; they
+    // are the end of its guest range. GOW3_UPLOAD_TAIL=0: the whole range, as before.
+    const u32 skip = image.host_mip_base != 0 && UploadPace::TailOnly()
+                         ? image.info.mips_layout[image.host_mip_base].offset
+                         : 0;
+    const u32 upload_size = image.info.guest_size - skip;
+    Gow3Stats::image_upload_bytes.fetch_add(upload_size, std::memory_order_relaxed);
     if (Gow3Stats::enabled && num_mips > 1) {
         Gow3Stats::image_upload_mipped.fetch_add(1, std::memory_order_relaxed);
-        Gow3Stats::image_upload_mipped_bytes.fetch_add(image.info.guest_size,
-                                                       std::memory_order_relaxed);
-        Gow3Stats::image_upload_top_bytes.fetch_add(image.info.mips_layout[0].size,
-                                                    std::memory_order_relaxed);
+        Gow3Stats::image_upload_mipped_bytes.fetch_add(upload_size, std::memory_order_relaxed);
+        if (image.host_mip_base == 0) {
+            Gow3Stats::image_upload_top_bytes.fetch_add(image.info.mips_layout[0].size,
+                                                        std::memory_order_relaxed);
+        }
     }
     boost::container::small_vector<vk::BufferImageCopy, 14> image_copies;
     // gow3 (Low VRAM mode): levels left out of the device image are not uploaded (host_mip_base 0 = all).
@@ -1639,11 +1647,18 @@ void TextureCache::RefreshImage(Image& image) {
                         image.usage.vo_surface ? ", display surface" : "",
                         is_gpu_modified ? ", GPU-modified" : ""));
     }
+    UploadPace::Shared().frame_bytes.fetch_add(upload_size, std::memory_order_relaxed);
+    if (skip != 0) {
+        // Nothing reads the levels left out: their pages only get the write protection that
+        // TrackImage may have put off for the copies of this upload.
+        buffer_cache.ProtectForImage(image.info.guest_address, skip);
+    }
     const auto [in_buffer, in_offset] =
-        buffer_cache.ObtainBufferForImage(image.info.guest_address, image.info.guest_size);
-    const auto [buffer, offset] = tile_manager.DetileImage(in_buffer, in_offset, image.info);
+        buffer_cache.ObtainBufferForImage(image.info.guest_address + skip, upload_size);
+    const auto [buffer, offset] = tile_manager.DetileImage(
+        in_buffer, in_offset, image.info, skip != 0 ? u32(image.host_mip_base) : 0u);
     for (auto& copy : image_copies) {
-        copy.bufferOffset += offset;
+        copy.bufferOffset = copy.bufferOffset - skip + offset;
     }
 
     runtime.UploadImage(&image, buffer, image_copies);
@@ -1698,6 +1713,9 @@ void TextureCache::RegisterImage(ImageId image_id) {
     ++registered_images;
     image.lru_id = lru_cache.Insert(image_id, gc_tick);
     image.lru_touched_tick = gc_tick;
+    if (image.paced_upload) {
+        paced_images.emplace_back(image_id, image.image_uid);
+    }
 
     AliasState* state{};
     u32 aliases{};
@@ -1780,6 +1798,59 @@ void TextureCache::TrackImage(ImageId image_id, bool defer_protection) {
         if (image.track_addr_end < image_end) {
             TrackImageTail(image_id);
         }
+    }
+}
+
+void TextureCache::TickUploadPace(bool allowed) {
+    auto& pace = UploadPace::Shared();
+    pace.allowed.store(allowed, std::memory_order_relaxed);
+    const u64 budget = UploadPace::Budget();
+    if (budget == 0) {
+        return;
+    }
+    // What the frame copied by itself (the copies of the tick before it are not counted twice).
+    u64 used = pace.frame_bytes.exchange(0, std::memory_order_relaxed);
+    pace.tick_bytes.store(0, std::memory_order_relaxed);
+    std::scoped_lock lock{mutex};
+    if (paced_images.empty()) {
+        return;
+    }
+    ++paced_frames;
+    while (!paced_images.empty() && used < budget) {
+        const auto [image_id, uid] = paced_images.front();
+        paced_images.pop_front();
+        if (!IsLiveImage(image_id, uid)) {
+            continue;
+        }
+        Image& image = slot_images[image_id];
+        if (!image.paced_upload || image.host_mip_base == 0 ||
+            False(image.flags & ImageFlagBits::Registered)) {
+            continue; // an operation that needed the whole image made it whole already
+        }
+        used += image.info.guest_size;
+        // A guest write since the first upload took the tracking away. The upload below reads
+        // the memory as it is now, so the pages are watched again before it.
+        TrackImage(image_id);
+        runtime.PromoteImage(&image, false);
+        ++paced_by_tick;
+    }
+    // Those copies run during the next frame: its new textures count them, its tick does not.
+    pace.tick_bytes.store(pace.frame_bytes.exchange(0, std::memory_order_relaxed),
+                          std::memory_order_relaxed);
+    if (paced_images.empty()) {
+        const u64 reduced = pace.reduced.exchange(0, std::memory_order_relaxed);
+        const u64 bytes = pace.put_off_bytes.exchange(0, std::memory_order_relaxed);
+        const u64 promoted = pace.promoted.exchange(0, std::memory_order_relaxed);
+        if (reduced != 0 && paced_lines++ < 60) {
+            std::printf("Upload pacing: %llu textures left %.0f MB of top levels for later "
+                        "frames; all whole again after %u frames (%llu of them early, by an "
+                        "operation that needed the whole image)\n",
+                        static_cast<unsigned long long>(reduced), bytes / 1048576.0, paced_frames,
+                        static_cast<unsigned long long>(
+                            promoted > paced_by_tick ? promoted - paced_by_tick : 0));
+        }
+        paced_frames = 0;
+        paced_by_tick = 0;
     }
 }
 

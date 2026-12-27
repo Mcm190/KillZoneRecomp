@@ -17,6 +17,7 @@
 #include "video_core/renderer_vulkan/vk_staging_buffer_pool.h"
 
 #include <condition_variable>
+#include <deque>
 #include <mutex>
 #include <thread>
 #include <unordered_set>
@@ -236,6 +237,11 @@ public:
     /// reading guest memory at the first sample. Also the safety net: what the frame before put
     /// off and no copy protected is protected here (a count that should stay 0).
     void TickDeferredProtection(bool allowed);
+
+    /// gow3 (paced uploads, upload_pace.h): once per frame, when no draw is binding textures.
+    /// Makes textures that left their top levels out whole again, within what is left of the
+    /// frame's budget. `allowed`: as for TickDeferredProtection.
+    void TickUploadPace(bool allowed);
 
     /// gow3: a GPU write to the image (render target, storage): images sharing its memory
     /// copy from it before their next read. From cuesta4/shadPS4 (eltutz), which fixed God of
@@ -501,6 +507,11 @@ private:
     std::atomic<bool> defer_protection_allowed{true};
     /// Ranges TrackImage put off in this frame and in the one before (under `mutex`).
     std::vector<std::pair<VAddr, u64>> deferred_tracks, deferred_tracks_previous;
+    /// gow3 (paced uploads): images waiting for their top levels, oldest first (id and uid; an
+    /// entry whose image is gone or whole already is skipped), under `mutex`. The rest is for
+    /// the log line of an episode: its frames so far and the images this tick made whole.
+    std::deque<std::pair<ImageId, u64>> paced_images;
+    u32 paced_frames{}, paced_by_tick{}, paced_lines{};
     BlitHelper blit_helper;
     TileManager tile_manager;
     Common::SlotVector<Image> slot_images;
