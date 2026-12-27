@@ -1481,6 +1481,9 @@ GRAPHICS_DEFAULTS = {
     'sharpen_filter': 'rcas', 'picture_brightness': '0', 'picture_contrast': '100', 'picture_saturation': '100',
     'picture_gamma': '100', 'colour_blind': 'off', 'colour_blind_strength': '100', 'safe_area': '100',
     'frame_pacer': '1', 'fast_loading': '1', 'present_mode': 'auto',
+    # OWL 1.4 (B12): "My screen has variable refresh (G-Sync, FreeSync or VRR)". Only picks which pacing hint
+    # the game's log and the launcher show (gow3_refresh_advice.h); changes no pacing and no limit.
+    'vrr_screen': 'auto',
     # Video memory budget: 'auto' or MB (2048 / 3072 / 4096 / 6144 / 8192). run.py passes a number to the
     # game as GOW3_VRAM_BUDGET_MB, which lowers the game's memory budget (staging ring cap, texture cache).
     'vram_budget': 'auto',
@@ -1506,6 +1509,8 @@ def picture_value(key, value):
 
 # The swapchain's present mode (vk_swapchain.cpp); 'auto' follows vsync and frame generation.
 PRESENT_MODES = ('auto', 'fifo', 'mailbox', 'immediate')
+# vrr_screen: 'auto' asks the graphics driver where the game can; 'yes' / 'no' is the player's own answer.
+VRR_SCREENS = ('auto', 'yes', 'no')
 # Written as on/off in settings.ini (gow3_settings.cpp), '1'/'0' inside the launcher.
 ON_OFF_KEYS = ('frame_pacer', 'fast_loading')
 LAUNCHER_DEFAULTS = {'game_dir': '', 'update_dir': '', 'dlc_dirs': [], 'language': '', 'window_size': '1920x1080',
@@ -2046,6 +2051,8 @@ def load_graphics():
         values['display_mode'] = 'windowed'
     if values['present_mode'] not in PRESENT_MODES:
         values['present_mode'] = 'auto'
+    if values['vrr_screen'] not in VRR_SCREENS:
+        values['vrr_screen'] = 'auto'
     if values['render_resolution'] not in RENDER_RESOLUTIONS:
         values['render_resolution'] = 'native'
     if values['fps_limit'] not in FPS_LIMITS:

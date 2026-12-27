@@ -1,8 +1,15 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// gow3 (OWL 1.4, B12): is variable refresh (G-Sync / G-Sync Compatible) active on the primary display?
-// Asked of the installed NVIDIA driver (nvapi64.dll in System32, NvAPI_Disp_GetVRRInfo; read-only,
-// nothing is shipped or changed). Other vendors and other systems: Unknown. The pacing advice
-// (gow3_refresh_advice.h) is only for fixed-refresh presentation, so it stays quiet while VRR is active.
+// gow3 (OWL 1.4, B12): does the primary display run with variable refresh (G-Sync, FreeSync, VRR: one
+// thing to the game, whatever the brand)? Asked of the installed graphics driver where OWL can ask:
+// NVIDIA (nvapi64.dll in System32, NvAPI_Disp_GetVRRInfo; read-only, nothing is shipped or changed).
+// Other vendors and other systems: Unknown, and the player's own answer (vrr_screen, the launcher's
+// "My screen has variable refresh") decides. The answer only picks the pacing HINT
+// (gow3_refresh_advice.h); it never changes pacing or a saved setting.
+// AMD and Intel are NOT asked (owl-tools research PACING-14.md has the reasons): AMD's ADLX would be a
+// chain of interface calls into the driver from the game's process that nobody could run on a Radeon
+// under Windows here, with an open report of heap corruption on exactly that call pattern; Intel's
+// library header is licensed for Intel platforms only and has no "active for the game" answer.
+// State::Enabled and GOW3_VRR=enabled are ready for a vendor that answers "the driver setting is on".
 #pragma once
 
 #include <atomic>
@@ -15,9 +22,14 @@
 #include <windows.h>
 #endif
 
+#include "gow3_refresh_advice.h"
+
 namespace Gow3Vrr {
 
-enum class State { Unknown, NotCapable, Capable, Active };
+/// Active: the driver says variable refresh is on for the game's display right now (NVIDIA). Enabled:
+/// the driver setting is on for the display, and the driver does not say whether it is active for the
+/// game (how other vendors answer). Capable: possible, not on. NotCapable: the screen cannot.
+enum class State { Unknown, NotCapable, Capable, Active, Enabled };
 
 inline const char* Name(State s) {
     switch (s) {
@@ -27,8 +39,24 @@ inline const char* Name(State s) {
         return "VRR available, not active";
     case State::Active:
         return "VRR active";
+    case State::Enabled:
+        return "VRR enabled in the driver (it does not say whether it is active for the game)";
     default:
         return "VRR unknown";
+    }
+}
+
+/// What the answer means for the choice of pacing hint.
+inline Gow3Refresh::Detected ToDetected(State s) {
+    switch (s) {
+    case State::Active:
+    case State::Enabled:
+        return Gow3Refresh::Detected::Variable;
+    case State::Capable:
+    case State::NotCapable:
+        return Gow3Refresh::Detected::Fixed;
+    default:
+        return Gow3Refresh::Detected::Unknown;
     }
 }
 
@@ -100,13 +128,14 @@ inline void Refresh() {
     }).detach();
 }
 
-/// GOW3_VRR=off|capable|active overrides the driver's answer (tests of the advice on a VRR screen).
+/// GOW3_VRR=off|capable|active|enabled|unknown stands in for the driver's answer (tests of the advice).
 inline int Override() {
     static const int value = [] {
         const char* env = std::getenv("GOW3_VRR");
         const std::string_view v{env ? env : ""};
         return v == "off" ? int(State::NotCapable) : v == "capable" ? int(State::Capable)
-               : v == "active" ? int(State::Active) : -1;
+               : v == "active" ? int(State::Active) : v == "enabled" ? int(State::Enabled)
+               : v == "unknown" ? int(State::Unknown) : -1;
     }();
     return value;
 }

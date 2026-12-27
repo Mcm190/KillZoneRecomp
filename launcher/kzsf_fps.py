@@ -33,7 +33,10 @@ FG_ADVISED = 60
 FG_FLOOR = 40
 REFRESH_LINE = re.compile(r'vblank follows the display refresh rate, (\d+) Hz')
 # The game's own advice line (driver.cpp "Pacing advice:"), its numbers in brackets at the end.
-ADVICE_LINE = re.compile(r'Pacing advice:.*\[avg=(\d+) limit=(\d+) hz=(\d+) suggest=(\d+)(?: game=(\d+))?(?: vrr=(\d))?\]')
+ADVICE_LINE = re.compile(r'Pacing advice:.*\[avg=(\d+) limit=(\d+) hz=(\d+) suggest=(\d+)(?: game=(\d+))?(?: vrr=(\d))?'
+                         r'(?: steady=(\d+))?(?: steady_game=(\d+))?\]')
+# The launcher's own name of the vrr_screen setting (kzsf_web 'vrr_screen'), for the sentence that points at it.
+VRR_SETTING = {'es': 'Mi pantalla tiene frecuencia variable', 'en': 'My screen has variable refresh'}
 
 TEXTS = {
     'es': {
@@ -46,8 +49,20 @@ TEXTS = {
                                'responde más rápido)',
         'fps_advice_vrr': '; tu pantalla admite G-Sync / VRR, que no estaba activo en el juego',
         'fps_advice_steady': 'La última vez el juego llegó a unos {avg} de los {limit} cuadros por segundo que permite tu '
-                             'límite, así que sus tiempos de cuadro variaron. Un límite de {suggest}{game} es lo que '
-                             'aguanta en un cuadro típico y sería más parejo. Tu límite guardado no cambia.',
+                             'límite, así que sus tiempos de cuadro variaron. Un límite parejo de unos {suggest}{game} '
+                             'es lo que aguanta y sería más parejo. Tu límite guardado no cambia.',
+        'fps_advice_either': 'La última vez el juego mostró unos {avg} cuadros por segundo, por debajo del límite de '
+                             '{limit}. Si tu pantalla usa FreeSync o G-Sync, lo mejor es un límite parejo de unos '
+                             '{steady}{steady_game}; en una pantalla de frecuencia fija con VSync, {suggest}{game}. '
+                             'Dile a OWL cuál tienes en "{setting}". Tu límite guardado no cambia.',
+        'fps_advice_either_steady': 'La última vez el juego mostró unos {avg} cuadros por segundo, por debajo del límite '
+                                    'de {limit}. Si tu pantalla usa FreeSync o G-Sync, lo mejor es un límite parejo de '
+                                    'unos {steady}{steady_game}. Dile a OWL cuál tienes en "{setting}". Tu límite '
+                                    'guardado no cambia.',
+        'fps_advice_either_fixed': 'La última vez el juego mostró unos {avg} cuadros por segundo, por debajo del límite '
+                                   'de {limit}. En una pantalla de frecuencia fija con VSync, un límite de '
+                                   '{suggest}{game} sería más parejo; con FreeSync o G-Sync esto no aplica. Dile a OWL '
+                                   'cuál tienes en "{setting}". Tu límite guardado no cambia.',
     },
     'en': {
         'base_fps': 'Base frame rate',
@@ -87,8 +102,20 @@ TEXTS = {
                                'answers faster)',
         'fps_advice_vrr': '; your screen can do G-Sync / VRR, which was not active for the game',
         'fps_advice_steady': 'Last time the game reached about {avg} of the {limit} frames a second your limit allows, '
-                             'so its frame times varied. A limit of {suggest}{game} is what it holds on a typical '
-                             'frame and would be steadier. Your saved limit is not changed.',
+                             'so its frame times varied. A steady limit around {suggest}{game} is what it holds and '
+                             'would be steadier. Your saved limit is not changed.',
+        'fps_advice_either': 'Last time the game showed about {avg} frames a second, under the {limit} limit. If your '
+                             'screen uses FreeSync or G-Sync, a steady limit around {steady}{steady_game} works best; '
+                             'on a fixed-refresh screen with VSync, {suggest}{game}. Tell OWL which one you have under '
+                             '"{setting}". Your saved limit is not changed.',
+        'fps_advice_either_steady': 'Last time the game showed about {avg} frames a second, under the {limit} limit. If '
+                                    'your screen uses FreeSync or G-Sync, a steady limit around {steady}{steady_game} '
+                                    'works best. Tell OWL which screen you have under "{setting}". Your saved limit is '
+                                    'not changed.',
+        'fps_advice_either_fixed': 'Last time the game showed about {avg} frames a second, under the {limit} limit. On a '
+                                   'fixed-refresh screen with VSync a limit of {suggest}{game} would be steadier; with '
+                                   'FreeSync or G-Sync this does not apply. Tell OWL which screen you have under '
+                                   '"{setting}". Your saved limit is not changed.',
         'fps_vrr': 'Smoothest with a G-Sync / FreeSync (VRR) screen: turn VRR on and keep the frames you see under the '
                    'refresh rate ("Match my monitor" does that). VSync on when the frame rate is steady, off when it '
                    'jumps around.',
@@ -226,10 +253,12 @@ def refresh_hz(core, fresh=False):
 
 
 def last_advice(logs_dir):
-    """The numbers of the newest game.log's last "Pacing advice:" line (avg, limit, hz, suggest, game, vrr), or None:
-    game is the game's own rate at the suggestion with frame generation (0 without), vrr 1 when the screen can do
-    variable refresh that was not active, 2 when it was active (the steady-limit advice). Only the last session
-    counts; the file's tail (2 MB) is read."""
+    """The numbers of the newest game.log's last "Pacing advice:" line (avg, limit, hz, suggest, game, vrr, steady,
+    steady_game), or None. suggest / game: the fixed-refresh hint (a divisor of the refresh rate) and the game's own
+    rate at it with frame generation (0 without). steady / steady_game: the hint for a variable-refresh screen. vrr:
+    0 a fixed-refresh screen, 1 the same on a screen that can do variable refresh (not active for the game), 2 a
+    variable-refresh screen (steady hint only), 3 the game could not tell (both hints may be there). Only the last
+    session counts; the file's tail (2 MB) is read."""
     try:
         runs = sorted((p for p in logs_dir.iterdir() if p.is_dir()), key=lambda p: p.name, reverse=True)
     except OSError:
@@ -243,7 +272,12 @@ def last_advice(logs_dir):
         except OSError:
             return None
         found = ADVICE_LINE.findall(tail)
-        return tuple(int(v or 0) for v in found[-1]) if found else None
+        if not found:
+            return None
+        avg, limit, hz, suggest, game, vrr, steady, steady_game = (int(v or 0) for v in found[-1])
+        if vrr == 2 and not steady:  # a line without the steady fields: its suggestion is the steady one
+            suggest, game, steady, steady_game = 0, 0, suggest, game
+        return avg, limit, hz, suggest, game, vrr, steady, steady_game
     return None
 
 
@@ -252,12 +286,20 @@ def advice(core):
     found = last_advice(core.LOGS_DIR)
     if not found:
         return None
-    avg, limit, hz, suggest, game, vrr = found
+    avg, limit, hz, suggest, game, vrr, steady, steady_game = found
+    limit = limit or hz  # no limit set: the screen's refresh rate is the cap
     game_text = tr(core.LANG, 'fps_advice_game_low' if game < FG_FLOOR else 'fps_advice_game', game=game) if game else ''
+    steady_text = tr(core.LANG, 'fps_advice_game', game=steady_game) if steady_game else ''
     if vrr == 2:
-        return tr(core.LANG, 'fps_advice_steady', avg=avg, limit=limit, suggest=suggest, game=game_text)
+        return tr(core.LANG, 'fps_advice_steady', avg=avg, limit=limit, suggest=steady, game=steady_text) if steady else None
+    if vrr == 3:
+        key = 'fps_advice_either' if steady and suggest else 'fps_advice_either_steady' if steady else 'fps_advice_either_fixed'
+        if not steady and not suggest:
+            return None
+        return tr(core.LANG, key, avg=avg, limit=limit, suggest=suggest, game=game_text, steady=steady,
+                  steady_game=steady_text, setting=VRR_SETTING.get(core.LANG, VRR_SETTING['en']))
     return tr(core.LANG, 'fps_advice', avg=avg, limit=limit, hz=hz, suggest=suggest, game=game_text,
-              vrr=tr(core.LANG, 'fps_advice_vrr') if vrr else '')
+              vrr=tr(core.LANG, 'fps_advice_vrr') if vrr else '') if suggest else None
 
 
 def fixed_note(lang, settings, graphics, fg_max=2):
