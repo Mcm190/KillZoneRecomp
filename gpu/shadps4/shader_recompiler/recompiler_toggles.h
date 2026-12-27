@@ -160,6 +160,11 @@ inline bool SoftShadowEdges() {
 /// bits above it stay clear.
 inline constexpr std::uint32_t ShaderBinarySaltBits = 7;
 
+/// The bit of "Softer shadow edges" in ShaderBinarySalt. Only the metas of its two shaders carry it
+/// (Vulkan::ShaderBinaryNames::MetaBinaryVersion): turning the setting on or off recompiles those
+/// two, never the whole cache.
+inline constexpr std::uint32_t SoftShadowSalt = 64u;
+
 /// The salt for a set of switch states (one bit each; WQM's bit is set when it is off).
 inline constexpr std::uint32_t ComposeShaderBinarySalt(bool lds_small, bool lds_multi,
                                                        bool lds_readlane, bool wqm,
@@ -167,18 +172,21 @@ inline constexpr std::uint32_t ComposeShaderBinarySalt(bool lds_small, bool lds_
                                                        bool soft_shadows) {
     return (lds_small ? 1u : 0u) | (lds_multi ? 2u : 0u) | (lds_readlane ? 4u : 0u) |
            (wqm ? 0u : 8u) | (lane_divergence ? 16u : 0u) | (rfl_all ? 32u : 0u) |
-           (soft_shadows ? 64u : 0u);
+           (soft_shadows ? SoftShadowSalt : 0u);
 }
 static_assert(ComposeShaderBinarySalt(true, true, true, false, true, true, true) ==
                   (1u << ShaderBinarySaltBits) - 1u,
               "a switch was added to ShaderBinarySalt: raise ShaderBinarySaltBits");
 
 /// Bits for the shader binary cache version: shaders recompiled under other switches must not
-/// be reused (the cache key only hashes the recompiler sources).
+/// be reused (the cache key only hashes the recompiler sources). "Softer shadow edges" changes two
+/// shaders only, so it stays out of the version of the whole cache: until 2026-12-26 it was in, and
+/// turning it on or off threw away every compiled shader and its warm-up (SOFTSHADOW-CACHE-14.md).
+/// Its two shaders get their own binary names ("s") and meta version instead.
 inline std::uint32_t ShaderBinarySalt() {
     return ComposeShaderBinarySalt(SmallGroupLdsBarriers(), MultiWaveLdsBarriers(),
                                    LdsUniformReadLane(), WholeQuadMode(), LaneDivergence(),
-                                   ReadFirstLaneAll(), SoftShadowEdges());
+                                   ReadFirstLaneAll(), false);
 }
 
 /// One line per switch with its state (shown once, when the GPU starts). Takes the logger as a

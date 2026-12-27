@@ -54,7 +54,8 @@ bool LoadShaderMeta(Serialization::Archive& ar, Shader::Info& info,
 u32 ShaderBinaryVersionInUse();
 /// gow3: name of a shader binary in the cache: "<hash>_<permutation>"; the sun shadow resolve shaders
 /// recompiled with "Softer shadow edges" (GOW3_SOFT_SHADOWS) end in "s", so the two variants never
-/// replace each other (nothing else in the cache changes when the setting does).
+/// replace each other. Their metas carry the switch in their version (vk_shader_binary_name.h) and
+/// the rest of the cache does not: nothing else is recompiled when the setting changes.
 std::string ShaderBinaryName(u64 pgm_hash, size_t perm_idx);
 bool SoftShadowVariant(u64 pgm_hash);
 

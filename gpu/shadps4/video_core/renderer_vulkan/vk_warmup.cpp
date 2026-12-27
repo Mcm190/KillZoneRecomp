@@ -175,11 +175,15 @@ std::vector<Warmup::Variant> HeldVariants() {
                 }
                 Serialization::Archive spec_ar;
                 spec.Serialize(spec_ar);
+                // A soft shadow binary (the setting on) records no hash: the list's recipe is the
+                // same for both variants, its SPIR-V is not (nothing to compare with when off).
                 out.push_back({.pgm_hash = info.pgm_hash,
                                .hw_stage = u32(info.hw_stage),
                                .sw_stage = u32(info.sw_stage),
                                .perm = u32(perm_idx),
-                               .spv_hash = XXH3_64bits(spv.data(), spv.size() * sizeof(u32)),
+                               .spv_hash = SoftShadowVariant(info.pgm_hash)
+                                               ? 0
+                                               : XXH3_64bits(spv.data(), spv.size() * sizeof(u32)),
                                .spec = spec_ar.TakeOff()});
             } catch (const std::exception&) {
                 // damaged: the normal warm-up reports and removes it
