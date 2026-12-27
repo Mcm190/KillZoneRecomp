@@ -225,6 +225,39 @@ def build(core, game_dir, preset, progress, stop):
     return pack.name
 
 
+# Whole-pack build times in minutes, measured on these cards (60-texture runs scaled to the whole pack,
+# owl-tools/linux/AI-TEXTURES-LINUX-PLAN.md, 2026-12-26). Only measured cards get an estimate: the time
+# left shows for every card once building starts. 'own': OWL's upscaler build (bin/, Linux), else the 2022
+# release. The RX 9070 XT's 2022-release figures stand for Windows too (same program and card; the
+# operating system changed nothing in the Proton check).
+MEASURED_MINUTES = (
+    # (name part, platform or None for both, own upscaler, {preset: minutes})
+    ('RTX 4090', 'win32', False, {'quick': 5, 'balanced': 205, 'best': 225}),
+    ('RX 9070 XT', 'linux', True, {'quick': 7, 'balanced': 245, 'best': 280}),
+    ('RX 9070 XT', None, False, {'quick': 9, 'balanced': 350, 'best': 385}),
+)
+
+
+@functools.lru_cache(maxsize=1)
+def _card_name():
+    core = sys.modules.get('kzsf_launcher')
+    try:
+        return str(core.graphics_card()[0]) if core else ''
+    except (OSError, ValueError, TypeError, IndexError):
+        return ''
+
+
+def estimate_minutes(preset, port_dir, card=None):
+    """Measured minutes for a whole pack on this graphics card, None for a card not measured."""
+    card = _card_name() if card is None else card
+    own = run_upscaler_path(port_dir) != upscaler_path(port_dir)
+    platform = 'win32' if _windows() else 'linux'
+    for part, where, own_build, minutes in MEASURED_MINUTES:
+        if part in card and where in (None, platform) and own_build == own:
+            return minutes.get(preset)
+    return None
+
+
 def pack_index(core, name):
     """The game's texture_pack value for a pack folder (1-based, folders with index.txt, sorted)."""
     root = Path(core.USER_DIR) / 'texpack'

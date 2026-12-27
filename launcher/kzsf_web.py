@@ -2145,8 +2145,8 @@ class Api(kzsf_wave2_api.Wave2Api):
         c, t = self._core, self._t
         suggested = c.kzsf_texpack.suggested_preset()
         labels = {p: t('texpack_' + p) for p in c.kzsf_texpack.PRESETS}
-        options = [[p, t('texpack_suggested', preset=labels[p]) if p == suggested else labels[p]]
-                   for p in c.kzsf_texpack.PRESETS]
+        options = [[p, self._texpack_label(p, t('texpack_suggested', preset=labels[p]) if p == suggested
+                                           else labels[p])] for p in c.kzsf_texpack.PRESETS]
         root = Path(c.USER_DIR) / 'texpack'
         have = sorted(p.name + ('' if (p / 'complete').exists() or not (p / '_work').exists()
                                 else t('texpack_unfinished'))
@@ -2163,6 +2163,18 @@ class Api(kzsf_wave2_api.Wave2Api):
         return {'type': 'texpack', 'active': active, 'label': t('texpack_build'), 'help': t('texpack_help'), 'options': options,
                 'suggested': suggested, 'start': t('texpack_start'), 'stop': t('texpack_stop'),
                 'have': t('texpack_have', packs=', '.join(have)) if have else t('texpack_none')}
+
+    def _texpack_label(self, preset, label):
+        """The preset's label with the whole-pack time measured on this graphics card, when it was measured."""
+        c = self._core
+        minutes = c.kzsf_texpack.estimate_minutes(preset, c.PORT_DIR)
+        if not minutes:
+            return label
+        if minutes < 60:
+            return c.tr('texpack_about_min', preset=label, minutes=minutes)
+        hours = round(minutes / 30) / 2   # to the half hour
+        text = f'{hours:g}'.replace('.', ',') if c.LANG == 'es' else f'{hours:g}'   # 3,5 h in Spanish
+        return c.tr('texpack_about_h', preset=label, hours=text)
 
     def texpack_build(self, preset):
         c = self._core

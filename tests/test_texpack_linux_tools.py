@@ -53,6 +53,20 @@ class TexpackToolsTests(unittest.TestCase):
         with self.platform('win32'):
             self.assertEqual(kzsf_texpack.run_upscaler_path(self.port), kzsf_texpack.upscaler_path(self.port))
 
+    def test_estimates_only_for_measured_cards(self):
+        with self.platform('win32'):
+            self.assertEqual(kzsf_texpack.estimate_minutes('balanced', self.port, 'NVIDIA GeForce RTX 4090'), 205)
+            self.assertEqual(kzsf_texpack.estimate_minutes('best', self.port, 'AMD Radeon RX 9070 XT'), 385)
+            self.assertIsNone(kzsf_texpack.estimate_minutes('best', self.port, 'NVIDIA GeForce RTX 3060'))
+            self.assertIsNone(kzsf_texpack.estimate_minutes('best', self.port, 'AMD Radeon RX 9070'))
+        with self.platform('linux'):
+            card = 'AMD Radeon RX 9070 XT (RADV GFX1201)'
+            self.assertEqual(kzsf_texpack.estimate_minutes('quick', self.port, card), 9)   # 2022 upscaler
+            (self.port / 'bin').mkdir(exist_ok=True)
+            (self.port / 'bin' / 'realesrgan-ncnn-vulkan').write_bytes(b'x')
+            self.assertEqual(kzsf_texpack.estimate_minutes('balanced', self.port, card), 245)   # OWL's build
+            self.assertIsNone(kzsf_texpack.estimate_minutes('balanced', self.port, 'NVIDIA GeForce RTX 4090'))
+
     def test_linux_never_downloads_texconv(self):
         with self.platform('linux'), mock.patch.object(kzsf_texpack, '_download') as download:
             with self.assertRaisesRegex(OSError, 'comes with OWL for Linux'):
