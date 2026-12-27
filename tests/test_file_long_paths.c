@@ -79,7 +79,8 @@ int main(void) {
     assert(realpath(root,full));
 #endif
     /* <root>/<100 x a>/<60 x b>/game/localcachepink/lumps/<130-character name>: past 300 characters. */
-    char game[700],lumps[800],lump[1000],user[700],part[128];
+    /* Sized for the longest path GCC's -Wformat-truncation computes from full[600] (Linux -Werror). */
+    char game[800],lumps[900],lump[1100],user[700],part[128];
     memset(part,'a',100); part[100]=0;
     snprintf(game,sizeof(game),"%s/%s",full,part); make_dir(game);
     memset(part,'b',60); part[60]=0;
