@@ -6,6 +6,13 @@ to build.
 
 ## OWL 1.4 (in progress)
 
+- Launcher: **self-service diagnostics** (fewer issues, better issues). "Check my setup" now records plain facts about the
+  game files (eboot.bin size and SHA-256 and which build it is, dlcldr.prx size/hash/export names, sce_discmap_patch.plt,
+  symbolic links allowed or not) - never the files - and puts them in game.log and the support file (`game-files.txt`).
+  Every warning says when to open an issue instead; new warning for a big texture pack on 16 GB of RAM; after a failed
+  start the message names the likely cause and the fix first (exit code only as a footnote) with **Copy summary** and
+  **Create support file** buttons. **Copy summary** puts a short plain-text summary (OWL version, Windows, graphics card,
+  memory, game build facts, findings, last error line) on the clipboard to paste in an issue. EN + ES.
 - Launcher: **a game + update folder that cannot be read says which file and what to do** (GitHub issue #24: RecompLauncher,
   a separate update folder, "error code 1", `prepare failed: [Errno 22] Invalid argument: ...\gu-xxxx\sce_module\libc.prx`).
   The combined view is now checked by reading its key files whole (as the preparation does) and by the plain path the

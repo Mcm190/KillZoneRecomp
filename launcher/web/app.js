@@ -70,6 +70,7 @@ function previewApi() {
     assign_key: (name, key) => s.reserved.includes(key) ? { ok: false } : (s.key_map[name] = key, { ok: true, key_map: s.key_map }),
     play: () => ({ playing: true }),
     support_prepare: () => s.support,
+    summary_copy: () => ({ copied: true, text: 'OWL (preview)', message: s.texts.sh_summary_copied }),
     support_show: () => ({}),
     support_pad: (on) => ({ support: Object.assign({}, s.support.support, { pad: Object.assign({}, s.support.support.pad, { on: !!on }) }) }),
     support_create: () => ({ text: s.texts.sf_done.replace('{name}', s.support.support.name_hint).replace('{where}', s.support.support.where) }),
@@ -616,7 +617,7 @@ function healthPage() {
   const summary = h('div.health-head',
     h(`div.game-state.grow${level ? `.${level}` : ''}`, icon(mark),
       h('div', ui.healthBusy || !health ? T('health_running') : health.summary)),
-    h('button.btn', { disabled: ui.healthBusy, onclick: runHealth }, icon('reset'), T('health_again')));
+    summaryButton(), h('button.btn', { disabled: ui.healthBusy, onclick: runHealth }, icon('reset'), T('health_again')));
   if (!health) return [summary, supportCard()];
   return [summary, h('section.card', health.items.map(item => {
     const [cls, sign] = HEALTH_LOOK[item.status];
@@ -624,10 +625,29 @@ function healthPage() {
       h('div.check-body',
         h('div.check-title', item.title, h('span.check-status', item.status_label)),
         h('div.check-detail', item.detail),
-        item.fix ? h('div.check-fix', h('b', T('health_fix_label')), ' ', item.fix) : null),
+        item.fix ? h('div.check-fix', h('b', T('health_fix_label')), ' ', item.fix) : null,
+        item.when ? h('div.check-when', h('b', T('health_when_label')), ' ', item.when) : null),
       item.action ? h('button.btn', { disabled: ui.healthBusy, onclick: () => healthAction(item.action) },
         item.action_label) : null);
   })), supportCard()];
+}
+
+// Copy summary (kzsf_selfhelp.py): a short plain-text summary on the clipboard for a GitHub issue.
+async function copySummary() {
+  if (ui.summaryBusy) return;
+  ui.summaryBusy = true;
+  const r = await api().summary_copy();
+  ui.summaryBusy = false;
+  if (!r) return;
+  if (r.error) return message(r.error);
+  if (!r.copied && navigator.clipboard) {  // the PC side could not: the page may be allowed to
+    try { await navigator.clipboard.writeText(r.text); r.copied = true; r.message = T('sh_summary_copied'); } catch (e) { /* shown below */ }
+  }
+  if (r.copied) toast(r.message); else message(r.message);
+}
+
+function summaryButton() {
+  return h('button.btn', { title: T('sh_summary_help'), onclick: copySummary }, icon('file'), T('sh_summary_button'));
 }
 
 // Create support file (kzsf_support.py): one zip made on this PC for the GitHub issue. Hook points for another
@@ -1238,7 +1258,10 @@ window.kz = {
       case 'state': { const playing = S.playing; S = data; S.playing = playing; render(); break; }
       case 'undo': offerUndo(data); break;
       case 'message':
-        if (data.logs) modal(data.text, [{ label: T('close'), value: false }, { label: T('open_logs_q'), value: true, primary: true }])
+        if (data.help) modal(data.text, [{ label: T('close'), value: false }, { label: T('sh_summary_button'), value: 'summary' },
+          { label: T('sf_button'), value: 'support' }, { label: T('open_logs_q'), value: true, primary: true }])
+          .then(v => { if (v === 'summary') copySummary(); else if (v === 'support') supportFile(); else if (v) api().open('run_logs'); });
+        else if (data.logs) modal(data.text, [{ label: T('close'), value: false }, { label: T('open_logs_q'), value: true, primary: true }])
           .then(v => v && api().open('run_logs'));
         else message(data.text);
         break;

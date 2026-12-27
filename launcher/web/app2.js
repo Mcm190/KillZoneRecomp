@@ -343,7 +343,7 @@ function healthNew() {
   const head = h('div.health-head',
     h(`div.game-state.grow${level ? `.${level}` : ''}`, ui.healthBusy || !health ? h('span.spinner') : icon(mark),
       h('div', ui.healthBusy || !health ? T('health_running') : health.summary)),
-    h('button.btn', { disabled: ui.healthBusy, onclick: runHealth }, icon('reset'), T('health_again')));
+    summaryButton(), h('button.btn', { disabled: ui.healthBusy, onclick: runHealth }, icon('reset'), T('health_again')));
   if (!health) return [head];
   const line = (item) => {
     const [cls, sign] = HEALTH_LOOK[item.status];
@@ -351,7 +351,8 @@ function healthNew() {
       h('div.check-body',
         h('div.check-title', item.title, h('span.check-status', item.status_label)),
         h('div.check-detail', item.detail),
-        item.fix ? h('div.check-fix', h('b', T('health_fix_label')), ' ', item.fix) : null),
+        item.fix ? h('div.check-fix', h('b', T('health_fix_label')), ' ', item.fix) : null,
+        item.when ? h('div.check-when', h('b', T('health_when_label')), ' ', item.when) : null),
       item.action ? h('button.btn', { disabled: ui.healthBusy, onclick: () => healthAction(item.action) }, item.action_label) : null);
   };
   const open = health.items.filter(i => i.status !== 'ok');

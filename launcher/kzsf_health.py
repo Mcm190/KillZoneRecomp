@@ -63,6 +63,7 @@ class Check(NamedTuple):
     fix: str = ''
     action: str = ''
     action_label: str = ''
+    when: str = ''   # when to open an issue instead (the plain "when_<id>" text), for warnings and problems
 
 
 TEXTS = {
@@ -169,13 +170,13 @@ TEXTS = {
         'dlcldr': 'Hay un dlcldr.prx suelto en la carpeta del juego (lo deja algún extractor). OWL lo oculta al '
                   'juego: no tienes que hacer nada.',
         'dlcldr_other_eboot': 'El eboot.bin de esta carpeta no es el 01.81 para el que se hizo OWL (es de los que dejan '
-                              'algunos extractores de PKG, y carga dlcldr.prx). OWL 1.4 intenta arrancarlo, pero no '
-                              'está verificado: puede cerrarse al empezar con el error 20.',
-        'dlcldr_other_eboot_fix': 'Si se cierra, usa el eboot.bin 01.81 de tu propio volcado (clic derecho > Propiedades: '
-                                  'tiene que medir 30.105.638 bytes; SHA-256 {want}...). Si sigue igual, cuéntalo en '
-                                  'GitHub con una captura de esta ventana, el tamaño de eboot.bin y la lista de '
-                                  'archivos de la carpeta del juego (Explorador > Ver > Detalles).',
-
+                              'algunos extractores de PKG, y carga dlcldr.prx). OWL 1.4 sabe arrancarlo (probado sin '
+                              'conexión), pero nadie lo ha confirmado todavía con una copia real: en versiones '
+                              'anteriores a la 1.4 se cierra al empezar con el error 20.',
+        'dlcldr_other_eboot_fix': 'Si usas OWL 1.4 no tienes que hacer nada: pulsa Jugar. Si se cierra, usa el eboot.bin '
+                                  '01.81 de tu propio volcado (clic derecho > Propiedades: 30.105.638 bytes; SHA-256 '
+                                  '{want}...). Si sigue igual, pulsa «Copiar resumen» y pégalo en un issue de GitHub: '
+                                  'lleva el tamaño y el hash de eboot.bin y de dlcldr.prx, sin enviar ningún archivo.',
         'pathlen_title': 'Longitud de las rutas',
         'pathlen_ok': 'La ruta más larga del juego tiene {n} caracteres.',
         'pathlen_long': 'La ruta más larga del juego tiene {n} caracteres, más del límite de Windows ({max}). OWL '
@@ -356,6 +357,60 @@ TEXTS = {
         'network_fix': 'Activa el Modo desarrollador (Configuración de Windows > Sistema > Para programadores), o copia el '
                        'juego y la actualización a un disco de este PC (por ejemplo C:\\Games\\KZ), o junta la '
                        'actualización en la carpeta del juego y deja vacío el campo de la actualización.',
+        'facts_title': 'Datos de la versión del juego',
+        'facts_us': 'eboot.bin: {size} bytes, SHA-256 {sha}: es la versión de EE. UU. 01.81 para la que se hizo OWL.',
+        'facts_dlcldr': 'eboot.bin: {size} bytes, SHA-256 {sha}: es la versión de otro extractor (carga dlcldr.prx). '
+                        'OWL 1.4 la admite.',
+        'facts_other': 'eboot.bin: {size} bytes, SHA-256 {sha}: es una versión que OWL no conoce.',
+        'facts_other_fix': 'Si el juego falla, usa el eboot.bin 01.81 de tu propio volcado (30.105.638 bytes). Si no '
+                           'hay otro, pulsa «Copiar resumen» y pégalo en un issue: así se ve qué versión es sin enviar '
+                           'ningún archivo.',
+        'facts_unreadable': 'No se puede leer eboot.bin ({size} bytes): puede estar bloqueado por el antivirus o dañado.',
+        'facts_unreadable_fix': 'Cierra otros programas, desactiva un momento el antivirus para esta carpeta (o '
+                                'añade la carpeta a sus excepciones) y copia el juego de nuevo.',
+        'facts_prx': 'dlcldr.prx: {size} bytes, SHA-256 {sha}, {n} exportaciones.',
+        'facts_prx_unread': 'dlcldr.prx: {size} bytes, SHA-256 {sha}; no se pudo leer su tabla de exportaciones.',
+        'facts_no_prx': 'dlcldr.prx: no está.',
+        'facts_discmap': 'sce_discmap_patch.plt: {size} bytes.',
+        'facts_no_discmap': 'sce_discmap_patch.plt: no está.',
+        'facts_links_yes': 'Enlaces simbólicos: permitidos.',
+        'facts_links_no': 'Enlaces simbólicos: no permitidos (Modo desarrollador desactivado). Solo importa si el juego '
+                          'y su actualización están en carpetas distintas o en un recurso de red.',
+        'texpack_title': 'Pack de texturas y RAM',
+        'texpack_warn': 'Usas el pack de texturas «{preset}» con {ram} GB de RAM. El pack se mantiene en memoria mientras '
+                        'juegas y, con tan poca RAM, un navegador o Discord abiertos pueden provocar tirones o que el '
+                        'juego se cierre.',
+        'texpack_fix': 'Elige el pack «Equilibrado» o desactívalo (botón), y cierra el navegador y otros programas '
+                       'antes de jugar.',
+        'when_label': 'Cuándo abrir un issue:',
+        'when_default': 'Solo si el problema sigue después de lo de arriba. Pulsa «Copiar resumen» y pégalo en el issue.',
+        'when_version': 'Solo si elegiste la carpeta de tu propio volcado 01.81 y aun así se queja. Pega el resumen '
+                        '(«Copiar resumen»).',
+        'when_files': 'Solo si, tras copiar el juego de nuevo a una ruta corta sin errores, siguen faltando archivos.',
+        'when_update': 'Solo si ya elegiste la carpeta de la actualización y sigue diciendo que está incompleta.',
+        'when_dlcldr': 'Si el juego se cierra con el error 20 o en la primera pantalla con esta versión: pega «Copiar '
+                       'resumen» (lleva tamaños y hashes; no envíes los archivos).',
+        'when_pathlen': 'Solo si sigue fallando después de mover todo a una ruta corta como C:\\Games\\KZ.',
+        'when_view': 'Si sigue sin arrancar tras estos pasos: adjunta el archivo de «Crear archivo de soporte».',
+        'when_names': 'Solo si sigue fallando después de mover todo a una carpeta sin acentos ni símbolos raros.',
+        'when_onedrive': 'Solo si falla aunque la carpeta esté marcada como «Mantener siempre en este dispositivo».',
+        'when_drive': 'No hace falta issue: en un disco duro solo va más lento.',
+        'when_write': 'Solo si OWL sigue sin poder escribir después de moverlo fuera de Archivos de programa.',
+        'when_gpu': 'Si el driver está al día y el juego se cierra al instante o la tarjeta no aparece: «Copiar resumen» '
+                    'y el archivo de soporte.',
+        'when_vram': 'No hace falta issue: baja el ajuste. Solo si da tirones o se cierra con un ajuste que cabe en tu '
+                     'memoria de video.',
+        'when_disk': 'No hace falta issue: libera espacio.',
+        'when_memory': 'Solo si se cierra con el error 1450 aunque Windows gestione el archivo de paginación y haya 10 GB '
+                       'libres en C:. Pega «Copiar resumen».',
+        'when_warmup': 'No hace falta issue: solo afecta a los tirones la primera vez.',
+        'when_network': 'Solo si sigue fallando con el Modo desarrollador activado o con el juego copiado a un disco de '
+                        'este PC.',
+        'when_layers': 'Solo si el juego se cierra o queda en negro aunque esos programas estén cerrados.',
+        'when_hooks': 'Solo si usas el volcado 01.81 de EE. UU. y siguen apareciendo como no encontradas.',
+        'when_facts': 'Si el juego falla con una versión que OWL no conoce: pega «Copiar resumen».',
+        'when_texpack': 'No hace falta issue: elige «Equilibrado». Solo si sigue dando tirones o se cierra.',
+        'when_webview': 'No hace falta issue: el launcher funciona en tu navegador.',
         'memory_title': 'Memoria virtual de Windows',
         'memory_ok': 'Hay {free} GB libres de memoria virtual (RAM + archivo de paginación): suficiente.',
         'memory_low': 'Solo hay {free} GB libres de memoria virtual de Windows (RAM + archivo de paginación) y el '
@@ -491,13 +546,13 @@ TEXTS = {
         'dlcldr': 'There is a stray dlcldr.prx in the game folder (some extractors leave it). OWL hides it from the '
                   'game: nothing to do.',
         'dlcldr_other_eboot': 'The eboot.bin in this folder is not the 01.81 one OWL was made for (it is the kind '
-                              'some PKG extractors leave, and it loads dlcldr.prx). OWL 1.4 tries to start it, but '
-                              'that is not verified: it may close at startup with error 20.',
-        'dlcldr_other_eboot_fix': 'If it closes, use the 01.81 eboot.bin from your own dump (right-click > Properties: '
-                                  'it should be 30,105,638 bytes; SHA-256 {want}...). If it still fails, report it '
-                                  'on GitHub with a screenshot of this window, the size of eboot.bin and a list of '
-                                  'the files in the game folder (File Explorer > View > Details).',
-
+                              'some PKG extractors leave, and it loads dlcldr.prx). OWL 1.4 knows how to start it '
+                              '(tested offline), but nobody has confirmed it on a real copy yet: OWL versions before '
+                              '1.4 close at start with error 20.',
+        'dlcldr_other_eboot_fix': 'With OWL 1.4 there is nothing to do: press Play. If it closes, use the 01.81 '
+                                  'eboot.bin from your own dump (right-click > Properties: 30,105,638 bytes; SHA-256 '
+                                  '{want}...). If it still fails, press "Copy summary" and paste it in a GitHub issue: '
+                                  'it has the size and hash of eboot.bin and dlcldr.prx, and no file is sent.',
         'pathlen_title': 'Path length',
         'pathlen_ok': 'The longest path in the game folder has {n} characters.',
         'pathlen_long': 'The longest path in the game folder has {n} characters, past the Windows limit ({max}). OWL '
@@ -669,6 +724,60 @@ TEXTS = {
         'network_fix': 'Turn on Developer Mode (Windows Settings > System > For developers), or copy the game and the '
                        'update to a drive in this PC (for example C:\\Games\\KZ), or merge the update into the game '
                        'folder and leave the update field empty.',
+        'facts_title': 'Game build facts',
+        'facts_us': 'eboot.bin: {size} bytes, SHA-256 {sha}: the US 01.81 build OWL is made for.',
+        'facts_dlcldr': 'eboot.bin: {size} bytes, SHA-256 {sha}: the other extractor\'s build (it loads dlcldr.prx). '
+                        'OWL 1.4 supports it.',
+        'facts_other': 'eboot.bin: {size} bytes, SHA-256 {sha}: a build OWL has not seen.',
+        'facts_other_fix': 'If the game fails, use the 01.81 eboot.bin from your own dump (30,105,638 bytes). If you '
+                           'have no other one, press "Copy summary" and paste it in an issue: it shows which build this '
+                           'is without sending any file.',
+        'facts_unreadable': 'eboot.bin cannot be read ({size} bytes): an antivirus may be blocking it, or it is damaged.',
+        'facts_unreadable_fix': 'Close other programs, switch the antivirus off for a moment for this folder (or add the '
+                                'folder to its exceptions) and copy the game again.',
+        'facts_prx': 'dlcldr.prx: {size} bytes, SHA-256 {sha}, {n} exports.',
+        'facts_prx_unread': 'dlcldr.prx: {size} bytes, SHA-256 {sha}; its export table could not be read.',
+        'facts_no_prx': 'dlcldr.prx: not there.',
+        'facts_discmap': 'sce_discmap_patch.plt: {size} bytes.',
+        'facts_no_discmap': 'sce_discmap_patch.plt: not there.',
+        'facts_links_yes': 'Symbolic links: allowed.',
+        'facts_links_no': 'Symbolic links: not allowed (Developer Mode is off). It only matters when the game and its '
+                          'update are in separate folders or on a network share.',
+        'texpack_title': 'Texture pack and RAM',
+        'texpack_warn': 'You use the "{preset}" texture pack with {ram} GB of RAM. The pack stays in memory while you '
+                        'play, and with that little RAM a browser or Discord left open can cause stutter or make the '
+                        'game close.',
+        'texpack_fix': 'Choose the Balanced pack or turn it off (button), and close the browser and other programs '
+                       'before playing.',
+        'when_label': 'When to open an issue:',
+        'when_default': 'Only if the problem is still there after the fix above. Press "Copy summary" and paste it in '
+                        'the issue.',
+        'when_version': 'Only if you chose the folder of your own 01.81 dump and this still complains. Paste the summary '
+                        '("Copy summary").',
+        'when_files': 'Only if files are still missing after copying the game again to a short path without errors.',
+        'when_update': 'Only if the update folder is chosen and this still says the update is partial.',
+        'when_dlcldr': 'If the game closes with error 20 or at the first screen with this build: paste "Copy summary" '
+                       '(it has sizes and hashes; do not send the files).',
+        'when_pathlen': 'Only if it still fails after moving everything to a short path such as C:\\Games\\KZ.',
+        'when_view': 'If it still does not start after these steps: attach the "Create support file" zip.',
+        'when_names': 'Only if it still fails after moving everything to a folder without accents or odd symbols.',
+        'when_onedrive': 'Only if it fails even with the folder set to "Always keep on this device".',
+        'when_drive': 'No issue needed: a hard disk is only slower.',
+        'when_write': 'Only if OWL still cannot write after moving it out of Program Files.',
+        'when_gpu': 'If the driver is current and the game closes at once or the card is not listed: "Copy summary" and '
+                    'the support file.',
+        'when_vram': 'No issue needed: lower the preset. Only if it stutters or closes with a preset that fits your '
+                     'video memory.',
+        'when_disk': 'No issue needed: free some space.',
+        'when_memory': 'Only if it closes with error 1450 even with Windows managing the page file and 10 GB free on C:. '
+                       'Paste "Copy summary".',
+        'when_warmup': 'No issue needed: it only affects stutter the first time.',
+        'when_network': 'Only if it still fails with Developer Mode on or with the game copied to a drive in this PC.',
+        'when_layers': 'Only if the game still closes or stays black with those programs closed.',
+        'when_hooks': 'Only if you use the US 01.81 dump and these features still show as missing.',
+        'when_facts': 'If the game fails with a build OWL has not seen: paste "Copy summary".',
+        'when_texpack': 'No issue needed: choose the Balanced pack. Only if it still stutters or closes.',
+        'when_webview': 'No issue needed: the launcher works in your browser.',
         'memory_title': 'Windows virtual memory',
         'memory_ok': '{free} GB of virtual memory (RAM + page file) free: enough.',
         'memory_low': 'Only {free} GB of Windows virtual memory (RAM + page file) is free and the game needs about '
@@ -726,7 +835,11 @@ class Context:
     def check(self, cid, status, detail, fix='', action='', action_label=''):
         if action and not action_label:
             action_label = tr(self.core, action)
-        return Check(cid, status, tr(self.core, cid + '_title'), detail, fix, action, action_label)
+        when = ''
+        if status != OK:
+            when = self.core and (TEXTS.get(self.core.LANG, TEXTS['en']).get('when_' + cid)
+                                  or TEXTS['en'].get('when_' + cid) or tr(self.core, 'when_default'))
+        return Check(cid, status, tr(self.core, cid + '_title'), detail, fix, action, action_label, when)
 
     def t(self, key, **values):
         return tr(self.core, key, **values)
@@ -1010,6 +1123,65 @@ def check_dlcldr(ctx):
                              ctx.t('dlcldr_other_eboot_fix', want=ctx.core.EBOOT_0181_SHA256[:8]))
         return ctx.check('dlcldr', OK, ctx.t('dlcldr'))
     return None
+
+
+def game_facts(ctx):
+    """scripts/game_facts.collect for this game folder (and update folder), once per run of the checks."""
+    if getattr(ctx, '_facts', None) is None:
+        import game_facts as facts
+        game = ctx.game()
+        ctx._facts = facts.collect(ctx.game_dir, game['update'] or ctx.update_dir)
+    return ctx._facts
+
+
+def links_allowed():
+    """Whether this PC can make symbolic links (Developer Mode or administrator), found by trying in a temp folder."""
+    import mods
+    try:
+        return bool(mods.symlinks_work(tempfile.gettempdir()))
+    except OSError:
+        return False
+
+
+def check_facts(ctx):
+    """Plain facts about the game files (sizes, hashes, which build the eboot.bin is, dlcldr.prx and its export
+    NIDs, links allowed or not): what a bug report needs, with no file sent. Never file contents."""
+    if not ctx.game_dir or not Path(ctx.game_dir).is_dir():
+        return None
+    import game_facts as facts
+    found = game_facts(ctx)
+    e, d, p = found['eboot'], found['dlcldr'], found['discmap_patch']
+    if not e['present']:
+        return None  # check_version says it
+    size, sha = f"{e['size']:,}", facts.short(e['sha256'])
+    kind = e['kind']
+    if kind == 'unreadable':
+        return ctx.check('facts', PROBLEM, ctx.t('facts_unreadable', size=size), ctx.t('facts_unreadable_fix'))
+    parts = [ctx.t('facts_' + ('us' if kind == 'us0181' else kind), size=size, sha=sha)]
+    if d['present']:
+        dsize, dsha = f"{d['size']:,}", facts.short(d['sha256'])
+        parts.append(ctx.t('facts_prx', size=dsize, sha=dsha, n=len(d['exports'])) if d['exports'] is not None
+                     else ctx.t('facts_prx_unread', size=dsize, sha=dsha))
+    else:
+        parts.append(ctx.t('facts_no_prx'))
+    parts.append(ctx.t('facts_discmap', size=f"{p['size']:,}") if p['present'] else ctx.t('facts_no_discmap'))
+    parts.append(ctx.t('facts_links_yes' if links_allowed() else 'facts_links_no'))
+    if kind == 'other':
+        return ctx.check('facts', WARN, ' '.join(parts), ctx.t('facts_other_fix'))
+    return ctx.check('facts', OK, ' '.join(parts))
+
+
+def facts_report(core, settings):
+    """The facts as English lines (the full hashes and export NIDs) for the support file and the copied summary."""
+    import game_facts as facts
+    game = settings.get('game_dir') or ''
+    if not game or not Path(game).is_dir():
+        return ['Game files: no game folder chosen']
+    update = settings.get('update_dir') or ''
+    folder = core.update_folder_root(update) if update else None
+    lines = facts.lines(facts.collect(game, str(folder) if folder else ''), full=True)
+    lines.append('Symbolic links: ' + ('allowed' if links_allowed() else 'not allowed (Developer Mode off)'))
+    return lines
 
 
 # ---------------------------------------------------------------------------------------------
@@ -1670,6 +1842,23 @@ def chosen_vram_options(ctx):
     return chosen
 
 
+def check_texpack_ram(ctx):
+    """A texture pack kept in memory on a PC with little RAM (16 GB with the Best pack is the case that stutters or
+    closes when a browser is open)."""
+    import guest_memory
+    ram_mb = guest_memory.physical_memory_mb()
+    if not ram_mb:
+        return None
+    pack, preset = active_texture_pack(ctx.core)
+    if not pack:
+        return None
+    limit = {'best': 17000, 'balanced': 9000}.get(preset, 0)
+    if not limit or ram_mb > limit:
+        return None
+    return ctx.check('texpack', WARN, ctx.t('texpack_warn', preset=preset or pack, ram=round(ram_mb / 1024)),
+                     ctx.t('texpack_fix'), 'texture_pack_off')
+
+
 def check_vram(ctx):
     core = ctx.core
     devices = ctx.gpu().get('devices', [])
@@ -1949,8 +2138,8 @@ def check_cpu(ctx):
 # Running them.
 
 CHECKS = (check_version, check_files, check_lang, check_langs, check_savedlang, check_hooks, check_update_copy,
-          check_dlc, check_dlcldr, check_update_view, check_path_length, check_names,
-          check_writable, check_onedrive, check_drive, check_gpu, check_vram, check_fsr, check_disk, check_paths, check_network, check_memory, check_warmup, check_webview, check_layers, check_cpu, check_cpu_info,
+          check_dlc, check_dlcldr, check_facts, check_update_view, check_path_length, check_names,
+          check_writable, check_onedrive, check_drive, check_gpu, check_vram, check_texpack_ram, check_fsr, check_disk, check_paths, check_network, check_memory, check_warmup, check_webview, check_layers, check_cpu, check_cpu_info,
           check_linux_gpu, check_proton_dlss, check_scene_fallback)
 # The ones that can answer 'problem': the quiet pass before PLAY.
 PROBLEM_CHECKS = (check_version, check_files, check_update_copy, check_writable, check_gpu, check_disk)
@@ -1965,7 +2154,7 @@ def run_checks(context, checks=CHECKS):
         try:
             result = check(context)
         except Exception as error:  # noqa: BLE001
-            cid = {check_update_copy: 'update', check_path_length: 'pathlen', check_writable: 'write',
+            cid = {check_update_copy: 'update', check_path_length: 'pathlen', check_writable: 'write', check_texpack_ram: 'texpack',
                    check_update_view: 'view'}.get(
                 check, check.__name__[len('check_'):])
             result = context.check(cid, WARN, context.t('failed', error=f'{type(error).__name__}: {error}'))
@@ -1986,7 +2175,7 @@ def view(core, results):
 
 def texts(core):
     """The page's own words."""
-    keys = ('nav', 'tab', 'again', 'running', 'fix_label', 'play_anyway', 'open_check')
+    keys = ('nav', 'tab', 'again', 'running', 'fix_label', 'play_anyway', 'open_check', 'when_label')
     return {'health_' + key: tr(core, key) for key in keys}
 
 
@@ -2007,6 +2196,8 @@ def report_text(core, settings=None, graphics=None):
             lines.append(f"[{item['status'].upper()}] {item['title']}: {item['detail']}")
             if item['fix']:
                 lines.append(f"    {tr(core, 'fix_label')} {item['fix']}")
+            if item.get('when'):
+                lines.append(f"    {tr(core, 'when_label')} {item['when']}")
         text = '\n'.join(lines) + '\n'
         home = str(Path.home())
         for form in (home, home.replace('\\', '/')):

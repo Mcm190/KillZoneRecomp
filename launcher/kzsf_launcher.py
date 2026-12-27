@@ -421,6 +421,24 @@ TEXTS = {
         'updates': 'Actualizaciones',
         'reset_all_confirm': '¿Volver todas las opciones gráficas, avanzadas y de controles a los valores por defecto?',
         'language': 'Idioma',
+        'hint_exit_1': 'OWL se detuvo antes de poder arrancar el juego. Lo más habitual: no se pudo leer la carpeta del '
+                       'juego o de su actualización, o no se puede escribir en la carpeta de OWL. Abre «Revisar mi '
+                       'equipo»: te dice cuál es y qué hacer.',
+        'hint_exit_3': 'El juego se detuvo con un error propio: sus datos están dañados o incompletos, o el driver '
+                       'gráfico se rindió. Abre «Revisar mi equipo»; si faltan archivos, copia el juego de nuevo a '
+                       'una carpeta con ruta corta (por ejemplo C:\\Games\\KZ).',
+        'hint_exit_20': 'El juego pide algo que OWL no sabe hacer todavía con esta copia: otro eboot.bin (de otro '
+                        'extractor) o una función del procesador. Usa OWL 1.4 o posterior y el eboot.bin 01.81 de tu '
+                        'propio volcado; «Revisar mi equipo» (datos de la versión del juego) dice cuál tienes.',
+        'hint_exit_21': 'Windows no tuvo memoria suficiente para el juego. Cierra el navegador y otros programas y '
+                        'deja que Windows gestione el archivo de paginación (Configuración > Sistema > Acerca de > '
+                        'Configuración avanzada del sistema > Opciones avanzadas > Rendimiento > Memoria virtual).',
+        'hint_exit_22': 'El juego detectó memoria dañada (código 22): suele ser una copia del juego dañada, o una '
+                        'memoria RAM con overclock inestable. Copia el juego de nuevo y quita el overclock.',
+        'hint_exit_23': 'El juego usó algo que OWL todavía no admite (código 23). Prueba con el eboot.bin 01.81 y OWL '
+                        '1.4 o posterior; si pasa siempre en el mismo punto, cuéntalo en un issue.',
+        'exit_footer': '(Código de salida {code}.) Si sigue igual, pulsa «Copiar resumen» y pégalo en un issue de GitHub, '
+                       'o «Crear archivo de soporte» y adjunta el zip.',
         'game_ended': 'El juego se cerró con un error (código {code}).\n\n¿Abrir la carpeta de logs para ver qué pasó?',
         'hint_memory': 'Windows no pudo darle al juego la memoria suficiente (error 1450). Activá el archivo de '
                        'paginación administrado automáticamente, cerrá otros programas y probá de nuevo.\n\n'
@@ -449,10 +467,10 @@ TEXTS = {
                         'CUSA00002 no está confirmada (tu copia: {copy}). Mandá el archivo de soporte (botón '
                         'Logs): dice qué archivo del juego es distinto.',
         'hint_dlcldr': 'El eboot.bin de esta carpeta no es el 01.81 para el que se hizo OWL (es de los que dejan '
-                       'algunos extractores de PKG y piden dlcldr.prx), y el juego se cerró con el error 20. Usa el '
-                       'eboot.bin 01.81 de tu propio volcado (clic derecho > Propiedades: 30.105.638 bytes). Si '
-                       'sigue igual, cuéntalo en GitHub con una captura de «Revisar mi equipo», el tamaño de '
-                       'eboot.bin y la lista de archivos de la carpeta del juego.',
+                       'algunos extractores de PKG y piden dlcldr.prx), y el juego se cerró con el error 20. Actualiza '
+                       'a OWL 1.4 o posterior (arranca esta versión) o usa el eboot.bin 01.81 de tu propio volcado '
+                       '(clic derecho > Propiedades: 30.105.638 bytes). Si sigue igual, pulsa «Copiar resumen» en '
+                       '«Revisar mi equipo» y pégalo en un issue: lleva los tamaños y hashes, sin enviar archivos.',
         'hint_view_links': 'OWL no pudo leer el juego y su actualización a través de enlaces en su carpeta. Lo más '
                            'simple: junta la actualización en la carpeta del juego (copia sus archivos encima, '
                            'aceptando reemplazar) y deja el campo de la actualización vacío; o mueve la carpeta '
@@ -815,6 +833,24 @@ TEXTS = {
         'updates': 'Updates',
         'reset_all_confirm': 'Set every graphics, advanced and control option back to its default?',
         'language': 'Language',
+        'hint_exit_1': 'OWL stopped before it could start the game. Most often the game folder or its update could not '
+                       'be read, or the OWL folder cannot be written. Open Check my setup: it names which one and what '
+                       'to do.',
+        'hint_exit_3': 'The game stopped with an error of its own: its data is damaged or incomplete, or the graphics '
+                       'driver gave up. Open Check my setup; if files are missing, copy the game again to a folder with '
+                       'a short path (for example C:\\Games\\KZ).',
+        'hint_exit_20': 'The game asks for something OWL cannot do yet with this copy: another eboot.bin (from another '
+                        'extractor) or a processor feature. Use OWL 1.4 or later and the 01.81 eboot.bin from your own '
+                        'dump; Check my setup (game build facts) says which one you have.',
+        'hint_exit_21': 'Windows did not have enough memory for the game. Close the browser and other programs and let '
+                        'Windows manage the page file (Settings > System > About > Advanced system settings > '
+                        'Advanced > Performance > Virtual memory).',
+        'hint_exit_22': 'The game detected corrupted memory (code 22): usually a damaged game copy, or RAM with an '
+                        'unstable overclock. Copy the game again and remove the overclock.',
+        'hint_exit_23': 'The game used something OWL does not support yet (code 23). Try the 01.81 eboot.bin and OWL 1.4 '
+                        'or later; if it always happens at the same point, report it in an issue.',
+        'exit_footer': '(Exit code {code}.) If it still fails, press "Copy summary" and paste it in a GitHub issue, or '
+                       '"Create support file" and attach the zip.',
         'game_ended': 'The game closed with an error (code {code}).\n\nOpen the logs folder to see what happened?',
         'hint_memory': 'Windows could not give the game enough memory (error 1450). Turn on Windows\' '
                        'automatically managed page file, close other programs, then try again.\n\n'
@@ -841,10 +877,10 @@ TEXTS = {
                         'confirmed (your copy: {copy}). Please send the support file (Logs button): it names the '
                         'game file that differs.',
         'hint_dlcldr': 'The eboot.bin in this folder is not the 01.81 one OWL was made for (it is the kind some PKG '
-                       'extractors leave, which asks for dlcldr.prx), and the game closed with error 20. Use the '
-                       '01.81 eboot.bin from your own dump (right-click > Properties: 30,105,638 bytes). If it still '
-                       'fails, report it on GitHub with a screenshot of "Check my setup", the size of eboot.bin and '
-                       'a list of the files in the game folder.',
+                       'extractors leave, which asks for dlcldr.prx), and the game closed with error 20. Update to '
+                       'OWL 1.4 or later (it starts this build) or use the 01.81 eboot.bin from your own dump '
+                       '(right-click > Properties: 30,105,638 bytes). If it still fails, press "Copy summary" in '
+                       'Check my setup and paste it in an issue: it has the sizes and hashes, and no file is sent.',
         'hint_view_links': 'OWL could not read the game and its update through links in its folder. Simplest fix: '
                            'merge the update into the game folder (copy its files over the game\'s, accepting '
                            'replace) and leave the update field empty; or move the OWL folder and the game folder '
@@ -987,11 +1023,18 @@ def view_links_detail(text, key):
     return '\n\n' + tr('view_links_detail', file=file, game=game, update=update, out=out)
 
 
-def game_ended_text(code, run_dir):
-    """The crash message with a hint at its likely cause."""
+def game_ended_text(code, run_dir, help=False):
+    """The crash message with a hint at its likely cause. help: the launcher window, which has the Copy summary and
+    Create support file buttons: then the cause comes first (the log's own, else one sentence for the exit code)
+    and the code is only a footnote."""
     hint = crash_hint(run_dir) if run_dir else ''
     if code == 21 and hint == tr('hint_memory'):  # the game's own clean stop (runtime_memory.c): no "error code" wording
-        return hint + '\n\n' + tr('open_logs_q')
+        return hint + '\n\n' + tr('open_logs_q') if not help else hint + '\n\n' + tr('exit_footer', code=code)
+    if help:
+        hint = hint or (tr(f'hint_exit_{code}') if f'hint_exit_{code}' in TEXTS['en'] else '')
+        if hint:
+            return hint + '\n\n' + tr('exit_footer', code=code)
+        return tr('game_ended', code=code) + '\n\n' + tr('exit_footer', code=code)
     return tr('game_ended', code=code) + (f'\n\n{hint}' if hint else '')
 
 

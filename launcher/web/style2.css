@@ -425,6 +425,7 @@ input.color { width: 44px; height: 32px; padding: 2px; border: 1px solid var(--l
 .check-detail { margin-top: 3px; color: var(--text-2); font-size: 12.5px; user-select: text; overflow-wrap: anywhere; white-space: pre-line; }
 .check.warn .check-detail, .check.error .check-detail { color: var(--text); }
 .check-fix { margin-top: 5px; color: var(--text-2); font-size: 12.5px; user-select: text; }
+.check-when { margin-top: 3px; color: var(--text-2); font-size: 12px; opacity: .85; user-select: text; }
 
 details.fold { margin-top: 6px; font-weight: 400; }
 details.fold summary, .fold-card summary { cursor: pointer; list-style: none; border-radius: 4px; }
