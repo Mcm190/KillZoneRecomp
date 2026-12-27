@@ -5,7 +5,11 @@
 // (gow3_refresh_advice.h) is only for fixed-refresh presentation, so it stays quiet while VRR is active.
 #pragma once
 
+#include <atomic>
 #include <cstdint>
+#include <cstdlib>
+#include <string_view>
+#include <thread>
 
 #ifdef _WIN32
 #include <windows.h>
@@ -33,7 +37,8 @@ inline State FromNvFlags(std::uint32_t flags) {
     return (flags & 1u) ? State::Active : (flags & 2u) ? State::Capable : State::NotCapable;
 }
 
-/// The primary display's state now. Cheap enough for once every 30 s; never throws.
+/// The primary display's state now. Takes 7-18 ms (measured, RTX 4090): not for the present thread, see
+/// Refresh / Cached. Never throws.
 inline State Query() {
 #ifdef _WIN32
     struct VrrInfo {
@@ -79,6 +84,37 @@ inline State Query() {
     }
 #endif
     return State::Unknown;
+}
+
+inline std::atomic<int> cached_state{int(State::Unknown)};
+inline std::atomic<bool> refreshing{false};
+
+/// Asks again on a short-lived thread; Cached() has the answer a moment later.
+inline void Refresh() {
+    if (refreshing.exchange(true)) {
+        return;
+    }
+    std::thread([] {
+        cached_state.store(int(Query()), std::memory_order_relaxed);
+        refreshing.store(false);
+    }).detach();
+}
+
+/// GOW3_VRR=off|capable|active overrides the driver's answer (tests of the advice on a VRR screen).
+inline int Override() {
+    static const int value = [] {
+        const char* env = std::getenv("GOW3_VRR");
+        const std::string_view v{env ? env : ""};
+        return v == "off" ? int(State::NotCapable) : v == "capable" ? int(State::Capable)
+               : v == "active" ? int(State::Active) : -1;
+    }();
+    return value;
+}
+
+/// The last answer (Unknown until the first Refresh has finished).
+inline State Cached() {
+    const int forced = Override();
+    return State(forced >= 0 ? forced : cached_state.load(std::memory_order_relaxed));
 }
 
 } // namespace Gow3Vrr

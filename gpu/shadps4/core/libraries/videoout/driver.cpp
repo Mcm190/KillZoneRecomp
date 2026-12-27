@@ -810,6 +810,7 @@ void VideoOutDriver::PresentThread(std::stop_token token) {
     Gow3Refresh::Summary30 summary30;
     Gow3Refresh::Advisor advisor;
     auto summary_at = std::chrono::steady_clock::now();
+    Gow3Vrr::Refresh();
     Gow3Pacing::Intervals flips;
     loading.max_draws = u32(EmulatorSettingsImpl::Number("GOW3_LOADING_DRAWS", loading.max_draws));
     const double loading_mbps = double(EmulatorSettingsImpl::Number("GOW3_LOADING_MBPS", 12));
@@ -912,7 +913,8 @@ void VideoOutDriver::PresentThread(std::stop_token token) {
             if (r.windows) {
                 const unsigned hz = Gow3DisplayRefreshHz();
                 const bool fifo = Gow3Settings::Get().present_mode_used == Gow3Settings::PresentFifo;
-                const auto vrr = Gow3Vrr::Query();
+                const auto vrr = Gow3Vrr::Cached(); // asked off this thread: the query takes 7-18 ms
+                Gow3Vrr::Refresh();
                 const u32 shown_limit = frame_limit
                                             ? u32(frame_limit * std::max(1.0, std::round(r.shown_per_game)))
                                             : 0u;
