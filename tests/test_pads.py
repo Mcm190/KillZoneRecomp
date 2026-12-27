@@ -206,6 +206,21 @@ class PageTests(unittest.TestCase):
         self.assertLess(body.index('gow3gpu_input_settings(&input);'), body.index('owl_pad_family_prompts('))
         self.assertIn('if (prompt_typed_pad!=g) prompt_pad_opened(g);', pad)
 
+    def test_deck_profile_prompt_style(self):
+        # Jan (2026-12-27): the Deck and the Steam Controller share one prompt look, style 6 "Steam" (branch
+        # claude/14-steam-pads), not the Xbox one. The Deck profile never forces Xbox; once style 6 is in the
+        # launcher this test fails until packaging/deck/deck-profile.ini sets prompt_style=6.
+        import re
+        profile = (ROOT / 'packaging' / 'deck' / 'deck-profile.ini').read_text(encoding='utf-8')
+        style = re.findall(r'^prompt_style=(\d+)', profile, re.M)
+        self.assertNotIn('3', style, 'the Deck profile must not force the Xbox prompts')
+        launcher = (ROOT / 'launcher' / 'kzsf_launcher.py').read_text(encoding='utf-8')
+        styles = launcher[launcher.index("        'prompt_styles': ['Automatic"):]
+        styles = styles[:styles.index(']')]
+        if styles.count("'") // 2 < 7 or 'Steam' not in styles:
+            self.skipTest('prompt style 6 (Steam) is not in the launcher yet (claude/14-steam-pads)')
+        self.assertEqual(style, ['6'], 'style 6 exists: set prompt_style=6 in packaging/deck/deck-profile.ini')
+
     def test_prompt_reads_outside_guest_mappings_on_linux(self):
         # Linux: the menus' rich-text builders live on the guest threads' stacks, which the runtime's memory map
         # does not list; prompt_read refused them, so no menu legend got PC icons on Linux. It now falls back to
