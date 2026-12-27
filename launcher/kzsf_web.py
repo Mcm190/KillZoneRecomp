@@ -2307,7 +2307,9 @@ class Api(kzsf_wave2_api.Wave2Api):
             except (OSError, ValueError, zipfile.BadZipFile) as e:
                 self._updating = False
                 self._emit('status', {'text': ''})
-                self._emit('message', {'text': c.tr('update_failed', error=e), 'level': 'error'})
+                # A zip that is not the one the release lists (kzsf_update.ChecksumError): said in the player's language.
+                reason = c.tr('update_bad_sum') if isinstance(e, c.kzsf_update.ChecksumError) else e
+                self._emit('message', {'text': c.tr('update_failed', error=reason), 'level': 'error'})
                 return
             self._window.destroy()
             # The script copies the files once this process is gone: a thread left running kept it
