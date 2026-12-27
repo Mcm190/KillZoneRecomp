@@ -453,6 +453,11 @@ add_executable(intel-compat-test EXCLUDE_FROM_ALL ../tests/test_intel_compat.cpp
 target_compile_options(intel-compat-test PRIVATE -UNDEBUG -Wall -Wextra -Werror)
 target_include_directories(intel-compat-test PRIVATE shim shadps4 third_party/gcn/include)
 target_link_libraries(intel-compat-test PRIVATE fmt::fmt Boost::headers magic_enum::magic_enum)
+# gow3: soft shadows and the shader cache (SOFTSHADOW-CACHE-14.md; header only).
+add_executable(softshadow-cache-test EXCLUDE_FROM_ALL ../tests/test_softshadow_cache.cpp)
+target_compile_options(softshadow-cache-test PRIVATE -UNDEBUG -Wall -Wextra -Werror)
+target_include_directories(softshadow-cache-test PRIVATE shim shadps4 third_party/gcn/include)
+target_link_libraries(softshadow-cache-test PRIVATE fmt::fmt Boost::headers magic_enum::magic_enum)
 add_executable(intel-spirv-test EXCLUDE_FROM_ALL ../tests/test_intel_spirv.cpp ../tests/test_gpu_runtime_stubs.cpp)
 target_include_directories(intel-spirv-test PRIVATE shim shadps4 third_party/gcn/include)
 target_link_libraries(intel-spirv-test PRIVATE gow3gpu)

@@ -151,6 +151,24 @@ class Wiring(unittest.TestCase):
         self.assertEqual(warm.count('ShaderBinaryName('), 2)
         self.assertNotIn('"{:#018x}_{}"', warm)
 
+    def test_setting_stays_out_of_the_cache_version(self):
+        # SOFTSHADOW-CACHE-14.md: with the switch in the version of the whole cache, turning it on or
+        # off recompiled every shader (and skipped the warm-up). Only its two shaders' metas carry it.
+        toggles = TOGGLES.read_text(encoding='utf-8')
+        m = re.search(r'inline std::uint32_t ShaderBinarySalt\(\) \{(.*?)\n\}', toggles, re.S)
+        self.assertTrue(m)
+        self.assertNotIn('SoftShadowEdges()', m.group(1))
+        self.assertIn('ReadFirstLaneAll(), false);', m.group(1))
+        ser = (ROOT / 'gpu/shadps4/video_core/renderer_vulkan/vk_pipeline_serialization.cpp').read_text(encoding='utf-8')
+        self.assertIn('meta.Write(ShaderBinaryNames::MetaBinaryVersion(CurrentShaderBinaryVersion(),', ser)
+        self.assertEqual(ser.count('ShaderBinaryNames::MetaBinaryVersion('), 3)  # write, early and exact check
+        self.assertIn('ShaderBinaryNames::Parse(name, parsed)', ser)
+        self.assertNotIn('binary_version != CurrentShaderBinaryVersion()', ser)
+        names = (ROOT / 'gpu/shadps4/video_core/renderer_vulkan/vk_shader_binary_name.h').read_text(encoding='utf-8')
+        self.assertIn("index_text.back() == 's'", names)
+        warm = (ROOT / 'gpu/shadps4/video_core/renderer_vulkan/vk_warmup.cpp').read_text(encoding='utf-8')
+        self.assertIn('.spv_hash = SoftShadowVariant(info.pgm_hash)', warm)
+
     def test_launcher_and_game_settings(self):
         with tempfile.TemporaryDirectory() as folder:
             ini = Path(folder) / 'settings.ini'

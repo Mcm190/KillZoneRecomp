@@ -106,7 +106,8 @@ inline constexpr std::uint32_t DeviceFallbackSaltBits = 5;
 /// The shader binary cache version (vk_pipeline_serialization.cpp), as separate bit fields so no
 /// two combinations of settings share a version:
 ///   bits 0-5   the base version plus 16 x the lighting test salt (vk_lighting_test.h), below 64
-///   bits 6-12  64 x the recompiler switches (Toggles::ShaderBinarySalt, ShaderBinarySaltBits)
+///   bits 6-12  64 x the recompiler switches (Toggles::ShaderBinarySalt, ShaderBinarySaltBits);
+///              bit 12 (soft shadows) only in the metas of its two shaders, never in the cache's
 ///   bits 13-17 8192 x the device fallbacks above (Intel compatibility)
 /// The fallbacks were 4096 x until 2026-12-26: once "Softer shadow edges" took the toggles' 7th bit
 /// (64 x 64 = 4096), soft shadows on and the R8 sRGB fallback alone gave the same version.

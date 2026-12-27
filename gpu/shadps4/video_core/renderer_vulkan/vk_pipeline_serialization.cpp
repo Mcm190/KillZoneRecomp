@@ -24,6 +24,7 @@
 #include "common/serdes.h"
 #include "common/scope_exit.h"
 #include "video_core/renderer_vulkan/vk_pipeline_serialization.h"
+#include "video_core/renderer_vulkan/vk_shader_binary_name.h"
 #include "common/thread.h"
 #include "gow3_overlay.h"
 #include "core/emulator_settings.h"
@@ -64,9 +65,10 @@ namespace {
 // gow3: the test knobs that change recompiled SPIR-V (GOW3_LIGHTING_TEST=dref,
 // GOW3_AMD_PATHS_OFF=shaderext) get their own shader binary cache version.
 // The recompiler switches of recompiler_toggles.h (GOW3_LDS_SMALL/MULTI/READLANE, GOW3_WQM,
-// GOW3_LANE_DIVERGENCE, GOW3_RFL_ALL, GOW3_SOFT_SHADOWS; ps4_core) and the Intel device fallbacks
-// also change the SPIR-V: each gets its own bit field above the base and the lighting salt, which
-// stay below 64 (Shader::ComposeShaderBinaryVersion, shader_recompiler/device_fallbacks.h).
+// GOW3_LANE_DIVERGENCE, GOW3_RFL_ALL; ps4_core) and the Intel device fallbacks also change the
+// SPIR-V: each gets its own bit field above the base and the lighting salt, which stay below 64
+// (Shader::ComposeShaderBinaryVersion, shader_recompiler/device_fallbacks.h). GOW3_SOFT_SHADOWS
+// changes two shaders only: its bit is in their metas alone (ShaderBinaryNames::MetaBinaryVersion).
 static_assert(Serialization::ShaderBinaryVersion + 16u * 3u < Shader::ToggleSaltUnit,
               "the base version and the lighting salt reach the recompiler switches' bits");
 u32 CurrentShaderBinaryVersion() {
@@ -669,7 +671,8 @@ void RegisterShaderMeta(const Shader::Info& info,
     Serialization::Writer meta{ar};
 
     meta.Write(Serialization::ShaderMetaVersion);
-    meta.Write(CurrentShaderBinaryVersion());
+    meta.Write(ShaderBinaryNames::MetaBinaryVersion(CurrentShaderBinaryVersion(),
+                                                    SoftShadowVariant(info.pgm_hash)));
 
     meta.Write(perm_hash);
     meta.Write(perm_idx);
@@ -712,7 +715,11 @@ bool LoadShaderMeta(Serialization::Archive& ar, Shader::Info& info,
 
     u32 binary_version{};
     meta.Read(binary_version);
-    if (binary_version != CurrentShaderBinaryVersion()) {
+    // gow3: a soft shadow shader's meta carries the switch's bit as well (MetaBinaryVersion); which
+    // of the two this one needs is known once its program hash is read below.
+    const u32 cache_version = CurrentShaderBinaryVersion();
+    if (binary_version != cache_version &&
+        binary_version != ShaderBinaryNames::MetaBinaryVersion(cache_version, true)) {
         return false;
     }
 
@@ -722,6 +729,12 @@ bool LoadShaderMeta(Serialization::Archive& ar, Shader::Info& info,
 
     spec.Deserialize(ar);
     info.Deserialize(ar);
+    // A plain meta is never taken for a soft binary, or the other way round (their specialization
+    // and resources differ): that variant is compiled at a new index instead.
+    if (binary_version != ShaderBinaryNames::MetaBinaryVersion(cache_version,
+                                                               SoftShadowVariant(info.pgm_hash))) {
+        return false;
+    }
 
     // Motion vertex shaders embed session-local buffer device addresses. They must be
     // recompiled for the current allocation, never loaded from a previous process, unless
@@ -1033,26 +1046,16 @@ bool PipelineCache::CheckCacheProfile() {
         return false;
     }
     // gow3: the indices the cache already holds, so permutations compiled in game never take one.
+    // Soft shadow binaries ("_<index>s") count too: a plain variant compiled while the setting is
+    // off must not take the index (and overwrite the meta) of a soft one, or the other way round.
     Storage::DataBase::Instance().ForEachBlobName(
         Storage::BlobType::ShaderBinary, [this](std::string_view name) {
-            // "{:#018x}_{}": program hash, permutation index
-            const auto split = name.find('_');
-            if (split == std::string_view::npos) {
+            ShaderBinaryNames::Parsed parsed{};
+            if (!ShaderBinaryNames::Parse(name, parsed)) {
                 return;
             }
-            const std::string hash_text{name.substr(0, split)};
-            const std::string index_text{name.substr(split + 1)};
-            char* end = nullptr;
-            const u64 hash = std::strtoull(hash_text.c_str(), &end, 16);
-            if (end == hash_text.c_str() || *end) {
-                return;
-            }
-            const u64 index = std::strtoull(index_text.c_str(), &end, 10);
-            if (end == index_text.c_str() || *end) {
-                return;
-            }
-            auto& next = next_permutation[hash];
-            next = std::max<size_t>(next, index + 1);
+            auto& next = next_permutation[parsed.hash];
+            next = std::max<size_t>(next, parsed.index + 1);
         });
     std::printf("Pipeline cache: %zu programs on disk\n", next_permutation.size());
     return true;
