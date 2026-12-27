@@ -469,6 +469,17 @@ add_executable(softshadow-cache-test EXCLUDE_FROM_ALL ../tests/test_softshadow_c
 target_compile_options(softshadow-cache-test PRIVATE -UNDEBUG -Wall -Wextra -Werror)
 target_include_directories(softshadow-cache-test PRIVATE shim shadps4 third_party/gcn/include)
 target_link_libraries(softshadow-cache-test PRIVATE fmt::fmt Boost::headers magic_enum::magic_enum)
+# The bytes of the shader keys that the shipped shader list and the cache hold raw: the same on
+# Windows and Linux (the list is written on Windows). Header only.
+add_executable(key-layout-test EXCLUDE_FROM_ALL ../tests/test_key_layout.cpp)
+target_include_directories(key-layout-test PRIVATE shim shadps4 third_party/gcn/include)
+target_link_libraries(key-layout-test PRIVATE Vulkan::Headers fmt::fmt Boost::headers magic_enum::magic_enum
+    PkgConfig::XXHASH)
+if (WIN32)
+    target_compile_definitions(key-layout-test PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+    target_compile_options(key-layout-test PRIVATE
+        "SHELL:-include ${CMAKE_CURRENT_SOURCE_DIR}/shim/gow3_win_compat.h")
+endif()
 add_executable(intel-spirv-test EXCLUDE_FROM_ALL ../tests/test_intel_spirv.cpp ../tests/test_gpu_runtime_stubs.cpp)
 target_include_directories(intel-spirv-test PRIVATE shim shadps4 third_party/gcn/include)
 target_link_libraries(intel-spirv-test PRIVATE gow3gpu)

@@ -4,6 +4,7 @@
 #pragma once
 
 #include <algorithm>
+#include <cstddef>
 #include <span>
 #include "common/types.h"
 #include "shader_recompiler/frontend/tessellation.h"
@@ -200,10 +201,19 @@ struct PsColorBuffer {
     // pattern min/max(src*src, dst*dst) the shader squares its color output instead, keeping
     // the attachment in the squared domain end to end.
     u32 blend_self_scale : 1; ///< gow3: unused, kept so cached shader keys stay valid
+    // gow3: the 14 bits that fill the 32-bit unit. The shipped shader list (warmup/) and the caches
+    // hold this struct as raw bytes, and the list is written by the Windows build, where a run of
+    // bit-fields always takes its whole unit: swizzle starts at byte 4. The Linux compilers end
+    // the run where its bits end and started swizzle at byte 3, so no fragment shader of the list
+    // matched a draw there and every level compiled its shaders again on the first visit. These
+    // bits change nothing on Windows (tests/test_key_layout.cpp pins the bytes on both).
+    u32 : 14;
     AmdGpu::CompMapping swizzle;
 
     bool operator==(const PsColorBuffer& other) const = default;
 };
+static_assert(sizeof(PsColorBuffer) == 8 && offsetof(PsColorBuffer, swizzle) == 4,
+              "PsColorBuffer: the shipped shader list and the caches hold it as raw bytes");
 
 struct HwFragmentRuntimeInfo {
     struct PsInput {

@@ -35,6 +35,7 @@
 #include "video_core/renderer_vulkan/vk_amd_paths.h"
 #include "video_core/renderer_vulkan/vk_instance.h"
 #include "video_core/renderer_vulkan/vk_intel_compat.h"
+#include "video_core/renderer_vulkan/vk_key_layout.h"
 #include "video_core/renderer_vulkan/vk_lighting_test.h"
 #include "video_core/renderer_vulkan/vk_pipeline_cache.h"
 #include "video_core/renderer_vulkan/vk_shader_util.h"
@@ -1022,11 +1023,23 @@ bool PipelineCache::CheckCacheProfile() {
 
     Storage::DataBase::Instance().Open();
 
+    // gow3 (Linux): a cache with shaders that an earlier Linux build wrote in its own key layout
+    // is rebuilt once, like one from another GPU (vk_key_layout.h). Never on Windows.
+    auto& db = Storage::DataBase::Instance();
+    const bool layout_checked =
+        KeyLayout::Checked() && !EmulatorSettings.IsPipelineCacheArchived();
+    const bool unmarked = layout_checked && !KeyLayout::IsCurrent(db.Folder());
+    const bool other_layout = unmarked && (db.CountBlobs(Storage::BlobType::ShaderMeta) ||
+                                           db.CountBlobs(Storage::BlobType::PipelineKey));
+
     // Check if cache is compatible
     std::vector<u8> profile_data{};
     Storage::DataBase::Instance().Load(Storage::BlobType::ShaderProfile, "profile", profile_data);
-    if (profile_data.empty()) {
+    if (profile_data.empty() && !other_layout) {
         Storage::DataBase::Instance().FinishPreload();
+        if (unmarked) {
+            KeyLayout::Mark(db.Folder());
+        }
 
         profile_data.resize(sizeof(profile));
         std::memcpy(profile_data.data(), &profile, sizeof(profile));
@@ -1042,18 +1055,30 @@ bool PipelineCache::CheckCacheProfile() {
     if (profile_data.size() == sizeof(Shader::Profile)) {
         std::memcpy(&cached_profile, profile_data.data(), sizeof(cached_profile));
     }
-    if (profile_data.size() != sizeof(Shader::Profile) || cached_profile != profile) {
+    if (profile_data.size() != sizeof(Shader::Profile) || cached_profile != profile ||
+        other_layout) {
         // gow3: upstream closed the cache for the session here, so it was never rewritten
         // and every later session compiled every shader again (stutters on each new area).
         // Start a fresh cache for this build and GPU instead.
         LOG_WARNING(Render, "Pipeline cache isn't compatible with current system: rebuilding it");
+        if (other_layout) {
+            std::printf("Shader cache: written by an earlier Linux build in another key layout: "
+                        "it is rebuilt once\n");
+            std::fflush(stdout);
+        }
         Storage::DataBase::Instance().Clear();
+        if (layout_checked) {
+            KeyLayout::Mark(db.Folder());
+        }
         Storage::DataBase::Instance().FinishPreload();
         profile_data.resize(sizeof(profile));
         std::memcpy(profile_data.data(), &profile, sizeof(profile));
         Storage::DataBase::Instance().Save(Storage::BlobType::ShaderProfile, "profile",
                                            std::move(profile_data));
         return false;
+    }
+    if (unmarked) {
+        KeyLayout::Mark(db.Folder()); // no shader in it yet: what it gets is in this layout
     }
     // gow3: the indices the cache already holds, so permutations compiled in game never take one.
     // Soft shadow binaries ("_<index>s") count too: a plain variant compiled while the setting is
