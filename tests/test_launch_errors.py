@@ -207,10 +207,12 @@ class TreeViewTests(unittest.TestCase):
         self.assertEqual(list(self.out.iterdir()), [])  # the half-made view is gone
 
     def test_the_view_next_to_the_game_only_when_the_drives_differ(self):
-        with mock.patch.object(game_update.os, 'name', 'nt'):
-            same = game_update.alternative_out('D:\\Games\\KZ\\game', 'D:\\OWL\\user\\out')
-            other = game_update.alternative_out('D:\\Games\\KZ\\game', 'C:\\OWL\\user\\out')
-            network = game_update.alternative_out('\\\\nas\\games\\kz', 'C:\\OWL\\user\\out')
+        if os.name != 'nt':  # no drives on Linux; pathlib there cannot build the Windows paths below either
+            self.assertIsNone(game_update.alternative_out('/games/kz/game', '/home/player/OWL/user/out'))
+            return
+        same = game_update.alternative_out('D:\\Games\\KZ\\game', 'D:\\OWL\\user\\out')
+        other = game_update.alternative_out('D:\\Games\\KZ\\game', 'C:\\OWL\\user\\out')
+        network = game_update.alternative_out('\\\\nas\\games\\kz', 'C:\\OWL\\user\\out')
         self.assertIsNone(same)
         self.assertEqual(str(network).replace('/', '\\'), '\\\\nas\\games\\.owl-view')  # hard links work on the share itself
         self.assertEqual(other.name, '.owl-view')
