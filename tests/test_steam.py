@@ -298,7 +298,7 @@ class Templates(unittest.TestCase):
         return {dict(b)['id']: b for key, b in self.blocks(kind) if key == 'group'}
 
     def test_files_parse_and_round_trip(self):
-        for kind in ('deck', 'xbox360', 'xboxone'):
+        for kind in sorted(set(st.TEMPLATES.values())):
             text = st.template_text(kind)
             tree = st.parse_vdf_text(text)
             self.assertEqual(st.vdf_text(tree) + '\n', text)
@@ -308,8 +308,10 @@ class Templates(unittest.TestCase):
                 self.assertIn(key, dict(top))
 
     def test_controller_types(self):
-        self.assertEqual({k: dict(self.blocks(k))['controller_type'] for k in ('deck', 'xbox360', 'xboxone')},
-                         {'deck': 'controller_neptune', 'xbox360': 'controller_xbox360', 'xboxone': 'controller_xboxone'})
+        self.assertEqual({k: dict(self.blocks(k))['controller_type'] for k in st.TEMPLATES.values()},
+                         {'deck': 'controller_neptune', 'xbox360': 'controller_xbox360', 'xboxone': 'controller_xboxone',
+                          'ps5': 'controller_ps5', 'ps4': 'controller_ps4', 'switch_pro': 'controller_switch_pro',
+                          'generic': 'controller_generic', 'triton': 'controller_triton'})
 
     def test_file_names_follow_steams_pattern(self):
         for name, kind in st.TEMPLATES.items():
@@ -317,7 +319,7 @@ class Templates(unittest.TestCase):
             self.assertTrue(name.startswith(ctype + '_'), name)
 
     def test_every_source_points_at_a_group(self):
-        for kind in ('deck', 'xbox360', 'xboxone'):
+        for kind in sorted(set(st.TEMPLATES.values())):
             groups = self.groups(kind)
             preset = dict(dict(self.blocks(kind))['preset'])
             for gid, source in preset['group_source_bindings'] and dict(preset['group_source_bindings']).items():
@@ -347,6 +349,52 @@ class Templates(unittest.TestCase):
             buttons = [dict(dict(dict(b)['activators'])['Full_Press'])['bindings'][0][1] for _, b in face]
             self.assertEqual(buttons, [f'xinput_button {x}' for x in 'ABXY'])
 
+    def inputs(self, kind, gid):
+        found = {}
+        for name, body in dict(self.groups(kind)[gid])['inputs']:
+            bindings = dict(dict(dict(body)['activators'])['Full_Press'])['bindings']
+            found[name] = [value for _, value in bindings]
+        return found
+
+    def test_every_template_parses_and_titles_are_unique_owl(self):
+        titles = {}
+        for name, kind in st.TEMPLATES.items():
+            top = dict(self.blocks(kind))
+            self.assertTrue(top['title'].startswith('OWL:'), name)
+            spanish = dict(dict(top['localization'])['spanish'])['title']
+            self.assertTrue(spanish.startswith('OWL:'), name)
+            titles.setdefault(top['controller_type'], []).append(top['title'])
+        for ctype, names in titles.items():
+            self.assertEqual(len(names), len(set(names)), ctype)
+        everything = [dict(self.blocks(k))['title'] for k in st.TEMPLATES.values()]
+        self.assertEqual(len(set(everything)), len(set(st.TEMPLATES.values())) - 1)   # the two Xbox ones share it
+
+    def test_dualsense_touchpad_and_create(self):
+        chord = 'xinput_button JOYSTICK_LEFT'
+        for kind in ('ps5', 'ps4'):
+            self.assertEqual(self.inputs(kind, '7')['button_menu'], [st.PHOTO])
+            self.assertEqual(self.inputs(kind, '10')['click'], ['xinput_button select'])
+            right = self.inputs(kind, '11')
+            self.assertEqual(right['dpad_north'], [chord, 'xinput_button dpad_up'])
+            self.assertEqual(right['dpad_west'], [chord, 'xinput_button dpad_left'])
+            preset = dict(dict(dict(self.blocks(kind))['preset'])['group_source_bindings'])
+            self.assertEqual((preset['10'], preset['11']), ('left_trackpad active', 'right_trackpad active'))
+            self.assertIn('Steam Input off', dict(self.blocks(kind))['description'])
+
+    def test_paddles_hold_the_command_modifier(self):
+        for kind in ('ps5', 'switch_pro', 'generic'):
+            switches = self.inputs(kind, '7')
+            self.assertEqual(switches['button_back_left'], ['xinput_button JOYSTICK_LEFT'], kind)
+            self.assertEqual(switches['button_back_right'], ['xinput_button JOYSTICK_LEFT'], kind)
+            self.assertEqual(switches['button_menu'], [st.PHOTO] if kind == 'ps5' else ['xinput_button select'])
+
+    def test_capture_is_photo_mode_and_the_steam_controller_has_the_rear_buttons(self):
+        self.assertEqual(self.inputs('switch_pro', '7')['button_capture'], [st.PHOTO])
+        triton = self.inputs('triton', '7')
+        self.assertEqual(triton['button_capture'], [st.PHOTO])
+        self.assertEqual(triton['button_back_left_upper'], ['xinput_button JOYSTICK_LEFT', 'xinput_button dpad_up'])
+        self.assertEqual(st.PHOTO.split(',')[0], 'key_press F8')
+
     def test_credit_and_both_languages(self):
         text = st.template_text('deck')
         self.assertIn('Hiliston', text)
@@ -360,9 +408,12 @@ class Templates(unittest.TestCase):
     def test_only_words_steams_own_templates_use(self):
         shipped = '\n'.join(p.read_text(encoding='utf-8-sig', errors='ignore') for p in installed_templates()).lower()
         words = set()
-        for kind in ('deck', 'xbox360', 'xboxone'):
+        for kind in sorted(set(st.TEMPLATES.values())):
             text = st.template_text(kind)
-            words |= {m.lower() for m in re.findall(r'"binding"\t\t"([^"]+)"', text)}
+            # key presses: the key, not the label after the comma (Steam's own say "key_press F, Flashlight")
+            # a key press by its command (Steam's controller_* templates press letters; OWL's photo mode is F8)
+            words |= {re.sub(r'^key_press \w+$', 'key_press', m.split(',')[0].lower())
+                      for m in re.findall(r'"binding"\t\t"([^"]+)"', text)}
             words |= {m.lower() for m in re.findall(r'"mode"\t\t"([^"]+)"', text)}
             words |= {m.lower() for m in re.findall(r'"[a-z_]+ (?:active|inactive)"', text)}
             words |= {f'"{n}"'.lower() for n in re.findall(r'^\t\t\t"(button_back_\w+|left_bumper|right_bumper|button_\w+)"$',
@@ -380,7 +431,7 @@ class Templates(unittest.TestCase):
         self.addCleanup(shutil.rmtree, tmp, True)
         root = fake_steam(tmp)
         core = fake_core(tmp)
-        self.assertIn('3 templates', st.install_templates(core, root))
+        self.assertIn(f'{len(st.TEMPLATES)} templates', st.install_templates(core, root))
         have = sorted(p.name for p in (root / 'controller_base' / 'templates').iterdir())
         self.assertEqual(have, sorted(st.TEMPLATES))
         self.assertEqual(st.write_templates(tmp / 'docs'), sorted(st.TEMPLATES))
