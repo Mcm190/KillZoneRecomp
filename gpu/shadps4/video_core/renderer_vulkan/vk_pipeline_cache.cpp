@@ -850,12 +850,23 @@ struct PhaseTimer {
     ~PhaseTimer() { Stop(); }
 };
 struct CompileTimer {
+    // gow3 (GOW3_FRAME_STATS): what was compiled in the frame, for the Stall block's
+    // "N compiles" (the first 400 of a session; the level-start frames have 5-14).
+    const char* kind = "";
+    u64 id = 0;
+    u32 extra = 0;
     std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
     ~CompileTimer() {
-        g_gow3_compile_ns += u64(std::chrono::duration_cast<std::chrono::nanoseconds>(
-                                   std::chrono::steady_clock::now() - start)
-                                   .count());
+        const u64 ns = u64(std::chrono::duration_cast<std::chrono::nanoseconds>(
+                               std::chrono::steady_clock::now() - start)
+                               .count());
+        g_gow3_compile_ns += ns;
         ++g_gow3_compiles;
+        static std::atomic<u32> shown{0};
+        if (Gow3Stats::enabled && shown.fetch_add(1, std::memory_order_relaxed) < 400) {
+            std::printf("Compile: %s %#018llx (%u) %.1f ms\n", kind,
+                        static_cast<unsigned long long>(id), extra, ns / 1e6);
+        }
     }
 };
 } // namespace
@@ -1257,7 +1268,7 @@ const GraphicsPipeline* PipelineCache::GetGraphicsPipeline(const DrawIndirectPar
     if (is_new) {
         const auto pipeline_hash = std::hash<GraphicsPipelineKey>{}(sel.graphics_key);
         LOG_INFO(Render_Vulkan, "Compiling graphics pipeline {:#x}", pipeline_hash);
-        CompileTimer timer;
+        CompileTimer timer{"graphics pipeline", pipeline_hash};
 
         GraphicsPipeline::SerializationSupport sdata{};
         it.value() = std::make_unique<GraphicsPipeline>(
@@ -1294,7 +1305,7 @@ const ComputePipeline* PipelineCache::GetComputePipeline() {
     if (is_new) {
         const auto pipeline_hash = std::hash<ComputePipelineKey>{}(compute_key);
         LOG_INFO(Render_Vulkan, "Compiling compute pipeline {:#x}", pipeline_hash);
-        CompileTimer timer;
+        CompileTimer timer{"compute pipeline", pipeline_hash};
 
         ComputePipeline::SerializationSupport sdata{};
         it.value() = std::make_unique<ComputePipeline>(instance, scheduler, desc_heap, profile,
@@ -1678,7 +1689,13 @@ vk::ShaderModule PipelineCache::CompileModule(Shader::Info& info, Shader::Runtim
     LOG_INFO(Render_Vulkan, "Compiling {} shader {:#x} {}", info.hw_stage, info.pgm_hash,
              perm_idx != 0 ? "(permutation)" : "");
     DumpShader(code, info.pgm_hash, info.hw_stage, perm_idx, "bin");
-    CompileTimer timer;
+    // In Shader::HwStage order.
+    static constexpr const char* module_kinds[] = {"shader (fragment)", "shader (vertex)",
+                                                   "shader (geometry)", "shader (export)",
+                                                   "shader (hull)", "shader (local)",
+                                                   "shader (compute)"};
+    CompileTimer timer{module_kinds[std::min<size_t>(size_t(info.hw_stage), 6)], info.pgm_hash,
+                       static_cast<u32>(perm_idx)};
 
     const auto ir_program = Shader::TranslateProgram(code, pools, info, runtime_info, profile);
     auto spv = Shader::Backend::SPIRV::EmitSPIRV(profile, runtime_info, ir_program, binding);
