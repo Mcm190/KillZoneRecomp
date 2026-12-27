@@ -9,8 +9,8 @@ Everything else on this page that we could not test is listed under *Not tested*
 **What your PC needs**
 
 - A 64-bit Intel or AMD processor and a graphics card with a Vulkan 1.3 driver.
-- A recent Linux: SteamOS 3.7, Bazzite, Fedora 40, Ubuntu 24.04, Debian 13, or newer (glibc 2.39, GCC 14
-  libraries). `install.sh` checks this for you and changes nothing if the game cannot start.
+- A recent Linux: SteamOS 3.7, Bazzite, Fedora 40, Ubuntu 24.04, Debian 13, or newer (`VERSION.txt` names the
+  exact library versions). `install.sh` checks this for you and changes nothing if the game cannot start.
 - A web browser for the settings (the launcher is a page in your browser).
 
 ---

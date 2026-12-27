@@ -124,13 +124,17 @@ bundle() {
         bundle "$lib"
     done <<<"$deps"
 }
+dynamic() { readelf -d "$1" 2>/dev/null | grep -q NEEDED; }   # the texture tools are static files
 bundle out/gpu/libgow3gpu.so
 bundle out/gow3-probe
-bundle out/gow3-gpu-capabilities
-bundle out/kz_texextract
+for tool in gow3-gpu-capabilities kz_texextract; do
+    if dynamic "out/$tool"; then
+        bundle "out/$tool"
+        patchelf --set-rpath '$ORIGIN/../lib' "$app/bin/$tool"
+    fi
+done
 for lib in "$app"/lib/*.so*; do patchelf --set-rpath '$ORIGIN' "$lib"; done
 patchelf --set-rpath '$ORIGIN/gpu:$ORIGIN/../lib' "$app/bin/KillzoneShadowFall"
-patchelf --set-rpath '$ORIGIN/../lib' "$app/bin/gow3-gpu-capabilities" "$app/bin/kz_texextract"
 patchelf --set-rpath '$ORIGIN/../../lib' "$app/bin/gpu/libgow3gpu.so"
 # Debug information stays out of the package (out/ keeps it for reading crash logs).
 strip --strip-debug "$app/bin/KillzoneShadowFall" "$app/bin/gpu/libgow3gpu.so"

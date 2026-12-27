@@ -38,16 +38,22 @@ field() { sed -n "s/^$1: *//p" "$2" 2>/dev/null | head -1; }
 new=$(field package "$here/VERSION.txt")
 [[ $(readlink -f -- "$target") != "$here" ]] || fail "This folder is the installed copy. To update, unpack the new archive somewhere else (Downloads) and start its install.sh."
 
-# The game's own start-up check: does it load with this system's libraries, and does the processor have what it needs?
-check=$("$here/app/bin/KillzoneShadowFall" --cpu-features 2>&1) ||
+# The game's own start-up check: does it load with this system's libraries? Its working files go to a
+# folder that is removed again, not to your home folder.
+scratch=$(mktemp -d)
+check=$(GOW3_GPU_USER_DIR="$scratch" XDG_DATA_HOME="$scratch" "$here/app/bin/KillzoneShadowFall" --cpu-features 2>&1) || {
+    rm -rf -- "$scratch"
     fail "The game cannot start on this system:
 
 $(printf '%s\n' "$check" | head -4)
 
 It needs $(field needs "$here/VERSION.txt").
 Nothing was installed or changed."
+}
+rm -rf -- "$scratch"
 
-if [[ -d $target/app ]] && running_from "$target/app"; then
+# The folder's real name (a home folder can be a link, as /home is on Bazzite): running programs report that one.
+if [[ -d $target/app ]] && running_from "$(readlink -f -- "$target/app")"; then
     fail "Killzone Shadow Fall OWL is running. Close the game and the launcher's browser tab, wait a few seconds, then start install.sh again. Nothing was changed."
 fi
 
@@ -95,7 +101,6 @@ Terminal=false
 StartupWMClass=killzone-shadowfall-owl
 ENTRY
 chmod 755 -- "$entry"
-command -v update-desktop-database >/dev/null && update-desktop-database "$apps" 2>/dev/null || true
 desktop=$(xdg-user-dir DESKTOP 2>/dev/null || true)
 [[ -n $desktop && $desktop != "$HOME" && $desktop != "$HOME/" ]] || desktop=$HOME/Desktop
 icon=''

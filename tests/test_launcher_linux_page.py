@@ -32,6 +32,24 @@ class LibraryPathTests(unittest.TestCase):
             self.assertEqual(env, {'LD_LIBRARY_PATH': '/a', 'LD_LIBRARY_PATH_ORIG': '/b'})
 
 
+class LogTests(unittest.TestCase):
+    def test_on_linux_every_line_is_written_at_once(self):
+        out, err = mock.Mock(), mock.Mock()
+        with mock.patch.object(core, 'WINDOWS', False), mock.patch.object(core, 'FROZEN', False), \
+                mock.patch.object(core, 'RECOMPLAUNCHER', False), \
+                mock.patch.object(sys, 'stdout', out), mock.patch.object(sys, 'stderr', err):
+            core.open_log()
+        out.reconfigure.assert_called_once_with(line_buffering=True)
+        err.reconfigure.assert_called_once_with(line_buffering=True)
+
+    def test_windows_streams_are_not_touched_from_a_source_tree(self):
+        out = mock.Mock()
+        with mock.patch.object(core, 'WINDOWS', True), mock.patch.object(core, 'FROZEN', False), \
+                mock.patch.object(core, 'RECOMPLAUNCHER', False), mock.patch.object(sys, 'stdout', out):
+            core.open_log()
+        out.reconfigure.assert_not_called()
+
+
 class MainTests(unittest.TestCase):
     def run_main(self, shown):
         with mock.patch.object(core, 'WINDOWS', False), mock.patch.object(core, 'open_log'), \

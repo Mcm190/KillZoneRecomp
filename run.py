@@ -96,6 +96,19 @@ def no_console():
     return 0 if ctypes.windll.kernel32.GetConsoleWindow() else subprocess.CREATE_NO_WINDOW
 
 
+def name_gpu_user_dir(env, data, windows=WINDOWS):
+    """Linux: the graphics library picks its folder when the game program loads, before main(), and takes
+    shadPS4's own folder in the home folder (~/.local/share/shadPS4) when GOW3_GPU_USER_DIR names none that
+    exists. So the folder is named, and made, before the first start of the game program (the CPU check).
+    Windows keeps its folder beside the program. Returns the folder, None on Windows."""
+    if windows:
+        return None
+    user_dir = Path(env.get('GOW3_USER_DIR') or Path(data) / 'user').resolve()
+    user_dir.mkdir(parents=True, exist_ok=True)
+    env.setdefault('GOW3_GPU_USER_DIR', str(user_dir))
+    return user_dir
+
+
 def parse_cpu_features(output):
     """Instruction sets `gow3-probe --cpu-features` reports missing ([] when complete)."""
     for line in output.splitlines():
@@ -273,6 +286,7 @@ def main():
         clang64 = Path(env.get('MSYS2_ROOT', r'C:\msys64')) / 'clang64' / 'bin'
         if clang64.is_dir():
             env['PATH'] = f'{clang64}{os.pathsep}{env.get("PATH", "")}'
+    name_gpu_user_dir(env, data)
     # Instruction sets this CPU lacks (MOVBE, BMI1, LZCNT): the ISA rewrite covers them; exit 20
     # is a set nothing covers.
     features = subprocess.run([str(probe), '--cpu-features'], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,

@@ -1136,6 +1136,14 @@ def open_log():
     getting them, as UTF-8: a game folder with letters outside the Windows code page stopped the
     launcher."""
     captured = sys.stdout, sys.stderr
+    if not WINDOWS:
+        # Linux: kzsf.sh sends these lines to user/launcher.log when there is no terminal. Each line at once,
+        # not when the launcher ends (output to a file is written in blocks otherwise).
+        for stream in captured:
+            try:
+                stream.reconfigure(line_buffering=True)
+            except (AttributeError, ValueError):
+                pass
     if RECOMPLAUNCHER:
         for stream in captured:
             try:
