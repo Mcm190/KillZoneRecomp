@@ -81,7 +81,7 @@ if ($FromGrid) {
 }
 
 function Say($text) { $line = '{0:HH:mm:ss} {1}' -f (Get-Date), $text; Write-Host $line; Add-Content $summary $line }
-function Game-Processes { Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith("$GameDir\") } }
+function Game-Processes { Get-Process -ErrorAction SilentlyContinue | Where-Object { ($gp = $_.Path) -and $gp.StartsWith("$GameDir\") } }
 function Stop-Game { Game-Processes | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep 3 }
 function Newest-Log { $d = Get-ChildItem "$GameDir\user\logs" -Directory -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1; if ($d) { $d.FullName } }
 # The first match of $pattern in game.log (a MatchInfo), waiting at most $timeout s; $null when the game

@@ -501,7 +501,8 @@ class WarmupPrediction(unittest.TestCase):
         import guest_memory  # noqa: F401
         start = health.GAME_START_PRIVATE_MB
         self.assertGreaterEqual(start, 3000)
-        self.assertEqual(self.state(14500), ('skip', 14.2))       # in the game: 11200 free, under 12000
+        self.assertEqual(self.state(14500), ('small', 14.2))      # in the game: 11200 free, under 12000
+        self.assertEqual(self.state(11700), ('skip', 11.4))       # in the game: 8400 free, under 8500
         self.assertEqual(self.state(12000 + start), ('light', round((12000 + start) / 1024, 1)))
         self.assertEqual(self.state(14001 + start)[0], 'keep')
         # The game's start-up takes RAM too, and on this 32000 MB PC the warm-up leaves 8000 MB free for the game.
@@ -517,7 +518,7 @@ class WarmupPrediction(unittest.TestCase):
     def test_texts_say_why(self):
         for lang in ('en', 'es'):
             c = SimpleNamespace(LANG=lang)
-            for key in ('warmup_skip', 'warmup_light'):
+            for key in ('warmup_skip', 'warmup_small', 'warmup_light'):
                 self.assertIn('3 GB', health.tr(c, key, free=1.0))
 
 

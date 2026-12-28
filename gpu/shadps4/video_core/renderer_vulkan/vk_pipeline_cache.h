@@ -303,6 +303,32 @@ private:
     /// build their pipelines with the wrong shader in the next session. Filled by
     /// CheckCacheProfile.
     std::unordered_map<u64, size_t> next_permutation;
+    /// gow3 (RAM5): the permutations each program has on disk that this process has not loaded
+    /// (CheckCacheProfile fills `indices`). A small or tiny warm-up, or none, leaves most
+    /// programs unread. The game used to compile each of them again under a new index: that made
+    /// a second pipeline record under another key, so the pipeline binary a prepare pass or an
+    /// earlier start had put on disk was never found, and the next start that read both removed
+    /// the older record as conflicting. The game now looks on disk first, on the GPU thread:
+    /// LoadDiskProgram for a program that is not in memory, LoadDiskPermutation for a
+    /// specialization that the program's loaded permutations do not have. A permutation found
+    /// there keeps its index, so the pipeline's key and record are the ones on disk.
+    /// GOW3_DISK_PERMUTATIONS=0 turns it off.
+    struct DiskProgram {
+        struct Entry {
+            u32 index = 0;
+            Shader::StageSpecialization spec;
+        };
+        std::vector<u32> indices;           ///< on disk, their metas not read yet
+        std::vector<Entry> entries;         ///< metas read, binaries not loaded
+        std::unique_ptr<Shader::Info> info; ///< of the first usable meta (the entries' `info`)
+    };
+    std::unordered_map<u64, DiskProgram> disk_programs;
+    void ReadDiskMetas(DiskProgram& disk, u64 hash, const Program* loaded);
+    bool LoadDiskEntry(DiskProgram& disk, size_t at, u64 hash, Program& program);
+    bool LoadDiskProgram(const Shader::ShaderParams& params,
+                         const Shader::RuntimeInfo& runtime_info,
+                         const Shader::Backend::Bindings& binding);
+    bool LoadDiskPermutation(Program& program, u64 hash, const Shader::StageSpecialization& spec);
     std::vector<Program*> pending_programs;
     /// gow3: exclusive for program/permutation insertions, shared for worker lookups.
     /// gow3 (from the Uncharted port): a slim reader/writer lock; libc++'s std::shared_mutex takes

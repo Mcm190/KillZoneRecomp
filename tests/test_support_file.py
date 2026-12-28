@@ -304,8 +304,32 @@ class Contents(Base):
         self.assertIn('yes: the last warm-up built 8000 of 10000', text)
         self.assertNotIn('SPV-MARKER', text)
         self.assertIn('unknown', sf.collect_shaders(self.core, '').text)
-        low = sf.collect_shaders(self.core, 'Warm-up: low memory mode, only 9000 MiB of commit free\n').text
+        low = sf.collect_shaders(self.core, 'Warm-up: low memory mode, only 8000 MiB of commit free\n').text
         self.assertIn('skipped because free memory was low', low)
+        small = sf.collect_shaders(self.core, 'Warm-up: small memory mode, 8914 MiB of commit free (12000 MiB for the '
+                                              'full warm-up)\nPipeline warm-up: 9000 of 9000 pipelines in 60.00 s (2 '
+                                              'threads)\n').text
+        self.assertIn('yes: the last warm-up built 9000 of 9000', small)
+        self.assertIn('small memory mode', small)
+        tiny = sf.collect_shaders(self.core, 'Warm-up: low memory mode, only 8000 MiB of commit free (8500 MiB needed): '
+                                             'no shader seed; only the pipelines the game used before are preloaded\n'
+                                             'Pipeline warm-up: 620 of 620 pipelines in 1.00 s (2 threads)\n').text
+        self.assertIn('yes: the last warm-up built 620 of 620', tiny)
+        self.assertIn('only the shaders used before', tiny)
+        # RAM5: a prepare pass, and the start after it.
+        prepare = sf.collect_shaders(self.core, 'Warm-up: small memory mode, 8914 MiB of commit free (12000 MiB for '
+                                                'the full warm-up)\nWarm-up: prepare pass: 13546 of 13546 pipelines '
+                                                'are not on disk yet\nPipeline warm-up: 13546 of 13546 pipelines in '
+                                                '30.00 s (6 threads)\n').text
+        self.assertIn('a prepare pass: free memory was low', prepare)
+        self.assertNotIn('small memory mode', prepare.splitlines()[0])
+        after = sf.collect_shaders(self.core, 'Warm-up: small memory mode, 8914 MiB of commit free (12000 MiB for the '
+                                              'full warm-up)\nWarm-up: no prepare pass: 0 of 13546 pipelines are not '
+                                              'on disk yet, and this start follows a prepare pass (one starts with 512 '
+                                              'more than the 0 the last one left)\nPipeline warm-up: 12 of 12 '
+                                              'pipelines in 1.00 s (6 threads)\n').text
+        self.assertIn('small memory mode', after.splitlines()[0])
+        self.assertIn('the start before it was a prepare pass', after.splitlines()[0])
 
     def test_addons_names_and_sizes_only(self):
         dlc = Path(self.tmp) / 'DLC'

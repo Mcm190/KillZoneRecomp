@@ -13,9 +13,13 @@
 #include "video_core/renderer_vulkan/vk_instance.h"
 #include "video_core/renderer_vulkan/vk_pipeline_cache.h"
 #include "video_core/renderer_vulkan/vk_pipeline_common.h"
+#include "video_core/renderer_vulkan/vk_pipeline_fallback.h"
 #include "video_core/renderer_vulkan/vk_scheduler.h"
 #include "common/path_util.h"
 #include "video_core/renderer_vulkan/vk_wave_stats.h"
+#include <bit>
+#include <unordered_map>
+#include <unordered_set>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
@@ -33,24 +37,242 @@ Pipeline::Pipeline(const Instance& instance_, Scheduler& scheduler_, DescriptorH
 Pipeline::~Pipeline() = default;
 
 bool RetryPipelineCreation(vk::Result result, u32 attempt, std::string_view kind,
-                           std::string_view name) {
+                           std::string_view name, u32 max_attempts) {
     // With the driver's cache cold, as after a driver update, the compiler threads build
     // hundreds of pipelines at once while the game loads, and the driver fails one of them now
     // and then (unknown error, or out of memory on 4 GB cards), which ended the game. Building it
-    // again a little later can succeed.
-    constexpr u32 MaxAttempts = 5;
+    // again a little later can succeed. How often: PipelineFallback::Attempts; a pipeline that
+    // still fails is made another way, then skipped (vk_pipeline_fallback.h).
     const bool may_recover = result == vk::Result::eErrorUnknown ||
                              result == vk::Result::eErrorOutOfHostMemory ||
                              result == vk::Result::eErrorOutOfDeviceMemory ||
                              result == vk::Result::eErrorInitializationFailed;
-    if (!may_recover || attempt >= MaxAttempts) {
+    if (!may_recover || attempt >= max_attempts) {
         return false;
     }
-    LOG_WARNING(Render_Vulkan, "gow3: creating {} pipeline {} failed with {} (attempt {}), trying "
-                "again", kind, name, vk::to_string(result), attempt);
-    std::this_thread::sleep_for(std::chrono::milliseconds{100} * attempt);
+    // The first attempt's line says which pipeline it is: should the driver end the process in
+    // a later attempt, this is the last word on it.
+    const std::string subject = attempt == 1 ? PipelineFallback::SubjectText() : std::string{};
+    LOG_WARNING(Render_Vulkan, "gow3: creating {} pipeline {} failed with {} (attempt {} of {}), "
+                "trying again{}{}", kind, name, vk::to_string(result), attempt, max_attempts,
+                subject.empty() ? "" : "; pipeline ", subject);
+    std::this_thread::sleep_for(
+        std::chrono::milliseconds{PipelineFallback::g_retry_delay_ms.load()} * attempt);
     return true;
 }
+
+namespace PipelineFallback {
+namespace {
+std::atomic<u32> rebuilt_lines{0}, preload_lines{0}, draw_lines{0}, again_lines{0}, retry_lines{0};
+/// A line on the error output, past the logger (it keeps the first 20 messages of a source line).
+void WriteLine(const std::string& line) {
+    std::fprintf(stderr, "%s\n", line.c_str());
+    std::fflush(stderr);
+}
+/// The pipelines the game needed and did not get (NoteSkipped with a hash).
+struct SkippedPipeline {
+    u32 failures = 0;
+    bool asked = false; ///< RetryState answered Now since the last failure
+    std::chrono::steady_clock::time_point next{};
+};
+std::mutex skipped_mutex;
+std::unordered_map<u64, SkippedPipeline> skipped_pipelines;
+/// The pipelines the driver refused when the preload asked for them, and when a draw did
+/// (Reject).
+std::unordered_set<u64> preload_refused, draw_refused;
+/// The summary line at 1, 2, 4, 8, ... events: every session with one has it, none is flooded.
+void ReportAtPowersOfTwo() {
+    const u32 events = g_state.rejected.load() + g_state.rebuilt.load();
+    if (std::has_single_bit(events)) {
+        Report();
+    }
+}
+} // namespace
+
+void NoteDriver(const Instance& instance) {
+    if (DriverTag()) {
+        return;
+    }
+    static std::once_flag once;
+    std::call_once(once, [&instance] {
+        const auto chain = instance.GetPhysicalDevice()
+                               .getProperties2<vk::PhysicalDeviceProperties2,
+                                               vk::PhysicalDeviceDriverProperties>();
+        const auto& driver = chain.get<vk::PhysicalDeviceDriverProperties>();
+        const u32 version = instance.GetDriverVersion();
+        SetDriver(instance.GetVendorID(), instance.GetDeviceID(), u32(driver.driverID), version,
+                  fmt::format("driver {} {} (driverVersion {:#x}, driverID {}), GPU {} "
+                              "({:04x}:{:04x})",
+                              driver.driverName.data(), driver.driverInfo.data(), version,
+                              u32(driver.driverID), instance.GetModelName(),
+                              instance.GetVendorID(), instance.GetDeviceID()));
+    });
+}
+
+void LogRebuilt(std::string_view kind, std::string_view name, Variant failed,
+                std::string_view failed_result, Variant worked, bool dropped) {
+    g_state.rebuilt.fetch_add(1, std::memory_order_relaxed);
+    if (dropped) {
+        g_state.dropped.fetch_add(1, std::memory_order_relaxed);
+    }
+    if (LogThis(rebuilt_lines)) {
+        const bool cached = failed == Variant::Restore || failed == Variant::Cached;
+        const std::string subject = SubjectText();
+        LOG_WARNING(Render_Vulkan,
+                    "gow3: {}{} pipeline {} rejected by the driver {} ({}){}, rebuilt {}{}{}; {}",
+                    cached ? "cached " : "", kind, name, Name(failed), failed_result,
+                    dropped ? ", its saved file was dropped" : "", Name(worked),
+                    subject.empty() ? "" : "; pipeline ", subject, DriverText());
+    }
+    ReportAtPowersOfTwo();
+}
+
+Rejected Reject(std::string_view kind, u64 hash, std::string_view result, bool preload,
+                std::string_view note) {
+    g_state.rejected.fetch_add(1, std::memory_order_relaxed);
+    if (hash) {
+        std::scoped_lock lock{skipped_mutex};
+        (preload ? preload_refused : draw_refused).insert(hash);
+    }
+    std::string name = SubjectText();
+    if (name.empty()) {
+        name = fmt::format("{:#x}", hash);
+    }
+    if (!note.empty()) {
+        name += fmt::format(" ({})", note);
+    }
+    const u32 game_run =
+        preload ? 0 : g_state.game_rejected.fetch_add(1, std::memory_order_relaxed) + 1;
+    ReportAtPowersOfTwo();
+    if (game_run == HopelessRun && g_state.made.load(std::memory_order_relaxed) == 0) {
+        // The driver has made no pipeline at all and rejected every one the game asked for:
+        // nothing can be drawn. A line that says so instead of a game with an empty picture.
+        const std::string line = fmt::format(
+            "STOP: the GPU driver could not create any of the {} pipelines the game asked for "
+            "(the last one: {} pipeline {}, answer {}); {}. Update the GPU driver or reinstall "
+            "it cleanly, restart the PC and start the game again.",
+            HopelessRun, kind, name, result, DriverText());
+        if (const auto hook = g_on_hopeless.load()) {
+            hook(line);
+        } else {
+            Report();
+            std::fflush(stdout);
+            std::fprintf(stderr, "%s\n", line.c_str());
+            std::fflush(stderr);
+            std::_Exit(23);
+        }
+    }
+    return Rejected{fmt::format("driver refused {} pipeline {} in every way (last answer {}); {}",
+                                kind, name, result, DriverText())};
+}
+
+void ForgetSkipped() {
+    std::scoped_lock lock{skipped_mutex};
+    skipped_pipelines.clear();
+    preload_refused.clear();
+    draw_refused.clear();
+}
+
+bool RefusedBefore(u64 hash) {
+    std::scoped_lock lock{skipped_mutex};
+    return skipped_pipelines.contains(hash) || preload_refused.contains(hash) ||
+           draw_refused.contains(hash);
+}
+
+u32 TimesSkipped(u64 hash) {
+    std::scoped_lock lock{skipped_mutex};
+    const auto it = skipped_pipelines.find(hash);
+    return it == skipped_pipelines.end() ? 0 : it->second.failures;
+}
+
+Retry RetryState(u64 hash, std::chrono::steady_clock::time_point now) {
+    u32 failures;
+    {
+        std::scoped_lock lock{skipped_mutex};
+        const auto it = skipped_pipelines.find(hash);
+        if (it == skipped_pipelines.end() || it->second.failures >= MaxTries) {
+            return Retry::Never;
+        }
+        if (it->second.asked || now < it->second.next) {
+            return Retry::Wait;
+        }
+        it->second.asked = true;
+        failures = it->second.failures;
+    }
+    if (LogThis(retry_lines)) {
+        LOG_WARNING(Render_Vulkan, "gow3: pipeline {:#x} that could not be made is tried again "
+                    "(try {} of {})", hash, failures + 1, MaxTries);
+    }
+    return Retry::Now;
+}
+
+void NoteSkipped(std::string_view kind, u64 hash, std::string_view why,
+                 std::chrono::steady_clock::time_point now) {
+    g_state.skipped.fetch_add(1, std::memory_order_relaxed);
+    if (!hash) {
+        // The preload's: `why` names the pipeline and the driver.
+        if (LogThis(preload_lines, RefusedInFull)) {
+            WriteLine(fmt::format("gow3: {}: left out of the preload, the game makes it again if "
+                                  "a draw needs it", why));
+        }
+        return;
+    }
+    u32 failures;
+    {
+        std::scoped_lock lock{skipped_mutex};
+        auto& entry = skipped_pipelines[hash];
+        failures = ++entry.failures;
+        entry.asked = false;
+        entry.next = now + std::chrono::seconds{RetryAfterS(failures)};
+    }
+    const std::string again =
+        failures < MaxTries
+            ? fmt::format("it is tried again in {} s (this was try {} of {})",
+                          RetryAfterS(failures), failures, MaxTries)
+            : fmt::format("it was tried {} times and stays left out in this session", failures);
+    if (failures == 1) {
+        // In full once per pipeline; its later tries get a short line.
+        if (LogThis(draw_lines, RefusedInFull)) {
+            WriteLine(fmt::format("gow3: {}: draw skipped, the game goes on; {}", why, again));
+        }
+    } else if (LogThis(again_lines, RefusedInFull)) {
+        WriteLine(fmt::format("gow3: driver refused {} pipeline {:#x} again: draw skipped; {}",
+                              kind, hash, again));
+    }
+    // The draws' refusals have their own 1, 2, 4, 8, ... (the preload's may be many more).
+    if (std::has_single_bit(g_state.game_rejected.load(std::memory_order_relaxed))) {
+        Report();
+    }
+}
+
+void Report() {
+    const u32 rejected = g_state.rejected.load(), rebuilt = g_state.rebuilt.load();
+    const u32 events = rejected + rebuilt;
+    const u64 draws = g_state.draws_skipped.load();
+    if (events == 0 && draws == 0) {
+        return;
+    }
+    const bool events_moved = g_state.reported.exchange(events) != events;
+    const bool draws_moved = g_state.reported_draws.exchange(draws) != draws;
+    if (!events_moved && !draws_moved) {
+        return;
+    }
+    size_t for_preload, for_draw;
+    {
+        std::scoped_lock lock{skipped_mutex};
+        for_preload = preload_refused.size();
+        for_draw = draw_refused.size();
+    }
+    std::printf("Pipeline fallback: the driver refused %zu pipelines of the preload and %zu the "
+                "game drew with in every way (%u refusals in all), %llu draws skipped; %u more "
+                "pipelines were rejected one way and rebuilt another way (%u saved files "
+                "dropped); %s\n",
+                for_preload, for_draw, rejected, static_cast<unsigned long long>(draws), rebuilt,
+                g_state.dropped.load(), DriverText().c_str());
+    std::fflush(stdout);
+}
+} // namespace PipelineFallback
+
 
 
 void Pipeline::BindResources(DescriptorWrites& set_writes, u32 count,

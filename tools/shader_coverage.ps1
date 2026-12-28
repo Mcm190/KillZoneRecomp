@@ -84,7 +84,7 @@ $summary = Join-Path $Out 'summary.txt'
 $focusMisses = 0
 
 function Say($text) { $line = '{0:HH:mm:ss} {1}' -f (Get-Date), $text; Write-Host $line; Add-Content $summary $line }
-function Game-Processes { Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith("$GameDir\") } }
+function Game-Processes { Get-Process -ErrorAction SilentlyContinue | Where-Object { ($gp = $_.Path) -and $gp.StartsWith("$GameDir\") } }
 function Stop-Game { Game-Processes | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep 3 }
 function Put($text, $ms) { [IO.File]::WriteAllText($pad, $text); Start-Sleep -Milliseconds ([int]$ms) }
 # The menus follow the mouse: a pointer resting on the game window highlights the row under it (the

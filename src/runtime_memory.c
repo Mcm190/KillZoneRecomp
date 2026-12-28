@@ -18,6 +18,7 @@
 #include <errno.h>
 #ifdef _WIN32
 #include <windows.h>
+#include <psapi.h>
 #else
 #include <fcntl.h>
 #include <sys/mman.h>
@@ -296,6 +297,28 @@ static void host_discard(uint64_t phys, uint64_t size) { memset(backing_base+phy
  * SEC_RESERVE section instead and the ranges the game allocates are committed as it asks. Commit
  * of a section view cannot be given back (MEM_DECOMMIT fails on a mapped view), so this follows
  * the high-water mark of what the game allocated; every mapping of the section sees the pages. */
+/* gow3 (RAM5): a Windows job may limit what this process commits (tools\job_limit.py: a hard commit
+ * limit for the game alone, as on a PC whose page file cannot grow; a launcher's or a sandbox's limit).
+ * GlobalMemoryStatusEx does not show it, so the free commit is read against it here. The same rule
+ * as Vulkan::HostMemory::FreeCommitBytes. 0 = no limit. */
+static uint64_t job_commit_limit(void) {
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION info={0};
+    if (!QueryInformationJobObject(NULL,JobObjectExtendedLimitInformation,&info,sizeof info,NULL)) return 0;
+    DWORD flags=info.BasicLimitInformation.LimitFlags;
+    uint64_t limit=0;
+    if (flags&JOB_OBJECT_LIMIT_PROCESS_MEMORY) limit=info.ProcessMemoryLimit;
+    if ((flags&JOB_OBJECT_LIMIT_JOB_MEMORY) && (!limit || info.JobMemoryLimit<limit)) limit=info.JobMemoryLimit;
+    return limit;
+}
+/* What the process may still commit: the system's free commit, and no more than the job leaves. */
+static uint64_t free_commit_bytes(const MEMORYSTATUSEX *m) {
+    uint64_t free_bytes=m->ullAvailPageFile, limit=job_commit_limit();
+    if (!limit) return free_bytes;
+    PROCESS_MEMORY_COUNTERS_EX pmc={.cb=sizeof pmc};
+    if (!K32GetProcessMemoryInfo(GetCurrentProcess(),(PROCESS_MEMORY_COUNTERS*)&pmc,sizeof pmc)) return free_bytes;
+    uint64_t room=limit>pmc.PrivateUsage ? limit-pmc.PrivateUsage : 0;
+    return room<free_bytes ? room : free_bytes;
+}
 static int lazy_commit;
 static uint64_t lazy_committed_bytes, lazy_next_log=UINT64_C(512)<<20;
 static uint64_t committed_bitmap[(UINT64_C(17408)*1024*1024/PAGE+63)/64];
@@ -306,11 +329,21 @@ static int host_commit(uint64_t phys, uint64_t size) {
     uint64_t first=phys/PAGE, last=(phys+size+PAGE-1)/PAGE, fresh=0;
     for (uint64_t p=first;p<last;++p) if (!((committed_bitmap[p/64]>>(p%64))&1)) ++fresh;
     if (!fresh) return 0;
-    if (!VirtualAlloc(backing_base+phys,size,MEM_COMMIT,PAGE_READWRITE)) {
+    /* gow3 (RAM5): a refused commit waits for memory before it fails: the renderer gives its
+     * reserve and the texture pack's images back within a second when commit is nearly gone
+     * (Vulkan::HostMemory::Reserve), and Windows may be growing the page file. 3 s at most. */
+    void *got=VirtualAlloc(backing_base+phys,size,MEM_COMMIT,PAGE_READWRITE);
+    for (int tries=0;!got && tries<120;++tries) {
+        if (!tries) { printf("Runtime: Windows refused %" PRIu64 " MiB of guest memory (error %lu): waiting for memory\n",size>>20,GetLastError()); fflush(stdout); }
+        Sleep(25);
+        got=VirtualAlloc(backing_base+phys,size,MEM_COMMIT,PAGE_READWRITE);
+        if (got) { printf("Runtime: the guest memory was given after %d ms\n",(tries+1)*25); fflush(stdout); }
+    }
+    if (!got) {
         MEMORYSTATUSEX m={.dwLength=sizeof m};
         GlobalMemoryStatusEx(&m);
         fprintf(stderr,"Runtime: cannot commit %" PRIu64 " MiB of guest memory (error %lu); %" PRIu64 " MiB of commit free, %" PRIu64 " MiB committed so far\n",
-                size>>20,GetLastError(),(uint64_t)(m.ullAvailPageFile>>20),lazy_committed_bytes>>20);
+                size>>20,GetLastError(),(uint64_t)(free_commit_bytes(&m)>>20),lazy_committed_bytes>>20);
         return -1;
     }
     for (uint64_t p=first;p<last;++p) committed_bitmap[p/64]|=UINT64_C(1)<<(p%64);
@@ -331,6 +364,9 @@ static void log_memory_status(uint64_t bytes) {
     uint64_t ram=m.ullTotalPhys>>20, limit=m.ullTotalPageFile>>20;
     printf("Memory: RAM %" PRIu64 " MiB (%" PRIu64 " free), commit limit %" PRIu64 " MiB (%" PRIu64 " free), page file about %" PRIu64 " MiB; the guest pool needs %" PRIu64 " MiB\n",
            ram,(uint64_t)(m.ullAvailPhys>>20),limit,(uint64_t)(m.ullAvailPageFile>>20),limit>ram?limit-ram:0,bytes>>20);
+    uint64_t job=job_commit_limit();
+    if (job) printf("Memory: a job lets this process commit %" PRIu64 " MiB in all (%" PRIu64 " MiB left): the game plans with that\n",
+                    job>>20,(uint64_t)(free_commit_bytes(&m)>>20));
     fflush(stdout);
 }
 /* GOW3_TEST_POOL_FAIL=n (testing only): the first n attempts to create the section fail with
@@ -348,7 +384,7 @@ static int choose_lazy(uint64_t bytes) {
     const char *env=getenv("GOW3_LAZY_COMMIT");
     if (env && *env) return atoi(env)!=0;
     MEMORYSTATUSEX m={.dwLength=sizeof m};
-    return GlobalMemoryStatusEx(&m) && m.ullAvailPageFile<bytes+LAZY_MARGIN;
+    return GlobalMemoryStatusEx(&m) && free_commit_bytes(&m)<bytes+LAZY_MARGIN;
 }
 static int pool(void) {
     if (backing_base) return 0;

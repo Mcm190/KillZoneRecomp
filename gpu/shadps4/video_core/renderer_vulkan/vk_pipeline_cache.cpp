@@ -38,6 +38,7 @@
 #include "video_core/renderer_vulkan/vk_pending_draws.h"
 #include "video_core/renderer_vulkan/vk_instance.h"
 #include "video_core/renderer_vulkan/vk_lighting_test.h"
+#include "video_core/renderer_vulkan/vk_pipeline_fallback.h"
 #include "video_core/renderer_vulkan/vk_pipeline_serialization.h"
 #include "video_core/renderer_vulkan/vk_scheduler.h"
 #include "video_core/renderer_vulkan/vk_shader_util.h"
@@ -438,7 +439,9 @@ bool GsFeaturesAllowed(const AmdGpu::Regs& regs) {
 
 // gow3 (iss_pc BP08, from Mrsuss b972798 and 0xCydral bdb9769): the driver's own pipeline cache
 // (the compiled ISA behind every vkCreate*Pipelines) is kept between sessions in
-// <cache>/driver-<serial>/vk_pipeline_cache_<vendor>_<device>_<pipelineCacheUUID>.vkc. The key
+// <cache>/driver-<serial>/vk_pipeline_cache_<vendor>_<device>_<pipelineCacheUUID>_<driver
+// version>.vkc (the version since 1.4: a driver update gets an empty cache even if the driver
+// kept its UUID; a file with the older name is read once). The key
 // is in the file name, so a GPU or driver change finds no file and leaves the others alone:
 // nothing is ever deleted (the next save of the same key replaces the file). The file is a
 // header (magic, version, size, XXH3 of the blob) and the blob; it is written to a temporary
@@ -465,7 +468,7 @@ bool DriverCacheEnabled() {
     return on;
 }
 
-std::filesystem::path DriverCacheFile(const Instance& instance) {
+std::filesystem::path DriverCacheFile(const Instance& instance, bool with_driver_version = true) {
     const std::string serial{Common::ElfInfo::Instance().GameSerial()};
     std::string uuid;
     for (const u8 byte : instance.GetPipelineCacheUUID()) {
@@ -473,14 +476,20 @@ std::filesystem::path DriverCacheFile(const Instance& instance) {
     }
     return Common::FS::GetUserPath(Common::FS::PathType::CacheDir) /
            ("driver-" + (serial.empty() ? std::string{"unknown"} : serial)) /
-           fmt::format("vk_pipeline_cache_{:04x}_{:04x}_{}.vkc", instance.GetVendorID(),
-                       instance.GetDeviceID(), uuid);
+           PipelineFallback::DriverCacheFileName(instance.GetVendorID(), instance.GetDeviceID(),
+                                                 uuid, instance.GetDriverVersion(),
+                                                 with_driver_version);
 }
 
 /// The saved blob for this GPU and driver, empty when there is none or the file is damaged.
 std::vector<u8> LoadDriverCacheBlob(const Instance& instance) {
-    const auto path = DriverCacheFile(instance);
+    auto path = DriverCacheFile(instance);
     std::error_code ec;
+    if (!std::filesystem::is_regular_file(path, ec)) {
+        // A file saved before the driver version was in the name: read once (its header still
+        // has to name this GPU and the driver's UUID); the next save writes the new name.
+        path = DriverCacheFile(instance, false);
+    }
     if (!std::filesystem::is_regular_file(path, ec)) {
         std::printf("GPU: driver pipeline cache: none saved for this GPU/driver\n");
         return {};
@@ -615,6 +624,8 @@ bool PipelineCache::SaveDriverCacheUnchecked() {
         driver_saver->saved_hash = hash;
         driver_saver->saved_created = created;
     }
+    // The file with the name from before the driver version was in it: its data is in the new one.
+    std::filesystem::remove(DriverCacheFile(instance, false), ec);
     LOG_INFO(Render_Vulkan, "gow3: driver pipeline cache saved ({} bytes)", blob.size());
     return true;
 }
@@ -1128,7 +1139,55 @@ void PipelineCache::PublishShaders(bool wait) {
     }
 }
 
+// gow3: the empty slots of pipelines the driver could not make for the game. Each is emptied
+// for another try a little later, a few times (PipelineFallback::RetryState): the next draw that
+// needs the pipeline then builds it again. Looked at once a second at most.
+namespace {
+using SkippedKey = std::variant<GraphicsPipelineKey, ComputePipelineKey>;
+std::vector<std::pair<u64, SkippedKey>> g_empty_slots;
+std::chrono::steady_clock::time_point g_empty_slots_checked, g_fallback_reported;
+u32 g_empty_slots_calls = 0;
+
+template <typename Graphics, typename Compute>
+void RetryEmptySlots(Graphics& graphics, Compute& compute) {
+    if ((++g_empty_slots_calls & 0xff) != 0) {
+        return;
+    }
+    const auto now = std::chrono::steady_clock::now();
+    if (now - g_empty_slots_checked < std::chrono::seconds{1}) {
+        return;
+    }
+    g_empty_slots_checked = now;
+    // The fallback's numbers line, when skipped draws or refusals moved it: every 5 s at most.
+    if (now - g_fallback_reported >= std::chrono::seconds{5}) {
+        g_fallback_reported = now;
+        PipelineFallback::Report();
+    }
+    if (g_empty_slots.empty()) {
+        return;
+    }
+    std::erase_if(g_empty_slots, [&](const auto& slot) {
+        const auto state = PipelineFallback::RetryState(slot.first, now);
+        if (state == PipelineFallback::Retry::Wait) {
+            return false;
+        }
+        if (state == PipelineFallback::Retry::Now) {
+            if (const auto* key = std::get_if<GraphicsPipelineKey>(&slot.second)) {
+                if (const auto it = graphics.find(*key); it != graphics.end() && !it->second) {
+                    graphics.erase(it);
+                }
+            } else if (const auto it = compute.find(std::get<ComputePipelineKey>(slot.second));
+                       it != compute.end() && !it->second) {
+                compute.erase(it);
+            }
+        }
+        return true; // tried again (a new failure lists it again), or final: left empty
+    });
+}
+} // namespace
+
 void PipelineCache::PublishGraphics(bool wait) {
+    RetryEmptySlots(graphics_pipelines, compute_pipelines);
     for (auto it = pending_graphics.begin(); it != pending_graphics.end();) {
         auto build = it.value();
         if (wait) {
@@ -1136,10 +1195,17 @@ void PipelineCache::PublishGraphics(bool wait) {
         }
         auto result = build->job.Poll();
         if (!result) {
-            if (build->job.Failed() && !build->failure_logged) {
-                LOG_ERROR(Render_Vulkan, "gow3: pipeline {:#x} compilation failed: {}",
-                          std::hash<GraphicsPipelineKey>{}(it.key()), build->job.Error());
-                build->failure_logged = true;
+            if (build->job.Failed()) {
+                // gow3: a pipeline the driver cannot make (vk_pipeline_fallback.h) or a shader
+                // that cannot be built. Its slot is left empty: the draws that need it are
+                // skipped at once, where they waited for the failed job again at every draw
+                // before. It is tried again later (RetryEmptySlots).
+                const u64 hash = std::hash<GraphicsPipelineKey>{}(it.key());
+                PipelineFallback::NoteSkipped("graphics", hash, build->job.Error());
+                graphics_pipelines.try_emplace(it.key());
+                g_empty_slots.emplace_back(hash, it.key());
+                it = pending_graphics.erase(it);
+                continue;
             }
             ++it;
             continue;
@@ -1260,6 +1326,8 @@ void PipelineCache::SeedWorkerCaches() {
 }
 
 void PipelineCache::ReportCompilerStats() {
+    // gow3: with the 5 s statistics: the draws skipped for pipelines the driver refused.
+    PipelineFallback::Report();
     if (compiler) {
         std::printf("Compiler stats: capture queue %zu, compile queue %zu; queue waits: capture "
                     "%.1f ms, compile %.1f ms; pools retained %zu, reused %u\n",
@@ -1342,7 +1410,12 @@ const GraphicsPipeline* PipelineCache::GetGraphicsPipeline(const DrawIndirectPar
         const auto found = graphics_pipelines.find(sel.graphics_key);
         if (found != graphics_pipelines.end()) {
             const auto* pipeline = found->second.get();
-            return !pipeline || pipeline->owl_use_noted
+            if (!pipeline) {
+                // gow3: an empty slot: this pipeline could not be made, the draw is skipped.
+                PipelineFallback::g_state.draws_skipped.fetch_add(1, std::memory_order_relaxed);
+                return nullptr;
+            }
+            return pipeline->owl_use_noted
                        ? pipeline
                        : NoteUse(pipeline, std::hash<GraphicsPipelineKey>{}(sel.graphics_key), 'g');
         }
@@ -1391,9 +1464,18 @@ const GraphicsPipeline* PipelineCache::GetGraphicsPipeline(const DrawIndirectPar
         CompileTimer timer{"graphics pipeline", pipeline_hash};
 
         GraphicsPipeline::SerializationSupport sdata{};
-        it.value() = std::make_unique<GraphicsPipeline>(
+        it.value() = PipelineFallback::MakeOrSkip<GraphicsPipeline>(
+            "graphics", pipeline_hash,
             instance, scheduler, desc_heap, profile, sel.graphics_key, *pipeline_cache, sel.infos,
             sel.runtime_infos, sel.fetch_shader, sel.modules, sdata, false);
+        if (!it.value()) {
+            // gow3: the driver cannot make it: the slot stays empty and its draws are skipped
+            // (until RetryEmptySlots lets it be tried again).
+            g_empty_slots.emplace_back(pipeline_hash, sel.graphics_key);
+            sel.fetch_shader.reset();
+            PipelineFallback::g_state.draws_skipped.fetch_add(1, std::memory_order_relaxed);
+            return nullptr;
+        }
 
         RegisterPipelineData(sel.graphics_key, pipeline_hash, sdata);
         ++num_new_pipelines;
@@ -1409,7 +1491,12 @@ const GraphicsPipeline* PipelineCache::GetGraphicsPipeline(const DrawIndirectPar
         sel.fetch_shader.reset();
     }
     const auto* pipeline = it->second.get();
-    return !pipeline || pipeline->owl_use_noted
+    if (!pipeline) {
+        // gow3: an empty slot: the driver refused this pipeline, the draw is skipped.
+        PipelineFallback::g_state.draws_skipped.fetch_add(1, std::memory_order_relaxed);
+        return nullptr;
+    }
+    return pipeline->owl_use_noted
                ? pipeline
                : NoteUse(pipeline, std::hash<GraphicsPipelineKey>{}(sel.graphics_key), 'g');
 }
@@ -1428,9 +1515,16 @@ const ComputePipeline* PipelineCache::GetComputePipeline() {
         CompileTimer timer{"compute pipeline", pipeline_hash};
 
         ComputePipeline::SerializationSupport sdata{};
-        it.value() = std::make_unique<ComputePipeline>(instance, scheduler, desc_heap, profile,
-                                                       *pipeline_cache, compute_key, *sel.infos[0],
-                                                       sel.modules[0], sdata, false);
+        it.value() = PipelineFallback::MakeOrSkip<ComputePipeline>(
+            "compute", pipeline_hash,
+            instance, scheduler, desc_heap, profile, *pipeline_cache, compute_key, *sel.infos[0],
+            sel.modules[0], sdata, false);
+        if (!it.value()) {
+            // gow3: as for a graphics pipeline: the slot stays empty, its dispatches are skipped.
+            g_empty_slots.emplace_back(pipeline_hash, compute_key);
+            PipelineFallback::g_state.draws_skipped.fetch_add(1, std::memory_order_relaxed);
+            return nullptr;
+        }
         RegisterPipelineData(compute_key, sdata);
         ++num_new_pipelines;
 
@@ -1440,7 +1534,12 @@ const ComputePipeline* PipelineCache::GetComputePipeline() {
         }
     }
     const auto* pipeline = it->second.get();
-    return !pipeline || pipeline->owl_use_noted ? pipeline : NoteUse(pipeline, compute_key.value, 'c');
+    if (!pipeline) {
+        // gow3: as for a draw: the dispatch of a pipeline the driver refused is skipped.
+        PipelineFallback::g_state.draws_skipped.fetch_add(1, std::memory_order_relaxed);
+        return nullptr;
+    }
+    return pipeline->owl_use_noted ? pipeline : NoteUse(pipeline, compute_key.value, 'c');
 }
 
 bool PipelineCache::RefreshGraphicsKey(PipelineSelection& sel) {
@@ -1914,6 +2013,12 @@ PipelineCache::Result PipelineCache::GetProgram(PipelineSelection& sel, HwStage 
         program_cache.erase(it_pgm);
         it_pgm = program_cache.end();
     }
+    // gow3 (RAM5): a program the warm-up did not read may be on disk with the permutation this
+    // draw needs: it is loaded from there, at its own index, instead of compiled again at a new
+    // one (DiskProgram in the header).
+    if (it_pgm == program_cache.end() && LoadDiskProgram(params, runtime_info, binding)) {
+        it_pgm = program_cache.find(params.hash);
+    }
     if (it_pgm == program_cache.end()) {
         auto new_program = std::make_unique<Program>(hw_stage, sw_stage, params);
         const size_t first_idx = NewPermutationIndex(*new_program, params.hash);
@@ -2007,6 +2112,16 @@ PipelineCache::Result PipelineCache::GetProgram(PipelineSelection& sel, HwStage 
             recent[0] = prev;
         }
         program->last_used = idx;
+    }
+    // gow3 (RAM5): or one of this program's permutations that is still on disk (see above).
+    if (it == program->modules.end() && !program->pending &&
+        std::ranges::find(program->failed_permutations, spec) ==
+            program->failed_permutations.end() &&
+        LoadDiskPermutation(*program, params.hash, spec)) {
+        it = std::ranges::find(program->modules, spec, &Program::Module::spec);
+        if (it != program->modules.end()) {
+            program->last_used = std::distance(program->modules.begin(), it);
+        }
     }
     if (it == program->modules.end()) {
         if (program->pending || std::ranges::find(program->failed_permutations, spec) !=

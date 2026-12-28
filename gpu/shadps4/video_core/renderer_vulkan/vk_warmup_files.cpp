@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Copyright 2026 OWL fork
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include "common/hash.h"
 #include "video_core/renderer_vulkan/vk_warmup_files.h"
 
 #include <algorithm>
@@ -256,6 +257,128 @@ bool IsLowCommit(u64 free_commit_mib) {
     return free_commit_mib < LowCommitMiB;
 }
 
+WarmupSize SizeForCommit(u64 free_commit_mib) {
+    return free_commit_mib < TinyCommitMiB    ? WarmupSize::None
+           : free_commit_mib < SmallCommitMiB ? WarmupSize::Tiny
+           : free_commit_mib < LowCommitMiB   ? WarmupSize::Small
+                                              : WarmupSize::Full;
+}
+
+u64 TinyStopFor(u64 free_commit_mib) {
+    return free_commit_mib > TinyKeepMiB ? free_commit_mib - TinyKeepMiB : 1;
+}
+
+bool SmallPreloadStops(u64 free_commit_mib, u64 stop_mib, bool building) {
+    return free_commit_mib + (building ? SmallStopSlackMiB : 0) < stop_mib;
+}
+
+bool TinyReaderStops(u32 read, u64 free_commit_mib, u64 stop_mib) {
+    return read >= TinyKeepPipelines || SmallPreloadStops(free_commit_mib, stop_mib, true);
+}
+
+SmallStep SmallStepFor(bool used_before, u64 free_commit_mib, u64 keep_line_mib, u64 stop_mib) {
+    if (SmallPreloadStops(free_commit_mib, stop_mib)) {
+        return SmallStep::Leave;
+    }
+    return used_before && free_commit_mib >= keep_line_mib ? SmallStep::Keep : SmallStep::Fill;
+}
+
+std::string FilledHeader(u64 driver_tag) {
+    char line[48];
+    std::snprintf(line, sizeof(line), "owl-filled 1 driver %016llx",
+                  static_cast<unsigned long long>(driver_tag));
+    return line;
+}
+
+std::vector<std::string> ParseFilled(std::string_view text, u64 driver_tag) {
+    std::vector<std::string> names;
+    const std::string header = FilledHeader(driver_tag);
+    bool first = true;
+    while (!text.empty()) {
+        const size_t end = text.find('\n');
+        std::string_view line = text.substr(0, end);
+        text = end == std::string_view::npos ? std::string_view{} : text.substr(end + 1);
+        if (!line.empty() && line.back() == '\r') {
+            line.remove_suffix(1);
+        }
+        if (first) {
+            first = false;
+            if (line != header) {
+                return {};
+            }
+            continue;
+        }
+        // A record name: "g_0x..." or "c_0x..." (RegisterPipelineData); anything else is a line
+        // that was cut off while it was written.
+        if (line.size() >= 4 && line.size() <= 64 && (line[0] == 'g' || line[0] == 'c') &&
+            line[1] == '_' &&
+            line.find_first_not_of("0123456789abcdefx_gc") == std::string_view::npos) {
+            names.emplace_back(line);
+        }
+    }
+    return names;
+}
+
+std::string SmallNoteText(u32 kept, u32 on_disk, u32 left) {
+    std::vector<std::string> parts;
+    if (kept) {
+        parts.push_back(std::to_string(kept) + " shaders are ready (the ones you use most first)");
+    }
+    if (on_disk) {
+        parts.push_back(std::to_string(on_disk) + (parts.empty() ? " shaders" : " more") +
+                        " are prepared on disk (a few ms each when the game needs them)");
+    }
+    if (left) {
+        parts.push_back(std::to_string(left) + (parts.empty() ? " shaders" : " more") +
+                        " are built when the game needs them, which can stutter the first time");
+    }
+    if (parts.empty()) {
+        return "no shader was prepared";
+    }
+    std::string text = parts[0];
+    for (size_t i = 1; i < parts.size(); ++i) {
+        text += i + 1 == parts.size() ? " and " : ", ";
+        text += parts[i];
+    }
+    return text;
+}
+
+bool PrepareAllowed(WarmupSize size, bool can_restart, bool switched_off) {
+    return can_restart && !switched_off &&
+           (size == WarmupSize::Tiny || size == WarmupSize::Small);
+}
+
+bool PrepareWanted(bool allowed, bool after_prepare, u32 unlisted, u32 floor) {
+    return allowed && !after_prepare && unlisted >= u64(floor) + PrepareMinRecords;
+}
+
+u32 PrepareFloor(u32 unlisted_after, u32 put_on_disk, bool stopped) {
+    return stopped && put_on_disk >= PrepareMinRecords ? 0 : unlisted_after;
+}
+
+std::string PrepareState(bool after_prepare, u32 floor) {
+    return std::string("owl-prepare 1 after ") + (after_prepare ? "1" : "0") + " floor " +
+           std::to_string(floor) + "\n";
+}
+
+bool ParsePrepare(std::string_view text, bool& after_prepare, u32& floor) {
+    const std::string line{text.substr(0, text.find('\n'))};
+    unsigned after = 0, left = 0;
+    char extra = 0;
+    if (std::sscanf(line.c_str(), "owl-prepare 1 after %u floor %u%c", &after, &left, &extra) != 2 ||
+        after > 1) {
+        return false;
+    }
+    after_prepare = after == 1;
+    floor = left;
+    return true;
+}
+
+u64 KeepLineFor(u64 free_commit_mib) {
+    const u64 line = free_commit_mib > KeepBudgetMiB ? free_commit_mib - KeepBudgetMiB : 0;
+    return std::clamp(line, SmallStopCommitMiB, KeepCommitMiB);
+}
+
 u64 KeepRamReserveMiB(u64 total_ram_mib, u64 pack_ram_mib) {
     const u64 base = std::clamp<u64>(total_ram_mib / 4, KeepRamMiB, 8192);
     if (!pack_ram_mib) {
@@ -268,13 +391,14 @@ u64 PackExpectedRamMiB(u64 index_entries) {
     return std::min<u64>(index_entries * PackRamKiBPerEntry / 1024, PackRamMaxMiB);
 }
 
-bool KeepPipeline(u64 free_commit_mib, u64 free_ram_mib, u64 ram_reserve_mib) {
-    return free_commit_mib > KeepCommitMiB && free_ram_mib > std::max(ram_reserve_mib, KeepRamMiB);
+bool KeepPipeline(u64 free_commit_mib, u64 free_ram_mib, u64 ram_reserve_mib, u64 keep_line_mib) {
+    return free_commit_mib > keep_line_mib && free_ram_mib > std::max(ram_reserve_mib, KeepRamMiB);
 }
 
-bool CommitStoppedKeep(u64 free_commit_mib, u64 free_ram_mib, u64 ram_reserve_mib) {
+bool CommitStoppedKeep(u64 free_commit_mib, u64 free_ram_mib, u64 ram_reserve_mib,
+                       u64 keep_line_mib) {
     constexpr u64 Margin = 1024; // the counters move a little between the stop and the note
-    return free_commit_mib <= KeepCommitMiB + Margin &&
+    return free_commit_mib <= keep_line_mib + Margin &&
            free_ram_mib > std::max(ram_reserve_mib, KeepRamMiB) + Margin;
 }
 
@@ -349,6 +473,42 @@ bool IsTopUp(std::string_view old_stamp, std::string_view stamp) {
     };
     return old_stamp != stamp && old_stamp.starts_with("list ") && !tail(stamp).empty() &&
            tail(old_stamp) == tail(stamp);
+}
+
+bool IsLateSeed(bool stamped, bool interrupted, bool empty) {
+    return !stamped && !interrupted && !empty;
+}
+
+TopUpChoice TopUpPlaceFor(u32 list_perm, std::optional<u32> held, bool number_taken, u32 fresh) {
+    if (held) {
+        return {*held == list_perm ? TopUpPlace::Same : TopUpPlace::Elsewhere, *held};
+    }
+    return number_taken ? TopUpChoice{TopUpPlace::Fresh, fresh}
+                        : TopUpChoice{TopUpPlace::Same, list_perm};
+}
+
+TopUpNumbers::TopUpNumbers(std::span<const Variant> list) {
+    for (const Variant& v : list) {
+        auto& next = list_next[v.pgm_hash];
+        next = std::max(next, v.perm + 1);
+    }
+}
+
+TopUpChoice TopUpNumbers::Place(const Variant& v, const std::vector<u8>* at,
+                                std::optional<u32> held, size_t& next) {
+    const auto choice = TopUpPlaceFor(v.perm, held, at && *at != v.spec,
+                                      u32(std::max<size_t>(next, list_next[v.pgm_hash])));
+    if (choice.place == TopUpPlace::Fresh) {
+        next = choice.perm + 1; // taken, whether or not the shader can be built
+        ++renumbered;
+    } else if (choice.place == TopUpPlace::Elsewhere) {
+        ++elsewhere;
+    }
+    if (choice.perm != v.perm) {
+        moved.emplace(HashCombine(v.pgm_hash, u64(v.perm)),
+                      HashCombine(v.pgm_hash, u64(choice.perm)));
+    }
+    return choice;
 }
 
 bool NeedsMotionTopUp(std::string_view stamp, std::string_view motion_stamp, bool buffers) {
@@ -475,6 +635,290 @@ bool LoadGameFile(const std::filesystem::path& file, const std::filesystem::path
         return DecodeCore(data, out);
     }
     out = std::move(data);
+    return true;
+}
+
+namespace {
+
+std::FILE* OpenRead(const std::filesystem::path& path) {
+#ifdef _WIN32
+    return _wfopen(path.c_str(), L"rb");
+#else
+    return std::fopen(path.c_str(), "rb");
+#endif
+}
+
+bool SeekTo(std::FILE* file, u64 offset) {
+#ifdef _WIN32
+    return _fseeki64(file, static_cast<long long>(offset), SEEK_SET) == 0;
+#else
+    return fseeko(file, static_cast<off_t>(offset), SEEK_SET) == 0;
+#endif
+}
+
+/// The bytes of a game file as the game reads it (its .patch applied by ApplyPatch's rules), read a
+/// piece at a time from the two files instead of building the patched file in memory.
+class PatchedSource {
+public:
+    bool Open(const std::filesystem::path& file, const std::filesystem::path& patch) {
+        if (file.empty()) {
+            return false;
+        }
+        base.reset(OpenRead(file));
+        std::error_code ec;
+        const u64 base_size = std::filesystem::file_size(file, ec);
+        if (!base || ec || base_size > SizeLimit) {
+            return false;
+        }
+        if (patch.empty()) {
+            size = base_size;
+            pieces.push_back({0, true, 0});
+            return true;
+        }
+        if (!ReadWholeFile(patch, changes) || changes.size() < 12) {
+            return false;
+        }
+        read += changes.size();
+        const u64 literals = Read32(changes.data() + 4), total = Read32(changes.data() + 8);
+        if (literals > changes.size() || changes.size() - literals < 12 || total > SizeLimit) {
+            return false;
+        }
+        literals_at = changes.size() - size_t(literals);
+        const size_t count = (literals_at - 12) / 8;
+        u64 length = 0;
+        for (size_t i = 0; i < count; ++i) {
+            const u32 position = Read32(changes.data() + 12 + 8 * i);
+            const u32 offset = Read32(changes.data() + 16 + 8 * i);
+            const u64 end =
+                i + 1 < count ? Read32(changes.data() + 20 + 8 * i) & 0x7fffffffu : total;
+            if ((position & 0x7fffffffu) != length || end < length || end > total) {
+                return false;
+            }
+            const bool from_base = position >> 31;
+            const u64 source = from_base ? base_size : literals;
+            if (offset > source || end - length > source - offset) {
+                return false;
+            }
+            pieces.push_back({length, from_base, offset});
+            length = end;
+        }
+        size = total;
+        return length == total;
+    }
+    u64 Size() const {
+        return size;
+    }
+    u64 BytesRead() const {
+        return read;
+    }
+    bool Read(u64 offset, u8* out, size_t count) {
+        if (offset > size || count > size - offset) {
+            return false;
+        }
+        if (!count) {
+            return true;
+        }
+        // The last piece that starts at or before `offset` holds it.
+        auto it = std::upper_bound(pieces.begin(), pieces.end(), offset,
+                                   [](u64 at, const Piece& piece) { return at < piece.position; });
+        if (it == pieces.begin()) {
+            return false;
+        }
+        --it;
+        while (count) {
+            if (it == pieces.end()) {
+                return false;
+            }
+            const u64 end = std::next(it) == pieces.end() ? size : std::next(it)->position;
+            const size_t take = size_t(std::min<u64>(count, end - offset));
+            const u64 from = it->offset + (offset - it->position);
+            if (!take) {
+                // (an empty piece)
+            } else if (it->from_base) {
+                if (!SeekTo(base.get(), from) || std::fread(out, 1, take, base.get()) != take) {
+                    return false;
+                }
+                read += take;
+            } else {
+                std::memcpy(out, changes.data() + literals_at + from, take);
+            }
+            out += take;
+            offset += take;
+            count -= take;
+            ++it;
+        }
+        return true;
+    }
+
+private:
+    struct Piece {
+        u64 position; ///< in the patched file
+        bool from_base;
+        u64 offset; ///< in the base file, or in the patch's new data
+    };
+    struct Close {
+        void operator()(std::FILE* file) const {
+            std::fclose(file);
+        }
+    };
+    std::unique_ptr<std::FILE, Close> base;
+    std::vector<u8> changes;
+    std::vector<Piece> pieces;
+    size_t literals_at = 0;
+    u64 size = 0;
+    u64 read = 0;
+};
+
+/// LZ4 back references reach at most 65535 bytes: what a block may need of the one before it.
+constexpr size_t Lz4History = 65536;
+
+} // namespace
+
+bool ExtractShaders(const std::filesystem::path& file, const std::filesystem::path& patch,
+                    std::span<WantedShader> wanted, ExtractStats* stats) {
+    for (WantedShader& shader : wanted) {
+        shader.found = false;
+        shader.code.clear();
+    }
+    PatchedSource source;
+    if (!source.Open(file, patch)) {
+        return false;
+    }
+    u8 head[32]{};
+    const bool core =
+        source.Size() >= 4 && source.Read(0, head, 4) && Read32(head) == CoreMagic;
+    u64 size = source.Size(), block = 0, blocks = 0;
+    std::vector<u8> table;
+    if (core) {
+        if (source.Size() < 32 || !source.Read(0, head, 32)) {
+            return false;
+        }
+        block = Read32(head + 4);
+        size = Read64(head + 8);
+        if (!block || size > SizeLimit) {
+            return false;
+        }
+        blocks = (size + block - 1) / block;
+        if (32 + 4 * blocks > source.Size()) {
+            return false;
+        }
+        table.resize(size_t(4 * blocks));
+        if (!source.Read(32, table.data(), table.size())) {
+            return false;
+        }
+    }
+
+    // What ExtractShader looks at for each shader: its code and the footer search after it.
+    struct Range {
+        u64 begin, end;
+        size_t item;
+        std::vector<u8> bytes;
+    };
+    std::vector<Range> ranges;
+    for (size_t i = 0; i < wanted.size(); ++i) {
+        const Location& at = wanted[i].location;
+        if (at.offset > size || at.length > size - at.offset) {
+            continue;
+        }
+        const u64 end = std::min<u64>(size, at.offset + at.length + FooterSearch);
+        ranges.push_back({at.offset, end, i, std::vector<u8>(size_t(end - at.offset))});
+    }
+
+    if (!core) {
+        for (Range& range : ranges) {
+            if (!source.Read(range.begin, range.bytes.data(), range.bytes.size())) {
+                return false;
+            }
+        }
+    } else if (!ranges.empty()) {
+        std::vector<bool> need(size_t(blocks), false);
+        u64 last = 0;
+        for (const Range& range : ranges) {
+            if (range.end == range.begin) {
+                continue;
+            }
+            for (u64 b = range.begin / block; b <= (range.end - 1) / block; ++b) {
+                need[size_t(b)] = true;
+                last = std::max(last, b);
+            }
+        }
+        // Where each block starts in the packed file.
+        std::vector<u64> starts(size_t(blocks) + 1);
+        starts[0] = 32 + 4 * blocks;
+        for (u64 b = 0; b < blocks; ++b) {
+            starts[size_t(b) + 1] = starts[size_t(b)] + Read32(table.data() + 4 * b);
+        }
+        const size_t room = size_t(std::min(block, size));
+        std::vector<u8> window(Lz4History + room), packed_bytes;
+        u64 unpacked = 0;
+        // `chained`: every block from the start of the file, each with the tail of the one before.
+        const auto unpack = [&](bool chained) {
+            size_t history = 0;
+            u64 previous = ~0ull;
+            for (u64 b = 0; b <= last; ++b) {
+                if (!chained && !need[size_t(b)]) {
+                    continue;
+                }
+                const u64 done = b * block;
+                const size_t want = size_t(std::min<u64>(size - done, block));
+                const u64 packed = Read32(table.data() + 4 * b);
+                if (starts[size_t(b)] > source.Size() || packed > source.Size() - starts[size_t(b)]) {
+                    return false;
+                }
+                if (previous + 1 != b) {
+                    history = 0;
+                }
+                u8* const out = window.data() + Lz4History;
+                if (packed == want) {
+                    if (!source.Read(starts[size_t(b)], out, want)) {
+                        return false;
+                    }
+                } else {
+                    packed_bytes.resize(size_t(packed));
+                    if (!source.Read(starts[size_t(b)], packed_bytes.data(), packed_bytes.size()) ||
+                        !Lz4Block(packed_bytes.data(), packed_bytes.size(), out - history, out,
+                                  want)) {
+                        return false;
+                    }
+                }
+                ++unpacked;
+                for (Range& range : ranges) {
+                    const u64 from = std::max(range.begin, done);
+                    const u64 to = std::min<u64>(range.end, done + want);
+                    if (from < to) {
+                        std::memcpy(range.bytes.data() + (from - range.begin), out + (from - done),
+                                    size_t(to - from));
+                    }
+                }
+                // The tail of what is unpacked so far, for the next block's back references.
+                const size_t keep = std::min(Lz4History, history + want);
+                std::memmove(window.data() + Lz4History - keep, out + want - keep, keep);
+                history = keep;
+                previous = b;
+            }
+            return true;
+        };
+        if (!unpack(false)) {
+            if (!unpack(true)) {
+                return false;
+            }
+            if (stats) {
+                stats->chained = true;
+            }
+        }
+        if (stats) {
+            stats->blocks += unpacked;
+        }
+    }
+    if (stats) {
+        stats->file_bytes += source.BytesRead();
+    }
+    for (Range& range : ranges) {
+        WantedShader& shader = wanted[range.item];
+        Location local = shader.location;
+        local.offset = 0;
+        shader.found = ExtractShader(range.bytes, local, shader.hash, shader.code);
+    }
     return true;
 }
 

@@ -381,6 +381,16 @@ def collect_shaders(core, latest_log):
         seeded = 'unknown (no game log: the game has not run)'
     elif done and int(done[-1][1]) > 0:
         seeded = f'yes: the last warm-up built {done[-1][1]} of {done[-1][2]} pipelines'
+        if any('Warm-up: prepare pass' in line for line in latest_log.splitlines()):
+            seeded += (' (a prepare pass: free memory was low, so this start only prepared the shaders on disk; '
+                       'the game starts again after it)')
+        elif any('Warm-up: small memory mode' in line for line in latest_log.splitlines()):
+            seeded += (' (small memory mode: free memory was low, so the shaders used before were kept ready and '
+                       'the others prepared on disk, in batches, until its limit)')
+        elif any('Warm-up: low memory mode' in line for line in latest_log.splitlines()):
+            seeded += ' (low memory mode: free memory was very low, so only the shaders used before)'
+        if any('this start follows a prepare pass' in line for line in latest_log.splitlines()):
+            seeded += '; the start before it was a prepare pass (it prepared the shaders on disk)'
     elif any('low memory mode' in line or 'Warm-up: low memory' in line for line in latest_log.splitlines()):
         seeded = 'no: the warm-up was skipped because free memory was low'
     else:

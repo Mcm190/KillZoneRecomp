@@ -769,6 +769,18 @@ void BufferCache::EnsureResident(const Buffer* arena, u64 first_block, u64 last_
                         outcome == ArenaRetry::Outcome::RecoveredDevice ? "device memory"
                                                                         : "system memory");
         }
+        // gow3 (vk_host_memory.h): a PC out of commit refuses video memory as a full card does.
+        // The game's reserve goes back, then the game waits a moment for Windows; with commit
+        // still gone it ends with its own out-of-memory line, not with the assertion below.
+        while (result != vk::Result::eSuccess &&
+               Vulkan::HostMemory::Reserve::VideoMemoryRefused(alloc_info.allocationSize)) {
+            fallback = false;
+            (void)try_allocate(arena_memory_type_index);
+            if (result != vk::Result::eSuccess && arena_fallback_type_index.has_value()) {
+                fallback = true;
+                (void)try_allocate(*arena_fallback_type_index);
+            }
+        }
         if (result != vk::Result::eSuccess) {
             const u64 free_commit = Vulkan::HostMemory::FreeCommitBytes();
             std::printf("GPU: buffer arena allocation of %llu KiB failed (%s; %llu MiB device, %llu "

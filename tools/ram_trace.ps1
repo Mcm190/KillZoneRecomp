@@ -74,7 +74,7 @@ function Event($text) { $line = '{0},{1},event,{2}' -f (Get-Date -Format 'HH:mm:
 $base = Sys-Mem
 "time,t_s,pid,name,private_mb,ws_mb,peak_commit_mb,peak_ws_mb,sys_commit_used_mb,game_commit_mb,sys_free_ram_mb,sys_limit_mb" | Set-Content -Encoding ascii $Out
 if ($Launch) {
-    Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith("$GameDir\") } | Stop-Process -Force
+    Get-Process -ErrorAction SilentlyContinue | Where-Object { ($gp = $_.Path) -and $gp.StartsWith("$GameDir\") } | Stop-Process -Force
     Put '' 0
     foreach ($kv in $Env) { $k, $v = $kv.Split('=', 2); Set-Item "Env:$k" $v }
     if ($Pad) { $env:GOW3_PAD_FILE = $padFile }
@@ -106,5 +106,5 @@ while (((Get-Date) - $start).TotalSeconds -lt $Seconds) {
     Start-Sleep -Seconds $Interval
 }
 if ($Launch -and -not $KeepRunning) {
-    Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith("$GameDir\") } | Stop-Process -Force
+    Get-Process -ErrorAction SilentlyContinue | Where-Object { ($gp = $_.Path) -and $gp.StartsWith("$GameDir\") } | Stop-Process -Force
 }

@@ -425,6 +425,43 @@ class HealthTests(unittest.TestCase):
             self.assertIn('NTFS', hint)
             self.assertNotIn('hint_view_links', hint)
 
+    def test_memory_refused_in_play_names_the_options_to_lower(self):
+        # vk_host_memory.cpp, Reserve: the game's clean stop when Windows refuses it memory in play
+        # (crash matrix cell H01: 4K, the Best pack, a commit limit that cannot move).
+        run = self.root / 'run'
+        write(run / 'errors.log', b'Runtime: out of memory: Windows refused the game more memory and nothing was '
+                                  b'left to give back (0 MiB of commit free; the reserve was given back 1 times). '
+                                  b'Lower the render resolution or the texture pack, or close other programs; is '
+                                  b'the page file large enough?\n')
+        for lang, words in (('en', 'Render resolution'), ('es', 'Resolución de render')):
+            with mock.patch.object(core, 'LANG', lang):
+                hint = core.crash_hint(run)
+                text = core.game_ended_text(21, run)
+            self.assertIn(words, hint)
+            self.assertNotIn('1450', hint)  # not the start-up hint of the guest memory
+            self.assertNotIn('21', text)    # the game's own clean stop: no "error code" wording
+        # The guest memory's own stop keeps its hint.
+        write(run / 'errors.log', b'Runtime: cannot create 6080 MiB of guest memory (error 1450)\n')
+        with mock.patch.object(core, 'LANG', 'en'):
+            self.assertIn('1450', core.crash_hint(run))
+
+    def test_a_driver_that_makes_no_pipeline_has_its_own_hint(self):
+        # vk_pipeline_common.cpp, PipelineFallback::Reject: the stop line of a driver that rejects everything.
+        run = self.root / 'run'
+        write(run / 'errors.log', b'STOP: the GPU driver could not create any of the 32 pipelines the game asked '
+                                  b'for (the last one: graphics pipeline 0x1, answer ErrorInitializationFailed); '
+                                  b'driver x. Update the GPU driver or reinstall it cleanly, restart the PC and '
+                                  b'start the game again.\n')
+        for lang, words in (('en', 'graphics driver rejected every shader'), ('es', 'controlador gráfico rechazó')):
+            with mock.patch.object(core, 'LANG', lang):
+                hint = core.crash_hint(run)
+            self.assertIn(words, hint)
+            self.assertNotIn('hint_pipeline_driver', hint)
+        # One rejected pipeline is not a stop: the old renderer line keeps its own hint.
+        write(run / 'errors.log', b'STOP: GPU library assertion failed (see GPU log above); thread x\n')
+        with mock.patch.object(core, 'LANG', 'en'):
+            self.assertIn('renderer check failed', core.crash_hint(run))
+
     def test_a_view_that_cannot_be_made_has_the_same_hint(self):
         run = self.root / 'run'
         write(run / 'errors.log', b'The game and its update cannot be combined: Windows could not make the link x (y)')

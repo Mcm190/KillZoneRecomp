@@ -472,6 +472,15 @@ TEXTS = {
                        'avanzadas > Memoria virtual: Cambiar > marcá «Administrar automáticamente el tamaño del '
                        'archivo de paginación para todas las unidades» > Aceptar y reiniciá el PC. Dejá también '
                        'algo de espacio libre en la unidad C:.',
+        'hint_memory_run': 'Windows le negó más memoria al juego mientras jugabas, y al juego no le quedaba nada '
+                           'por devolver. Bajá «Resolución de render» (Gráficos) o elegí un pack de texturas más '
+                           'chico, cerrá otros programas y probá de nuevo.\n\n'
+                           'También ayuda dejar que Windows administre el archivo de paginación. Paso a paso, solo '
+                           'con clics: Configuración > Sistema > Acerca de > Configuración avanzada del sistema > '
+                           'pestaña Opciones avanzadas > Rendimiento: Configuración > pestaña Opciones avanzadas > '
+                           'Memoria virtual: Cambiar > marcá «Administrar automáticamente el tamaño del archivo de '
+                           'paginación para todas las unidades» > Aceptar y reiniciá el PC. Dejá también algo de '
+                           'espacio libre en la unidad C:.',
         'open_logs_q': '¿Abrir la carpeta de logs para ver qué pasó?',
         'hint_vram': 'La placa de video se quedó sin memoria (VRAM). Bajá la resolución, desactivá '
                      'la generación de frames y usá un escalador en modo Rendimiento.',
@@ -487,6 +496,10 @@ TEXTS = {
                           'Avanzado → Idioma del juego.',
         'hint_gpu_assert': 'Falló una comprobación del renderizador. Si se repite en el mismo lugar, '
                            'reportalo en GitHub con los dos archivos de log.',
+        'hint_pipeline_driver': 'El controlador gráfico rechazó todos los shaders (pipelines) que pidió el juego, '
+                                'así que no se podía dibujar nada. Actualizá el controlador gráfico o reinstalalo '
+                                'en limpio, reiniciá la PC y probá de nuevo. Si sigue pasando, reportalo en GitHub '
+                                'con los dos archivos de log: ahí figuran el controlador y el pipeline.',
         'hint_game_file': 'Archivo en el disco: {file}',
         'hint_version': 'Esta versión de OWL es para la versión de EE. UU. 01.81 (CUSA00190); la versión europea '
                         'CUSA00002 no está confirmada (tu copia: {copy}). Mandá el archivo de soporte (botón '
@@ -896,6 +909,13 @@ TEXTS = {
                        'Advanced tab > Performance: Settings > Advanced tab > Virtual memory: Change > tick '
                        '"Automatically manage paging file size for all drives" > OK and restart the PC. Also '
                        'leave some free space on drive C:.',
+        'hint_memory_run': 'Windows refused the game more memory while you were playing, and the game had nothing '
+                           'left to give back. Lower "Render resolution" (Graphics) or choose a smaller texture '
+                           'pack, close other programs, then try again.\n\n'
+                           'It also helps to let Windows manage the page file. Step by step, clicks only: Settings > '
+                           'System > About > Advanced system settings > Advanced tab > Performance: Settings > '
+                           'Advanced tab > Virtual memory: Change > tick "Automatically manage paging file size for '
+                           'all drives" > OK and restart the PC. Also leave some free space on drive C:.',
         'open_logs_q': 'Open the logs folder to see what happened?',
         'hint_vram': 'The graphics card ran out of memory (VRAM). Lower the resolution, turn off frame '
                      'generation and use an upscaler in Performance mode.',
@@ -910,6 +930,10 @@ TEXTS = {
                           'copy is from another region, choose its language in Advanced → Game language.',
         'hint_gpu_assert': 'A renderer check failed. If it happens again at the same place, report it '
                            'on GitHub with both log files.',
+        'hint_pipeline_driver': 'The graphics driver rejected every shader (pipeline) the game asked for, so '
+                                'nothing could be drawn. Update the graphics driver or reinstall it cleanly, '
+                                'restart the PC and try again. If it still happens, report it on GitHub with both '
+                                'log files: they name the driver and the pipeline.',
         'hint_game_file': 'File on disk: {file}',
         'hint_version': 'This OWL build is for the US 01.81 version (CUSA00190); the EU version CUSA00002 is not '
                         'confirmed (your copy: {copy}). Please send the support file (Logs button): it names the '
@@ -998,9 +1022,11 @@ def crash_hint(run_dir):
         file, reason, code = unreadable
         return tr('hint_unreadable_view' if is_view_path(file) else 'hint_unreadable', file=file, reason=reason, code=code)
     checks = (
+        ('hint_memory_run', ('Runtime: out of memory',)),  # vk_host_memory.cpp: memory refused in play
         ('hint_memory', ('of guest memory', 'page file large enough')),
         ('hint_vram', ('ErrorOutOfDeviceMemory', 'OutOfDeviceMemory', 'out of video memory')),
         ('hint_device_lost', ('ErrorDeviceLost', 'DeviceLost', 'Device lost')),
+        ('hint_pipeline_driver', ('the GPU driver could not create any of the',)),
         ('hint_gpu_assert', ('GPU library assertion failed',)),
         ('hint_view_network', ('is on a network share',)),
         ('hint_view_links', ('cannot be read through links', 'cannot be combined: Windows could not make the link')),
@@ -1066,7 +1092,8 @@ def game_ended_text(code, run_dir, help=False):
     Create support file buttons: then the cause comes first (the log's own, else one sentence for the exit code)
     and the code is only a footnote."""
     hint = crash_hint(run_dir) if run_dir else ''
-    if code == 21 and hint == tr('hint_memory'):  # the game's own clean stop (runtime_memory.c): no "error code" wording
+    # The game's own clean stops (runtime_memory.c, vk_host_memory.cpp): no "error code" wording.
+    if code == 21 and hint in (tr('hint_memory'), tr('hint_memory_run')):
         return hint + '\n\n' + tr('open_logs_q') if not help else hint + '\n\n' + tr('exit_footer', code=code)
     if help:
         hint = hint or (tr(f'hint_exit_{code}') if f'hint_exit_{code}' in TEXTS['en'] else '')

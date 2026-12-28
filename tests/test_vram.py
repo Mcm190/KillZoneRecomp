@@ -458,17 +458,29 @@ class PageTests(unittest.TestCase):
 
 
 class WarmupTests(unittest.TestCase):
-    """The launcher's note on the game's shader warm-up rule (free commit 12000 / 14000 MiB, free RAM 2500)."""
+    """The launcher's note on the game's shader warm-up rule (free commit 8500 / 12000 / 14000 MiB, free RAM 2500)."""
 
     def test_edges(self):
-        for free, mode in ((0, 'skip'), (11999, 'skip'), (12000, 'light'), (13999, 'light'), (14000, 'light'),
-                           (14001, 'keep'), (60000, 'keep')):
+        for free, mode in ((0, 'skip'), (8499, 'skip'), (8500, 'small'), (8914, 'small'), (11999, 'small'),
+                           (12000, 'light'), (13999, 'light'), (14000, 'light'), (14001, 'keep'), (60000, 'keep')):
             self.assertEqual(health.warmup_mode(free), mode, free)
+
+    def test_small_rule_matches_the_game(self):
+        # vk_warmup_files.h: SmallCommitMiB = GuestPoolMiB + SmallGameMiB + 368, LowCommitMiB = 12000.
+        import re
+        from pathlib import Path
+        text = (Path(__file__).resolve().parent.parent / 'gpu/shadps4/video_core/renderer_vulkan/vk_warmup_files.h').read_text(encoding='utf-8')
+        value = lambda name: int(re.search(rf'inline constexpr u64 {name} = (\d+);', text).group(1))
+        self.assertEqual(value('GuestPoolMiB') + value('SmallGameMiB') + 368, health.WARMUP_SMALL_MB)
+        self.assertIn('SmallCommitMiB = SmallStopCommitMiB + 368;', text)
+        self.assertEqual(value('LowCommitMiB'), health.WARMUP_SKIP_MB)
+        self.assertEqual(value('KeepCommitMiB'), health.WARMUP_KEEP_MB)
 
     def test_little_free_ram_is_light_even_with_commit_to_spare(self):
         self.assertEqual(health.warmup_mode(40000, 2500), 'light')
         self.assertEqual(health.warmup_mode(40000, 2501), 'keep')
-        self.assertEqual(health.warmup_mode(11000, 99999), 'skip')
+        self.assertEqual(health.warmup_mode(11000, 99999), 'small')
+        self.assertEqual(health.warmup_mode(8000, 99999), 'skip')
 
     def test_ram_reserve_follows_the_pcs_ram(self):
         # Mirrors KeepRamReserveMiB: a quarter of the RAM, 2500..8192 MiB (a 32 GB PC kept down to 2.4 GB free).
@@ -509,6 +521,65 @@ class WarmupTests(unittest.TestCase):
                 self.assertNotIn('\n', note)
         self.assertIsNone(health.last_run_tight_ram(Path(tmp) / 'missing'))
 
+    def test_low_memory_note_names_the_prepare_pass(self):
+        from types import SimpleNamespace
+        # RAM5: with the small or the smallest warm-up the game may first prepare the shaders in a start of
+        # its own and start again; the note near Play says so, so the second window is no surprise.
+        for commit_free, said in ((9331, True), (11500, True), (16500, False)):
+            status = {'ram': 32000, 'commit_limit': 60000, 'commit_free': commit_free, 'ram_free': 20000}
+            for lang, words in (('en', 'the window closes and opens once'), ('es', 'la ventana se cierra y se abre una vez')):
+                c = SimpleNamespace(LANG=lang, LOGS_DIR=None)
+                with mock.patch('guest_memory.memory_status', return_value=status):
+                    note = health.warmup_note(c)
+                self.assertEqual(words in note, said, (commit_free, lang, note))
+                self.assertNotIn('\n', note)
+
+    def test_last_run_small_warmup_note(self):
+        import tempfile
+        from pathlib import Path
+        from types import SimpleNamespace
+        with tempfile.TemporaryDirectory() as tmp:
+            run = Path(tmp, '2026-12-27_10-00-00')
+            run.mkdir()
+            (run / 'game.log').write_text("Warm-up: small memory mode, 8914 MiB of commit free\nPipeline warm-up: small "
+                                          "memory mode: 9100 pipelines are in the driver's cache, 4446 were left for the "
+                                          "game to build when it needs them (the preload stops under 8132 MiB of free "
+                                          "commit)\n", encoding='utf-8')
+            self.assertEqual(health.last_run_small_warmup(tmp), (9100, 4446, None))
+            # RAM5: the small warm-up keeps its pipelines; the game's line says "are ready".
+            self.assertEqual(health.SMALL_LINE.search(
+                'Pipeline warm-up: small memory mode: 5800 pipelines are ready, 7758 were left for the game to build '
+                'when it needs them (the preload stops under 8146 MiB of free commit)').groups(), ('5800', None, '7758'))
+            status = {'ram': 32000, 'commit_limit': 60000, 'commit_free': 40000, 'ram_free': 20000}
+            for lang in ('en', 'es'):
+                c = SimpleNamespace(LANG=lang, LOGS_DIR=Path(tmp))
+                with mock.patch('guest_memory.memory_status', return_value=status):
+                    note = health.warmup_note(c)
+                self.assertIn('9100', note)
+                self.assertIn('4446', note)
+                self.assertNotIn('\n', note)
+            # RAM5: the pipelines it does not keep are built for the disk; the line says how many.
+            new_line = ('Pipeline warm-up: small memory mode: 640 pipelines are ready, 9210 more are on disk (9100 built '
+                        'or found there now, 110 listed by an earlier start), {left} were left for a later start or for '
+                        'the game to build when it needs them (the preload keeps down to 8146 MiB of free commit and '
+                        'stops under 8132)\n')
+            for left, words in ((3696, ('640', '9210', '3696')), (0, ('640', '9210'))):
+                (run / 'game.log').write_text(new_line.format(left=left), encoding='utf-8')
+                self.assertEqual(health.last_run_small_warmup(tmp), (640, left, 9210))
+                for lang in ('en', 'es'):
+                    c = SimpleNamespace(LANG=lang, LOGS_DIR=Path(tmp))
+                    with mock.patch('guest_memory.memory_status', return_value=status):
+                        note = health.warmup_note(c)
+                    for word in words:
+                        self.assertIn(word, note)
+                    self.assertNotIn('{', note)
+                    self.assertNotIn('\n', note)
+                    if not left:
+                        self.assertNotIn(' 0 ', note)
+            (run / 'game.log').write_text('Pipeline warm-up: 13546 of 13546 pipelines in 24.08 s\n', encoding='utf-8')
+            self.assertIsNone(health.last_run_small_warmup(tmp))
+        self.assertIsNone(health.last_run_small_warmup(Path(tmp) / 'missing'))
+
     def with_memory(self, commit_free, ram_free=16000, lang='en'):
         status = {'ram': 32000, 'commit_limit': 60000, 'commit_free': commit_free, 'ram_free': ram_free}
         return mock.patch.multiple('guest_memory', memory_status=lambda: status), mock.patch.object(core, 'LANG', lang)
@@ -517,7 +588,8 @@ class WarmupTests(unittest.TestCase):
         import guest_memory  # noqa: F401
         for lang, word in (('en', 'warm-up'), ('es', 'precompilación')):
             start = health.GAME_START_PRIVATE_MB  # the launcher's snapshot is taken before the game's own start-up
-            for free, mode in ((11999 + start, 'skip'), (12000 + start, 'light'), (14001 + start, None)):
+            for free, mode in ((8499 + start, 'skip'), (8914 + start, 'small'), (12000 + start, 'light'),
+                               (14001 + start, None)):
                 a, b = self.with_memory(free, lang=lang)
                 with a, b:
                     note = health.warmup_note(core)

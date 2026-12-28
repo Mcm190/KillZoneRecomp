@@ -25,9 +25,12 @@
 #include "video_core/renderer_vulkan/vk_temporal_upscaler.h"
 #include "video_core/renderer_vulkan/vk_presenter.h"
 #include "video_core/renderer_vulkan/vk_warmup_inbox.h"
+#include "video_core/renderer_vulkan/vk_host_memory.h"
 #include "video_core/renderer_vulkan/vk_warmup_memory.h"
 #include "video_core/renderer_vulkan/vk_rasterizer.h"
 #include "video_core/texture_cache/image.h"
+
+extern "C" void runtime_restart(void); // src/probe.c: starts the game again, ends this process
 
 #include <miniz.h>
 
@@ -379,16 +382,67 @@ Presenter::Presenter(Frontend::WindowSDL& window_, AmdGpu::Liverpool* liverpool_
     bool seeded = false;
     // gow3: a PC with too little free commit for the game's guest memory after a warm-up: no
     // warm-up, no seed; pipelines compile when they are needed (GOW3_WARMUP_MEMORY=off: old way).
-    if (Warmup::LowMemory()) {
+    // Between that and the full warm-up's need the small warm-up runs (Warmup::SizeForCommit).
+    // gow3 (RAM5): the commit reserve and the handler of refused allocations (vk_host_memory.h),
+    // before the warm-up reads the free commit: the reserve is part of what the game needs.
+    HostMemory::Reserve::Arm();
+    const Warmup::WarmupSize warmup_size = Warmup::SizeNow();
+    if (warmup_size == Warmup::WarmupSize::None) {
         const auto m = Warmup::CurrentMemoryUse();
         std::printf("Warm-up: low memory mode, only %llu MiB of commit free (%llu MiB needed): no "
                     "shader seed and no pipeline preload, shaders compile when needed\n",
                     static_cast<unsigned long long>(m.free_commit_mib),
-                    static_cast<unsigned long long>(Warmup::LowCommitMiB));
+                    static_cast<unsigned long long>(Warmup::SmallCommitMiB));
         rasterizer->GetPipelineCache().StartOnDemand();
         return;
     }
-    if (PipelineCache::ShaderWarmupRequested()) {
+    // gow3 (RAM5): how far down the kept pipelines may take the free commit (KeepLineFor).
+    Warmup::SetKeepLine(Warmup::CurrentMemoryUse().free_commit_mib);
+    // gow3 (RAM5): whether this start may be a prepare pass (Warmup::PrepareAllowed): the game can
+    // be started again (the launcher, the start script; GOW3_WARMUP_PREPARE_TEST=1 ends instead,
+    // for the test scripts), the cache is loose files, GOW3_WARMUP_PREPARE is not 0, and the
+    // warm-up's size is this PC's own (not one forced with GOW3_WARMUP_MEMORY, which tests do).
+    const bool prepare_test = EmulatorSettingsImpl::Flag("GOW3_WARMUP_PREPARE_TEST", false);
+    const char* restart_command = std::getenv("GOW3_RESTART_COMMAND");
+    const bool prepare_allowed =
+        !EmulatorSettings.IsPipelineCacheArchived() && !std::strcmp(Warmup::MemoryMode(), "auto") &&
+        Warmup::PrepareAllowed(warmup_size,
+                               prepare_test || (restart_command && *restart_command) ||
+                                   EmulatorSettingsImpl::Flag("GOW3_LAUNCHER_RESTART", false),
+                               !EmulatorSettingsImpl::Flag("GOW3_WARMUP_PREPARE", true));
+    // The tiny warm-up: no seed, only the pipelines the game used before (Warmup::TinyCommitMiB).
+    const bool tiny_warmup = warmup_size == Warmup::WarmupSize::Tiny;
+    if (tiny_warmup) {
+        const auto m = Warmup::CurrentMemoryUse();
+        Warmup::StartTinyWarmup(m.free_commit_mib);
+        std::printf("Warm-up: low memory mode, only %llu MiB of commit free (%llu MiB needed): no "
+                    "shader seed; only the pipelines the game used before are preloaded and kept "
+                    "ready (the %u most used at most), while more than %llu MiB stays free\n",
+                    static_cast<unsigned long long>(m.free_commit_mib),
+                    static_cast<unsigned long long>(Warmup::SmallCommitMiB),
+                    Warmup::TinyKeepPipelines,
+                    static_cast<unsigned long long>(Warmup::ReaderStopLineMiB()));
+        if (prepare_allowed) {
+            std::printf("Warm-up: the shader seed runs all the same: this start may be a prepare "
+                        "pass (it then says so below)\n");
+        }
+    }
+    const bool small_warmup = tiny_warmup || warmup_size == Warmup::WarmupSize::Small;
+    if (small_warmup && !tiny_warmup) {
+        Warmup::StartSmallWarmup();
+        const auto m = Warmup::CurrentMemoryUse();
+        std::printf("Warm-up: small memory mode, %llu MiB of commit free (%llu MiB for the full "
+                    "warm-up): the shader seed and the pipeline preload still run, %u pipelines at "
+                    "a time: the ones the game used before are kept ready while more than %llu MiB "
+                    "stays free, the others are built once so that they are on disk, and it stops "
+                    "if less than %llu MiB stays free\n",
+                    static_cast<unsigned long long>(m.free_commit_mib),
+                    static_cast<unsigned long long>(Warmup::LowCommitMiB), Warmup::SmallBatch,
+                    static_cast<unsigned long long>(Warmup::g_keep_line_mib.load()),
+                    static_cast<unsigned long long>(Warmup::g_small_stop_mib.load()));
+    }
+    // (A start that may be a prepare pass seeds in the tiny warm-up too: the pass builds the seed.)
+    if ((!tiny_warmup || prepare_allowed) && PipelineCache::ShaderWarmupRequested()) {
         Gow3Overlay::SetLoading(true, 0, 0);
         PresentLoadingFrame();
         seeded = rasterizer->GetPipelineCache().RunShaderWarmup(loading);
@@ -397,9 +451,11 @@ Presenter::Presenter(Frontend::WindowSDL& window_, AmdGpu::Liverpool* liverpool_
     // gow3: GOW3_PRECOMPILE (launcher option): build every cached pipeline before the game
     // starts, even where the driver's pipeline binaries would restore them on demand.
     const bool precompile = seeded || EmulatorSettingsImpl::Flag("GOW3_PRECOMPILE", false);
+    // (The small warm-up never loads in the background: that keeps every pipeline alive.)
     if (!precompile &&
-        UseOnDemandPipelines(binary_cache, instance.GetPipelineBinaryGlobalKey().keySize != 0,
-                             capture_only)) {
+        (small_warmup ||
+         UseOnDemandPipelines(binary_cache, instance.GetPipelineBinaryGlobalKey().keySize != 0,
+                              capture_only))) {
         rasterizer->GetPipelineCache().StartOnDemand();
         return;
     }
@@ -417,11 +473,24 @@ Presenter::Presenter(Frontend::WindowSDL& window_, AmdGpu::Liverpool* liverpool_
     if (precompile) {
         std::printf("Pipeline startup: precompiling the cached pipelines before the game\n");
     }
+    if (prepare_allowed) {
+        Warmup::AllowPrepare(); // the preload decides: it knows how many records are not on disk
+    }
     rasterizer->GetPipelineCache().WarmUp(loading);
     if (seeded) {
         rasterizer->GetPipelineCache().ShaderWarmupBuilt();
     }
     Gow3Overlay::SetLoading(false, 0, 0);
+    // gow3 (RAM5): a prepare pass ends here. The game starts again and gets back all the memory
+    // this start took; the pipelines are on disk.
+    if (Warmup::PreparePass()) {
+        std::printf("Warm-up: the prepare pass is done: the game starts again now\n");
+        std::fflush(stdout);
+        if (prepare_test) {
+            std::_Exit(0);
+        }
+        runtime_restart();
+    }
     // gow3: measuring the precompile alone: quit once it is done, before the game runs.
     if (precompile && EmulatorSettingsImpl::Flag("GOW3_PRECOMPILE_EXIT", false)) {
         std::fflush(stdout);

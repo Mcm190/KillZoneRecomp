@@ -360,10 +360,19 @@ TEXTS = {
         'cpu_memory': '{ram} GB de RAM, {free} GB de memoria virtual libre',
         'cpu_memory_linux': '{ram} GB de RAM, {free} GB disponibles',
         'warmup_title': 'Precompilación de shaders',
-        'warmup_skip': 'Ahora hay poca memoria libre ({free} GB). La precompilación de shaders se omitirá, así que el juego puede '
+        'warmup_skip': 'Ahora hay poca memoria libre ({free} GB). La precompilación de shaders solo dejará listos los que '
+                       'ya usaste (o se omitirá si hay menos de 5.5 GB), así que el juego puede '
                        'dar más tirones la primera vez que pases por cada zona. No impide que el juego funcione. Cerrar otros '
                        'programas ayuda. (Es una instantánea: el juego vuelve a comprobarlo al iniciar, después de usar unos 3 GB '
                        'para arrancar.)',
+        'warmup_small': 'Ahora hay poca memoria libre ({free} GB). La precompilación de shaders funcionará en modo reducido: '
+                        'deja listos los shaders que ya usaste, prepara los demás en el disco en tandas pequeñas y se '
+                        'detiene si falta memoria (el siguiente inicio continúa desde ahí), así que el juego puede dar '
+                        'tirones la primera vez que pases por algunas zonas. No impide que el juego funcione. Cerrar otros programas ayuda. (Es una instantánea: '
+                        'el juego vuelve a comprobarlo al iniciar, después de usar unos 3 GB para arrancar.)',
+        'warmup_prepare': 'Salvo con menos de 5.5 GB libres, si muchos shaders aún no están en el disco (un primer '
+                          'inicio, o tras actualizar el controlador gráfico) el juego primero los prepara en un inicio '
+                          'aparte y después vuelve a iniciarse solo: la ventana se cierra y se abre una vez.',
         'warmup_light': 'Ahora hay algo poca memoria libre ({free} GB). La precompilación de shaders será más ligera, así que el '
                         'juego puede dar más tirones la primera vez que pases por algunas zonas. No impide que el juego '
                         'funcione. Cerrar otros programas ayuda. (Es una instantánea: el juego vuelve a comprobarlo al iniciar, '
@@ -375,6 +384,19 @@ TEXTS = {
                            'Configuración > Opciones avanzadas > Memoria virtual: Cambiar; marca «Administrar '
                            'automáticamente el tamaño del archivo de paginación de todas las unidades» (o pon un tamaño '
                            'de al menos 16000 MB en una unidad con espacio libre) y reinicia el PC.',
+        'warmup_small_last': 'La última vez había poca memoria libre al iniciar el juego, así que la precompilación de '
+                             'shaders funcionó en modo reducido: dejó listos {built} shaders y '
+                             '{left} quedaron para cuando el juego los necesite, lo que puede dar tirones la primera '
+                             'vez. Ayuda cerrar otros programas antes de jugar.',
+        'warmup_small_last_disk': 'La última vez había poca memoria libre al iniciar el juego, así que la precompilación '
+                                  'de shaders funcionó en modo reducido: dejó listos {built} shaders, preparó {disk} más '
+                                  'en el disco (se crean en pocos ms cuando el juego los necesita) y {left} quedaron '
+                                  'para el siguiente inicio o para cuando el juego los necesite, lo que puede dar tirones '
+                                  'la primera vez. Ayuda cerrar otros programas antes de jugar.',
+        'warmup_small_last_done': 'La última vez había poca memoria libre al iniciar el juego, así que la precompilación '
+                                  'de shaders funcionó en modo reducido: dejó listos {built} shaders y tiene los otros '
+                                  '{disk} preparados en el disco (se crean en pocos ms cuando el juego los necesita). '
+                                  'Ayuda cerrar otros programas antes de jugar.',
         'warmup_tight_last': 'La última vez la RAM quedó justa mientras jugabas ({free} GB libres): OWL dejó menos '
                              'shaders listos y el pack de texturas esperó, lo que puede dar tirones. Ayuda cerrar '
                              'otros programas (navegador, Discord, otros launchers y sus overlays) o elegir el pack '
@@ -760,10 +782,19 @@ TEXTS = {
         'cpu_memory': '{ram} GB RAM, {free} GB free virtual memory',
         'cpu_memory_linux': '{ram} GB RAM, {free} GB available',
         'warmup_title': 'Shader warm-up',
-        'warmup_skip': 'Free memory is low right now ({free} GB). The shader warm-up will be skipped, so the game may stutter '
+        'warmup_skip': 'Free memory is low right now ({free} GB). The shader warm-up will only keep the shaders you used '
+                       'before ready (or be skipped under 5.5 GB), so the game may stutter '
                        'more the first time through each area. It will not stop the game from running. Closing other '
                        'programs helps. (A snapshot: the game checks again when it starts, after it has used about 3 GB to '
                        'start up.)',
+        'warmup_small': 'Free memory is low right now ({free} GB). The shader warm-up will run in its small mode: it '
+                        'keeps the shaders you used before ready, prepares the others on disk in small batches, and '
+                        'stops if memory runs short (the next start goes on from there), so the game may stutter the '
+                        'first time through some areas. It will not stop the game from running. Closing other programs helps. (A snapshot: the game checks again when '
+                        'it starts, after it has used about 3 GB to start up.)',
+        'warmup_prepare': 'Unless less than 5.5 GB is free, a start with many shaders not on disk yet (a first '
+                          'start, or after a graphics driver update) first prepares them in a start of its own, then '
+                          'the game starts again by itself: the window closes and opens once.',
         'warmup_light': 'Free memory is a little low right now ({free} GB). The shader warm-up will run lighter, so the game '
                         'may stutter more the first time through some areas. It will not stop the game from running. '
                         'Closing other programs helps. (A snapshot: the game checks again when it starts, after it has used '
@@ -774,6 +805,19 @@ TEXTS = {
                            'settings > Advanced > Performance Settings > Advanced > Virtual memory > Change; tick '
                            '"Automatically manage paging file size for all drives" (or set a size of at least 16000 MB '
                            'on a drive with free space) and restart the PC.',
+        'warmup_small_last': 'Last time free memory was low when the game started, so the shader warm-up ran in its '
+                             'small mode: it kept {built} shaders ready and left {left} to '
+                             'be built when the game needs them, which can stutter the first time. Closing other programs '
+                             'before playing helps.',
+        'warmup_small_last_disk': 'Last time free memory was low when the game started, so the shader warm-up ran in '
+                                  'its small mode: it kept {built} shaders ready, prepared {disk} more on disk (made in '
+                                  'a few ms when the game needs them) and left {left} for the next start or for the game '
+                                  'to build when it needs them, which can stutter the first time. Closing other programs '
+                                  'before playing helps.',
+        'warmup_small_last_done': 'Last time free memory was low when the game started, so the shader warm-up ran in '
+                                  'its small mode: it kept {built} shaders ready and has the other {disk} prepared on '
+                                  'disk (made in a few ms when the game needs them). Closing other programs before '
+                                  'playing helps.',
         'warmup_tight_last': 'Last time RAM was tight while you played ({free} GB free): OWL kept fewer shaders ready '
                              'and the texture pack waited, which can stutter. Closing other programs (browser, Discord, '
                              'other launchers and their overlays) or choosing the Balanced texture pack helps.',
@@ -1494,12 +1538,17 @@ def check_disk(ctx):
     return ctx.check('disk', OK, ctx.t('disk_ok', free=text))
 
 
-# The shader warm-up's rule in the game (gpu/shadps4 .../vk_warmup_files.h LowCommitMiB / KeepCommitMiB /
-# KeepRamMiB / KeepRamReserveMiB), read once at game start from the whole system's free commit (RAM + page file -
-# what is committed): under 12000 MiB no warm-up, 12000..14000 the warm-up fills the driver cache but keeps nothing
-# alive, above 14000 it keeps pipelines while more free RAM than the reserve is left (a quarter of the RAM, 2500 to
-# 8192 MiB; 2500 when the RAM is not known). Keep these numbers in step with the game.
+# The shader warm-up's rule in the game (gpu/shadps4 .../vk_warmup_files.h SmallCommitMiB / LowCommitMiB /
+# KeepCommitMiB / KeepRamMiB / KeepRamReserveMiB), read once at game start from the whole system's free commit (RAM +
+# page file - what is committed): under 5632 MiB no warm-up; under 8500 only the pipelines the game used before
+# are preloaded and kept (no seed, at most 256 MiB); 8500..12000 the small warm-up (in batches: the pipelines the
+# game used before are kept ready until they took 768 MiB, the others are built once so they are on disk, and it
+# stops under 8132 MiB free: the game's 5632 MiB of guest memory and 2500 for its start); 12000..14768 the full warm-up keeps the most used pipelines within the
+# same 768 MiB and builds the rest into the driver cache; above that it keeps pipelines down to 14000 MiB free and
+# while more free RAM than the reserve is left (a quarter of the RAM, 2500 to 8192 MiB; 2500 when the RAM is not
+# known). Keep these numbers in step with the game.
 WARMUP_SKIP_MB, WARMUP_KEEP_MB, WARMUP_KEEP_RAM_MB = 12000, 14000, 2500
+WARMUP_SMALL_MB = 8500   # SmallCommitMiB: under WARMUP_SKIP_MB the warm-up is the small one down to here
 WARMUP_KEEP_RAM_MAX_MB = 8192
 
 
@@ -1519,10 +1568,12 @@ GAME_START_PRIVATE_MB = 3300
 
 
 def warmup_mode(commit_free, ram_free=None, ram_total=None):
-    """'skip' | 'light' | 'keep': what the game's shader warm-up will do with this much free commit (MiB).
+    """'skip' | 'small' | 'light' | 'keep': what the game's shader warm-up will do with this much free commit (MiB).
     ram_free None (not known): only the commit counts."""
-    if commit_free < WARMUP_SKIP_MB:
+    if commit_free < WARMUP_SMALL_MB:
         return 'skip'
+    if commit_free < WARMUP_SKIP_MB:
+        return 'small'
     if commit_free > WARMUP_KEEP_MB and (ram_free is None or ram_free > warmup_ram_reserve(ram_total)):
         return 'keep'
     return 'light'
@@ -1563,6 +1614,26 @@ def last_run_tight_ram(logs_dir):
     return None
 
 
+# "are ready" since the small warm-up keeps its pipelines; "in the driver's cache" in logs of its first form;
+# "N more are on disk (...)" since it builds the pipelines it does not keep for the disk.
+SMALL_LINE = re.compile(r"Pipeline warm-up: small memory mode: (\d+) pipelines are (?:ready|in the driver's cache), "
+                        r"(?:(\d+) more are on disk \([^)]*\), )?(\d+) were left")
+
+
+def last_run_small_warmup(logs_dir):
+    """(built, left, on disk) of the newest run's small shader warm-up (its "Pipeline warm-up: small memory mode"
+    line in game.log; on disk is None in a log from before that number), else None."""
+    try:
+        runs = sorted((p for p in Path(logs_dir).iterdir() if p.is_dir()), key=lambda p: p.name, reverse=True)
+        text = (runs[0] / 'game.log').read_text(encoding='utf-8', errors='replace') if runs else ''
+    except OSError:
+        return None
+    found = SMALL_LINE.search(text)
+    if not found:
+        return None
+    return int(found.group(1)), int(found.group(3)), None if found.group(2) is None else int(found.group(2))
+
+
 PAGEFILE_SMALL_MB = 8192  # a page file under this leaves the commit limit close to the RAM (issue #5: 2.9 GB)
 
 
@@ -1581,13 +1652,21 @@ def pagefile_advice(core):
 
 def warmup_note(core):
     """The text for the launcher page near Play: '' when the memory is fine or unknown. A low-memory snapshot
-    comes first; else the last run's "RAM is tight" line, if it had one."""
+    comes first; else the last run's "RAM is tight" line, if it had one; else its small warm-up, if it ran one."""
     state = warmup_state(core)
     if state and state[0] != 'keep':
-        return ' '.join(filter(None, (tr(core, 'warmup_' + state[0], free=state[1]), pagefile_advice(core))))
+        # The small and the smallest warm-up may start with a prepare pass (the game's Warmup::PrepareWanted).
+        prepare = tr(core, 'warmup_prepare') if state[0] in ('skip', 'small') else ''
+        return ' '.join(filter(None, (tr(core, 'warmup_' + state[0], free=state[1]), prepare, pagefile_advice(core))))
     logs = getattr(core, 'LOGS_DIR', None)
     free = last_run_tight_ram(logs) if logs else None
-    return tr(core, 'warmup_tight_last', free=free) if free is not None else ''
+    if free is not None:
+        return tr(core, 'warmup_tight_last', free=free)
+    small = last_run_small_warmup(logs) if logs else None
+    if small:
+        key = 'warmup_small_last' if small[2] is None else 'warmup_small_last_disk' if small[1] else 'warmup_small_last_done'
+        return ' '.join(filter(None, (tr(core, key, built=small[0], left=small[1], disk=small[2]), pagefile_advice(core))))
+    return ''
 
 
 def check_warmup(ctx):
