@@ -5,7 +5,9 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 #include <string>
+#include <system_error>
 #include <thread>
 #include <vector>
 
@@ -594,6 +596,21 @@ void NamedStateTests() {
 } // namespace
 
 int main() {
+    // The tests write their files by plain name. They get a folder of their own in the temp
+    // directory: started from the repo root (build.sh --test), a file the icon decoder thread
+    // still had open could not be removed on Windows and stayed there as trophy-test-named.trp.
+    std::error_code error;
+    const std::filesystem::path start = std::filesystem::current_path(error);
+    const std::filesystem::path folder =
+        std::filesystem::temp_directory_path(error) /
+        ("owl-trophy-test-" +
+         std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    std::filesystem::create_directories(folder, error);
+    std::filesystem::current_path(folder, error);
+    if (error) {
+        std::printf("trophy-test: no folder in the temp directory (%s)\n", error.message().c_str());
+        return 1;
+    }
     NameTests();
     IndexTests();
     BadFileTests();
@@ -605,6 +622,15 @@ int main() {
     PlatinumTests();
     LoadNamesTests();
     NamedStateTests();
+    // Back out and remove the folder; the decoder thread may hold a file for a moment longer.
+    std::filesystem::current_path(start, error);
+    for (int tries = 0; tries < 40; ++tries) {
+        std::filesystem::remove_all(folder, error);
+        if (!std::filesystem::exists(folder, error)) {
+            break;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    }
     if (failures) {
         std::printf("trophy-test: %d failure(s)\n", failures);
         return 1;
