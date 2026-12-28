@@ -128,6 +128,34 @@ inline unsigned Levels() {
     return levels;
 }
 
+/// GOW3_UPLOAD_PACE_HOLD: test switch, in frames. For that many frames after the first texture
+/// of an episode was reduced the tick makes none whole, so that a picture can show the state
+/// with the top levels missing (owl-tools/research/LEVELSTART-14.md 4.9). Not set, 0 or not a
+/// number: 0, no hold. At most 3600 (a minute at 60 FPS): a typo must not keep textures
+/// reduced for good. An operation that needs the whole image still makes it whole at once.
+inline constexpr unsigned MaxHoldFrames = 3600;
+inline unsigned HoldFrames(const char* value) {
+    if (!value || !*value) {
+        return 0;
+    }
+    char* end = nullptr;
+    const unsigned long long frames = std::strtoull(value, &end, 10);
+    if (end == value || *end != '\0') {
+        return 0;
+    }
+    return static_cast<unsigned>(std::min<unsigned long long>(frames, MaxHoldFrames));
+}
+
+/// Whether the tick of an episode's frame `frame` (1 for its first) still holds everything.
+inline bool Held(unsigned hold, unsigned frame) {
+    return frame <= hold;
+}
+
+inline unsigned Hold() {
+    static const unsigned hold = HoldFrames(std::getenv("GOW3_UPLOAD_PACE_HOLD"));
+    return hold;
+}
+
 /// GOW3_UPLOAD_TAIL=0: a reduced image copies its whole guest range again (as before).
 inline bool TailOnly() {
     static const bool enabled = [] {

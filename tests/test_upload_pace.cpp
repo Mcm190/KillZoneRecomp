@@ -54,6 +54,17 @@ int main() {
     assert(BudgetBytes("96") == 96 * MB);
     assert(BudgetBytes("1") == 16 * MB);        // a budget too small to upload anything whole
     assert(BudgetBytes("99999") == 4096 * MB);  // a budget no frame reaches: as good as off
+    // GOW3_UPLOAD_PACE_HOLD (test switch): frames; anything else is no hold; capped.
+    assert(HoldFrames(nullptr) == 0);
+    assert(HoldFrames("") == 0);
+    assert(HoldFrames("0") == 0);
+    assert(HoldFrames("5s") == 0);
+    assert(HoldFrames("300") == 300);
+    assert(HoldFrames("999999") == MaxHoldFrames);
+    assert(!Held(0, 1));     // no hold: the first tick may make textures whole
+    assert(Held(300, 1));
+    assert(Held(300, 300));
+    assert(!Held(300, 301)); // and after it the tick works as always
     // GOW3_UPLOAD_PACE_PROMOTE_MB: its own megabytes; not set or not a number: 16 MB; and
     // nothing at all while pacing is off.
     assert(PromoteBytes(nullptr, 96 * MB) == DefaultPromote);

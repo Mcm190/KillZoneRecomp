@@ -1840,8 +1840,16 @@ void TextureCache::TickUploadPace(bool allowed) {
         paced_report_due = false;
     }
     const u64 promote = UploadPace::Promote();
+    // Test switch GOW3_UPLOAD_PACE_HOLD: an episode's first frames make nothing whole.
+    const bool held = UploadPace::Held(UploadPace::Hold(), paced_frames);
+    if (static bool told = false; held && !told) {
+        told = true;
+        std::printf("Upload pacing: test switch GOW3_UPLOAD_PACE_HOLD, textures keep their top "
+                    "levels out for %u frames\n",
+                    UploadPace::Hold());
+    }
     u32 done = 0;
-    while (!paced_images.empty() &&
+    while (!held && !paced_images.empty() &&
            UploadPace::MayPromote(promote, used, done, paced_starved)) {
         const auto [image_id, uid] = paced_images.front();
         paced_images.pop_front();
