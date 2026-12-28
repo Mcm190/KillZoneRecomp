@@ -1875,6 +1875,12 @@ PipelineCache::Result PipelineCache::GetProgram(PipelineSelection& sel, HwStage 
         program_cache.erase(it_pgm);
         it_pgm = program_cache.end();
     }
+    // gow3 (RAM5): a program the warm-up did not read may be on disk with the permutation this
+    // draw needs: it is loaded from there, at its own index, instead of compiled again at a new
+    // one (DiskProgram in the header).
+    if (it_pgm == program_cache.end() && LoadDiskProgram(params, runtime_info, binding)) {
+        it_pgm = program_cache.find(params.hash);
+    }
     if (it_pgm == program_cache.end()) {
         auto new_program = std::make_unique<Program>(hw_stage, sw_stage, params);
         const size_t first_idx = NewPermutationIndex(*new_program, params.hash);
@@ -1968,6 +1974,16 @@ PipelineCache::Result PipelineCache::GetProgram(PipelineSelection& sel, HwStage 
             recent[0] = prev;
         }
         program->last_used = idx;
+    }
+    // gow3 (RAM5): or one of this program's permutations that is still on disk (see above).
+    if (it == program->modules.end() && !program->pending &&
+        std::ranges::find(program->failed_permutations, spec) ==
+            program->failed_permutations.end() &&
+        LoadDiskPermutation(*program, params.hash, spec)) {
+        it = std::ranges::find(program->modules, spec, &Program::Module::spec);
+        if (it != program->modules.end()) {
+            program->last_used = std::distance(program->modules.begin(), it);
+        }
     }
     if (it == program->modules.end()) {
         if (program->pending || std::ranges::find(program->failed_permutations, spec) !=

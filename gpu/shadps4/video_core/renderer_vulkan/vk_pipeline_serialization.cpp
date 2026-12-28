@@ -21,6 +21,7 @@
 #include "shader_recompiler/recompiler_toggles.h"
 #include "shader_recompiler/ir/passes/shadow_filter_taps.h"
 #include "shader_recompiler/device_fallbacks.h"
+#include "common/hash.h"
 #include "common/serdes.h"
 #include "common/scope_exit.h"
 #include "video_core/renderer_vulkan/vk_pipeline_serialization.h"
@@ -1704,8 +1705,63 @@ bool PipelineCache::LoadPipelineStage(Serialization::Archive& ar, size_t stage) 
     return true;
 }
 
+// gow3 (RAM5): the game's own lookup of shaders that the warm-up left on disk (DiskProgram in
+// vk_pipeline_cache.h).
+namespace {
+/// GOW3_DISK_PERMUTATIONS=0: the game compiles whatever the warm-up did not load, as before. An
+/// archived cache cannot be read once the game runs.
+bool DiskLookupOn() {
+    static const bool on = [] {
+        const char* env = std::getenv("GOW3_DISK_PERMUTATIONS");
+        return !(env && env[0] == '0') && !EmulatorSettings.IsPipelineCacheArchived();
+    }();
+    return on;
+}
+
+/// What the lookup did (GPU thread only): one line when something new was found, at most every
+/// 5 s or 64 finds.
+struct DiskLookupCount {
+    u32 programs = 0;     ///< programs that were not in memory and came from disk
+    u32 permutations = 0; ///< permutations loaded from disk, the programs' first ones included
+    u32 absent = 0;       ///< lookups in a program's files that found no match
+    u32 metas = 0;
+    u64 ns = 0;
+    u64 worst_ns = 0;
+    u32 reported = 0;
+    std::chrono::steady_clock::time_point last{};
+} g_disk_lookup;
+
+void NoteDiskLookup(std::chrono::steady_clock::time_point started, bool found, bool new_program) {
+    const auto now = std::chrono::steady_clock::now();
+    const u64 ns = u64(std::chrono::duration_cast<std::chrono::nanoseconds>(now - started).count());
+    auto& count = g_disk_lookup;
+    count.ns += ns;
+    count.worst_ns = std::max(count.worst_ns, ns);
+    if (found) {
+        ++count.permutations;
+        count.programs += new_program ? 1 : 0;
+    } else {
+        ++count.absent;
+    }
+    if (count.permutations == count.reported ||
+        (now - count.last < std::chrono::seconds(5) && count.permutations - count.reported < 64)) {
+        return;
+    }
+    count.last = now;
+    count.reported = count.permutations;
+    std::printf("Shader lookup on disk: %u programs and %u variants in all were found there when "
+                "the game needed them (%.2f ms a lookup, worst %.1f ms, %u metas read), %u lookups "
+                "found nothing and the shader was compiled\n",
+                count.programs, count.permutations,
+                count.ns / 1e6 / double(count.permutations + count.absent), count.worst_ns / 1e6,
+                count.metas, count.absent);
+    std::fflush(stdout);
+}
+} // namespace
+
 bool PipelineCache::CheckCacheProfile() {
     next_permutation.clear();
+    disk_programs.clear();
     if (!EmulatorSettings.IsPipelineCacheEnabled()) {
         return false;
     }
@@ -1780,6 +1836,11 @@ bool PipelineCache::CheckCacheProfile() {
             }
             auto& next = next_permutation[parsed.hash];
             next = std::max<size_t>(next, parsed.index + 1);
+            // gow3 (RAM5): and the ones the game may load when it needs them: those of this
+            // position of the soft shadow switch (ShaderBinaryName names no other).
+            if (DiskLookupOn() && parsed.soft == SoftShadowVariant(parsed.hash)) {
+                disk_programs[parsed.hash].indices.push_back(u32(parsed.index));
+            }
         });
     std::printf("Pipeline cache: %zu programs on disk\n", next_permutation.size());
     return true;
@@ -1790,6 +1851,132 @@ size_t PipelineCache::NewPermutationIndex(const Program& program, u64 hash) cons
     // modules.size() the next one, so nothing needs reserving (a refused queue retries the same).
     const auto it = next_permutation.find(hash);
     return std::max(program.modules.size(), it == next_permutation.end() ? 0 : it->second);
+}
+
+void PipelineCache::ReadDiskMetas(DiskProgram& disk, u64 hash, const Program* loaded) {
+    if (disk.indices.empty()) {
+        return;
+    }
+    std::ranges::sort(disk.indices);
+    for (const u32 index : disk.indices) {
+        if (loaded && index < loaded->modules.size() && loaded->modules[index].module) {
+            continue; // the warm-up loaded this one
+        }
+        std::vector<u8> blob;
+        Storage::DataBase::Instance().Load(Storage::BlobType::ShaderMeta,
+                                           fmt::format("{:#018x}", HashCombine(hash, u64(index))),
+                                           blob);
+        ++g_disk_lookup.metas;
+        if (blob.empty()) {
+            continue;
+        }
+        auto info = std::make_unique<Shader::Info>();
+        DiskProgram::Entry entry{.index = index};
+        entry.spec.info = info.get();
+        bool usable = false;
+        try {
+            // (A motion vertex shader is refused here: it is compiled for this session's buffers.)
+            Serialization::Archive ar{std::move(blob)};
+            std::optional<Shader::Gcn::FetchShaderData> fetch;
+            size_t perm_idx{};
+            usable = LoadShaderMeta(ar, *info, fetch, entry.spec, perm_idx) && perm_idx == index &&
+                     info->pgm_hash == hash;
+        } catch (const std::exception&) {
+            // A meta that was cut off while it was written: the shader is compiled as before.
+        }
+        if (!usable) {
+            continue;
+        }
+        if (!disk.info) {
+            disk.info = std::move(info);
+        }
+        entry.spec.info = disk.info.get();
+        disk.entries.push_back(std::move(entry));
+    }
+    disk.indices.clear();
+}
+
+bool PipelineCache::LoadDiskEntry(DiskProgram& disk, size_t at, u64 hash, Program& program) {
+    auto entry = std::move(disk.entries[at]);
+    disk.entries.erase(disk.entries.begin() + at);
+    std::vector<u32> spv;
+    Storage::DataBase::Instance().Load(Storage::BlobType::ShaderBinary,
+                                       ShaderBinaryName(hash, entry.index), spv);
+    if (spv.empty()) {
+        return false;
+    }
+    const auto module = CompileSPV(spv, instance.GetDevice());
+    entry.spec.info = &program.info;
+    std::unique_lock lock{programs_mutex};
+    program.InsertPermut(module, std::move(entry.spec), entry.index);
+    return true;
+}
+
+bool PipelineCache::LoadDiskProgram(const Shader::ShaderParams& params,
+                                    const Shader::RuntimeInfo& runtime_info,
+                                    const Shader::Backend::Bindings& binding) {
+    const auto found = disk_programs.find(params.hash);
+    if (found == disk_programs.end() || background) {
+        return false;
+    }
+    const auto started = std::chrono::steady_clock::now();
+    auto& disk = found->second;
+    ReadDiskMetas(disk, params.hash, nullptr);
+    bool loaded = false;
+    if (disk.info && !disk.entries.empty()) {
+        // The program as the warm-up would have made it (its Info from a meta), and the
+        // specialization of this draw as GetProgram works it out for a program it knows.
+        auto program = std::make_unique<Program>();
+        program->info = *disk.info;
+        program->info_template = std::make_unique<Shader::Info>(*disk.info);
+        auto& info = program->info;
+        info.pgm_base = params.Base();
+        info.user_data = params.user_data;
+        info.RefreshFlatBuf();
+        const auto spec = Shader::StageSpecialization(info, runtime_info, profile, binding);
+        for (size_t at = 0; at < disk.entries.size(); ++at) {
+            if (disk.entries[at].spec == spec) {
+                loaded = LoadDiskEntry(disk, at, params.hash, *program);
+                break;
+            }
+        }
+        if (loaded) {
+            std::unique_lock lock{programs_mutex};
+            program_cache.emplace(params.hash, std::move(program));
+        }
+    }
+    if (disk.entries.empty()) {
+        disk_programs.erase(found);
+    }
+    NoteDiskLookup(started, loaded, true);
+    return loaded;
+}
+
+bool PipelineCache::LoadDiskPermutation(Program& program, u64 hash,
+                                        const Shader::StageSpecialization& spec) {
+    const auto found = disk_programs.find(hash);
+    if (found == disk_programs.end() || background) {
+        return false;
+    }
+    const auto started = std::chrono::steady_clock::now();
+    auto& disk = found->second;
+    const bool read_now = !disk.indices.empty();
+    ReadDiskMetas(disk, hash, &program);
+    bool loaded = false;
+    for (size_t at = 0; at < disk.entries.size(); ++at) {
+        if (disk.entries[at].spec == spec) {
+            loaded = LoadDiskEntry(disk, at, hash, program);
+            break;
+        }
+    }
+    if (disk.entries.empty()) {
+        disk_programs.erase(found);
+    }
+    // (A program whose files were all loaded by the warm-up is no lookup: nothing was read.)
+    if (loaded || read_now || disk_programs.contains(hash)) {
+        NoteDiskLookup(started, loaded, false);
+    }
+    return loaded;
 }
 
 void PipelineCache::WarmUp(const std::function<void(u32, u32, const char*)>& progress) {
@@ -1814,6 +2001,10 @@ void PipelineCache::WarmUp(const std::function<void(u32, u32, const char*)>& pro
     // preload adds to the list; the small warm-up does not read a listed record again unless the
     // game used its pipeline before (then it is kept ready).
     const bool track_uses = !EmulatorSettings.IsPipelineCacheArchived();
+    // The list is this driver's: its tag has to be known before the first pipeline is made (it was
+    // 0 here until then, so the list was never another driver's, and reading it again after the
+    // preload, with the tag known, started it afresh).
+    PipelineFallback::NoteDriver(instance);
     std::unordered_set<std::string> filled_before;
     if (track_uses) {
         for (auto& name : Warmup::LoadFilled(Storage::DataBase::Instance().Folder(),
@@ -1945,7 +2136,10 @@ void PipelineCache::WarmUp(const std::function<void(u32, u32, const char*)>& pro
             // built, and reads no more once memory is short: the rest is for a later start or
             // the game. A pipeline that is on disk and that the game did not use is not read.
             if (Warmup::SmallWarmup()) {
-                if (small_fill && listed && (prepare || !g_warmup_used_phase)) {
+                // (The tiny warm-up reads nothing past the ones the game used: a listed one of
+                // the rest is on disk all the same, and the game loads it from there.)
+                if (listed && (prepare || !g_warmup_used_phase) &&
+                    (small_fill || used_before_read)) {
                     ++on_disk_before;
                     return;
                 }
@@ -2117,10 +2311,12 @@ void PipelineCache::WarmUp(const std::function<void(u32, u32, const char*)>& pro
                     static_cast<unsigned long long>(Warmup::g_keep_line_mib.load()),
                     static_cast<unsigned long long>(Warmup::g_small_stop_mib.load()));
     } else if (Warmup::SmallWarmup()) {
-        std::printf("Pipeline warm-up: %s memory mode: %u pipelines are ready, %u were left "
-                    "for the game to build when it needs them (the preload stops under %llu MiB "
-                    "of free commit)\n",
-                    Warmup::TinyWarmup() ? "low" : "small", num_pipelines, small_left,
+        std::printf("Pipeline warm-up: %s memory mode: %u pipelines are ready, %u more are on "
+                    "disk (listed by an earlier start: the game loads them from there when it "
+                    "needs them), %u were left for the game to build when it needs them (the "
+                    "preload stops under %llu MiB of free commit)\n",
+                    Warmup::TinyWarmup() ? "low" : "small", num_pipelines, on_disk_before,
+                    small_left,
                     static_cast<unsigned long long>(Warmup::g_small_stop_mib.load()));
     } else if (g_warmup_filled) {
         std::printf("Pipeline warm-up: %u pipelines were built into the driver's cache only (memory "
@@ -2136,7 +2332,8 @@ void PipelineCache::WarmUp(const std::function<void(u32, u32, const char*)>& pro
     if (prepare) {
         // The game that starts next writes the player's note.
     } else if (Warmup::SmallWarmup()) {
-        Warmup::LogSmallMemory(small_kept, small_fill ? small_on_disk : 0, small_left);
+        Warmup::LogSmallMemory(small_kept, small_fill ? small_on_disk : on_disk_before,
+                               small_left);
     } else if (g_warmup_filled) {
         Warmup::LogTightMemory(num_pipelines - g_warmup_filled.load(), num_pipelines,
                                g_warmup_filled.load());

@@ -40,7 +40,7 @@ class Wiring(unittest.TestCase):
         # The reader stops, not the jobs it has queued: they are still built. Under its line it first waits
         # for the pipelines that are being made and looks again (the memory they hold for a moment).
         self.assertIn('if (used_before_read || g_warmup_gate.StoppedForReader(wait_idle)) {', serialization)
-        self.assertEqual(serialization.count('used_before_read'), 3)
+        self.assertEqual(serialization.count('used_before_read'), 4)
         self.assertIn('Warm-up: small memory mode, %llu MiB of commit free', text)
         # The line the launcher's support file looks for when nothing ran is unchanged.
         self.assertIn('Warm-up: low memory mode, only %llu MiB of commit free', text)
@@ -54,7 +54,9 @@ class Wiring(unittest.TestCase):
             self.assertLess(job.index('g_warmup_gate.Stopped()'), job.index('std::make_unique<'))   # before it is built
             self.assertIn('++g_warmup_filled;', job[:job.index('std::make_unique<')])      # an explained empty slot
         self.assertIn('pool->Queued() >= Warmup::SmallBatch', text)      # a batch at a time
-        self.assertIn('Warmup::LogSmallMemory(small_kept, small_fill ? small_on_disk : 0, small_left)', text)
+        # (The tiny warm-up's note counts what is listed as on disk: the game loads it from there.)
+        self.assertIn('Warmup::LogSmallMemory(small_kept, small_fill ? small_on_disk : on_disk_before,\n'
+                      '                               small_left);', text)
         memory = source('vk_warmup_memory.h')
         keep = memory[memory.index('bool Keep(bool used_before = true) {'):memory.index('bool Stopped() {')]
         # RAM5: the tiny warm-up keeps what it builds (a kept pipeline made from its shaders is the cheap
@@ -84,7 +86,15 @@ class Wiring(unittest.TestCase):
         self.assertLess(graphics.index('g_warmup_gate.NoteFilled(std::move(record))'), graphics.index('if (!keep) {'))
         # The reader: a listed record that the game did not use is not read (before the batch wait and the
         # stop), and only the small warm-up skips it.
-        skip = text.index('if (small_fill && listed && (prepare || !g_warmup_used_phase)) {')
+        # The list is per driver: the driver's tag is set before the list is read (it is 0 until then).
+        self.assertLess(text.index('PipelineFallback::NoteDriver(instance);\n    std::unordered_set<std::string> filled_before;'),
+                        text.index('Warmup::LoadFilled(Storage::DataBase::Instance().Folder(),'))
+        self.assertEqual(text.count('PipelineFallback::DriverTag())'), 2)   # both reads of the list
+        # The tiny warm-up reads nothing past the ones the game used, and counts a listed one as on disk.
+        skip = text.index('if (listed && (prepare || !g_warmup_used_phase) &&\n'
+                          '                    (small_fill || used_before_read)) {')
+        self.assertIn('%u pipelines are ready, %u more are on "\n                    "disk (listed by an earlier start: '
+                      'the game loads them from there when it "\n                    "needs them), %u were left', text)
         self.assertLess(skip, text.index('pool->Queued() >= Warmup::SmallBatch'))
         self.assertIn('const bool small_fill = Warmup::SmallWarmup() && !Warmup::TinyWarmup();', text)
         self.assertIn('g_warmup_record = listed ? std::string{} : std::string(name);', text)
@@ -154,6 +164,56 @@ class Wiring(unittest.TestCase):
         for part in ('PrepareStopCommitMiB', 'g_small_stop_mib.store(', 'g_tiny_warmup.store(false);',
                      'g_prepare_pass.store(true);'):
             self.assertIn(part, start)
+
+    def test_the_game_loads_what_the_warmup_left_on_disk(self):
+        # A program the warm-up did not read (small or tiny warm-up, or none) is looked up on disk before the
+        # game compiles it: it keeps its permutation index, so the pipeline's key and record are the ones a
+        # prepare pass or an earlier start put on disk (a new index made a second record, left the prepared
+        # binary unused and had the older records removed as conflicting by the next start).
+        cache = source('vk_pipeline_cache.cpp')
+        lookup = cache[cache.index('PipelineCache::Result PipelineCache::GetProgram('):]
+        lookup = lookup[:lookup.index('std::optional<vk::ShaderModule> PipelineCache::ReplaceShader(')]
+        program = lookup.index('if (it_pgm == program_cache.end() && LoadDiskProgram(params, runtime_info, binding)) {\n'
+                               '        it_pgm = program_cache.find(params.hash);')
+        self.assertLess(program, lookup.index('auto new_program = std::make_unique<Program>(hw_stage, sw_stage, params);'))
+        permutation = lookup.index('LoadDiskPermutation(*program, params.hash, spec)) {')
+        self.assertLess(lookup.index('it = std::ranges::find(program->modules, spec, &Program::Module::spec);'), permutation)
+        self.assertLess(permutation, lookup.index('perm_idx = NewPermutationIndex(*program, params.hash);'))
+        # Not while a compile of the program is pending, and not for a specialization that failed before.
+        before = lookup[:permutation]
+        self.assertIn('if (it == program->modules.end() && !program->pending &&\n'
+                      '        std::ranges::find(program->failed_permutations, spec) ==\n'
+                      '            program->failed_permutations.end() &&', before)
+        text = source('vk_pipeline_serialization.cpp')
+        # What is on disk is listed with the next free indices, for this position of the soft shadow switch.
+        scan = text[text.index('bool PipelineCache::CheckCacheProfile() {'):text.index('size_t PipelineCache::NewPermutationIndex(')]
+        self.assertIn('disk_programs.clear();', scan)
+        self.assertIn('if (DiskLookupOn() && parsed.soft == SoftShadowVariant(parsed.hash)) {\n'
+                      '                disk_programs[parsed.hash].indices.push_back(u32(parsed.index));', scan)
+        self.assertIn('std::getenv("GOW3_DISK_PERMUTATIONS")', text)
+        self.assertIn('!EmulatorSettings.IsPipelineCacheArchived();', text[text.index('bool DiskLookupOn() {'):
+                                                                          text.index('struct DiskLookupCount {')])
+        # A meta is taken only at its own index and for its own program; what the warm-up loaded is not read.
+        metas = text[text.index('void PipelineCache::ReadDiskMetas('):text.index('bool PipelineCache::LoadDiskEntry(')]
+        self.assertIn('fmt::format("{:#018x}", HashCombine(hash, u64(index)))', metas)
+        self.assertIn('perm_idx == index &&\n                     info->pgm_hash == hash;', metas)
+        self.assertIn('if (loaded && index < loaded->modules.size() && loaded->modules[index].module) {\n'
+                      '            continue;', metas)
+        self.assertIn('catch (const std::exception&)', metas)
+        # The permutation goes in at its index, under the lock the workers read with.
+        entry = text[text.index('bool PipelineCache::LoadDiskEntry('):text.index('bool PipelineCache::LoadDiskProgram(')]
+        self.assertIn('ShaderBinaryName(hash, entry.index)', entry)
+        self.assertLess(entry.index('std::unique_lock lock{programs_mutex};'),
+                        entry.index('program.InsertPermut(module, std::move(entry.spec), entry.index);'))
+        self.assertIn('entry.spec.info = &program.info;', entry)
+        # A program is published only with the permutation the draw needs; never beside the background warm-up.
+        whole = text[text.index('bool PipelineCache::LoadDiskProgram('):text.index('bool PipelineCache::LoadDiskPermutation(')]
+        self.assertIn('if (found == disk_programs.end() || background) {\n        return false;', whole)
+        self.assertLess(whole.index('const auto spec = Shader::StageSpecialization(info, runtime_info, profile, binding);'),
+                        whole.index('loaded = LoadDiskEntry(disk, at, params.hash, *program);'))
+        self.assertIn('if (loaded) {\n            std::unique_lock lock{programs_mutex};\n'
+                      '            program_cache.emplace(params.hash, std::move(program));', whole)
+        self.assertIn('Shader lookup on disk: %u programs and %u variants in all were found there', text)
 
     def test_seed_reads_blocks_and_seeds_late(self):
         text = source('vk_warmup.cpp')
