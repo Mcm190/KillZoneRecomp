@@ -22,6 +22,7 @@
 #include <vector>
 
 #include "common/types.h"
+#include "video_core/renderer_vulkan/vk_job_memory.h"
 #include "video_core/renderer_vulkan/vk_warmup_files.h"
 
 #ifdef _WIN32
@@ -83,7 +84,9 @@ inline MemoryUse CurrentMemoryUse() {
     }
     MEMORYSTATUSEX status{.dwLength = sizeof(status)};
     if (GlobalMemoryStatusEx(&status)) {
-        out.free_commit_mib = status.ullAvailPageFile >> 20;
+        // (Never more than a job lets this process commit: vk_job_memory.h.)
+        out.free_commit_mib =
+            std::min<u64>(status.ullAvailPageFile, HostMemory::JobCommitRoomBytes()) >> 20;
         out.free_ram_mib = status.ullAvailPhys >> 20;
         out.total_ram_mib = status.ullTotalPhys >> 20;
     }

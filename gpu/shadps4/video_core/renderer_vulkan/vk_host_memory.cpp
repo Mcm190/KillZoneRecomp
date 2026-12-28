@@ -9,6 +9,7 @@
 #endif
 
 #include "video_core/renderer_vulkan/vk_host_memory.h"
+#include "video_core/renderer_vulkan/vk_job_memory.h"
 
 namespace Vulkan::HostMemory {
 
@@ -16,7 +17,10 @@ uint64_t FreeCommitBytes() {
 #ifdef _WIN32
     MEMORYSTATUSEX status{};
     status.dwLength = sizeof(status);
-    return GlobalMemoryStatusEx(&status) ? uint64_t(status.ullAvailPageFile) : UNKNOWN;
+    if (!GlobalMemoryStatusEx(&status)) {
+        return UNKNOWN;
+    }
+    return std::min<uint64_t>(status.ullAvailPageFile, JobCommitRoomBytes());
 #else
     FILE* file = std::fopen("/proc/meminfo", "r");
     if (!file) {

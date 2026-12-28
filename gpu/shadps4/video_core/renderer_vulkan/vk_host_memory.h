@@ -17,7 +17,8 @@ inline constexpr uint64_t DEFAULT_LOW_MB = 2048;
 inline constexpr uint64_t UNKNOWN = UINT64_MAX;
 
 /// Free commit in bytes (Windows: RAM + page file not yet charged; Linux: MemAvailable + SwapFree);
-/// UNKNOWN when the system does not say.
+/// UNKNOWN when the system does not say. On Windows never more than a job leaves this process
+/// (vk_job_memory.h: JobCommitRoomBytes).
 uint64_t FreeCommitBytes();
 
 /// Free physical RAM in bytes (Windows: available = free + standby; Linux: MemAvailable); UNKNOWN when not said.
