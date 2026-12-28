@@ -298,7 +298,8 @@ With the Windows build under Proton on an NVIDIA card, set the game's launch opt
 ## On the Steam Deck
 
 OWL 1.4.0 has a Steam Deck profile for the native Linux build (experimental).
-**[PLACEHOLDER: which asset Deck players download - the Linux folder package (it carries the Deck profile) or the separate Deck build KillzoneShadowFall-Deck-1.4.0-deck.tar.gz; decision at the freeze]**
+Deck players download the Linux package (`KillzoneShadowFall-OWL-1.4.0-linux-x86_64.tar.gz`) and install it in
+Desktop Mode as for Linux, above. It carries the Deck profile; there is no separate Deck download.
 
 On a Deck's first start the Deck profile is applied once. Your other settings stay, and the two settings files are
 backed up as `*.before-deck`.
@@ -337,7 +338,8 @@ as on a PC); `KZSF_DECK_PROFILE=1` switches it on for any machine.
 - Frame generation was never run on a Deck.
 - The game has not been played through on the Deck.
 
-The full Deck guide is [packaging/deck/README-Deck.md](packaging/deck/README-Deck.md).
+The Deck measurements and settings are in [packaging/deck/README-Deck.md](packaging/deck/README-Deck.md); the
+separate Deck build that guide describes is not a download of 1.4.0.
 
 ## How OWL was made
 

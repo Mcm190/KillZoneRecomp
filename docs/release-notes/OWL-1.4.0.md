@@ -5,9 +5,11 @@
 
 ## OWL 1.4
 
-**[PLACEHOLDER: one opening line from Jan, in his own words, like the first line of the 1.3 notes]**
+**En español:** [notas de la versión 1.4.0](https://github.com/buser2/killzone-shadowfall-owl/blob/main/docs/release-notes/OWL-1.4.0.es.md)
 
-Hi, Buser here. 1.3.0 came out on December 22. 1.4 is 346 commits later. The short version: fewer pauses the first time you turn the camera, a game that shares the processor when your PC is busy, HDR that no longer switches off with frame generation, a launcher that is easier to find your way in, and two new places to play: a native Linux build and a Steam Deck profile.
+Hi, Buser here. Since 1.3 I have worked through the issues you reported and done a lot of work under the hood to improve how the game plays, feels and performs. My goal is to end 2026 with a great game for everyone. And the big new addition: OWL now also runs natively on Linux, with a profile for the Steam Deck (experimental).
+
+1.3.0 came out on December 22. 1.4 is 346 commits later. The short version: fewer pauses the first time you turn the camera, a game that shares the processor when your PC is busy, HDR that no longer switches off with frame generation, a launcher that is easier to find your way in, and two new places to play: a native Linux build and a Steam Deck profile.
 
 Three promises before the list:
 - **Every number below comes from a real test**, and says where it ran and how many times:
@@ -112,7 +114,7 @@ This stands on Lesca's Linux packaging and on the forks of locossaurorex, TheRhy
 
 ## 🕹️ Steam Deck
 
-**[PLACEHOLDER: which download Deck players take: the Linux package (it carries the Deck profile) or the separate Deck build. Decision at the freeze.]**
+**Which download:** on a Deck, take the Linux package (`KillzoneShadowFall-OWL-1.4.0-linux-x86_64.tar.gz`) and install it in Desktop Mode as its `README-Linux.md` says. It carries the Deck profile; there is no separate Deck download.
 
 On a Deck, OWL picks its own profile: 720p scaled to the Deck's screen with FSR 1, a 30 FPS limit, VSync and the frame pacer on. **Measured (Deck LCD)**, on the charger:
 

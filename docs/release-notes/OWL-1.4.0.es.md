@@ -5,9 +5,11 @@
 
 ## OWL 1.4
 
-**[PLACEHOLDER: una línea de apertura de Jan, con sus propias palabras, como la primera línea de las notas de 1.3]**
+**In English:** [release notes 1.4.0](https://github.com/buser2/killzone-shadowfall-owl/blob/main/docs/release-notes/OWL-1.4.0.md)
 
-Hola, soy Buser. La 1.3.0 salió el 22 de diciembre. La 1.4 llega 346 commits después. En resumen: menos pausas la primera vez que giras la cámara, un juego que comparte el procesador cuando tu PC está ocupado, un HDR que ya no se apaga con la generación de fotogramas, un launcher en el que es más fácil orientarse, y dos sitios nuevos donde jugar: una versión nativa para Linux y un perfil para Steam Deck.
+Hola, soy Buser. Desde la 1.3 he trabajado en los problemas que me reportaron y he hecho mucho trabajo por dentro para mejorar cómo se juega, cómo se siente y cómo rinde el juego. Mi objetivo es terminar 2026 con un gran juego para todos. Y la gran novedad: OWL ahora también funciona de forma nativa en Linux, con un perfil para la Steam Deck (experimental).
+
+La 1.3.0 salió el 22 de diciembre. La 1.4 llega 346 commits después. En resumen: menos pausas la primera vez que giras la cámara, un juego que comparte el procesador cuando tu PC está ocupado, un HDR que ya no se apaga con la generación de fotogramas, un launcher en el que es más fácil orientarse, y dos sitios nuevos donde jugar: una versión nativa para Linux y un perfil para Steam Deck.
 
 Tres promesas antes de la lista:
 - **Cada número de abajo viene de una prueba real**, y dice dónde se hizo y cuántas veces:
@@ -112,7 +114,7 @@ Esto se apoya en el empaquetado para Linux de Lesca y en los forks de locossauro
 
 ## 🕹️ Steam Deck
 
-**[PLACEHOLDER: qué descarga deben usar los jugadores de Deck: el paquete de Linux (lleva el perfil de Deck) o la versión aparte para Deck. Se decide en el congelamiento.]**
+**Qué descargar:** en una Deck, usa el paquete de Linux (`KillzoneShadowFall-OWL-1.4.0-linux-x86_64.tar.gz`) e instálalo en el Modo Escritorio como dice su `README-Linux.md`. Lleva el perfil de Deck; no hay una descarga aparte para Deck.
 
 En una Deck, OWL elige su propio perfil: 720p escalado a la pantalla de la Deck con FSR 1, un límite de 30 FPS, VSync y el regulador de ritmo de fotogramas activados. **Medido (Deck LCD)**, enchufada al cargador:
 
