@@ -87,7 +87,7 @@ cp run.py LICENSE "$app/"
 # The shader warm-up list and where its shaders are in the player's own game files (no game code).
 cp warmup/variants.list.gz warmup/ship-locations.tsv "$app/warmup/"
 cp patches/Killzone_Shadow_Fall.xml "$app/patches/"
-# The Steam Deck profile, merged once into user/ on a Valve board (kzsf.sh); never run on a Deck by us.
+# The Steam Deck profile, merged once into user/ on a Valve board (kzsf.sh); measured on a Deck LCD on 2026-12-27.
 install -m644 packaging/deck/deck-profile.ini packaging/deck/deck-launcher.json packaging/deck/apply-profile.py "$app/"
 install -m755 packaging/linux/kzsf-folder/kzsf.sh "$app/"
 

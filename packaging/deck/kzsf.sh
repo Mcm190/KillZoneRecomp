@@ -9,7 +9,7 @@ here=$(dirname -- "$(readlink -f -- "$0")")
 cd -- "$here"
 command -v python3 >/dev/null || { echo 'python3 is needed (SteamOS includes it).' >&2; exit 1; }
 # First start on a Steam Deck: the Deck profile (deck-profile.ini / deck-launcher.json: 720p + FSR 1, 30 FPS, no
-# FSR 3.1 or frame generation, the RDNA 2 device-loss path). Once; KZSF_DECK_PROFILE=0 skips it.
+# FSR 3.1 or frame generation; why is in deck-profile.ini). Once; KZSF_DECK_PROFILE=0 skips it.
 if [[ ${KZSF_DECK_PROFILE:-1} != 0 && $(cat /sys/devices/virtual/dmi/id/board_vendor 2>/dev/null) == Valve* ]]; then
     python3 "$here/apply-profile.py" "${KZSF_USER_DIR:-$here/user}" || true
 fi

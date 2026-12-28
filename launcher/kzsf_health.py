@@ -77,7 +77,7 @@ TEXTS = {
         'failed': 'No se pudo revisar: {error}',
         'choose_game': 'Elegir carpeta', 'choose_update': 'Elegir actualización', 'open_folder': 'Abrir carpeta',
         'apply_auto_preset': 'Usar el ajuste automático', 'texture_pack_off': 'Desactivar el pack',
-        'native_render': 'Usar render nativo',
+        'native_render': 'Usar render nativo', 'deck_render': 'Usar la imagen del perfil de la Deck',
         'gpu_driver': 'Descargar driver', 'webview2': 'Abrir la página de WebView2',
         'overlay_guide': 'Guía de overlays (inglés)',
 
@@ -309,6 +309,25 @@ TEXTS = {
                     'pueden hacer que el juego pierda la tarjeta gráfica («device lost», error 23) y se cierre.',
         'fsr_fix': 'Juega con render nativo: sin escalado y con la generación de frames desactivada. El botón lo '
                    'cambia por ti (calidad de escalado y resolución en Nativa, generación de frames en Desactivada).',
+        # Linux con el driver de Mesa (RADV; el chip de la Steam Deck entre ellos): una precaución, no un fallo visto.
+        'fsr_title_radv': 'FSR 3.1 en este chip Radeon',
+        'fsr_ok_radv': '{gpu}: sin FSR 3.1 ni generación de frames. OWL los mantiene desactivados en esta familia '
+                       'de chips por precaución.',
+        'fsr_upscale_radv': '{gpu}: el escalado FSR 3.1 está activo. OWL lo mantiene desactivado en esta familia de '
+                            'chips por precaución: en Windows, las Radeon RX 6000 pueden perder la tarjeta gráfica con él '
+                            '(«device lost», error 23). En Linux no se ha visto: la única prueba, en una Steam Deck, '
+                            'llegó hasta el final, pero más lenta que con el perfil de la Deck.',
+        'fsr_framegen_radv': '{gpu}: la generación de frames está activa y usa FSR 3.1. OWL mantiene FSR 3.1 '
+                             'desactivado en esta familia de chips por precaución: en Windows, las Radeon RX 6000 '
+                             'pueden perder la tarjeta gráfica con él («device lost», error 23). En Linux, la generación '
+                             'de frames no se ha probado en esta familia de chips.',
+        'fsr_both_radv': '{gpu}: el escalado FSR 3.1 y la generación de frames están activos. OWL mantiene FSR 3.1 '
+                         'desactivado en esta familia de chips por precaución: en Windows, las Radeon RX 6000 pueden '
+                         'perder la tarjeta gráfica con él («device lost», error 23). En Linux el escalado funcionó sin ese '
+                         'fallo en la única prueba (una Steam Deck); la generación de frames no se ha probado.',
+        'fsr_fix_deck': 'En una Steam Deck el ajuste medido es la imagen del perfil de la Deck: resolución de render '
+                        '720p con escalado FSR 1, calidad de escalado en Nativa y generación de frames en '
+                        'Desactivada. El botón lo cambia por ti.',
 
         'disk_title': 'Espacio libre',
         'paths_title': 'Carpetas de caché y partidas',
@@ -467,7 +486,7 @@ TEXTS = {
         'failed': 'Could not check: {error}',
         'choose_game': 'Choose folder', 'choose_update': 'Choose the update', 'open_folder': 'Open folder',
         'apply_auto_preset': 'Use the automatic preset', 'texture_pack_off': 'Turn the pack off',
-        'native_render': 'Use native rendering',
+        'native_render': 'Use native rendering', 'deck_render': 'Use the Deck profile\'s picture',
         'gpu_driver': 'Get the driver', 'webview2': 'Open the WebView2 page',
         'overlay_guide': 'Read the overlays guide',
 
@@ -691,6 +710,25 @@ TEXTS = {
                     'game lose the graphics card ("device lost", error 23) and close.',
         'fsr_fix': 'Play with native rendering: no upscaling, frame generation off. The button changes it for you '
                    '(upscaling quality and resolution on Native, frame generation on Off).',
+        # Linux with Mesa's driver (RADV; the Steam Deck's chip among them): a precaution, not a crash that was seen.
+        'fsr_title_radv': 'FSR 3.1 on this Radeon chip',
+        'fsr_ok_radv': '{gpu}: no FSR 3.1 or frame generation. OWL keeps this chip family off them as a '
+                       'precaution.',
+        'fsr_upscale_radv': '{gpu}: FSR 3.1 upscaling is on. OWL keeps this chip family off FSR 3.1 as a precaution: '
+                            'on Windows, Radeon RX 6000 cards can lose the graphics card with it ("device lost", error '
+                            '23). On Linux that has not been seen: the one test, on a Steam Deck, ran to its end, '
+                            'but slower than the Deck profile.',
+        'fsr_framegen_radv': '{gpu}: frame generation is on, and it uses FSR 3.1. OWL keeps this chip family off '
+                             'FSR 3.1 as a precaution: on Windows, Radeon RX 6000 cards can lose the graphics card with it '
+                             '("device lost", error 23). On Linux, frame generation has not been tested on this chip '
+                             'family.',
+        'fsr_both_radv': '{gpu}: FSR 3.1 upscaling and frame generation are on. OWL keeps this chip family off FSR 3.1 '
+                         'as a precaution: on Windows, Radeon RX 6000 cards can lose the graphics card with it ("device '
+                         'lost", error 23). On Linux the upscaling ran without that in the one test (a Steam Deck); '
+                         'frame generation has not been tested there.',
+        'fsr_fix_deck': 'On a Steam Deck the measured setting is the Deck profile\'s picture: render resolution 720p '
+                        'with FSR 1 upscaling, upscaling quality on Native, frame generation on Off. The button '
+                        'changes it for you.',
 
         'disk_title': 'Free disk space',
         'paths_title': 'Cache and saves folders',
@@ -854,14 +892,14 @@ class Context:
         self._game = self._files = None
         self._hooks = None  # hook_scan(): the scan of the eboot.bin, False when it cannot be read
 
-    def check(self, cid, status, detail, fix='', action='', action_label=''):
+    def check(self, cid, status, detail, fix='', action='', action_label='', title=''):
         if action and not action_label:
             action_label = tr(self.core, action)
         when = ''
         if status != OK:
             when = self.core and (TEXTS.get(self.core.LANG, TEXTS['en']).get('when_' + cid)
                                   or TEXTS['en'].get('when_' + cid) or tr(self.core, 'when_default'))
-        return Check(cid, status, tr(self.core, cid + '_title'), detail, fix, action, action_label, when)
+        return Check(cid, status, title or tr(self.core, cid + '_title'), detail, fix, action, action_label, when)
 
     def t(self, key, **values):
         return tr(self.core, key, **values)
@@ -1945,16 +1983,28 @@ def check_vram(ctx):
 
 
 def check_fsr(ctx):
-    """Radeon RX 5000/6000 with FSR 3.1 upscaling or frame generation: the game loses the card there
-    (Lesca's v0.8.1, "device lost", code 23)."""
+    """Radeon RX 5000/6000 and their chip family (RDNA 1 and 2) with FSR 3.1 upscaling or frame generation.
+
+    Windows names (AMD's driver): the game loses the card there (Lesca's v0.8.1, "device lost", code 23; every one
+    of his reports is a Windows PC with an RX 6600, 6600 XT or 6700 XT). Linux names from Mesa's RADV driver, the
+    Steam Deck's chip among them: the same choice, but as a precaution and worded as one. No loss was seen there:
+    one FSR 3.1 upscaling run on a Steam Deck LCD (2026-12-27, about 5 minutes) ran to its end, slower than the
+    Deck profile; frame generation never ran on that family under Linux.
+
+    On a Steam Deck the button sets the Deck profile's picture (720p with FSR 1): "native" is a 1080p scene
+    there, which ran slower on the Deck than FSR 3.1 itself."""
     device = game_gpu(ctx.gpu().get('devices', []))
     if device is None or not ctx.core.is_radeon_rdna12(device['name']):
         return None
+    radv = ctx.core.is_mesa_radv(device['name'])
+    suffix, title = ('_radv', ctx.t('fsr_title_radv')) if radv else ('', '')
     upscaling, frame_gen = ctx.core.fsr3_in_use(ctx.settings, ctx.graphics)
     if upscaling or frame_gen:
         key = 'fsr_both' if upscaling and frame_gen else 'fsr_upscale' if upscaling else 'fsr_framegen'
-        return ctx.check('fsr', WARN, ctx.t(key, gpu=device['name']), ctx.t('fsr_fix'), 'native_render')
-    return ctx.check('fsr', OK, ctx.t('fsr_ok', gpu=device['name']))
+        fix, action = (('fsr_fix_deck', 'deck_render') if radv and kzsf_platform.steam_deck()
+                       else ('fsr_fix', 'native_render'))
+        return ctx.check('fsr', WARN, ctx.t(key + suffix, gpu=device['name']), ctx.t(fix), action, title=title)
+    return ctx.check('fsr', OK, ctx.t('fsr_ok' + suffix, gpu=device['name']), title=title)
 
 
 # ---------------------------------------------------------------------------------------------
@@ -2312,6 +2362,13 @@ def perform(core, action, settings, graphics):
         core.save_launcher(settings)
         graphics['render_resolution'] = 'native'
         core.save_graphics({'render_resolution': 'native'})
+    elif action == 'deck_render':  # the Deck profile's picture (packaging/deck/deck-profile.ini, deck-launcher.json)
+        settings['upscale_quality'] = 'native'
+        settings['frame_gen'] = 'off'
+        core.save_launcher(settings)
+        picture = {'render_resolution': '720p', 'fsr1': '1'}
+        graphics.update(picture)
+        core.save_graphics(picture)
     elif action == 'texture_pack_off':
         core.save_graphics({'texture_pack': '0'})
     elif action == 'scene_fallback_clear':

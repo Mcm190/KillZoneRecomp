@@ -28,7 +28,7 @@ if [[ ! -t 1 ]]; then
     echo "== $(date '+%F %T') kzsf.sh $*"
 fi
 # First start on a Steam Deck: the Deck profile (deck-profile.ini / deck-launcher.json: 720p with FSR 1, 30 FPS, no
-# FSR 3.1 and no frame generation, which lose the GPU on its graphics chip). Once; KZSF_DECK_PROFILE=0 skips it.
+# FSR 3.1 and no frame generation; why is in deck-profile.ini). Once; KZSF_DECK_PROFILE=0 skips it.
 if [[ ${KZSF_DECK_PROFILE:-1} != 0 && ! -e $KZSF_USER_DIR/deck-profile.applied &&
       $(cat /sys/devices/virtual/dmi/id/board_vendor 2>/dev/null) == Valve* ]]; then
     "$launcher" --script "$here/apply-profile.py" "$KZSF_USER_DIR" || true

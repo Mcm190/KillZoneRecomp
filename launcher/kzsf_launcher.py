@@ -1680,8 +1680,9 @@ _LINUX_CARD = None
 
 def linux_graphics_card():
     """Linux and the Steam Deck: neither nvidia-smi (on a Radeon) nor the registry answers there, which left
-    Auto on FSR 3.1 for every card (the RDNA 2 device-loss path on a Deck). Vulkan names the card the game
-    picks, asked once per launcher in a process of its own as Check my setup does."""
+    Auto on FSR 3.1 for every card, the Deck's chip included (OWL keeps RDNA 1 and 2 off FSR 3.1, see
+    is_radeon_rdna12). Vulkan names the card the game picks, asked once per launcher in a process of its own as
+    Check my setup does."""
     global _LINUX_CARD
     if _LINUX_CARD is None:
         device = kzsf_health.game_gpu([d for d in kzsf_health.run_probe(sys.modules[__name__]).get('devices') or []
@@ -1694,11 +1695,22 @@ def is_radeon_rdna12(name):
     """Radeon RX 5000/6000 (RDNA 1 and 2). Lesca's v0.8.1 still loses the graphics card there
     ("device lost", code 23) with FSR 3.1 upscaling or FSR frame generation (his issues #102, #107, #41,
     #68, #73, #80), so Auto and Check my setup keep those cards on native rendering. On Linux the Vulkan
-    name is RADV's: the chip (NAVI1x/2x, VANGOGH = Steam Deck, REMBRANDT, MENDOCINO or GFX101x/103x)."""
+    name is RADV's: the chip (NAVI1x/2x, VANGOGH = Steam Deck, REMBRANDT, MENDOCINO or GFX101x/103x).
+
+    Every one of those reports is a Windows PC with AMD's driver (RX 6600, 6600 XT, 6700 XT). For the RADV
+    names the same choice is a precaution, not a crash that was seen: the one FSR 3.1 upscaling run on a Steam
+    Deck LCD (2026-12-27) did not lose the card, and frame generation never ran there. Texts say so
+    (is_mesa_radv, kzsf_health.check_fsr)."""
     import re
     upper = str(name).upper()
     return bool(re.search(r'\bRX\s*[56]\d{3}', upper) or
                 re.search(r'\bRADV (NAVI[12]\d|VANGOGH|REMBRANDT|RAPHAEL_MENDOCINO|MENDOCINO|GFX10[13]\d)\b', upper))
+
+
+def is_mesa_radv(name):
+    """True for a Vulkan card name from Mesa's RADV driver (Linux, the Steam Deck), which carries the driver's
+    name: 'AMD Custom GPU 0405 (RADV VANGOGH)'. AMD's own drivers (Windows, AMDVLK) name the card only."""
+    return bool(re.search(r'\bRADV\b', str(name).upper()))
 
 
 def fsr3_in_use(settings, graphics):
