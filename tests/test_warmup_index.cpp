@@ -217,6 +217,16 @@ static void MemoryRules() {
     Check(PackMayLoad(4000, true) && PackMayLoad(4000, false), "plenty of RAM: load");
     Check(!PackMayLoad(2000, true) && !PackMayLoad(2000, false), "little RAM: no new loads");
     Check(PackMayLoad(3000, true) && !PackMayLoad(3000, false), "between the thresholds: keep the state");
+    // The pack only takes commit the game leaves free (crash matrix cell C01: 28.6 GB committed at 4K
+    // with the Best pack on a PC with 12.2 GB free, and 5 MiB of commit left for every program).
+    Check(PackCommitRoomMiB(12000) == 12000 - PackCommitKeepMiB && PackCommitRoomMiB(3072) == 0 &&
+              PackCommitRoomMiB(500) == 0,
+          "the pack loads only what leaves the keep line free");
+    Check(PackCommitGiveBackMiB(2000, 7000) == 0, "above the shed line nothing is given back");
+    Check(PackCommitGiveBackMiB(1000, 7000) == PackCommitKeepMiB - 1000,
+          "under the shed line the pack gives back what brings the keep line back");
+    Check(PackCommitGiveBackMiB(5, 800) == 800, "never more than the pack holds");
+    Check(PackCommitGiveBackMiB(1000, 0) == 0, "nothing resident: nothing to give back");
     // The pipeline use file: names with session counts, most used first, junk dropped.
     {
         const auto uses = ParseUses("g_0x00000000000000aa\r\n"

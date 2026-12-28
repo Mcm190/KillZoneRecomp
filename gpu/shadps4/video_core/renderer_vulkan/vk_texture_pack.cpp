@@ -12,6 +12,7 @@
 #include <fstream>
 #include <xxhash.h>
 #include "gow3_settings.h"
+#include "video_core/renderer_vulkan/vk_host_memory.h"
 #include "video_core/renderer_vulkan/vk_instance.h"
 #include "video_core/renderer_vulkan/vk_platform.h"
 #include "video_core/renderer_vulkan/vk_runtime.h"
@@ -19,6 +20,7 @@
 #include "video_core/renderer_vulkan/vk_staging_buffer_pool.h"
 #include "video_core/renderer_vulkan/vk_texture_pack.h"
 #include "video_core/renderer_vulkan/vk_warmup_files.h"
+#include "video_core/texture_cache/image_alloc_retry.h"
 #include "video_core/texture_cache/image_view.h"
 
 #include <vk_mem_alloc.h>
@@ -37,6 +39,8 @@ constexpr u64 Budget = 16ull << 30; ///< most video memory pack images ever take
 // images above ShedShare.
 constexpr u64 LoadShare = 65, ShedShare = 70;
 constexpr u32 RetrySeconds = 5;
+constexpr u32 CommitHoldSeconds = 30; ///< no new loads this long after a give-back for commit
+constexpr u32 EmergencyHoldSeconds = 120; ///< and this long after Windows refused the game memory
 // gow3: at most this many file bytes are copied to staging memory in one frame (the copy runs on the
 // render thread: 256 MiB took tens of ms on a 32 GB PC) and read ahead of the uploads (each read
 // file sits in RAM until its upload).
@@ -175,6 +179,17 @@ TexturePack::TexturePack(const Instance& instance_, Scheduler& scheduler_, Runti
                          StagingBufferPool& staging_)
     : instance{instance_}, scheduler{scheduler_}, runtime{runtime_}, staging{staging_},
       worker{[this](std::stop_token stop) { Worker(stop); }} {
+    // gow3 (RAM5): when an image is refused twice the texture cache gives back idle staging blocks
+    // and idle images (image_alloc_retry.h). The pack's images go first: they are the part of the
+    // video memory the game can do without. (The pack is made after the texture cache and goes
+    // before it.)
+    image_rescue = VideoCore::ImageAllocRetry::Rescue();
+    VideoCore::ImageAllocRetry::Rescue() = [this]() -> u64 {
+        HostMemory::Reserve::Give("video memory was refused");
+        HostMemory::Reserve::TakeEmergency(); // handled here
+        const u64 freed = GiveBackAll("video memory was refused");
+        return (freed >> 20) + (image_rescue ? image_rescue() : 0);
+    };
     if (const char* env = std::getenv("GOW3_TEXPACK_DUMP"); env && *env) {
         dump_dir = env;
         std::error_code ec;
@@ -184,6 +199,7 @@ TexturePack::TexturePack(const Instance& instance_, Scheduler& scheduler_, Runti
 }
 
 TexturePack::~TexturePack() {
+    VideoCore::ImageAllocRetry::Rescue() = image_rescue;
     worker.request_stop();
     wake.notify_all();
 }
@@ -270,6 +286,100 @@ void TexturePack::UpdateRoom() {
     if (!RamAllowsLoading()) {
         room = 0; // nothing new is read or uploaded; what is resident stays
     }
+    UpdateCommitRoom();
+}
+
+void TexturePack::UpdateCommitRoom() {
+    // GOW3_TEXPACK_COMMIT_KEEP_MB=N (tests): the commit the pack leaves free; 0 = the pack does
+    // not look at commit (as before). GOW3_TEXPACK_FREE_COMMIT_MB=N: as if N MB were free.
+    static const u64 keep = [] {
+        const char* env = std::getenv("GOW3_TEXPACK_COMMIT_KEEP_MB");
+        return env && *env ? std::strtoull(env, nullptr, 10) : Warmup::PackCommitKeepMiB;
+    }();
+    if (keep == 0) {
+        return;
+    }
+    static const char* forced = std::getenv("GOW3_TEXPACK_FREE_COMMIT_MB");
+    if (forced && *forced) {
+        commit_free_mib = std::strtoull(forced, nullptr, 10);
+    } else {
+        const u64 bytes = HostMemory::FreeCommitBytes();
+        if (bytes == HostMemory::UNKNOWN) {
+            return;
+        }
+        commit_free_mib = bytes >> 20;
+    }
+    // (After a give-back the pack waits: loading again at once would take the same commit back.)
+    const u64 commit_room =
+        now < commit_hold_until ? 0 : Warmup::PackCommitRoomMiB(commit_free_mib, keep) << 20;
+    commit_limits = commit_room < room;
+    room = std::min(room, commit_room);
+    const u64 shed_line = std::min(Warmup::PackCommitShedMiB, keep);
+    const u64 give =
+        Warmup::PackCommitGiveBackMiB(commit_free_mib, resident_bytes >> 20, keep, shed_line) << 20;
+    u64 freed = 0;
+    if (give) {
+        const u64 before = shed;
+        freed = Shed(give);
+        commit_shed += shed - before;
+        commit_hold_until = now + CommitHoldSeconds;
+    }
+    if ((commit_room == 0 || freed) && !commit_noted) {
+        commit_noted = true;
+        std::printf("OWL note: the PC's free memory (RAM plus page file) is tight: only %llu MB can "
+                    "still be committed, so the texture pack loads no new textures until more than "
+                    "%llu MB is free%s (the game's own textures are used meanwhile). Closing other "
+                    "programs or a larger page file helps.\n",
+                    (unsigned long long)commit_free_mib, (unsigned long long)keep,
+                    freed ? ", and it gave some back" : "");
+        std::fflush(stdout);
+    }
+    if (freed) {
+        std::printf("Texture pack: %llu MB given back to the game: %llu MB of commit were free "
+                    "(under %llu), %llu MB resident now\n",
+                    (unsigned long long)(freed >> 20), (unsigned long long)commit_free_mib,
+                    (unsigned long long)shed_line, (unsigned long long)(resident_bytes >> 20));
+        std::fflush(stdout);
+    }
+}
+
+u64 TexturePack::GiveBackAll(const char* why) {
+    const u64 before = shed;
+    const u64 freed = Shed(UINT64_MAX, true);
+    commit_shed += shed - before;
+    commit_hold_until = now + EmergencyHoldSeconds;
+    room = 0;
+    std::printf("Texture pack: %s: %llu MB given back to the game (%llu images), %llu MB resident "
+                "now; no new pack textures for %u s\n",
+                why, (unsigned long long)(freed >> 20), (unsigned long long)(shed - before),
+                (unsigned long long)(resident_bytes >> 20), EmergencyHoldSeconds);
+    std::fflush(stdout);
+    return freed;
+}
+
+u64 TexturePack::Shed(u64 bytes, bool idle_only) {
+    std::vector<Entry*> ready;
+    for (auto& [key, entry] : entries) {
+        if (entry->state == Entry::State::Ready && !(idle_only && entry->last_used >= now)) {
+            ready.push_back(entry.get());
+        }
+    }
+    std::sort(ready.begin(), ready.end(),
+              [](const Entry* a, const Entry* b) { return a->last_used < b->last_used; });
+    u64 freed = 0;
+    for (Entry* entry : ready) {
+        if (freed >= bytes) {
+            break;
+        }
+        freed += entry->bytes;
+        entry->retry_at = now + RetrySeconds;
+        Free(*entry);
+        ++shed;
+    }
+    if (freed) {
+        ++generation;
+    }
+    return freed;
 }
 
 bool TexturePack::RamAllowsLoading() {
@@ -326,27 +436,7 @@ void TexturePack::UpdateVideoRoom() {
     if (usage <= shed_limit) {
         return;
     }
-    std::vector<Entry*> ready;
-    for (auto& [key, entry] : entries) {
-        if (entry->state == Entry::State::Ready) {
-            ready.push_back(entry.get());
-        }
-    }
-    std::sort(ready.begin(), ready.end(),
-              [](const Entry* a, const Entry* b) { return a->last_used < b->last_used; });
-    u64 freed = 0;
-    for (Entry* entry : ready) {
-        if (freed >= usage - load_limit) {
-            break;
-        }
-        freed += entry->bytes;
-        entry->retry_at = now + RetrySeconds;
-        Free(*entry);
-        ++shed;
-    }
-    if (freed) {
-        ++generation;
-    }
+    Shed(usage - load_limit);
 }
 
 void TexturePack::Worker(std::stop_token stop) {
@@ -388,6 +478,19 @@ void TexturePack::Tick() {
         if (active) {
             UpdateRoom();
         }
+        // gow3 (RAM5): the commit reserve's check runs here, pack or no pack: this is the renderer's
+        // once-a-second place on the GPU thread.
+        if (const u64 free_bytes = HostMemory::FreeCommitBytes(); free_bytes != HostMemory::UNKNOWN) {
+            HostMemory::Reserve::Tick(free_bytes >> 20);
+        }
+    }
+    if (HostMemory::Reserve::TakeEmergency()) {
+        u64 freed = GiveBackAll("Windows refused the game memory");
+        if (image_rescue) {
+            freed += image_rescue() << 20; // idle staging blocks and idle images
+        }
+        std::printf("Memory: %llu MB freed after the refusal\n", (unsigned long long)(freed >> 20));
+        std::fflush(stdout);
     }
     std::deque<std::shared_ptr<Entry>> ready;
     {
@@ -415,11 +518,13 @@ void TexturePack::Tick() {
         last_report = now;
         std::printf("Texture pack: %llu sampled from the pack, %llu without entry, %llu refused, "
                     "%llu MB resident, %llu MB room, %llu put off for room, %llu freed for the "
-                    "game\n",
+                    "game (%llu of them for commit); %llu MB of commit free%s\n",
                     (unsigned long long)hits, (unsigned long long)misses,
                     (unsigned long long)refused, (unsigned long long)(resident_bytes >> 20),
                     (unsigned long long)(room >> 20), (unsigned long long)no_room,
-                    (unsigned long long)shed);
+                    (unsigned long long)shed, (unsigned long long)commit_shed,
+                    (unsigned long long)commit_free_mib,
+                    commit_limits ? ": commit is what limits the pack now" : "");
     }
 }
 

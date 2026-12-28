@@ -25,6 +25,7 @@
 #include "video_core/renderer_vulkan/vk_temporal_upscaler.h"
 #include "video_core/renderer_vulkan/vk_presenter.h"
 #include "video_core/renderer_vulkan/vk_warmup_inbox.h"
+#include "video_core/renderer_vulkan/vk_host_memory.h"
 #include "video_core/renderer_vulkan/vk_warmup_memory.h"
 #include "video_core/renderer_vulkan/vk_rasterizer.h"
 #include "video_core/texture_cache/image.h"
@@ -382,6 +383,9 @@ Presenter::Presenter(Frontend::WindowSDL& window_, AmdGpu::Liverpool* liverpool_
     // gow3: a PC with too little free commit for the game's guest memory after a warm-up: no
     // warm-up, no seed; pipelines compile when they are needed (GOW3_WARMUP_MEMORY=off: old way).
     // Between that and the full warm-up's need the small warm-up runs (Warmup::SizeForCommit).
+    // gow3 (RAM5): the commit reserve and the handler of refused allocations (vk_host_memory.h),
+    // before the warm-up reads the free commit: the reserve is part of what the game needs.
+    HostMemory::Reserve::Arm();
     const Warmup::WarmupSize warmup_size = Warmup::SizeNow();
     if (warmup_size == Warmup::WarmupSize::None) {
         const auto m = Warmup::CurrentMemoryUse();

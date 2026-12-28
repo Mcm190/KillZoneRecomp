@@ -21,6 +21,40 @@ inline constexpr uint64_t UNKNOWN = UINT64_MAX;
 /// (vk_job_memory.h: JobCommitRoomBytes).
 uint64_t FreeCommitBytes();
 
+/// gow3 (RAM5): what the game does when Windows refuses it memory. Under a commit limit that
+/// cannot move (a fixed page file, a full disk; tools\job_limit.py) the game ended with an uncaught
+/// std::bad_alloc when a level started at 4K with the Best pack (crash matrix cell H01). Now:
+///  - the game holds a reserve of commit it never touches (ReserveMiB). When an allocation fails
+///    the reserve is given back, so the allocation goes through, and the renderer is told
+///    (TakeEmergency): the texture pack gives its images back and idle staging memory goes;
+///  - a failed allocation with the reserve gone waits for that memory (PatienceMs at most);
+///  - only then the game ends, with a line that says why and exit code 21, not with a crash;
+///  - the reserve is taken again when RearmMiB of commit are free.
+namespace Reserve {
+inline constexpr uint64_t ReserveMiB = 384, LowMiB = 192, RearmMiB = 2048, PatienceMs = 3000;
+enum class OnFailure : uint8_t { GiveReserve, Wait, GiveUp };
+/// What a failed allocation does: `held` = the reserve is still there; `waited_ms` = how long this
+/// thread has been failing in a row.
+constexpr OnFailure AfterFailure(bool held, uint64_t waited_ms, uint64_t patience_ms = PatienceMs) {
+    return held ? OnFailure::GiveReserve
+                : waited_ms < patience_ms ? OnFailure::Wait : OnFailure::GiveUp;
+}
+/// What the once-a-second check does with the reserve: +1 take it (again), -1 give it back (commit
+/// is nearly gone: an allocation is about to fail), 0 nothing.
+constexpr int OnTick(bool held, uint64_t free_commit_mib) {
+    return held ? (free_commit_mib < LowMiB ? -1 : 0) : (free_commit_mib >= RearmMiB ? 1 : 0);
+}
+/// Takes the reserve and makes failed allocations come here (once; GOW3_COMMIT_RESERVE=0: off).
+void Arm();
+/// Gives the reserve back; true when it was there. `why` goes to game.log.
+bool Give(const char* why);
+/// The once-a-second check (the GPU thread), with the free commit in MiB.
+void Tick(uint64_t free_commit_mib);
+/// True once after the reserve was given back or an allocation had to wait: the caller frees
+/// what it can (the GPU thread).
+bool TakeEmergency();
+} // namespace Reserve
+
 /// Free physical RAM in bytes (Windows: available = free + standby; Linux: MemAvailable); UNKNOWN when not said.
 uint64_t FreeRamBytes();
 

@@ -8,6 +8,7 @@
 #include <chrono>
 #include <condition_variable>
 #include <deque>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -89,6 +90,15 @@ private:
     void Free(Entry& entry);
     void UpdateRoom();
     void UpdateVideoRoom();
+    /// gow3 (RAM5): the pack only takes commit the game leaves free (Warmup::PackCommitRoomMiB), and
+    /// gives images back when commit runs short.
+    void UpdateCommitRoom();
+    /// Frees the least recently used ready images until `bytes` are freed; returns the bytes freed.
+    /// `idle_only`: not the images bound this second (a caller in the middle of a frame).
+    u64 Shed(u64 bytes, bool idle_only = false);
+    /// gow3 (RAM5): Windows refused the game memory (HostMemory::Reserve): every pack image that is
+    /// not in use goes, and nothing new loads for a while. Returns the bytes freed.
+    u64 GiveBackAll(const char* why);
     /// gow3: whether free RAM allows more loads (Warmup::PackMayLoad), logged when it changes.
     bool RamAllowsLoading();
     void Dump(VideoCore::Image& image, u32 base);
@@ -106,6 +116,12 @@ private:
     u64 hits = 0, misses = 0, refused = 0, last_report = 0;
     u64 room = 0;
     u64 no_room = 0, shed = 0;
+    u64 commit_shed = 0;        ///< images given back because commit ran short
+    u64 commit_free_mib = 0;    ///< free commit at the last check (MiB)
+    bool commit_limits = false; ///< commit, not video memory, is what limits the pack now
+    bool commit_noted = false;  ///< the player's note about it was written
+    std::function<u64()> image_rescue; ///< the texture cache's rescue this pack's one wraps
+    u32 commit_hold_until = 0;  ///< `now` until which nothing new loads after a give-back for commit
     bool ram_ok = true;     ///< free RAM allowed loading at the last check
     u64 done_bytes = 0;     ///< file bytes read and waiting for Upload (under `mutex`)
     const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();

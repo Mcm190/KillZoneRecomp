@@ -9,6 +9,7 @@
 
 #pragma once
 
+#include <algorithm>
 #include <filesystem>
 #include <optional>
 #include <span>
@@ -220,6 +221,30 @@ u32 ThreadsForRam(u64 free_ram_mib, u32 wanted);
 /// above PackResumeRamMiB (`loading` is the current state), so it does not flip every second.
 inline constexpr u64 PackStopRamMiB = 2560, PackResumeRamMiB = 3584;
 bool PackMayLoad(u64 free_ram_mib, bool loading);
+
+/// gow3 (RAM5): the texture pack and commit. Video memory is commit on Windows (NVIDIA: 1,024 MiB of
+/// device memory = +1,026 MiB of the process's private commit), so every pack image is taken from
+/// what the game itself can still commit. The pack went by video memory and free RAM alone: at 4K
+/// with the Best pack the game committed 28.6 GB on a PC that had 12.2 free (crash matrix cell C01).
+/// Windows grew the page file by 36 GB and the PC's free commit fell to 5 MiB, for every program;
+/// where the page file cannot grow, the game's own allocations fail instead. The pack now only
+/// takes commit the game leaves free: it loads while more than PackCommitKeepMiB stays free after
+/// the load, and when less than PackCommitShedMiB is free it gives images back, least recently used
+/// first, until PackCommitKeepMiB is free again (the game shows its own texture meanwhile).
+inline constexpr u64 PackCommitKeepMiB = 3072, PackCommitShedMiB = 1536;
+/// MiB the pack may still load with this much commit free.
+constexpr u64 PackCommitRoomMiB(u64 free_commit_mib, u64 keep_mib = PackCommitKeepMiB) {
+    return free_commit_mib > keep_mib ? free_commit_mib - keep_mib : 0;
+}
+/// MiB the pack gives back now, of the `resident_mib` it holds; 0 = nothing to do.
+constexpr u64 PackCommitGiveBackMiB(u64 free_commit_mib, u64 resident_mib,
+                                    u64 keep_mib = PackCommitKeepMiB,
+                                    u64 shed_mib = PackCommitShedMiB) {
+    if (free_commit_mib >= shed_mib || keep_mib <= free_commit_mib) {
+        return 0;
+    }
+    return std::min(resident_mib, keep_mib - free_commit_mib);
+}
 
 /// Which pipelines the player's game used (owl-pipeline-use.txt in the pipeline cache folder): one line
 /// "<record name> [sessions]" per pipeline; a session appends a pipeline's name once, the first time it

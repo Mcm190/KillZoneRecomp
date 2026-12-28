@@ -282,7 +282,17 @@ static int host_commit(uint64_t phys, uint64_t size) {
     uint64_t first=phys/PAGE, last=(phys+size+PAGE-1)/PAGE, fresh=0;
     for (uint64_t p=first;p<last;++p) if (!((committed_bitmap[p/64]>>(p%64))&1)) ++fresh;
     if (!fresh) return 0;
-    if (!VirtualAlloc(backing_base+phys,size,MEM_COMMIT,PAGE_READWRITE)) {
+    /* gow3 (RAM5): a refused commit waits for memory before it fails: the renderer gives its
+     * reserve and the texture pack's images back within a second when commit is nearly gone
+     * (Vulkan::HostMemory::Reserve), and Windows may be growing the page file. 3 s at most. */
+    void *got=VirtualAlloc(backing_base+phys,size,MEM_COMMIT,PAGE_READWRITE);
+    for (int tries=0;!got && tries<120;++tries) {
+        if (!tries) { printf("Runtime: Windows refused %" PRIu64 " MiB of guest memory (error %lu): waiting for memory\n",size>>20,GetLastError()); fflush(stdout); }
+        Sleep(25);
+        got=VirtualAlloc(backing_base+phys,size,MEM_COMMIT,PAGE_READWRITE);
+        if (got) { printf("Runtime: the guest memory was given after %d ms\n",(tries+1)*25); fflush(stdout); }
+    }
+    if (!got) {
         MEMORYSTATUSEX m={.dwLength=sizeof m};
         GlobalMemoryStatusEx(&m);
         fprintf(stderr,"Runtime: cannot commit %" PRIu64 " MiB of guest memory (error %lu); %" PRIu64 " MiB of commit free, %" PRIu64 " MiB committed so far\n",

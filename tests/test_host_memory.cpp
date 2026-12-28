@@ -42,6 +42,18 @@ int main() {
                   "the system's free commit when that is less");
     static_assert(CommitRoom(28413 * MiB, 12493 * MiB, 13000 * MiB) == 0, "over the limit: nothing");
     assert(JobCommitLimitBytes() != 0 || JobCommitRoomBytes() == UNKNOWN);
+
+    // A refused allocation (RAM5, crash matrix cell H01): the reserve first, then a wait, then the end.
+    using Reserve::AfterFailure, Reserve::OnFailure, Reserve::OnTick;
+    static_assert(AfterFailure(true, 0) == OnFailure::GiveReserve, "the reserve is given back first");
+    static_assert(AfterFailure(true, 10000) == OnFailure::GiveReserve, "whenever it is there");
+    static_assert(AfterFailure(false, 0) == OnFailure::Wait && AfterFailure(false, 2999) == OnFailure::Wait,
+                  "without it the allocation waits for what the renderer frees");
+    static_assert(AfterFailure(false, 3000) == OnFailure::GiveUp, "and the game ends after the patience");
+    static_assert(OnTick(true, 5000) == 0 && OnTick(true, 191) == -1, "given back when commit is nearly gone");
+    static_assert(OnTick(false, 2047) == 0 && OnTick(false, 2048) == 1, "taken again when the room is back");
+    assert(!Reserve::TakeEmergency());   // nothing happened yet
+    assert(!Reserve::Give("test"));      // never armed here: nothing to give
     const uint64_t free_now = FreeCommitBytes();
     assert(free_now == UNKNOWN || free_now > 16 * MiB);
     std::puts("PASS: host memory policy");
