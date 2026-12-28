@@ -238,15 +238,24 @@ feel on a DualSense; "Softer shadow edges" compared on screen.
 - **PENDING** `claude/14-ram5b` (28 commits): the texture pack takes only the memory the game leaves free, no
   crash when an allocation is refused in play, a refused buffer uses the reserve, a tiny warm-up keeps the
   pipelines the game used before, a launcher hint for memory refused in play.
+- **PENDING** the late seed (RAM branch, named `claude/14-ram5c` by the coordinator; commits 2e82ba0, c307643): a
+  1.3 cache that was filled by play and never from the shipped list is topped up from the list at the first
+  start of 1.4. One long first start, once; `GOW3_WARMUP_LATE_SEED=0` turns it off. The release notes and the
+  README carry a PENDING "First start after updating from 1.3" item for it.
+  **[PLACEHOLDER: measured time of that first start; from owl-14-botzone. First measurement, not final: about
+  55 s for a full seed on the RTX 4090.]**
 - **PENDING** `claude/14-vram-budget-on-144` (4 commits): the game asks the driver's video memory budget before
   it takes more (issue #18).
 - **PENDING** `claude/14-coverage3` list gate: a deeper shipped shader list (a trial merge found 164 new
   pipelines and 74 variants; not shipped), and the players' lists of issues #30 and #32.
 - **PENDING** pacing default flip: the decision whether a pacing default changes for 1.4. No branch holds it at
   d3c7e07. **[PLACEHOLDER: which default, and its measurement.]**
-- **PENDING** the stored pipeline binaries (level-start session): a start on a cache seeded earlier spends
-  58-65 s in the pipeline preload against 24-27 s in the session that seeded it (Windows PC, 4K, blocks b19 to
-  b22). Cause found, fix not merged.
+- **PENDING** the stored pipeline binaries (`claude/14-binstore` 7925926, and the one-time conversion of an old
+  store): a start on a cache seeded earlier spends 58-65 s in the pipeline preload against 24-27 s in the
+  session that seeded it (Windows PC, 4K, blocks b19 to b22), because every pipeline's file held the same 2 MiB
+  block (11180 files, 22.5 GB for the shipped list). The block is now stored once and an old store is converted.
+  **[PLACEHOLDER: measured disk use and preload time after the conversion; from owl-14-botzone. First
+  measurements, not final: 22.5 GB -> 173 MiB on disk, later preloads 9 s.]**
 
 ## OWL 1.4 (in progress)
 

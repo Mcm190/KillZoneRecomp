@@ -208,6 +208,27 @@ work, 51–52 FPS instead of 28–30. Not tested on Intel P/E-core CPUs or on CP
 
 Your saves and settings live in `user\` next to the launcher, and updates never touch them.
 
+**PENDING** **First start after updating from 1.3.** This is on a branch that is not merged yet, and the numbers
+are first measurements, not final. If it is not in the final build, this paragraph goes.
+- **What you will see:** the shader step before the menu takes much longer than usual, one time.
+  **[PLACEHOLDER: what the screen shows during this step, word for word, and whether it shows progress; from
+  owl-14-botzone.]**
+- **Why:** 1.4 checks whether your shader cache was ever filled from the list that ships with OWL. A cache that
+  was only filled by playing (for example after a start in low-memory mode) gets the list now, so those shaders
+  no longer have to be built in the middle of a level. Nothing in your cache is removed.
+- **How long:** **[PLACEHOLDER: measured time of this first start on a 1.3 cache; from owl-14-botzone. First
+  measurement, not final: about 55 s for a full fill on the RTX 4090.]**
+- **It also frees disk space.** OWL used to store the same large block inside every one of its stored pipeline
+  files. Now it stores that block once, and it converts your old files the first time.
+  **[PLACEHOLDER: measured disk space before and after, and the shader preload time of later starts; from
+  owl-14-botzone. First measurements, not final: 22.5 GB before, 173 MiB after; preload 9 s instead of 58-65 s on
+  the RTX 4090.]**
+- **It happens once.** Later starts skip it.
+- **If it looks stuck:** wait. It is reading your game files and writing shaders.
+  **[PLACEHOLDER: what happens if the game is closed in the middle of this step; from owl-14-botzone.]**
+- **To turn it off:** set the environment variable `GOW3_WARMUP_LATE_SEED=0`. The game then starts as before and
+  builds those shaders while you play, which means more short pauses in a level.
+
 ## On Linux
 
 OWL 1.4.0 runs on Linux two ways: the **Linux build** (new in 1.4.0: the game runs natively, no Wine, no Proton;

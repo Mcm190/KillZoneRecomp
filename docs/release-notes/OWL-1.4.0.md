@@ -228,6 +228,14 @@ Each of these is written and not in this build yet. **PENDING**: at the freeze, 
 
 - **Upgrading from 1.3.0 on Windows:** use the launcher's update button, or download the zip below and **extract it over your OWL folder**. Your settings, saves and texture packs (the `user` folder) are kept.
 - **The first start after updating** adds the new shaders to your cache once. **[PLACEHOLDER: how long, on a 1.3.0 cache.]**
+- **PENDING** **The first start after updating from 1.3 can be one long start.** This is on a branch that is not merged yet, and the numbers are first measurements, not final. If it is not in the final build, this whole item goes.
+  - **What you will see:** the shader step before the menu takes much longer than usual, one time. **[PLACEHOLDER: what the screen shows during this step, word for word, and whether it shows progress; from owl-14-botzone.]**
+  - **Why:** 1.4 checks whether your shader cache was ever filled from the list that ships with OWL. A cache that was only filled by playing (for example after a start in low-memory mode) gets the list now, so those shaders no longer have to be built in the middle of a level. Nothing in your cache is removed.
+  - **How long:** **[PLACEHOLDER: measured time of this first start on a 1.3 cache; from owl-14-botzone. First measurement, not final: about 55 s for a full fill on my PC.]**
+  - **It also frees disk space.** OWL used to store the same large block inside every one of its stored pipeline files. Now it stores that block once, and it converts your old files the first time. **[PLACEHOLDER: measured disk space before and after, and the shader preload time of later starts; from owl-14-botzone. First measurements, not final: 22.5 GB before, 173 MiB after; preload 9 s instead of 58–65 s on my PC.]**
+  - **It happens once.** Later starts skip it.
+  - **If it looks stuck:** wait. It is reading your game files and writing shaders. **[PLACEHOLDER: what happens if the game is closed in the middle of this step; from owl-14-botzone.]**
+  - **To turn it off:** set the environment variable `GOW3_WARMUP_LATE_SEED=0`. The game then starts as before and builds those shaders while you play, which means more short pauses in a level.
 - **Want to go back to 1.3.0?** Open **Advanced > Previous version**. OWL can fetch `KillzoneShadowFall-OWL-1.3.0-windows.zip` (180,158,642 bytes) from the 1.3.0 release on GitHub after one click, and checks that it is exactly the published file before it installs anything.
 - **On Linux:** run the new package's `install.sh`. The old version is kept as `app.previous`, and `undo-update.sh` takes you back one step.
 
@@ -366,6 +374,15 @@ CONTROLLER, LAUNCHER, PICTURE
   SHA-256 check: c3f6f4b, 9b45b5b. 1.3.0 zip 180,158,642 bytes: launcher/kzsf_keep.py KNOWN.
 - Picture adjustments: 094e61d. Shadow quality +14 / +54 / +110 MiB: 8307bd1. Soft shadows: CL (ff071d4).
 - Texture pack update lumps: 158d9e7, 3f334ab.
+
+UPGRADING: THE PENDING FIRST-START ITEM (added 2026-12-28 on the coordinator's request)
+- Not merged at d3c7e07. Late seed: commits 2e82ba0 and c307643 (RAM branch; the coordinator names it
+  claude/14-ram5c; switch GOW3_WARMUP_LATE_SEED=0). Stored pipeline binaries: commit 7925926 (claude/14-binstore:
+  "11180 files and 22.5 GB", "a pipeline preload of 58-65 s where the session that compiles takes 25 s", "Not
+  measured in the game yet"). The figures inside the placeholders (about 55 s, 22.5 GB -> 173 MiB, 9 s) are the
+  coordinator's first numbers from its message of 2026-12-28; owl-14-botzone is asked for the measured ones.
+- "more short pauses in a level" without the late seed: commit c307643 (chapter 5 built 301 pipelines in the
+  level, worst wait 101 ms against 24).
 
 WHAT MIGHT STILL GO WRONG
 - 26 builds in 19.5 min (10 chapters), 201 in 21.4 min (10 Botzone maps): docs/shader-coverage.md, RTX 4090, test
