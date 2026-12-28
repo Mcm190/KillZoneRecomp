@@ -408,13 +408,19 @@ ModelCache SeedOwl14(ModelCache cache, const ModelList& list, u32& clashes) {
 }
 
 /// This build: the seed's own TopUpNumbers decides each variant's number, the list's pipelines are
-/// written with the stages it moved.
-ModelCache SeedNow(ModelCache cache, const ModelList& list, TopUpNumbers& numbers) {
+/// written with the stages it moved. `stop_after`: the game is closed (or the power goes) after
+/// that many variants: nothing else is written, no pipeline and no stamp.
+ModelCache SeedNow(ModelCache cache, const ModelList& list, TopUpNumbers& numbers,
+                   size_t stop_after = SIZE_MAX) {
     std::map<u64, size_t> next; // per program, as next_permutation after CheckCacheProfile
     for (const Variant& v : list.variants) {
         next.try_emplace(v.pgm_hash, cache.Next(v.pgm_hash));
     }
+    size_t written = 0;
     for (const Variant& v : list.variants) {
+        if (written++ == stop_after) {
+            return cache;
+        }
         const u32 number = numbers
                                .Place(v, cache.At(v.pgm_hash, v.perm),
                                       cache.Held(v.pgm_hash, v.spec), next[v.pgm_hash])
@@ -533,6 +539,15 @@ static void TopUpAgainstOwl14() {
         TopUpNumbers again{list.variants};
         Check(SeedNow(now, list, again) == now && again.elsewhere == 1 && again.renumbered == 0,
               "a clashing number: running the top-up again writes nothing");
+        // (d) The top-up is stopped after any number of variants (the window is closed, the power
+        // goes): no stamp is written, so the next start tops up again. It finds what the first try
+        // wrote under the numbers it was given and ends with the cache of a run that was not stopped.
+        for (size_t stop = 0; stop <= list.variants.size(); ++stop) {
+            TopUpNumbers first{list.variants}, second{list.variants};
+            const ModelCache stopped = SeedNow(clashing, list, first, stop);
+            Check(SeedNow(stopped, list, second) == now && second.renumbered + first.renumbered == 1,
+                  "a top-up stopped after " + std::to_string(stop) + " variants: the next start finishes it");
+        }
     }
     // (c2) A cache that play filled before any seed: it holds B's recipes in the order the game met
     // them (b1 first), the reverse of the list's.
