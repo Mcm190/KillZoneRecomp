@@ -82,15 +82,15 @@ work of Buser; the port underneath is Lesca's and the open-source projects it bu
 - **Photo mode (F8):** free camera, frozen world, no HUD.
 - **7.1 surround** for spatial sound on headphones (Windows Sonic, Dolby Atmos, DTS Headphone:X).
 - **DLC folders:** add your own extracted map packs, co-op packs and unlocks.
-- **Trophies page** in the launcher.
+- **Trophies:** earn them in game with a PS4-style pop-up and chime (you can turn pop-ups off in the Insert menu). A new Trophies page in the launcher lists them by grade, with the date you earned each one. Trophy names and descriptions need your own trophy key, entered on the Trophies page (it links to where to find it). Without the key, trophies still unlock, but show as "Trophy #12" and so on instead of their real names.
 
 **Launcher**
-- A clearer launcher: *Display* and *Graphics* pages, short help on every option, the current setup
-  on the Home page, and HDR, Reflex and SMAA next to everything else.
+- A clearer launcher: *Graphics* and *Display & sound* pages, short help on every option, the current
+  setup on the Play page, and HDR, Reflex and SMAA next to everything else.
 - **Check my setup:** game files, version and region, paths, driver, video memory, disk space and
   more, each problem with a fix in plain words.
-- **Make bug report:** one zip with your logs, options and PC parts, without your Windows user or
-  PC name. **Benchmark results** from your last session, and **auto-undo** if new options break
+- **Create support file** (Help & setup): one zip with your logs, options and PC parts, without your
+  Windows user or PC name. **Benchmark results** from your last session, and **auto-undo** if new options break
   the game.
 - Frame rate limits of 30, 60, 120, 144, 240 or unlimited.
 - **RecompLauncher** can install, update and start OWL.
@@ -99,6 +99,21 @@ work of Buser; the port underneath is Lesca's and the open-source projects it bu
 The [changelog](CHANGELOG-OWL.md) has every change, with how each one was found and measured.
 
 <p align="center"><img src="docs/images/owl/launcher-graphics.png" alt="The OWL launcher: Graphics page with the Ultra preset" width="800"></p>
+
+## Screenshots
+
+| | |
+|:---:|:---:|
+| <img src="docs/images/owl/gallery-vekta-city.jpg" alt="Vekta City from the free camera: white towers and a helipad in afternoon sun, no HUD" width="400"> | <img src="docs/images/owl/gallery-firefight.jpg" alt="A forest firefight frozen in photo mode, with Helghast soldiers in sun rays" width="400"> |
+| Vekta City, free camera (chapter 4) | A firefight frozen in photo mode (chapter 2) |
+| <img src="docs/images/owl/gallery-owl-tab.png" alt="The pause menu's OWL tab listing its nine pages, from Display to Check my setup" width="400"> | <img src="docs/images/owl/gallery-frame-generation.jpg" alt="A firefight with frame generation on; the OWL counter in the corner reads 120 FPS" width="400"> |
+| The OWL tab in the pause menu | Frame generation 2x: 60 rendered frames, 120 on screen |
+| <img src="docs/images/owl/gallery-button-prompts.png" alt="The main menu with PS4, Xbox, Nintendo, DualSense and keyboard button icons, and the launcher setting that picks them" width="400"> | <img src="docs/images/owl/gallery-photo-mode.jpg" alt="The same moment twice: the normal view with the HUD, and photo mode with the HUD hidden" width="400"> |
+| Button icons for PS4, Xbox, Nintendo, DualSense or keyboard | Photo mode (F8): time stops and the HUD goes away |
+| <img src="docs/images/owl/gallery-launcher-controller.png" alt="The launcher's Controls page with the DualSense options: adaptive triggers and player lights" width="400"> | <img src="docs/images/owl/gallery-launcher-xess.png" alt="The launcher's upscaler list opened: AMD FSR 3.1, AMD FSR 4, NVIDIA DLSS and Intel XeSS" width="400"> |
+| DualSense options in the launcher | New in 1.3: Intel XeSS joins FSR and DLSS |
+
+<sub>OWL 1.3.0 on a GeForce RTX 4090 at 2560x1440, Ultra, DLSS Full resolution (DLAA).</sub>
 
 ## What you need
 
@@ -124,12 +139,14 @@ OWL runs on Windows PCs with a Vulkan 1.3 graphics card. So far it has been test
 ## Getting started
 
 1. Download the latest zip from [Releases](../../releases/latest) and unzip it anywhere outside
-   "Program Files".
+   "Program Files". (RecompLauncher can install and update OWL too, but it can take a little while
+   to show a new version; the Releases page always has the newest.)
 2. Open **Killzone Shadow Fall OWL.exe** and choose your dump's folder (the one holding `eboot.bin`).
 3. Leave the graphics preset on **Auto**, or pick one.
 4. Optional: *Graphics → AI texture pack → Build*. It downloads two free tools once (texconv, about
    1 MB, and Real-ESRGAN, about 45 MB) and runs in the background.
-5. Press **PLAY**. In game, **Insert** (or **R3 + L2** on a controller) opens the OWL menu.
+5. Press **PLAY**. In game, open the **OWL** tab in the main menu's Settings or the pause menu's
+   Options, or press **Insert** (**R3 + L2** on a controller) for the OWL menu.
 
 Your saves and settings live in `user\` next to the launcher, and updates never touch them.
 
@@ -205,10 +222,16 @@ time, so everyone gets fewer stutters.
 ## What's next
 
 1. **Real-hardware tests:** 4, 6 and 8 GB graphics cards, AMD and Intel, Windows 10, RTX 50 frame generation (3x/4x).
-2. **More shader coverage** from the lists players send.
-3. **Visual bugs:** the over-bright room, close-up NPC faces and a few lighting differences
-   (issues #95, #116, #117, #126).
-4. **Third-person camera.**
+2. **More shader and stutter work:** the rest of the freeze when a level starts, the shaders a level
+   builds in its first frames, and more coverage from the lists players send.
+3. **Updates from shadPS4 and AMD:** the remaining safe shadPS4 changes, AMD-focused shader fixes,
+   and FSR 4.1.2 (that needs a Radeon tester).
+4. **Visual bugs:** the over-bright room, close-up NPC faces, the lighting pulses when enemies fire
+   (Lesca's issues #116, #117, #126).
+5. **Real HDR with frame generation**, and real XeSS upscaling in play.
+6. **Sun shadow quality** and **controller extras** (touchpad swipes for pads without a touchpad).
+7. **Looking into:** a third-person camera (experimental), more bots and co-op (research only),
+   and Linux and Steam Deck once Windows is solid.
 
 ## Known issues
 
