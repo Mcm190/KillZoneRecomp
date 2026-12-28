@@ -267,8 +267,51 @@ u64 TinyStopFor(u64 free_commit_mib) {
     return free_commit_mib > TinyKeepMiB ? free_commit_mib - TinyKeepMiB : 1;
 }
 
-bool SmallPreloadStops(u64 free_commit_mib, u64 stop_mib) {
-    return free_commit_mib < stop_mib;
+bool SmallPreloadStops(u64 free_commit_mib, u64 stop_mib, bool building) {
+    return free_commit_mib + (building ? SmallStopSlackMiB : 0) < stop_mib;
+}
+
+SmallStep SmallStepFor(bool used_before, u64 free_commit_mib, u64 keep_line_mib, u64 stop_mib) {
+    if (SmallPreloadStops(free_commit_mib, stop_mib)) {
+        return SmallStep::Leave;
+    }
+    return used_before && free_commit_mib >= keep_line_mib ? SmallStep::Keep : SmallStep::Fill;
+}
+
+std::string FilledHeader(u64 driver_tag) {
+    char line[48];
+    std::snprintf(line, sizeof(line), "owl-filled 1 driver %016llx",
+                  static_cast<unsigned long long>(driver_tag));
+    return line;
+}
+
+std::vector<std::string> ParseFilled(std::string_view text, u64 driver_tag) {
+    std::vector<std::string> names;
+    const std::string header = FilledHeader(driver_tag);
+    bool first = true;
+    while (!text.empty()) {
+        const size_t end = text.find('\n');
+        std::string_view line = text.substr(0, end);
+        text = end == std::string_view::npos ? std::string_view{} : text.substr(end + 1);
+        if (!line.empty() && line.back() == '\r') {
+            line.remove_suffix(1);
+        }
+        if (first) {
+            first = false;
+            if (line != header) {
+                return {};
+            }
+            continue;
+        }
+        // A record name: "g_0x..." or "c_0x..." (RegisterPipelineData); anything else is a line
+        // that was cut off while it was written.
+        if (line.size() >= 4 && line.size() <= 64 && (line[0] == 'g' || line[0] == 'c') &&
+            line[1] == '_' &&
+            line.find_first_not_of("0123456789abcdefx_gc") == std::string_view::npos) {
+            names.emplace_back(line);
+        }
+    }
+    return names;
 }
 
 u64 KeepLineFor(u64 free_commit_mib) {

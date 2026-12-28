@@ -603,6 +603,54 @@ void TestSharedBinaries(const std::filesystem::path& root) {
         assert(Shared::restored == restored_now && Shared::compiled == compiled_now);
         assert(LoadShared(shared_file, global_key, large_key) == Shared::LargeBytes());
     }
+    // gow3 (RAM5): the small warm-up builds most pipelines for the disk only, so no batch of kept
+    // ones has judged the driver's own cache. With commit that short (SetTightCommit) the game's
+    // pipelines that have a file are made from their shaders all the same where this driver's
+    // binaries carry the big shared one (a ".shared" file in the folder); a slow one ends it.
+    ForgetShared();
+    {
+        const auto plain = Shared::plain, restored_now = Shared::restored;
+        {
+            const ScopedPurpose game{Purpose::Game};
+            assert(!OnDisk()); // nothing made yet in this scope
+            create(1);         // commit is not short: restored, as before
+            assert(Shared::plain == plain && Shared::restored == restored_now + 1 && OnDisk());
+        }
+        ForgetShared();
+        SetTightCommit(true);
+        assert(std::filesystem::exists(shared_file));
+        {
+            const ScopedPurpose game{Purpose::Game};
+            create(1);
+            assert(OnDisk()); // its file is there
+        }
+        create(2);
+        assert(Shared::plain == plain + 2 && Shared::restored == restored_now + 1);
+        Shared::plain_sleep_ms = 30; // the driver's cache does not have this one
+        create(3);
+        Shared::plain_sleep_ms = 0;
+        create(1); // the rest of the session: restored
+        assert(Shared::plain == plain + 3 && Shared::restored == restored_now + 2);
+        // What the preload builds for the disk only says where it is: found there, or written.
+        {
+            const ScopedPurpose fill{Purpose::Fill};
+            assert(!OnDisk());
+            Shared::pipeline_id = 2;
+            const auto none =
+                Vulkan::CreateCachedGraphicsPipeline(device, {}, info, key, global, root);
+            assert(none.result == vk::Result::eSuccess && !none.value && OnDisk());
+        }
+        {
+            const ScopedPurpose fill{Purpose::Fill};
+            create(6); // no file yet: compiled, written
+            assert(OnDisk() && is_reference(6));
+        }
+        // ForgetShared ends the short-commit rule too (another start): restored again.
+        ForgetShared();
+        const auto restored_then = Shared::restored;
+        create(1);
+        assert(Shared::plain == plain + 3 && Shared::restored == restored_then + 1);
+    }
     static_assert(!FromShadersIsSlow(FromShadersSamples - 1, UINT64_C(1) << 40)); // too few
     static_assert(!FromShadersIsSlow(64, 64 * FromShadersSlowNs));                // 15 ms: not yet
     static_assert(FromShadersIsSlow(64, 64 * (FromShadersSlowNs + 1)));

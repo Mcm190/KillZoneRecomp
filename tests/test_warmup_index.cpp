@@ -71,6 +71,44 @@ static void MemoryRules() {
     Check(!SmallPreloadStops(SmallStopCommitMiB) && SmallPreloadStops(SmallStopCommitMiB - 1) &&
               SmallPreloadStops(9000, 9500) && !SmallPreloadStops(9000, 9000),
           "the stop line");
+    // While pipelines are being made, the memory they hold for a moment does not end the preload:
+    // only a free commit SmallStopSlackMiB under the line does (F1: stopped after 129 pipelines
+    // with 380 MiB still above the line).
+    Check(!SmallPreloadStops(8132 - 1, 8132, true) && !SmallPreloadStops(8132 - SmallStopSlackMiB, 8132, true) &&
+              SmallPreloadStops(8132 - SmallStopSlackMiB - 1, 8132, true) && SmallPreloadStops(0, 8132, true),
+          "the stop line while pipelines are being made");
+    // What the small warm-up does with a pipeline (the reporter's first start: nothing was used
+    // before, so every pipeline is built for the disk, none is kept at random).
+    const u64 keep_line = KeepLineFor(8914);
+    Check(SmallStepFor(false, 8914, keep_line, SmallStopCommitMiB) == SmallStep::Fill &&
+              SmallStepFor(false, SmallStopCommitMiB, keep_line, SmallStopCommitMiB) == SmallStep::Fill,
+          "a pipeline the game never used is built for the disk, down to the stop line");
+    Check(SmallStepFor(true, 8914, keep_line, SmallStopCommitMiB) == SmallStep::Keep &&
+              SmallStepFor(true, keep_line, keep_line, SmallStopCommitMiB) == SmallStep::Keep,
+          "a pipeline the game used before is kept, down to the keep line");
+    Check(SmallStepFor(true, keep_line - 1, 8500, SmallStopCommitMiB) == SmallStep::Fill,
+          "under the keep line a used pipeline is no longer kept, only built for the disk");
+    Check(SmallStepFor(true, SmallStopCommitMiB - 1, keep_line, SmallStopCommitMiB) == SmallStep::Leave &&
+              SmallStepFor(false, SmallStopCommitMiB - 1, keep_line, SmallStopCommitMiB) == SmallStep::Leave &&
+              SmallStepFor(false, 0, keep_line, SmallStopCommitMiB) == SmallStep::Leave,
+          "under the stop line nothing more is built");
+    // The list of records that are on disk for a driver.
+    {
+        const u64 tag = 0x10de268400b46000ull;
+        const std::string header = FilledHeader(tag);
+        Check(header == "owl-filled 1 driver 10de268400b46000", "the list's first line names the driver");
+        const std::string text = header + "\ng_0x6aa3e04e7797a4b6\r\nc_0x0000000000000012\n\ng_0x57e28bb352201a3f\ng_0x1234";
+        const auto names = ParseFilled(text, tag);
+        Check(names.size() == 4 && names[0] == "g_0x6aa3e04e7797a4b6" && names[1] == "c_0x0000000000000012" &&
+                  names[2] == "g_0x57e28bb352201a3f" && names[3] == "g_0x1234",
+              "the names of the list, line ends of either kind, an empty line skipped");
+        Check(ParseFilled(text, tag + 1).empty(), "a list of another driver or driver version is empty");
+        Check(ParseFilled("", tag).empty() && ParseFilled("g_0x6aa3e04e7797a4b6\n", tag).empty(),
+              "no header: empty");
+        Check(ParseFilled(header + "\nnot a name\ng_0x12 34\nx_0x12\n" + std::string(80, 'a') + "\n", tag).empty(),
+              "lines that are not record names are skipped");
+        Check(ParseFilled(header, tag).empty(), "a header alone: empty");
+    }
     // The keep line (RAM5): one rule for the small and the full warm-up.
     Check(KeepLineFor(40000) == KeepCommitMiB && KeepLineFor(KeepCommitMiB + KeepBudgetMiB) == KeepCommitMiB,
           "plenty free: pipelines are kept down to 14000 MiB, as before");

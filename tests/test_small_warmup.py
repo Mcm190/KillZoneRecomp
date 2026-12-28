@@ -36,8 +36,9 @@ class Wiring(unittest.TestCase):
                         serialization.index('if (Warmup::TinyWarmup()) {\n        used_before_read = true;'))
         self.assertLess(serialization.index('used_before_read = true;'),
                         serialization.index('Storage::BlobType::PipelineKey, [&](std::string_view name'))
-        # The reader stops, not the jobs it has queued: they are still built.
-        self.assertIn('if (used_before_read || g_warmup_gate.Stopped()) {', serialization)
+        # The reader stops, not the jobs it has queued: they are still built. Under its line it first waits
+        # for the pipelines that are being made and looks again (the memory they hold for a moment).
+        self.assertIn('if (used_before_read || g_warmup_gate.StoppedForReader(wait_idle)) {', serialization)
         self.assertEqual(serialization.count('used_before_read'), 3)
         self.assertIn('Warm-up: small memory mode, %llu MiB of commit free', text)
         # The line the launcher's support file looks for when nothing ran is unchanged.
@@ -47,21 +48,57 @@ class Wiring(unittest.TestCase):
 
     def test_preload_keeps_what_it_builds_and_stops(self):
         text = source('vk_pipeline_serialization.cpp')
-        self.assertEqual(text.count('g_warmup_gate.Stopped()'), 3)       # both pool jobs and the record reader
+        self.assertEqual(text.count('g_warmup_gate.Stopped()'), 2)       # both pool jobs (the reader: above)
         for job in re.findall(r'warmup_pool->Push\(\[.*?\n        \}\);', text, re.S):
             self.assertLess(job.index('g_warmup_gate.Stopped()'), job.index('std::make_unique<'))   # before it is built
             self.assertIn('++g_warmup_filled;', job[:job.index('std::make_unique<')])      # an explained empty slot
         self.assertIn('pool->Queued() >= Warmup::SmallBatch', text)      # a batch at a time
-        self.assertIn('Warmup::LogSmallMemory(num_pipelines, small_left)', text)
+        self.assertIn('Warmup::LogSmallMemory(small_kept, small_fill ? small_on_disk : 0, small_left)', text)
         memory = source('vk_warmup_memory.h')
-        keep = memory[memory.index('bool Keep() {'):memory.index('bool Stopped() {')]
-        # RAM5: the small warm-up keeps what it builds (a kept pipeline made from its shaders is the
-        # cheap one) and stops at its line, which the presenter sets before it starts.
-        self.assertIn('if (SmallWarmup()) {\n            return true;', keep)
-        self.assertIn(': g_keep_line_mib.load();', memory)
+        keep = memory[memory.index('bool Keep(bool used_before = true) {'):memory.index('bool Stopped() {')]
+        # RAM5: the tiny warm-up keeps what it builds (a kept pipeline made from its shaders is the cheap
+        # one) and stops at its line. The small one keeps the pipelines the game used before, down to the
+        # keep line the presenter sets before it starts, and builds the others for the disk only.
+        self.assertIn('if (TinyWarmup()) {\n            return true;', keep)
+        self.assertIn('if (!used_before || keep_closed.load(std::memory_order_relaxed)) {\n                return false;',
+                      keep)
+        self.assertIn('SmallStepFor(true, CurrentMemoryUse().free_commit_mib', keep)
+        self.assertIn(': SmallStopCommitMiB;', memory)
         presenter = source('vk_presenter.cpp')
         self.assertLess(presenter.index('Warmup::SetKeepLine('), presenter.index('Warmup::StartSmallWarmup()'))
         self.assertIn('OWL note: Windows\' memory limit is tight', memory)
+
+    def test_what_is_on_disk_is_listed_and_not_read_again(self):
+        text = source('vk_pipeline_serialization.cpp')
+        # Both jobs know whether the game used the pipeline before; the graphics one lists its record once
+        # the pipeline's binaries are on disk.
+        jobs = re.findall(r'warmup_pool->Push\(\[.*?\n        \}\);', text, re.S)
+        self.assertEqual(len(jobs), 2)
+        for job in jobs:
+            self.assertIn('used = g_warmup_used_phase', job)
+            self.assertIn('g_warmup_gate.Keep(used)', job)
+        graphics = next(job for job in jobs if 'GraphicsPipeline' in job)
+        self.assertLess(graphics.index('g_warmup_gate.Keep(used)'), graphics.index('std::make_unique<'))
+        self.assertLess(graphics.index('std::make_unique<'), graphics.index('if (PipelineBinaryCache::OnDisk()) {'))
+        self.assertLess(graphics.index('g_warmup_gate.NoteFilled(std::move(record))'), graphics.index('if (!keep) {'))
+        # The reader: a listed record that the game did not use is not read (before the batch wait and the
+        # stop), and only the small warm-up skips it.
+        skip = text.index('if (small_fill && listed && !g_warmup_used_phase) {')
+        self.assertLess(skip, text.index('pool->Queued() >= Warmup::SmallBatch'))
+        self.assertIn('const bool small_fill = Warmup::SmallWarmup() && !Warmup::TinyWarmup();', text)
+        self.assertIn('g_warmup_record = listed ? std::string{} : std::string(name);', text)
+        self.assertLess(text.index('g_warmup_used_phase = true;'), text.index('for (const auto& [name, count] : uses) {'))
+        self.assertGreaterEqual(text.count('save_filled();'), 2)         # while it runs, and at the end
+        # Every place that knows the file is there says so.
+        self.assertEqual(text.count('thread_on_disk = true;'), 4)
+        self.assertIn('thread_purpose = purpose;\n    thread_on_disk = false;', text)
+        # The game's own pipelines, when commit is short: from their shaders where the driver's binaries
+        # carry the big shared one; the slow-one guard stays in front.
+        rule = text[text.index('bool FromShaders(const std::filesystem::path& directory) {'):]
+        rule = rule[:rule.index('\n}')]
+        self.assertLess(rule.index('game_shaders_slow.load'), rule.index('commit_tight.load'))
+        self.assertIn('(commit_tight.load(std::memory_order_relaxed) && SharedKnown(directory))', rule)
+        self.assertEqual(text.count('PipelineBinaryCache::SetTightCommit(Warmup::SmallWarmup());'), 2)
 
     def test_seed_reads_blocks_and_seeds_late(self):
         text = source('vk_warmup.cpp')

@@ -108,11 +108,29 @@ bool IsLowCommit(u64 free_commit_mib);
 /// saved no wait (641 waits against 632 without a warm-up), because the game then restored each
 /// pipeline it needed from its binaries, 2 MiB more each. A kept pipeline made from its shaders holds
 /// 0.13 MiB (13,558 kept: 1,701 MiB), so keeping the most used ones is the cheaper way.
+/// Its second form kept whatever it built until the line: a first start (no use file yet) kept the
+/// first 129 of the store and left 13,417 for the game to compile, the reporter's case unchanged.
+/// Now (SmallStepFor): the pipelines the game used before are kept, down to the keep line; every
+/// other one is built once so that its binaries are on disk and in the driver's cache (the game
+/// then makes it in about a millisecond, from its shaders, where the reporter's PC compiled 427 ms
+/// each), down to the stop line. What is on disk is written to a list (ParseFilled), so a later
+/// start does not read those records again and goes on where this one stopped.
 inline constexpr u64 GuestPoolMiB = 5632;
 inline constexpr u64 SmallGameMiB = 2500;
 inline constexpr u64 SmallStopCommitMiB = GuestPoolMiB + SmallGameMiB; ///< 8132
 inline constexpr u64 SmallCommitMiB = SmallStopCommitMiB + 368;        ///< 8500
 inline constexpr u32 SmallBatch = 64;
+/// What the small warm-up does with one pipeline of the store. Keep: built and kept ready (one the
+/// game used before, `used_before`, while the free commit is above `keep_line_mib`). Fill: built
+/// so its binaries are on disk, then dropped. Leave: not built (the free commit is under
+/// `stop_mib`): a later start or the game makes it.
+enum class SmallStep { Keep, Fill, Leave };
+SmallStep SmallStepFor(bool used_before, u64 free_commit_mib, u64 keep_line_mib, u64 stop_mib);
+/// A pipeline that is being made takes memory for a moment (six threads: about 300 MiB on the test
+/// PC, which ended a preload after 129 pipelines with 380 MiB still above its line). While
+/// pipelines are being made the preload therefore stops only this far under its line; at the line
+/// itself it stops once they are done (SmallPreloadStops, `building`).
+inline constexpr u64 SmallStopSlackMiB = 384;
 /// Under SmallCommitMiB there was no warm-up at all. Now, down to TinyCommitMiB (the guest memory
 /// alone), the pipelines the game used before are still preloaded and kept (Tiny): no seed, nothing
 /// else, and at most TinyKeepMiB of commit (2,000 pipelines made from their shaders). The game makes
@@ -132,8 +150,15 @@ inline constexpr u64 KeepBudgetMiB = 768;
 /// free now, never under SmallStopCommitMiB. One rule for the small and the full warm-up: between
 /// 12000 and 14000 MiB free the full warm-up kept nothing at all.
 u64 KeepLineFor(u64 free_commit_mib);
-/// Whether the small preload has to stop with this much free commit (`stop_mib`: its stop line).
-bool SmallPreloadStops(u64 free_commit_mib, u64 stop_mib = SmallStopCommitMiB);
+/// Whether the small preload has to stop with this much free commit (`stop_mib`: its stop line;
+/// `building`: pipelines are being made now, SmallStopSlackMiB).
+bool SmallPreloadStops(u64 free_commit_mib, u64 stop_mib = SmallStopCommitMiB, bool building = false);
+/// The list of the store's pipeline records whose pipeline is on disk for this GPU and driver
+/// ("owl-pipeline-filled.txt" in the cache folder): a first line FilledHeader, then a record name a
+/// line. A list of another driver (`driver_tag`: PipelineFallback::DriverTag) is empty: its files
+/// are not given to this one.
+std::string FilledHeader(u64 driver_tag);
+std::vector<std::string> ParseFilled(std::string_view text, u64 driver_tag);
 /// The free RAM the preload leaves for the game in a level: a quarter of the PC's RAM, at least
 /// KeepRamMiB and at most 8 GiB (32 GB PC: 7965 MiB); a selected texture pack, which loads after the
 /// preload, adds its expected residency (`pack_ram_mib`) so the preload leaves room for it, up to 5/8 of the RAM.

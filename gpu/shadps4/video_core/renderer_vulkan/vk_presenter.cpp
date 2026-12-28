@@ -409,11 +409,13 @@ Presenter::Presenter(Frontend::WindowSDL& window_, AmdGpu::Liverpool* liverpool_
         Warmup::StartSmallWarmup();
         const auto m = Warmup::CurrentMemoryUse();
         std::printf("Warm-up: small memory mode, %llu MiB of commit free (%llu MiB for the full "
-                    "warm-up): the shader seed and the pipeline preload still run, the most used "
-                    "pipelines first, %u at a time, kept ready, and stop if less than %llu MiB "
-                    "stays free\n",
+                    "warm-up): the shader seed and the pipeline preload still run, %u pipelines at "
+                    "a time: the ones the game used before are kept ready while more than %llu MiB "
+                    "stays free, the others are built once so that they are on disk, and it stops "
+                    "if less than %llu MiB stays free\n",
                     static_cast<unsigned long long>(m.free_commit_mib),
                     static_cast<unsigned long long>(Warmup::LowCommitMiB), Warmup::SmallBatch,
+                    static_cast<unsigned long long>(Warmup::g_keep_line_mib.load()),
                     static_cast<unsigned long long>(Warmup::g_small_stop_mib.load()));
     }
     if (!tiny_warmup && PipelineCache::ShaderWarmupRequested()) {

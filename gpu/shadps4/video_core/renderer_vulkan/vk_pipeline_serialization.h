@@ -70,6 +70,15 @@ void ForgetShared();
 enum class Purpose : u8 { Game, Keep, Fill };
 /// Pipelines of this process that were not made because their binaries are on disk (Fill).
 u64 NotMadeOnDisk();
+/// Whether the pipeline this thread made since its ScopedPurpose began has its binaries on disk
+/// now: its file was there (not made, made from its shaders, or restored from it) or was written.
+/// The preload lists such records (Warmup::ParseFilled) so a small warm-up does not read them again.
+bool OnDisk();
+/// The small warm-up runs (free commit is short): the game's pipelines that have a binary file are
+/// made from their shaders without the preload's proof that the driver's own cache has them, where
+/// this driver's binaries carry a big shared one (2 MiB a restored pipeline on NVIDIA). The first
+/// one slower than GameFromShadersSlowNs ends it for the session, as with the proof.
+void SetTightCommit(bool tight);
 class ScopedPurpose {
 public:
     explicit ScopedPurpose(Purpose purpose);

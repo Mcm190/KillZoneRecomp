@@ -15,8 +15,10 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <mutex>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "common/types.h"
@@ -138,13 +140,15 @@ inline void SetKeepLine(u64 free_commit_mib) {
     g_keep_line_mib.store(KeepLineFor(free_commit_mib));
 }
 
-/// The small warm-up's stop line (MiB of free commit), 0 while the warm-up is not the small one: the
-/// keep line, under which it stops (what is left is built in game).
+/// The small warm-up's stop line (MiB of free commit), 0 while the warm-up is not the small one:
+/// SmallStopCommitMiB, under which it stops (what is left is for a later start or the game). The
+/// pipelines the game used before are kept down to the keep line above it (g_keep_line_mib); the
+/// others are built once for the disk (SmallStepFor).
 /// GOW3_WARMUP_SMALL_STOP_MB=N overrides it (tests: a stop in the middle of a preload).
 inline std::atomic<u64> g_small_stop_mib{0};
 inline void StartSmallWarmup() {
     const char* env = std::getenv("GOW3_WARMUP_SMALL_STOP_MB");
-    const u64 stop = env && *env ? std::strtoull(env, nullptr, 10) : g_keep_line_mib.load();
+    const u64 stop = env && *env ? std::strtoull(env, nullptr, 10) : SmallStopCommitMiB;
     g_small_stop_mib.store(std::max<u64>(stop, 1));
 }
 inline bool SmallWarmup() {
@@ -198,8 +202,9 @@ inline u32 ThreadsForMemory(u32 wanted) {
 /// read every 16 pipelines; once it is below the limits no more are kept (the preload never takes
 /// the memory the game needs later: RamReserveMiB of RAM stays free, and the free commit stays
 /// above g_keep_line_mib). The pipelines the player used most are built first
-/// (owl-pipeline-use.txt, below), so they are the ones kept. The small warm-up keeps every
-/// pipeline it builds and stops at its line instead (Stopped).
+/// (owl-pipeline-use.txt, below), so they are the ones kept. The small warm-up keeps the pipelines
+/// the game used before down to its keep line, builds the others for the disk only and stops at
+/// its stop line (SmallStepFor, Stopped); the tiny one keeps what it builds and stops at its line.
 /// GOW3_WARMUP_KEEP=all|none|auto overrides (tests, A/B).
 class KeepGate {
 public:
@@ -213,12 +218,26 @@ public:
             mode = 1;
         }
     }
-    bool Keep() {
+    /// `used_before`: the game drew with this pipeline in an earlier session (the use file).
+    bool Keep(bool used_before = true) {
         if (mode) {
             return mode == 1;
         }
-        if (SmallWarmup()) {
+        if (TinyWarmup()) {
             return true; // until it stops (Stopped, which every job asks first)
+        }
+        if (SmallWarmup()) {
+            // Once the keep line is reached no more are kept: the rest is built for the disk.
+            if (!used_before || keep_closed.load(std::memory_order_relaxed)) {
+                return false;
+            }
+            if (SmallStepFor(true, CurrentMemoryUse().free_commit_mib,
+                             g_keep_line_mib.load(std::memory_order_relaxed), 0) !=
+                SmallStep::Keep) {
+                keep_closed.store(true, std::memory_order_relaxed);
+                return false;
+            }
+            return true;
         }
         if ((calls.fetch_add(1, std::memory_order_relaxed) & 15u) == 0) {
             const MemoryUse m = CurrentMemoryUse();
@@ -230,13 +249,36 @@ public:
     }
     /// The small warm-up: whether the preload has to stop here (the free commit, read on every call,
     /// is under the stop line). Once it stops it stays stopped: what is left is built in game.
+    /// This is what a job asks before it builds: other pipelines are being made at that moment,
+    /// so only a free commit well under the line stops it (SmallStopSlackMiB).
     bool Stopped() {
         const u64 stop = g_small_stop_mib.load(std::memory_order_relaxed);
         if (!stop) {
             return false;
         }
         if (!stopped.load(std::memory_order_relaxed) &&
-            SmallPreloadStops(CurrentMemoryUse().free_commit_mib, stop)) {
+            SmallPreloadStops(CurrentMemoryUse().free_commit_mib, stop, true)) {
+            stopped.store(true, std::memory_order_relaxed);
+        }
+        return stopped.load(std::memory_order_relaxed);
+    }
+    /// What the record reader asks before it reads one more: under the line it first waits for
+    /// the pipelines that are being made (`wait_idle`) and looks again, so that the memory they
+    /// hold for a moment does not end the preload.
+    template <typename WaitIdle>
+    bool StoppedForReader(WaitIdle&& wait_idle) {
+        const u64 stop = g_small_stop_mib.load(std::memory_order_relaxed);
+        if (!stop) {
+            return false;
+        }
+        if (stopped.load(std::memory_order_relaxed)) {
+            return true;
+        }
+        if (!SmallPreloadStops(CurrentMemoryUse().free_commit_mib, stop)) {
+            return false;
+        }
+        wait_idle();
+        if (SmallPreloadStops(CurrentMemoryUse().free_commit_mib, stop)) {
             stopped.store(true, std::memory_order_relaxed);
         }
         return stopped.load(std::memory_order_relaxed);
@@ -252,14 +294,73 @@ public:
     u32 LeftQueued() const {
         return left_queued.load(std::memory_order_relaxed);
     }
+    /// A pipeline record whose pipeline is on disk now (built for the disk only, or found there):
+    /// it goes into the list of ParseFilled. TakeFilled hands over the ones noted since the last call.
+    void NoteFilled(std::string&& record) {
+        if (record.empty()) {
+            return;
+        }
+        std::scoped_lock lock{filled_mutex};
+        filled.push_back(std::move(record));
+        ++filled_count;
+    }
+    std::vector<std::string> TakeFilled() {
+        std::scoped_lock lock{filled_mutex};
+        return std::exchange(filled, {});
+    }
+    u32 Filled() const {
+        return filled_count.load(std::memory_order_relaxed);
+    }
 
 private:
     int mode = 0; ///< 0 auto, 1 all, 2 none
     std::atomic<u32> calls{0};
     std::atomic<bool> keep{true};
     std::atomic<bool> stopped{false};
+    std::atomic<bool> keep_closed{false};
     std::atomic<u32> left_queued{0}, left_unread{0};
+    std::mutex filled_mutex;
+    std::vector<std::string> filled;
+    std::atomic<u32> filled_count{0};
 };
+
+/// The list of pipeline records that are on disk for this driver (ParseFilled) in the cache folder.
+inline std::filesystem::path FilledFile(const std::filesystem::path& folder) {
+    return folder / "owl-pipeline-filled.txt";
+}
+
+/// Reads the list; one of another driver, or a damaged one, is started again with this driver's
+/// header (its entries say nothing about this driver's files).
+inline std::vector<std::string> LoadFilled(const std::filesystem::path& folder, u64 driver_tag) {
+    std::string text;
+    {
+        std::ifstream in{FilledFile(folder), std::ios::binary};
+        if (in) {
+            std::stringstream buffer;
+            buffer << in.rdbuf();
+            text = buffer.str();
+        }
+    }
+    const std::string header = FilledHeader(driver_tag);
+    if (text.compare(0, header.size(), header) != 0 || text.size() <= header.size() ||
+        text[header.size()] != '\n') {
+        std::ofstream out{FilledFile(folder), std::ios::binary | std::ios::trunc};
+        out << header << '\n';
+        return {};
+    }
+    return ParseFilled(text, driver_tag);
+}
+
+/// Appends record names to the list (LoadFilled wrote its header).
+inline void AppendFilled(const std::filesystem::path& folder, const std::vector<std::string>& names) {
+    if (names.empty() || folder.empty()) {
+        return;
+    }
+    std::ofstream out{FilledFile(folder), std::ios::binary | std::ios::app};
+    for (const auto& name : names) {
+        out << name << '\n';
+    }
+}
 
 /// The pipeline use file (ParseUses) in the cache folder.
 inline std::filesystem::path UseFile(const std::filesystem::path& folder) {
@@ -330,15 +431,19 @@ inline void LogTightMemory(u32 kept, u32 total, u32 driver_only) {
     std::fflush(stdout);
 }
 
-/// The player's line after a small warm-up (SizeForCommit): how many pipelines are ready and how
-/// many were left for the game. The same prefix as the page-file note above.
-inline void LogSmallMemory(u32 built, u32 left) {
+/// The player's line after a small warm-up (SizeForCommit): how many pipelines are ready, how many
+/// more are on disk and how many were left for the game. The same prefix as the page-file note above.
+inline void LogSmallMemory(u32 built, u32 on_disk, u32 left) {
     const MemoryUse m = CurrentMemoryUse();
     std::printf("OWL note: Windows' memory limit is tight: %llu MB of it (RAM + page file) is free "
                 "after the shader preload, which ran in its %s mode: %u shaders are ready (the "
                 "ones you use most first)",
                 static_cast<unsigned long long>(m.free_commit_mib),
                 TinyWarmup() ? "smallest" : "small", built);
+    if (on_disk) {
+        std::printf("%s %u more are prepared on disk (a few ms each when the game needs them)",
+                    left ? "," : " and", on_disk);
+    }
     if (left) {
         std::printf(" and %u more are built when the game needs them, which can stutter the first "
                     "time",

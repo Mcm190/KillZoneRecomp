@@ -532,11 +532,11 @@ class WarmupTests(unittest.TestCase):
                                           "memory mode: 9100 pipelines are in the driver's cache, 4446 were left for the "
                                           "game to build when it needs them (the preload stops under 8132 MiB of free "
                                           "commit)\n", encoding='utf-8')
-            self.assertEqual(health.last_run_small_warmup(tmp), (9100, 4446))
+            self.assertEqual(health.last_run_small_warmup(tmp), (9100, 4446, None))
             # RAM5: the small warm-up keeps its pipelines; the game's line says "are ready".
             self.assertEqual(health.SMALL_LINE.search(
                 'Pipeline warm-up: small memory mode: 5800 pipelines are ready, 7758 were left for the game to build '
-                'when it needs them (the preload stops under 8146 MiB of free commit)').groups(), ('5800', '7758'))
+                'when it needs them (the preload stops under 8146 MiB of free commit)').groups(), ('5800', None, '7758'))
             status = {'ram': 32000, 'commit_limit': 60000, 'commit_free': 40000, 'ram_free': 20000}
             for lang in ('en', 'es'):
                 c = SimpleNamespace(LANG=lang, LOGS_DIR=Path(tmp))
@@ -545,6 +545,24 @@ class WarmupTests(unittest.TestCase):
                 self.assertIn('9100', note)
                 self.assertIn('4446', note)
                 self.assertNotIn('\n', note)
+            # RAM5: the pipelines it does not keep are built for the disk; the line says how many.
+            new_line = ('Pipeline warm-up: small memory mode: 640 pipelines are ready, 9210 more are on disk (9100 built '
+                        'or found there now, 110 listed by an earlier start), {left} were left for a later start or for '
+                        'the game to build when it needs them (the preload keeps down to 8146 MiB of free commit and '
+                        'stops under 8132)\n')
+            for left, words in ((3696, ('640', '9210', '3696')), (0, ('640', '9210'))):
+                (run / 'game.log').write_text(new_line.format(left=left), encoding='utf-8')
+                self.assertEqual(health.last_run_small_warmup(tmp), (640, left, 9210))
+                for lang in ('en', 'es'):
+                    c = SimpleNamespace(LANG=lang, LOGS_DIR=Path(tmp))
+                    with mock.patch('guest_memory.memory_status', return_value=status):
+                        note = health.warmup_note(c)
+                    for word in words:
+                        self.assertIn(word, note)
+                    self.assertNotIn('{', note)
+                    self.assertNotIn('\n', note)
+                    if not left:
+                        self.assertNotIn(' 0 ', note)
             (run / 'game.log').write_text('Pipeline warm-up: 13546 of 13546 pipelines in 24.08 s\n', encoding='utf-8')
             self.assertIsNone(health.last_run_small_warmup(tmp))
         self.assertIsNone(health.last_run_small_warmup(Path(tmp) / 'missing'))

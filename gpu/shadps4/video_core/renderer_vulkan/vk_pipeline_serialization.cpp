@@ -389,6 +389,16 @@ std::atomic<bool> shaders_proven{false}, game_shaders_slow{false};
 std::mutex from_shaders_mutex;
 u64 from_shaders_window = 0, from_shaders_window_ns = 0;
 thread_local PipelineBinaryCache::Purpose thread_purpose = PipelineBinaryCache::Purpose::Game;
+/// The pipeline this thread made last has its binaries on disk (PipelineBinaryCache::OnDisk).
+thread_local bool thread_on_disk = false;
+/// gow3 (RAM5): the small warm-up builds most pipelines for the disk only, so it has no batch of
+/// kept ones to judge the driver's own cache by (shaders_proven). With commit that short the 2 MiB
+/// a restored pipeline holds is what the game cannot spare (650 pipelines of a chapter: 1.3 GiB):
+/// where this driver's binaries carry the big shared one (a ".shared" file is in the folder, or
+/// one was met in this process) the game's pipelines are made from their shaders without that
+/// proof. The first slow one still ends it (GameFromShadersSlowNs).
+std::atomic<bool> commit_tight{false};
+std::atomic<int> shared_on_disk{-1}; ///< -1: the folder was not looked at yet
 /// 0: the rule; 1: always restore; 2: never restore when a file is there.
 int RestoreRule() {
     static const int rule = [] {
@@ -397,7 +407,8 @@ int RestoreRule() {
     }();
     return rule;
 }
-bool FromShaders() {
+bool SharedKnown(const std::filesystem::path& directory);
+bool FromShaders(const std::filesystem::path& directory) {
     if (const int rule = RestoreRule()) {
         return rule == 2;
     }
@@ -407,9 +418,12 @@ bool FromShaders() {
     if (thread_purpose == PipelineBinaryCache::Purpose::Keep) {
         return true;
     }
-    return thread_purpose == PipelineBinaryCache::Purpose::Game &&
-           shaders_proven.load(std::memory_order_relaxed) &&
-           !game_shaders_slow.load(std::memory_order_relaxed);
+    if (thread_purpose != PipelineBinaryCache::Purpose::Game ||
+        game_shaders_slow.load(std::memory_order_relaxed)) {
+        return false;
+    }
+    return shaders_proven.load(std::memory_order_relaxed) ||
+           (commit_tight.load(std::memory_order_relaxed) && SharedKnown(directory));
 }
 void NoteFromShaders(u64 ns) {
     from_shaders_ns += ns;
@@ -451,6 +465,30 @@ bool SharedBinariesOn() {
         return !env || std::strcmp(env, "0") != 0;
     }();
     return on;
+}
+/// Whether this driver's pipeline binaries carry a big shared one: one was met in this process, or
+/// a ".shared" file is in the folder (looked for once).
+bool SharedKnown(const std::filesystem::path& directory) {
+    {
+        std::scoped_lock lock{shared_mutex};
+        if (!shared_binaries.empty()) {
+            return true;
+        }
+    }
+    int known = shared_on_disk.load(std::memory_order_relaxed);
+    if (known < 0) {
+        known = 0;
+        std::error_code ec;
+        for (std::filesystem::directory_iterator it{directory, ec}, end; !ec && it != end;
+             it.increment(ec)) {
+            if (it->path().extension() == ".shared") {
+                known = 1;
+                break;
+            }
+        }
+        shared_on_disk.store(known, std::memory_order_relaxed);
+    }
+    return known == 1;
 }
 /// The table's entry of a binary, added while there is room. Null: no room, or the key is there
 /// with other bytes (then it is not one binary). The caller holds shared_mutex.
@@ -693,12 +731,21 @@ void ForgetShared() {
     game_shaders_slow = false;
     game_from_shaders = 0;
     not_made_on_disk = 0;
+    shared_on_disk = -1;
+    commit_tight = false;
 }
 u64 NotMadeOnDisk() {
     return not_made_on_disk.load();
 }
+bool OnDisk() {
+    return thread_on_disk;
+}
+void SetTightCommit(bool tight) {
+    commit_tight.store(tight, std::memory_order_relaxed);
+}
 ScopedPurpose::ScopedPurpose(Purpose purpose) : before{thread_purpose} {
     thread_purpose = purpose;
+    thread_on_disk = false;
 }
 ScopedPurpose::~ScopedPurpose() {
     thread_purpose = before;
@@ -861,6 +908,7 @@ vk::ResultValue<vk::UniquePipeline> CreateCachedGraphicsPipeline(
             std::error_code ec;
             if (std::filesystem::is_regular_file(file, ec)) {
                 ++not_made_on_disk;
+                thread_on_disk = true;
                 shrink_old_file();
                 return vk::ResultValue<vk::UniquePipeline>{vk::Result::eSuccess,
                                                            vk::UniquePipeline{}};
@@ -868,13 +916,14 @@ vk::ResultValue<vk::UniquePipeline> CreateCachedGraphicsPipeline(
         }
         // A pipeline that stays alive and has its file is made from its shaders: nothing to
         // capture or write, and it holds about 2 MiB less than a restored one.
-        if (FromShaders()) {
+        if (FromShaders(directory)) {
             std::error_code ec;
             if (std::filesystem::is_regular_file(file, ec)) {
                 const auto started = std::chrono::steady_clock::now();
                 auto result = create(nullptr, info, Fallback::Variant::Plain, false);
                 if (result.result == vk::Result::eSuccess) {
                     NoteFromShaders(ElapsedNs(started));
+                    thread_on_disk = true;
                     shrink_old_file();
                     return result;
                 }
@@ -963,6 +1012,7 @@ vk::ResultValue<vk::UniquePipeline> CreateCachedGraphicsPipeline(
                 auto result = create(nullptr, restored_info, Fallback::Variant::Restore);
                 if (result.result == vk::Result::eSuccess) {
                     ++binary_hits;
+                    thread_on_disk = true;
                     fallback.restore.Ok();
                     // gow3: a file that still has its own copy of a shared binary is written
                     // again without it (an older cache: 2 MiB a pipeline on NVIDIA). The driver
@@ -1090,6 +1140,7 @@ vk::ResultValue<vk::UniquePipeline> CreateCachedGraphicsPipeline(
                                     ForFile(directory, global, binaries, shared_any));
         if (Save(file, encoded)) {
             ++binary_saved;
+            thread_on_disk = true;
         } else {
             ++binary_errors;
         }
@@ -1106,6 +1157,11 @@ vk::ResultValue<vk::UniquePipeline> CreateCachedGraphicsPipeline(
 // gow3: which preloaded pipelines stay alive (memory; vk_warmup_memory.h).
 static Warmup::KeepGate g_warmup_gate;
 static std::atomic<u32> g_warmup_filled{0};
+// gow3 (RAM5): what the record reader (one thread) is reading now; each job takes a copy. Whether
+// the game drew with the pipeline in an earlier session (the use file: Warmup::SmallStepFor), and
+// the record's name when it is not yet in the list of records that are on disk (else empty).
+static bool g_warmup_used_phase = false;
+static std::string g_warmup_record;
 
 struct PipelineCache::WarmupPool {
     explicit WarmupPool(u32 count, bool low_priority = false) {
@@ -1403,7 +1459,7 @@ bool PipelineCache::LoadComputePipeline(Serialization::Archive& ar) {
     if (warmup_pool) {
         // The slot stays null until WarmUp moves the built pipeline in (the map may rehash).
         warmup_pool->Push([this, key = compute_key, info = sel.infos[0], module = sel.modules[0],
-                           sdata]() mutable {
+                           sdata, used = g_warmup_used_phase]() mutable {
             if (g_warmup_gate.Stopped()) {
                 // The small warm-up ran out of memory to use (Warmup::KeepGate): built in game.
                 g_warmup_gate.CountLeft(true);
@@ -1413,7 +1469,7 @@ bool PipelineCache::LoadComputePipeline(Serialization::Archive& ar) {
             auto pipeline = std::make_unique<ComputePipeline>(instance, scheduler, desc_heap,
                                                               profile, *pipeline_cache, key, *info,
                                                               module, sdata, true);
-            if (!g_warmup_gate.Keep()) {
+            if (!g_warmup_gate.Keep(used)) {
                 // Built for the driver's pipeline cache only (memory: see Warmup::KeepGate).
                 pipeline.reset();
                 ++g_warmup_filled;
@@ -1515,7 +1571,8 @@ bool PipelineCache::LoadGraphicsPipeline(Serialization::Archive& ar) {
     if (warmup_pool) {
         warmup_pool->Push([this, key = sel.graphics_key, infos = sel.infos,
                            runtime_infos = sel.runtime_infos, fetch = sel.fetch_shader,
-                           modules = sel.modules, sdata]() mutable {
+                           modules = sel.modules, sdata, used = g_warmup_used_phase,
+                           record = g_warmup_record]() mutable {
             if (g_warmup_gate.Stopped()) {
                 g_warmup_gate.CountLeft(true);
                 ++g_warmup_filled;
@@ -1523,12 +1580,16 @@ bool PipelineCache::LoadGraphicsPipeline(Serialization::Archive& ar) {
             }
             // gow3 (RAM5): whether it is kept is decided before it is made, so a kept one can
             // be made the way that holds the least memory (PipelineBinaryCache::Purpose).
-            const bool keep = g_warmup_gate.Keep();
+            const bool keep = g_warmup_gate.Keep(used);
             const PipelineBinaryCache::ScopedPurpose purpose{
                 keep ? PipelineBinaryCache::Purpose::Keep : PipelineBinaryCache::Purpose::Fill};
             auto pipeline = std::make_unique<GraphicsPipeline>(
                 instance, scheduler, desc_heap, profile, key, *pipeline_cache, infos,
                 runtime_infos, fetch, modules, sdata, true);
+            // Its binaries are on disk now: a small warm-up of a later start reads it no more.
+            if (PipelineBinaryCache::OnDisk()) {
+                g_warmup_gate.NoteFilled(std::move(record));
+            }
             if (!keep) {
                 pipeline.reset();
                 ++g_warmup_filled;
@@ -1748,6 +1809,26 @@ void PipelineCache::WarmUp(const std::function<void(u32, u32, const char*)>& pro
     const u32 expected =
         u32(Storage::DataBase::Instance().CountBlobs(Storage::BlobType::PipelineKey));
     const auto started = std::chrono::steady_clock::now();
+    PipelineBinaryCache::SetTightCommit(Warmup::SmallWarmup());
+    // gow3 (RAM5): the records whose pipeline is on disk already (Warmup::ParseFilled). Every
+    // preload adds to the list; the small warm-up does not read a listed record again unless the
+    // game used its pipeline before (then it is kept ready).
+    const bool track_uses = !EmulatorSettings.IsPipelineCacheArchived();
+    std::unordered_set<std::string> filled_before;
+    if (track_uses) {
+        for (auto& name : Warmup::LoadFilled(Storage::DataBase::Instance().Folder(),
+                                             PipelineFallback::DriverTag())) {
+            filled_before.insert(std::move(name));
+        }
+    }
+    const auto save_filled = [&] {
+        if (track_uses) {
+            Warmup::AppendFilled(Storage::DataBase::Instance().Folder(),
+                                 g_warmup_gate.TakeFilled());
+        }
+    };
+    const bool small_fill = Warmup::SmallWarmup() && !Warmup::TinyWarmup();
+    u32 on_disk_before = 0; // records the small warm-up did not read: listed
     if (const u64 pack_mib = TexturePack::ExpectedRamMiB()) {
         Warmup::SetPackExpectedMiB(pack_mib);
         std::printf("Pipeline warm-up: the texture pack is expected to take %llu MiB of RAM once the "
@@ -1772,6 +1853,7 @@ void PipelineCache::WarmUp(const std::function<void(u32, u32, const char*)>& pro
         const auto now = std::chrono::steady_clock::now();
         if (now - last_line >= std::chrono::seconds(5)) {
             last_line = now;
+            save_filled();
             std::printf("Pipeline warm-up: %.0f s, %u read, %u built, %zu queued; reader busy "
                         "%.1f s, builders busy %.1f s\n",
                         std::chrono::duration<double>(now - started).count(),
@@ -1801,19 +1883,32 @@ void PipelineCache::WarmUp(const std::function<void(u32, u32, const char*)>& pro
     // gow3 (RAM5): the tiny warm-up reads the pipelines the game used before and no more (the
     // reader's own flag: the jobs it has queued are still built).
     bool used_before_read = false;
+    const auto wait_idle = [&] {
+        while (pool && !pool->Idle()) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            report();
+        }
+    };
     const auto visit = [&](std::string_view name, std::vector<u8>&& data) {
+            const bool listed = !filled_before.empty() && filled_before.contains(std::string(name));
             // gow3: the small warm-up (Warmup::SizeForCommit) reads a batch, waits for it to be
-            // built, and reads no more once memory is short: the rest is built in game.
+            // built, and reads no more once memory is short: the rest is for a later start or
+            // the game. A pipeline that is on disk and that the game did not use is not read.
             if (Warmup::SmallWarmup()) {
+                if (small_fill && listed && !g_warmup_used_phase) {
+                    ++on_disk_before;
+                    return;
+                }
                 while (pool && pool->Queued() >= Warmup::SmallBatch) {
                     std::this_thread::sleep_for(std::chrono::milliseconds(2));
                     report();
                 }
-                if (used_before_read || g_warmup_gate.Stopped()) {
+                if (used_before_read || g_warmup_gate.StoppedForReader(wait_idle)) {
                     g_warmup_gate.CountLeft(false);
                     return;
                 }
             }
+            g_warmup_record = listed ? std::string{} : std::string(name);
             ++num_total_pipelines;
             report();
             const auto read_started = std::chrono::steady_clock::now();
@@ -1861,10 +1956,13 @@ void PipelineCache::WarmUp(const std::function<void(u32, u32, const char*)>& pro
     // gow3: the pipelines the player's game used most come first, so that they are the ones kept
     // when memory runs short (Warmup::KeepGate); then the rest of the store in its own order.
     std::unordered_set<std::string> visited;
-    const bool track_uses = !EmulatorSettings.IsPipelineCacheArchived();
     if (track_uses) {
         const auto uses = Warmup::LoadUses(Storage::DataBase::Instance().Folder());
         u32 sessions = 0;
+        g_warmup_used_phase = true;
+        SCOPE_EXIT {
+            g_warmup_used_phase = false;
+        };
         for (const auto& [name, count] : uses) {
             std::vector<u8> data;
             Storage::DataBase::Instance().Load(Storage::BlobType::PipelineKey, name, data);
@@ -1915,6 +2013,7 @@ void PipelineCache::WarmUp(const std::function<void(u32, u32, const char*)>& pro
         warmup_compute.clear();
         pool.reset();
     }
+    save_filled();
     // gow3: peak memory of the whole process (runtime and driver included), to judge whether
     // GOW3_PRECOMPILE fits on smaller PCs.
 #ifdef _WIN32
@@ -1936,7 +2035,21 @@ void PipelineCache::WarmUp(const std::function<void(u32, u32, const char*)>& pro
                 num_pipelines, num_total_pipelines,
                 std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count(),
                 warmup_threads, memory.PeakWorkingSetSize / 1048576.0);
-    if (Warmup::SmallWarmup()) {
+    // gow3 (RAM5): of the small warm-up's pipelines, the ones built for the disk only (or found
+    // there) and the ones kept ready.
+    const u32 small_disk_now =
+        g_warmup_filled.load() - std::min(g_warmup_filled.load(), g_warmup_gate.LeftQueued());
+    const u32 small_kept = num_pipelines - std::min(num_pipelines, small_disk_now);
+    const u32 small_on_disk = small_disk_now + on_disk_before;
+    if (small_fill) {
+        std::printf("Pipeline warm-up: small memory mode: %u pipelines are ready, %u more are on "
+                    "disk (%u built or found there now, %u listed by an earlier start), %u were "
+                    "left for a later start or for the game to build when it needs them (the "
+                    "preload keeps down to %llu MiB of free commit and stops under %llu)\n",
+                    small_kept, small_on_disk, small_disk_now, on_disk_before, small_left,
+                    static_cast<unsigned long long>(Warmup::g_keep_line_mib.load()),
+                    static_cast<unsigned long long>(Warmup::g_small_stop_mib.load()));
+    } else if (Warmup::SmallWarmup()) {
         std::printf("Pipeline warm-up: %s memory mode: %u pipelines are ready, %u were left "
                     "for the game to build when it needs them (the preload stops under %llu MiB "
                     "of free commit)\n",
@@ -1954,7 +2067,7 @@ void PipelineCache::WarmUp(const std::function<void(u32, u32, const char*)>& pro
     }
     Warmup::LogMemory("after the pipeline preload");
     if (Warmup::SmallWarmup()) {
-        Warmup::LogSmallMemory(num_pipelines, small_left);
+        Warmup::LogSmallMemory(small_kept, small_fill ? small_on_disk : 0, small_left);
     } else if (g_warmup_filled) {
         Warmup::LogTightMemory(num_pipelines - g_warmup_filled.load(), num_pipelines,
                                g_warmup_filled.load());
@@ -2004,6 +2117,7 @@ void PipelineCache::WarmUp(const std::function<void(u32, u32, const char*)>& pro
 }
 
 void PipelineCache::StartOnDemand() {
+    PipelineBinaryCache::SetTightCommit(Warmup::SmallWarmup());
     CheckCacheProfile();
     Storage::DataBase::Instance().FinishPreload();
     std::printf("Pipeline startup: on demand, no bulk warm-up\n");
