@@ -347,11 +347,8 @@ bool PrepareWanted(bool allowed, bool after_prepare, u32 unlisted, u32 floor) {
     return allowed && !after_prepare && unlisted >= u64(floor) + PrepareMinRecords;
 }
 
-u32 PrepareFloor(u32 unlisted_before, u32 put_on_disk, bool stopped) {
-    if (stopped && put_on_disk >= PrepareMinRecords) {
-        return 0;
-    }
-    return unlisted_before - std::min(unlisted_before, put_on_disk);
+u32 PrepareFloor(u32 unlisted_after, u32 put_on_disk, bool stopped) {
+    return stopped && put_on_disk >= PrepareMinRecords ? 0 : unlisted_after;
 }
 
 std::string PrepareState(bool after_prepare, u32 floor) {

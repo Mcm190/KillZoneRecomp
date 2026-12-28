@@ -1830,29 +1830,45 @@ void PipelineCache::WarmUp(const std::function<void(u32, u32, const char*)>& pro
     // gow3 (RAM5): the prepare pass (Warmup::PrepareWanted). With enough records that are not on
     // disk, this start builds them there and nothing else; the presenter then starts the game
     // again, which gets back all the memory this took.
+    Warmup::PipelineUses uses;
+    if (track_uses) {
+        uses = Warmup::LoadUses(Storage::DataBase::Instance().Folder());
+    }
+    // The records the prepare pass is for: not listed as on disk, and not used by the game before.
+    const auto count_unlisted = [&](const std::unordered_set<std::string>& listed) {
+        std::unordered_set<std::string_view> used;
+        for (const auto& [name, count] : uses) {
+            used.insert(name);
+        }
+        u32 unlisted = 0;
+        Storage::DataBase::Instance().ForEachBlobName(
+            Storage::BlobType::PipelineKey, [&](std::string_view name) {
+                unlisted += !used.contains(name) && !listed.contains(std::string(name));
+            });
+        return unlisted;
+    };
     u32 unlisted_before = 0;
     if (track_uses && Warmup::PrepareIsAllowed()) {
         const auto& folder = Storage::DataBase::Instance().Folder();
         bool after_prepare = false;
         u32 floor = 0;
         Warmup::LoadPrepare(folder, after_prepare, floor);
-        Storage::DataBase::Instance().ForEachBlobName(
-            Storage::BlobType::PipelineKey, [&](std::string_view name) {
-                unlisted_before += !filled_before.contains(std::string(name));
-            });
+        unlisted_before = count_unlisted(filled_before);
         if (Warmup::PrepareWanted(true, after_prepare, unlisted_before, floor)) {
             Warmup::StartPrepare();
-            std::printf("Warm-up: prepare pass: %u of %u pipelines are not on disk yet: this start "
-                        "builds them there and keeps none (down to %llu MiB of free commit: it "
-                        "never takes the game's memory), then the game starts again\n",
+            std::printf("Warm-up: prepare pass: %u of %u pipelines are not on disk yet and were "
+                        "not used by the game before: this start builds for the disk and keeps "
+                        "none (down to %llu MiB of free commit: it never takes the game's "
+                        "memory), then the game starts again\n",
                         unlisted_before, expected,
                         static_cast<unsigned long long>(Warmup::g_small_stop_mib.load()));
         } else {
             if (after_prepare) {
                 Warmup::SavePrepare(folder, false, floor);
             }
-            std::printf("Warm-up: no prepare pass: %u of %u pipelines are not on disk yet%s (one "
-                        "starts with %u more than the %u the last one left)\n",
+            std::printf("Warm-up: no prepare pass: %u of %u pipelines are not on disk yet and "
+                        "were not used by the game before%s (one starts with %u more than the %u "
+                        "the last one left)\n",
                         unlisted_before, expected,
                         after_prepare ? ", and this start follows a prepare pass" : "",
                         Warmup::PrepareMinRecords, floor);
@@ -1991,7 +2007,6 @@ void PipelineCache::WarmUp(const std::function<void(u32, u32, const char*)>& pro
     // when memory runs short (Warmup::KeepGate); then the rest of the store in its own order.
     std::unordered_set<std::string> visited;
     if (track_uses) {
-        const auto uses = Warmup::LoadUses(Storage::DataBase::Instance().Folder());
         u32 sessions = 0;
         g_warmup_used_phase = true;
         SCOPE_EXIT {
@@ -2076,15 +2091,23 @@ void PipelineCache::WarmUp(const std::function<void(u32, u32, const char*)>& pro
     const u32 small_kept = num_pipelines - std::min(num_pipelines, small_disk_now);
     const u32 small_on_disk = small_disk_now + on_disk_before;
     if (prepare) {
+        // What is still not listed after it (the list as it is on disk now).
+        const auto& folder = Storage::DataBase::Instance().Folder();
+        std::unordered_set<std::string> listed_now;
+        for (auto& name : Warmup::LoadFilled(folder, PipelineFallback::DriverTag())) {
+            listed_now.insert(std::move(name));
+        }
         const bool stopped = g_warmup_gate.WasStopped();
-        const u32 floor = Warmup::PrepareFloor(unlisted_before, g_warmup_gate.Filled(), stopped);
-        Warmup::SavePrepare(Storage::DataBase::Instance().Folder(), true, floor);
+        const u32 unlisted_after = count_unlisted(listed_now);
+        const u32 floor = Warmup::PrepareFloor(unlisted_after, g_warmup_gate.Filled(), stopped);
+        Warmup::SavePrepare(folder, true, floor);
         std::printf("Pipeline warm-up: prepare pass: %u pipelines built for the disk or found there "
-                    "(%u are listed as on disk now), %u were listed before, %u were left%s; the "
-                    "next prepare pass starts with %u more than %u\n",
+                    "(%u newly listed as on disk), %u were listed before, %u were left%s; %u of "
+                    "the %u it was for are still not listed, and the next prepare pass starts "
+                    "with %u more than %u\n",
                     small_disk_now, g_warmup_gate.Filled(), on_disk_before, small_left,
                     stopped ? " (it stopped: the free commit was under its line)" : "",
-                    Warmup::PrepareMinRecords, floor);
+                    unlisted_after, unlisted_before, Warmup::PrepareMinRecords, floor);
     } else if (small_fill) {
         std::printf("Pipeline warm-up: small memory mode: %u pipelines are ready, %u more are on "
                     "disk (%u built or found there now, %u listed by an earlier start), %u were "

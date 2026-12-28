@@ -174,12 +174,14 @@ inline constexpr u32 PrepareMinRecords = 512;     ///< fewer pipelines to build:
 /// starts the game again. `switched_off`: GOW3_WARMUP_PREPARE=0.
 bool PrepareAllowed(WarmupSize size, bool can_restart, bool switched_off);
 /// Whether it is one. `after_prepare`: the start before this one was a prepare pass. `unlisted`: the
-/// records whose pipeline is not known to be on disk. `floor`: how many of them the last prepare
-/// pass could not put there (they would otherwise ask for a prepare pass on every second start).
+/// records whose pipeline is not known to be on disk and that the game did not use before (what the
+/// game built itself is on disk, and every warm-up reads what the game used). `floor`: how many of
+/// them the last prepare pass could not put there (records of the other soft shadow setting, for
+/// one: they would otherwise ask for a prepare pass on every second start).
 bool PrepareWanted(bool allowed, bool after_prepare, u32 unlisted, u32 floor);
-/// The floor a prepare pass leaves: what it did not put on disk, or 0 when it stopped for memory
-/// after real work (the next one goes on from there).
-u32 PrepareFloor(u32 unlisted_before, u32 put_on_disk, bool stopped);
+/// The floor a prepare pass leaves: the records that are still unlisted after it, or 0 when it
+/// stopped for memory after real work (the next one goes on from there).
+u32 PrepareFloor(u32 unlisted_after, u32 put_on_disk, bool stopped);
 /// The prepare pass's state (owl-prepare.txt in the cache folder), one line.
 std::string PrepareState(bool after_prepare, u32 floor);
 bool ParsePrepare(std::string_view text, bool& after_prepare, u32& floor);

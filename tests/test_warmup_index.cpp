@@ -125,11 +125,11 @@ static void MemoryRules() {
           "what the last pass could not build does not ask for another one");
     Check(PrepareWanted(true, false, 0xffffffffu, 0xffffffffu - 100) == false, "no overflow at the top");
     // The floor a pass leaves.
-    Check(PrepareFloor(13546, 13500, false) == 46 && PrepareFloor(13546, 13546, false) == 0 &&
-              PrepareFloor(100, 500, false) == 0,
-          "a complete pass: what it did not put on disk");
-    Check(PrepareFloor(13546, 9000, true) == 0, "stopped after real work: the next pass goes on");
-    Check(PrepareFloor(13546, 20, true) == 13526, "stopped with next to nothing done: not again for the same");
+    Check(PrepareFloor(46, 13500, false) == 46 && PrepareFloor(0, 13546, false) == 0,
+          "a complete pass: what is still not listed");
+    Check(PrepareFloor(4546, 9000, true) == 0, "stopped after real work: the next pass goes on");
+    Check(PrepareFloor(13526, 20, true) == 13526 && PrepareFloor(13526, PrepareMinRecords - 1, true) == 13526,
+          "stopped with next to nothing done: not again for the same");
     {
         bool after = false;
         u32 floor = 7;

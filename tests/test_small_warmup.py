@@ -130,14 +130,20 @@ class Wiring(unittest.TestCase):
         self.assertLess(decide, text.index('const bool small_fill = Warmup::SmallWarmup() && !Warmup::TinyWarmup();'))
         block = text[decide:text.index('const bool prepare = Warmup::PreparePass();')]
         self.assertIn('Warmup::LoadPrepare(folder, after_prepare, floor);', block)
-        self.assertIn('unlisted_before += !filled_before.contains(std::string(name));', block)
+        self.assertIn('unlisted_before = count_unlisted(filled_before);', block)
+        # What the game used before does not count: it is on disk, and every warm-up reads it.
+        count = text[text.index('const auto count_unlisted = [&]'):decide]
+        self.assertIn('unlisted += !used.contains(name) && !listed.contains(std::string(name));', count)
+        self.assertLess(text.index('uses = Warmup::LoadUses(Storage::DataBase::Instance().Folder());'), decide)
+        self.assertEqual(text.count('Warmup::LoadUses('), 1)
         self.assertIn('if (Warmup::PrepareWanted(true, after_prepare, unlisted_before, floor)) {\n            '
                       'Warmup::StartPrepare();', block)
         # The start after a prepare pass takes the mark away: the one after it may be one again.
         self.assertIn('if (after_prepare) {\n                Warmup::SavePrepare(folder, false, floor);', block)
         # It leaves its state: this was a prepare pass, and what it could not put on disk.
-        self.assertIn('Warmup::PrepareFloor(unlisted_before, g_warmup_gate.Filled(), stopped);', text)
-        self.assertIn('Warmup::SavePrepare(Storage::DataBase::Instance().Folder(), true, floor);', text)
+        self.assertIn('const u32 unlisted_after = count_unlisted(listed_now);', text)
+        self.assertIn('Warmup::PrepareFloor(unlisted_after, g_warmup_gate.Filled(), stopped);', text)
+        self.assertIn('Warmup::SavePrepare(folder, true, floor);', text)
         self.assertIn('const bool stopped = g_warmup_gate.WasStopped();', text)
         # It keeps nothing, has its own stop line and is not the tiny warm-up.
         memory = source('vk_warmup_memory.h')
