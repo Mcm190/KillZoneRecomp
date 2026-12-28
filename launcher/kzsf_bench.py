@@ -136,7 +136,8 @@ def setups(core, card, settings, mb=None, full=True, hz=None):
     out, skipped = [rec], []
     if method == 'native':  # Radeon RX 5000/6000: no FSR 3.1 at all
         lighter_graphics = {**graphics, 'render_resolution': '720p'}
-        out.append({'id': 'lighter', 'settings': dict(common), 'graphics': lighter_graphics, 'needs': 0})
+        if lighter_graphics != graphics:  # a Steam Deck's Auto is 720p already: not the same setup twice
+            out.append({'id': 'lighter', 'settings': dict(common), 'graphics': lighter_graphics, 'needs': 0})
         if full:
             skipped.append(tr(core, 'skip_rdna12'))
         fg = None

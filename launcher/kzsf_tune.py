@@ -97,6 +97,10 @@ RULES = {
             'with frame generation\'s share taken off first.',
     'vram': 'Video memory refused by the budget during the run: one preset lower and no texture pack '
             '(LOW-VRAM-MODE.md).',
+    'deck': 'Steam Deck: the Deck profile, as measured on a Deck LCD on 2026-12-27 (720p with FSR 1 and a 30 FPS limit '
+            'held 30; the game\'s own 1080p ran 22 FPS and FSR 3.1 28 in the heaviest view; no lower setting bought '
+            'a margin; DECK-SETTINGS-LADDER-1227.md). One Deck measured. The test map is not used to step the scene '
+            'there: its scaling comes from an RTX 4090.',
 }
 
 TEXTS = {
@@ -138,6 +142,8 @@ TEXTS = {
         'no_fg_vram': 'Sin generación de cuadros: pide 1-2 GB más de memoria de vídeo, y ya faltó en la prueba.',
         'pick_30_keep': 'Con el límite de 30 FPS la escena se queda en {quality}.',
         'vram_auto': 'Memoria de vídeo: OWL cuenta con {gb} GB (Avanzado > Presupuesto de memoria de vídeo).',
+        'deck_profile': 'Steam Deck: el perfil de la Deck es el ajuste medido en una Deck: 720p con FSR 1, límite de '
+                        '30 FPS, sin FSR 3.1 y sin generación de cuadros.',
         'estimate': 'estimación',
     },
     'en': {
@@ -177,6 +183,8 @@ TEXTS = {
         'no_fg_vram': 'No frame generation: it needs 1-2 GB more video memory, and memory already ran short.',
         'pick_30_keep': 'With the 30 FPS limit the scene stays at {quality}.',
         'vram_auto': 'Video memory: OWL plans with {gb} GB (Advanced > Video memory budget).',
+        'deck_profile': 'Steam Deck: the Deck profile is the setting measured on a Deck: 720p with FSR 1, a 30 FPS '
+                        'limit, no FSR 3.1 and no frame generation.',
         'estimate': 'estimate',
     },
 }
@@ -336,7 +344,8 @@ def estimate_fps(measured, from_size, to_size):
 
 def start_values(core, the_pc, settings):
     """The values before measuring: Auto preset (card + video memory), the output from the screen and the video
-    memory, frame generation off. Returns (settings, graphics, method, preset)."""
+    memory, frame generation off. Returns (settings, graphics, method, preset). A Steam Deck: the Deck profile's
+    picture as Auto gives it (720p, FSR 1, 30 FPS limit), not the game's 1080p at a 60 limit."""
     import kzsf_vram
     base = dict(settings)
     card = (the_pc['name'], the_pc['mb'] or 0)
@@ -345,6 +354,8 @@ def start_values(core, the_pc, settings):
     method = method or base.get('res_method', 'upscale')
     out = {k: base[k] for k in ('res_method', 'upscale_quality') if k in base}
     out.update(frame_gen='off', base_fps='limit')
+    if core.on_steam_deck(the_pc['name']):
+        return out, graphics, method, preset
     if method == 'native':
         graphics['render_resolution'] = 'native'
     else:
@@ -398,6 +409,21 @@ def recommend(core, the_pc, settings, measured=None, packs=(), active_pack='0', 
     def say(key, kind, rule, **v):
         lines.append({'text': tr(core, key, **v), 'kind': kind, 'rule': rule})
 
+    if core.on_steam_deck(the_pc['name']):
+        # The answer was measured on a Deck (RULES['deck']): the profile, whatever the light test map showed.
+        m = measured if measured and measured.get('low1') is not None and measured.get('fps') else None
+        if m:
+            busy = m.get('gpu_busy')
+            say('measured', 'measured', '', fps=f"{m['fps']:.0f}", low=f"{m['low1']:.0f}",
+                busy=f'{busy}%' if busy is not None else '?')
+        say('deck_profile', 'rule', 'deck')
+        graphics.update(core.DECK_GRAPHICS)
+        values.update(core.DECK_SETTINGS)
+        limit = int(core.DECK_GRAPHICS['fps_limit'])
+        expect = {'fps': min(limit, m['fps']), 'low1': min(limit, m['low1']), 'shown': min(limit, m['fps'])} if m \
+            else None
+        return {'settings': values, 'graphics': graphics, 'lines': lines, 'expect': expect, 'preset': preset,
+                'method': method}
     native = method == 'native'
     output = graphics.get('render_resolution', 'native')
     steps = ladder(core, output, method)

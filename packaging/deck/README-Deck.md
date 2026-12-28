@@ -72,6 +72,10 @@ not 40: the game never takes a screen as slower than 60 Hz. The OLED Deck at 90 
 **Field of view:** the profile sets 100, the original game's. Raising it above 100 costs frames on the Deck:
 a wider view draws more of the level (on a PC, 150 adds about 26 % draws), and the Deck has none to spare.
 
+**Auto gives this profile on a Deck.** The *Auto* graphics preset, *Use the automatic preset* in *Check my setup*
+and the 60-second test (*Tune my PC*) all set the picture above (720p with FSR 1, 30 FPS limit, no FSR 3.1, frame
+generation off). On a PC with the same chip family they pick the game's own 1080p, which ran 22 FPS in the heaviest view on the Deck.
+
 **Frame generation is off and stays off for now.** It only exists together with FSR 3.1, in a picture path
 whose smallest output is 1080p; the profile's 720p has no such path. In one test run on a Deck, FSR 3.1
 (540p to 1080p) did not lose the graphics card, but its upscale pass alone took 6.5 to 11.5 ms of each frame and

@@ -50,6 +50,8 @@ to build.
 
 - Launcher: **Add to Steam** and **Steam Input templates** (Settings). *Add to Steam* puts the game in your Steam library as a non-Steam shortcut with pictures made from your own game folder; *Install* copies three Steam Input layouts, among them one for the Steam Deck that puts the OWL drone's four commands on the rear buttons (idea: Hiliston's Steam Deck edition, GPL-2.0). Not yet tried inside Steam. `docs/steam-input/`, `launcher/kzsf_steam.py`, `tests/test_steam.py`.
 
+- **Steam Deck: Auto gives the Deck profile, and Check my setup says what is known.** On a Steam Deck the *Auto* graphics preset, *Use the automatic preset* in Check my setup and the 60-second test now set the Deck profile (720p with FSR 1, a 30 FPS limit, frame generation off) instead of the game's 1080p at 60, which ran about 22 FPS in heavy scenes there. Check my setup no longer tells Deck owners that FSR 3.1 can make the game lose the graphics card: that crash is reported on Windows PCs with Radeon RX 6000 cards, and on a Deck FSR 3.1 stays off as a precaution and because it ran slower. Its button on a Deck goes back to the Deck profile's picture; measured on one Deck LCD, covered by tests, not pressed by hand on a Deck.
+
 - Game and launcher: **controllers SDL has no mapping for** (generic, DirectInput, adapters). The game names them in `game.log`; Controller > *Set up a controller* asks for each button in plain words and saves the map to `user\pad-mappings.txt`, read at the next start. Tested with a virtual pad only, no real generic pad yet. `docs/controller-setup.md`, `launcher/kzsf_genpad.py`, `tests/test_genpad.py`, `tests/test_pad_learn.c`.
 
 - Game: **fewer frame drops when turning at a wide field of view** (GitHub issue #22: FOV 150, chapter 2 woods).

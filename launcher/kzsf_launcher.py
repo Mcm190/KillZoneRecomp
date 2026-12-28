@@ -1727,12 +1727,35 @@ def fsr3_in_use(settings, graphics):
     return upscaling, frame_gen
 
 
+# The Steam Deck profile's picture: the part of packaging/deck/deck-profile.ini and deck-launcher.json that a preset
+# decides (tests/test_deck_auto.py keeps the three equal). Measured on a Deck LCD on 2026-12-27
+# (owl-tools/linux/DECK-SETTINGS-LADDER-1227.md): it holds 30 FPS; the game's own 1080p, which Auto gives the
+# same chip family on a PC, ran 22 FPS in the heaviest view there, and FSR 3.1 28.
+DECK_GRAPHICS = {'render_resolution': '720p', 'fsr1': '1', 'fps_limit': '30', 'anisotropy': '4',
+                 'mip_lod_bias': '0', 'lod_distance': '75', 'shadow_quality': 'standard'}
+DECK_SETTINGS = {'upscale_quality': 'native', 'frame_gen': 'off'}
+
+
+def on_steam_deck(name=None):
+    """True when Auto is the Deck profile: a Valve board (kzsf_platform.steam_deck) whose graphics chip is the
+    Deck's own (RADV VANGOGH, LCD and OLED) or could not be named. Another Valve machine with another chip keeps
+    the usual Auto. name: the card's Vulkan name (None: asked)."""
+    if not kzsf_platform.steam_deck():
+        return False
+    if name is None:
+        name = graphics_card()[0]
+    return not name or 'VANGOGH' in str(name).upper()
+
+
 def auto_preset(card=None):
     """(preset, upscaling method) for a graphics card: DLSS on GeForce RTX, FSR 4 on Radeon RX 9000,
     'native' (no upscaler, no frame generation) on Radeon RX 5000/6000, FSR 3.1 elsewhere; the preset
-    from the video memory."""
+    from the video memory. A Steam Deck: ('low', 'native'), the Deck profile's values, whatever memory its
+    shared chip reports (apply_preset adds the profile's 720p, FSR 1 and 30 FPS limit)."""
     import re
     name, mb = card if card is not None else graphics_card()
+    if on_steam_deck(name):
+        return 'low', 'native'
     upper = name.upper()
     method = ('native' if is_radeon_rdna12(name) else 'dlss' if 'RTX' in upper else
               'fsr4' if re.search(r'RX\s*9\d{3}', upper) else 'upscale')
@@ -1746,9 +1769,11 @@ def auto_preset(card=None):
 def apply_preset(preset, settings, card=None):
     """The graphics.ini values and launcher settings of a preset; returns (graphics values, method or None)."""
     method = None
+    deck = False
     if preset == 'auto':
         card = card if card is not None else graphics_card()
         preset, method = auto_preset(card)
+        deck = on_steam_deck(card[0])
     values = dict(PRESET_VALUES.get(preset, {}))
     if values.get('shadow_quality', 'standard') != 'standard':
         values['shadow_quality'] = preset_shadow_quality(values['shadow_quality'],
@@ -1764,6 +1789,11 @@ def apply_preset(preset, settings, card=None):
         settings['res_method'] = method
     if quality:
         settings['upscale_quality'] = quality
+    if deck:
+        # A Steam Deck: Auto is the Deck profile's picture (720p with FSR 1, 30 FPS limit, no FSR 3.1, no frame
+        # generation), not the game's own 1080p at whatever limit was set.
+        values.update(DECK_GRAPHICS)
+        settings.update(DECK_SETTINGS)
     return values, method
 # FSR / DLSS quality modes: the game's render size per output (GOW3_RENDER_RES, drawn by
 # src/scene_res_hook.h). The usual 67 / 58 / 50 / 33 %
