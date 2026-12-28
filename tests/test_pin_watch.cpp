@@ -1,7 +1,7 @@
 // gow3 (B56): GOW3_PIN that lets go while another program is busy on a pinned core
-// (gpu/shim/gow3_pin_watch.h): when it lets go, when and how the pins are tried again (look,
-// then pin), how the waits grow when a try fails, the GOW3_PIN values and the statistics line.
-// On Windows also the cycle counters the watcher subtracts.
+// (gpu/shim/gow3_pin_watch.h): when it lets go, when it looks at the cores again, when the pins
+// come back, how the waits grow, the GOW3_PIN values and the statistics line. On Windows also
+// the cycle counters the watcher subtracts.
 #include <cstdio>
 #include <cstring>
 #include <vector>
@@ -16,9 +16,9 @@ static void Check(const char* name, bool ok) {
 }
 
 /// Feeds the same reading `count` times; returns the first action that is not None (and stops).
-static Action Feed(State& s, const Limits& l, int count, double seconds, double worst, double hot, double whole) {
+static Action Feed(State& s, const Limits& l, int count, double seconds, bool full) {
     for (int i = 0; i < count; ++i) {
-        const Action a = Step(s, l, seconds, worst, hot, whole);
+        const Action a = Step(s, l, seconds, full);
         if (a != Action::None) {
             return a;
         }
@@ -39,7 +39,7 @@ int main() {
     // What others took of a core: busy minus own, of the reading's length.
     Check("other share: half a CPU", OtherPercent(1500, 1000, 1000) == 50.0);
     Check("other share: two CPUs busy beside the thread", OtherPercent(3000, 1000, 1000) == 200.0);
-    Check("other share: own larger than busy (a thread that ran elsewhere, a new thread) is 0",
+    Check("other share: own larger than busy (a new thread) is 0",
           OtherPercent(900, 1000, 1000) == 0.0 && OtherPercent(900, ~0ull, 1000) == 0.0);
     Check("other share: an empty reading is 0", OtherPercent(5, 0, 0) == 0.0);
     Check("busy cycles: two CPUs, a quarter idle", BusyCycles(1000, 2, 500) == 1500);
@@ -47,113 +47,109 @@ int main() {
           BusyCycles(1000, 2, 2003) == 0 && BusyCycles(1000, 2, ~0ull) == 0);
     Check("a core that is all other programs' beside a thread at 72%: 128% of one CPU",
           OtherPercent(BusyCycles(1000, 2, 0), 720, 1000) == 128.0);
+    Check("the look: no thread of the game on the core, both hardware threads busy is 200%",
+          OtherPercent(BusyCycles(1000, 2, 0), 0, 1000) == 200.0);
+    Check("idle share: one hardware thread busy, the other at 72%", IdlePercent(1000, 2, 1720) == 28.0);
+    Check("idle share: more work than the core holds is 0", IdlePercent(1000, 2, 2720) == 0.0);
 
-    // Play with nothing else started (block s5, GOW3_PIN=hold: 22-61% in a window, single
-    // readings to 80%): never lets go.
+    // A full core, with what blocks s5 and s6 measured with the pins held (other programs'
+    // share, idle share; a GPU thread uses about 73% of one hardware thread at the 60 FPS cap).
+    Check("play, nothing else started (61%, and 102% in one reading): not full",
+          !Full(l, 61.0, 66.0) && !Full(l, 102.0, 25.0));
+    Check("one busy process on the second hardware thread (96%, and 115% in one reading): not full",
+          !Full(l, 96.0, 31.0) && !Full(l, 115.0, 12.0));
+    Check("four processes on two cores (128% at the start, 153-194% later): full",
+          Full(l, 128.0, 0.0) && Full(l, 153.0, 0.0) && Full(l, 194.0, 0.0));
+    Check("a level load with the GPU thread idle (136% in one reading): not full", !Full(l, 136.0, 59.0));
+    Check("a GPU thread busy all the time beside two busy processes (100%): full", Full(l, 100.0, 0.0));
+    Check("a core all its own thread's (no second hardware thread, 28% others): not full", !Full(l, 28.0, 0.0));
+    Check("the limits: 5% idle and 95% others is full, 5.1% or 94.9% is not",
+          Full(l, 95.0, 5.0) && !Full(l, 95.0, 5.1) && !Full(l, 94.9, 5.0));
+    // The look: the core without the game, plus the GPU thread's work wherever it ran.
+    Check("the look: two busy processes and a thread at 72% would be full",
+          Full(l, OtherPercent(BusyCycles(1000, 2, 0), 0, 1000), IdlePercent(1000, 2, 2000 + 720)));
+    Check("the look: one busy process and a thread at 72% would not",
+          !Full(l, OtherPercent(BusyCycles(1000, 2, 1000), 0, 1000), IdlePercent(1000, 2, 1000 + 720)));
+    Check("the look: one busy process and a thread busy all the time would be full",
+          Full(l, OtherPercent(BusyCycles(1000, 2, 1000), 0, 1000), IdlePercent(1000, 2, 1000 + 1000)));
+
+    // Readings that are not full never let go.
     {
         State s;
-        Check("normal play: 10 minutes at 61% keep the pins",
-              Feed(s, l, 2400, 0.25, 61.0, 120.0, 240.0) == Action::None && s.phase == Pins::Held &&
-                  s.let_go == 0);
-        Check("normal play: readings of 84% keep the pins",
-              Feed(s, l, 40, 0.25, 84.0, 150.0, 240.0) == Action::None && s.phase == Pins::Held);
+        Check("10 minutes without a full reading keep the pins",
+              Feed(s, l, 2400, 0.25, false) == Action::None && s.phase == Pins::Held && s.let_go == 0);
         Check("pinned: readings every 250 ms", PeriodMs(s, l) == 250);
     }
-    // One reading over the limit is not enough; two in a row are.
+    // One full reading is not enough; two in a row are.
     {
         State s;
-        Check("one busy reading keeps the pins", Step(s, l, 0.25, 128.0, 400.0, 550.0) == Action::None);
-        Check("a quiet reading in between starts the count again",
-              Step(s, l, 0.25, 40.0, 80.0, 240.0) == Action::None &&
-                  Step(s, l, 0.25, 128.0, 400.0, 550.0) == Action::None);
-        Check("the second busy reading in a row lets go",
-              Step(s, l, 0.25, 128.0, 400.0, 550.0) == Action::LetGo && s.phase == Pins::Free && s.let_go == 1);
-        Check("it remembers the load: whole PC 550%, pinned cores 400%", s.level == 550.0 && s.offender == 400.0);
-        Check("let go: readings once a second, 5 s of calm wanted, tried after 30 s in any case",
-              PeriodMs(s, l) == 1000 && s.need == 5.0 && s.probe == 30.0);
+        Check("one full reading keeps the pins", Step(s, l, 0.25, true) == Action::None);
+        Check("the next reading comes after 125 ms", PeriodMs(s, l) == 125);
+        Check("a reading that is not full starts the count again",
+              Step(s, l, 0.125, false) == Action::None && PeriodMs(s, l) == 250 &&
+                  Step(s, l, 0.25, true) == Action::None);
+        Check("the second full reading in a row lets go",
+              Step(s, l, 0.125, true) == Action::LetGo && s.phase == Pins::Free && s.let_go == 1);
+        Check("let go: a reading a second, the first look after 5 s", PeriodMs(s, l) == 1000 && s.wait == 5.0);
 
-        // The load stays (the four processes of blocks s4 and s5): nothing for 29 s, then a look.
-        Check("the same load for 29 s: nothing", Feed(s, l, 29, 1.0, 0.0, 0.0, 550.0) == Action::None);
-        Check("at 30 s: a look, whatever the load",
-              Step(s, l, 1.0, 0.0, 0.0, 550.0) == Action::Look && s.phase == Pins::Look && s.looks == 1);
-        Check("looking: one reading of 250 ms", PeriodMs(s, l) == 250);
-        Check("the look finds a core busy beyond its GPU thread's work: away again, both waits double",
-              Step(s, l, 0.25, 128.0, 250.0, 550.0) == Action::Away && s.phase == Pins::Free && s.away == 1 &&
-                  s.need == 10.0 && s.probe == 60.0);
+        // The load stays (the four processes of blocks s4 to s6): looks that find it, further apart.
+        Check("4 s: nothing, whatever the reading", Feed(s, l, 4, 1.0, true) == Action::None);
+        Check("5 s: a look", Step(s, l, 1.0, false) == Action::Look && s.phase == Pins::Look && s.looks == 1);
+        Check("the look is one reading of 250 ms", PeriodMs(s, l) == 250);
+        Check("it finds a core full: away again, the next look after 10 s",
+              Step(s, l, 0.25, true) == Action::Away && s.phase == Pins::Free && s.away == 1 && s.wait == 10.0);
         Check("that was no pin and no new let-go", s.pins == 0 && s.let_go == 1);
-        Check("the load it remembers is still the first one", s.level == 550.0 && s.offender == 400.0);
-        Check("the same load for 59 s more: nothing", Feed(s, l, 59, 1.0, 0.0, 0.0, 550.0) == Action::None);
-        Check("at 60 s the next look, busy again: waits 20 s and 120 s",
-              Step(s, l, 1.0, 0.0, 0.0, 550.0) == Action::Look &&
-                  Step(s, l, 0.25, 128.0, 250.0, 550.0) == Action::Away && s.need == 20.0 && s.probe == 120.0);
+        Check("9 s: nothing", Feed(s, l, 9, 1.0, false) == Action::None);
+        bool grows = Step(s, l, 1.0, false) == Action::Look && Step(s, l, 0.25, true) == Action::Away && s.wait == 20.0;
+        grows = grows && Feed(s, l, 19, 1.0, false) == Action::None && Step(s, l, 1.0, false) == Action::Look &&
+                Step(s, l, 0.25, true) == Action::Away && s.wait == 30.0;
+        grows = grows && Feed(s, l, 29, 1.0, false) == Action::None && Step(s, l, 1.0, false) == Action::Look &&
+                Step(s, l, 0.25, true) == Action::Away && s.wait == 30.0;
+        Check("the next looks after 10, 20, 30 and 30 s", grows);
 
-        // The load drops, but by less than half of what was on the pinned cores (550 - 400/2 = 350).
-        Check("a drop to 360% is not calm", Feed(s, l, 60, 1.0, 0.0, 0.0, 360.0) == Action::None && s.calm == 0.0);
-        // Calm, a busy second, calm again: the count starts over.
-        Check("19 s of calm at a 20 s wait: not yet", Feed(s, l, 19, 1.0, 0.0, 0.0, 240.0) == Action::None);
-        Check("a busy second in between", Step(s, l, 1.0, 0.0, 0.0, 550.0) == Action::None && s.calm == 0.0);
-        Check("19 s of calm again: not yet", Feed(s, l, 19, 1.0, 0.0, 0.0, 240.0) == Action::None);
-        Check("the twentieth calm second in a row: a look", Step(s, l, 1.0, 0.0, 0.0, 240.0) == Action::Look);
-        Check("the look finds the cores free: pins back",
-              Step(s, l, 0.25, 40.0, 80.0, 240.0) == Action::Pin && s.phase == Pins::Held && s.pins == 1);
+        // The load is gone.
+        Check("the look after it finds no core full: pins back",
+              Feed(s, l, 29, 1.0, false) == Action::None && Step(s, l, 1.0, false) == Action::Look &&
+                  Step(s, l, 0.25, false) == Action::Pin && s.phase == Pins::Held && s.pins == 1);
+        Check("the seconds without pins count through the looks: 5+10+20+30+30 and five looks",
+              s.out > 96.24 && s.out < 96.26);
         Check("fresh pins: readings every 125 ms", PeriodMs(s, l) == 125);
 
-        // The GPU thread was elsewhere during the look, so the look saw too little: the exact
-        // reading right after pinning lets go on one reading, and the waits double again.
-        Check("fresh pins and a busy core: one reading lets go",
-              Step(s, l, 0.125, 128.0, 400.0, 550.0) == Action::LetGo && s.need == 40.0 && s.probe == 240.0 &&
-                  s.let_go == 2);
-        bool capped = true;
-        for (int round = 0; round < 2; ++round) {
-            capped = capped && Feed(s, l, 300, 1.0, 0.0, 0.0, 240.0) == Action::Look;
-            capped = capped && Step(s, l, 0.25, 40.0, 80.0, 240.0) == Action::Pin;
-            capped = capped && Step(s, l, 0.125, 128.0, 400.0, 550.0) == Action::LetGo && s.need == 60.0 &&
-                     s.probe == 240.0;
+        // A load that is only there with the GPU thread on its core: the reading right after
+        // pinning lets go by itself, and the first wait doubles each time.
+        Check("fresh pins and a full core: one reading lets go, the look after 10 s",
+              Step(s, l, 0.125, true) == Action::LetGo && s.first == 10.0 && s.wait == 10.0 && s.let_go == 2 &&
+                  s.out == 0.0);
+        const double firsts[] = {20.0, 30.0, 30.0};
+        bool doubled = true;
+        for (const double first : firsts) {
+            doubled = doubled && Feed(s, l, 40, 1.0, false) == Action::Look && Step(s, l, 0.25, false) == Action::Pin;
+            // It holds for 10 s this time, then two full readings.
+            doubled = doubled && Feed(s, l, 40, 0.25, false) == Action::None;
+            doubled = doubled && Step(s, l, 0.25, true) == Action::None && Step(s, l, 0.125, true) == Action::LetGo;
+            doubled = doubled && s.first == first && s.wait == first;
         }
-        Check("the waits stop at 60 s of calm and 240 s", capped);
-        Check("59 s of calm at a 60 s wait: not yet", Feed(s, l, 59, 1.0, 0.0, 0.0, 240.0) == Action::None);
-        Check("60 s: a look, then pins", Step(s, l, 1.0, 0.0, 0.0, 240.0) == Action::Look &&
-                                             Step(s, l, 0.25, 40.0, 80.0, 240.0) == Action::Pin);
+        Check("pins that last under 30 s: the first wait doubles to 20, 30 and stays at 30 s", doubled);
+        Check("29 s at a 30 s wait: not yet", Feed(s, l, 29, 1.0, false) == Action::None);
+        Check("30 s: a look, then pins",
+              Step(s, l, 1.0, false) == Action::Look && Step(s, l, 0.25, false) == Action::Pin);
 
-        // After the first second two readings are needed again; a pin that held 30 s starts at
-        // 5 s and 30 s again.
-        Check("the pins hold for 40 s",
-              Feed(s, l, 160, 0.25, 40.0, 80.0, 240.0) == Action::None && s.phase == Pins::Held);
-        Check("then busy: two readings, and the waits are 5 s and 30 s again",
-              Step(s, l, 0.25, 128.0, 128.0, 370.0) == Action::None &&
-                  Step(s, l, 0.25, 128.0, 128.0, 370.0) == Action::LetGo && s.need == 5.0 && s.probe == 30.0);
+        // After the first second two readings are needed again; a pin that held 30 s starts
+        // at 5 s again.
+        Check("the pins hold for 40 s", Feed(s, l, 160, 0.25, false) == Action::None && s.phase == Pins::Held);
+        Check("then full: two readings, and the first look is after 5 s again",
+              Step(s, l, 0.25, true) == Action::None && Step(s, l, 0.125, true) == Action::LetGo && s.first == 5.0 &&
+                  s.wait == 5.0);
+        // A look that finds a core full does not change the first wait of the next let-go.
+        Check("full looks grow this wait only",
+              Feed(s, l, 5, 1.0, false) == Action::Look && Step(s, l, 0.25, true) == Action::Away && s.wait == 10.0 &&
+                  s.first == 5.0);
     }
-    // The PC's other load grew while the pins were let go (or what set them off was never part
-    // of it): no calm by the remembered load, the look at 30 s brings the pins back all the same.
+    // At the start (never pinned again) one full reading in the first second is not enough.
     {
         State s;
-        Feed(s, l, 2, 0.25, 90.0, 90.0, 240.0);
-        Check("never calm by the remembered load (240 - 45 = 195%)",
-              s.phase == Pins::Free && Feed(s, l, 29, 1.0, 0.0, 0.0, 250.0) == Action::None && s.calm == 0.0);
-        Check("the look at 30 s and free cores: pins back",
-              Step(s, l, 1.0, 0.0, 0.0, 250.0) == Action::Look && Step(s, l, 0.25, 40.0, 80.0, 250.0) == Action::Pin);
-    }
-    // A small offender on a busy PC: level 240%, 90% of it on a pinned core. 240 - 45 = 195%.
-    {
-        State s;
-        Feed(s, l, 2, 0.25, 90.0, 90.0, 240.0);
-        Check("197% is not calm, 195% is", Feed(s, l, 20, 1.0, 0.0, 0.0, 197.0) == Action::None &&
-                                               Feed(s, l, 5, 1.0, 0.0, 0.0, 195.0) == Action::Look);
-    }
-    // Nearly everything was on the pinned cores (level 90%, offender 90%): the limit does not go
-    // under the let-go limit itself (85%), so 80% on the whole PC is calm.
-    {
-        State s;
-        Feed(s, l, 2, 0.25, 90.0, 90.0, 90.0);
-        Check("whole PC under the let-go limit is calm",
-              s.phase == Pins::Free && Feed(s, l, 4, 1.0, 0.0, 0.0, 80.0) == Action::None &&
-                  Step(s, l, 1.0, 0.0, 0.0, 80.0) == Action::Look);
-    }
-    // At the start (never pinned again) one busy reading in the first second is not enough.
-    {
-        State s;
-        Check("at the start one busy reading keeps the pins",
-              Step(s, l, 0.25, 200.0, 300.0, 600.0) == Action::None && s.phase == Pins::Held);
+        Check("at the start one full reading keeps the pins",
+              Step(s, l, 0.25, true) == Action::None && s.phase == Pins::Held);
     }
 
     // The statistics line, as abtable.py reads it.
@@ -177,26 +173,24 @@ int main() {
     }
 
 #ifdef _WIN32
-    // The cycle counters: idle cycles of every logical CPU that only go up, never more busy
+    // The cycle counters: idle cycles of every logical CPU that only go up, never more idle
     // cycles on a CPU than the reading is long, and this thread's work shows in its own counter
-    // (read through a handle the thread duplicated, as PinHot's threads do) and in the process's.
+    // (read through a handle the thread duplicated, as PinHot's threads do).
     {
         HANDLE own = nullptr;
         const bool duplicated = DuplicateHandle(GetCurrentProcess(), GetCurrentThread(), GetCurrentProcess(), &own,
                                                 0, FALSE, DUPLICATE_SAME_ACCESS);
         std::vector<unsigned long long> idle0, idle1;
-        ULONG64 thread0 = 0, thread1 = 0, process0 = 0, process1 = 0;
+        ULONG64 thread0 = 0, thread1 = 0;
         const unsigned long long clock0 = __rdtsc();
-        const bool read0 = ReadIdleCycles(idle0) && duplicated && QueryThreadCycleTime(own, &thread0) &&
-                           QueryProcessCycleTime(GetCurrentProcess(), &process0);
+        const bool read0 = ReadIdleCycles(idle0) && duplicated && QueryThreadCycleTime(own, &thread0);
         volatile unsigned long long sink = 0;
         const DWORD start = GetTickCount();
         while (GetTickCount() - start < 300) {
             sink = sink + 1;
         }
         const unsigned long long clock1 = __rdtsc();
-        const bool read1 = ReadIdleCycles(idle1) && duplicated && QueryThreadCycleTime(own, &thread1) &&
-                           QueryProcessCycleTime(GetCurrentProcess(), &process1);
+        const bool read1 = ReadIdleCycles(idle1) && duplicated && QueryThreadCycleTime(own, &thread1);
         SYSTEM_INFO info{};
         GetSystemInfo(&info);
         Check("idle cycles: one counter per logical CPU",
@@ -213,7 +207,9 @@ int main() {
         // At idle priority on a busy PC it may get little of the 300 ms, but never more than all.
         Check("thread cycles through a duplicated handle: some of the 300 ms, never more",
               read0 && read1 && thread1 > thread0 && worked <= length + length / 20);
-        Check("the process's cycles hold the thread's", read0 && read1 && process1 - process0 >= worked / 2);
+        if (own) {
+            CloseHandle(own);
+        }
     }
 #endif
     if (failures) {

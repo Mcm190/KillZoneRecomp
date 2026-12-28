@@ -17,29 +17,34 @@
 // one reading of it is off by up to 25-60 points of a CPU (vtmp-cmdthread/pw/tick_vs_cycle,
 // 12-27), too coarse for a decision on two readings.
 //
-// The limit is 85% of one logical CPU on one core in two readings in a row: the core's second
-// hardware thread is other programs' nearly all the time, or more. In play with nothing else
-// started the busiest pinned core has 22-61% in a five-second window at a steady 60 FPS (work
-// that follows the GPU threads: the driver, the system, this PC's background); the four
-// processes read 153-169% (block s5, GOW3_PIN=hold). A GPU thread that is busy all the time
-// leaves other programs exactly 100% of its core, so the limit has to be under that. Over the
-// limit the pins are let go: the process's CPU sets are cleared and Windows may place every
-// thread anywhere, as with GOW3_PIN=0.
+// The pins are let go when a pinned core is FULL in two readings in a row: 5% of one logical
+// CPU or less of it is idle, and other programs have 95% or more of it. Such a core cannot fit
+// its GPU thread and the other programs' work: the thread has to push another program off a
+// hardware thread at every wake, or wait for one. What blocks s5 and s6 measured with the pins
+// held (2:2, 60 FPS cap, a GPU thread uses about 73% of one hardware thread; exact readings):
+//                                     other programs' share        idle on the core  FPS
+//   play, nothing else started        21-61%, readings to 102%     25% or more       60
+//   one busy process on the second
+//   hardware thread of one core       78-96%, readings to 115%     12% or more       59.8-60
+//   four processes on two cores       153-169%, readings 164-194%  none              24-31
+//   a level load (GPU thread idle)    60-93%, readings to 136%     59% or more       (loading)
+// A share alone does not separate them at every frame rate: a GPU thread that is busy all the
+// time leaves other programs exactly 100% of a full core. No idle time left does.
+// Then the process's CPU sets are cleared and Windows may place every thread anywhere, as with
+// GOW3_PIN=0.
 //
-// While let go, the load on those cores cannot be told from the game's own any more. The pins
-// are tried again when the load of all other programs on the whole PC has fallen by at least
-// half of what was on the pinned cores (or is under the limit altogether) for 5 s, and in any
-// case after 30 s (the load elsewhere may have grown meanwhile: in block s5 the first version,
-// without this, never pinned again). A try has two steps, so that cores that are still busy
-// cost no slow frames:
-//   look: the game's other threads leave the three cores and each GPU thread may use its own
-//         core or the others' cores. After 100 ms one reading of 250 ms: what is busy on a core
-//         beyond ALL the work of its GPU thread is other programs for certain. At the limit or
-//         over: let go again, the pins were never set.
-//   pin:  otherwise each GPU thread gets its core alone, and for one second a single reading
-//         (125 ms) over the limit lets go again.
-// A try that fails either way doubles both waits (calm for 10, 20, 40, 60 s; in any case after
-// 60, 120, 240 s) until a pin has held for 30 s.
+// While let go, the load on those cores cannot be told from the game's own any more. So after
+// 5 s the watcher looks: for a third of a second every thread of the game, the GPU threads
+// too, stays off the three cores (a busy thread follows such a change within about 1 ms), and
+// what is busy there is other programs and nothing else. If a core would still be full with
+// its GPU thread's present work added, the CPU sets are cleared again; no frame ran with a GPU
+// thread held on a full core. Otherwise the pins are set, and for one second a single full
+// reading lets go again. The wait doubles after each look that finds a core full, and the
+// first wait doubles each time a pin lasts under 30 s (5, 10, 20, 30 s both).
+//
+// The first version (079d612: 50% limit, tick readings, pins back when the whole PC's other
+// load had fallen) held its pins for 22-26 s of each run in block s5, the second (e1fc8ce: 85%)
+// for 19-113 of 163-169 s in block s6: both limits are inside the normal shares above.
 //
 // GOW3_PIN: unset or 1 = pins that let go; 0 = no pins; hold (or 2) = pins that stay whatever
 // else runs (the behaviour before this file; the thread still measures, for comparisons).
@@ -89,83 +94,79 @@ inline unsigned long long BusyCycles(unsigned long long length, unsigned cpus, u
     return all > idle ? all - idle : 0;
 }
 
+/// Idle share of a core of `cpus` logical CPUs, as a percentage of one, over a reading of
+/// `length` cycles in which `used` cycles of work ran on it (or would have).
+inline double IdlePercent(unsigned long long length, unsigned cpus, unsigned long long used) {
+    return OtherPercent(length * cpus, used, length);
+}
+
 struct Limits {
-    double busy_percent = 85.0;       ///< other programs on one pinned core, of one logical CPU
-    unsigned busy_readings = 2;       ///< that many readings in a row let go
-    double fresh_seconds = 1.0;       ///< after pinning again one reading is enough for this long
-    double calm_seconds = 5.0;        ///< calm for this long before the pins are tried again
-    double calm_seconds_max = 60.0;   ///< it doubles up to here when a try failed
-    double probe_seconds = 30.0;      ///< let go for this long: tried again whatever the load
-    double probe_seconds_max = 240.0; ///< it doubles up to here when a try failed
-    double held_seconds = 30.0;       ///< a pin that lasted this long held
+    double idle_percent = 5.0;       ///< a pinned core with this little idle time left ...
+    double busy_percent = 95.0;      ///< ... of which other programs have this much is full
+    unsigned busy_readings = 2;      ///< that many full readings in a row let go
+    double fresh_seconds = 1.0;      ///< after pinning again one reading is enough for this long
+    double wait_seconds = 5.0;       ///< let go for this long before the first look
+    double wait_seconds_max = 30.0;  ///< the waits double up to here
+    double held_seconds = 30.0;      ///< a pin that lasted this long held
 };
 
+/// A pinned core that cannot fit its GPU thread and the other programs' work. `others`: what
+/// other programs took of it, `idle`: what was left idle (both: percent of one logical CPU).
+inline bool Full(const Limits& l, double others, double idle) {
+    return idle <= l.idle_percent && others >= l.busy_percent;
+}
+
 /// Held: each GPU thread on its core, the rest of the game off the three. Free: no CPU sets.
-/// Look: the rest of the game off the three, each GPU thread on its own core or the others'.
+/// Look: every thread of the game off the three cores, for one reading.
 enum class Pins { Held, Free, Look };
 
 struct State {
     Pins phase = Pins::Held;
-    unsigned busy = 0;     ///< readings over the limit in a row
-    double since = 0.0;    ///< seconds held, or seconds since the pins were let go or last tried
-    double calm = 0.0;     ///< calm seconds in a row while let go
-    double need = 5.0;     ///< calm seconds wanted this time
-    double probe = 30.0;   ///< seconds after which the pins are tried again in any case
-    double level = 0.0;    ///< other programs on the whole PC when the pins were let go
-    double offender = 0.0; ///< of that on the pinned cores (both: percent of one CPU)
+    unsigned busy = 0;   ///< full readings in a row
+    double since = 0.0;  ///< seconds held, or seconds since the pins were let go or last looked at
+    double out = 0.0;    ///< seconds since the pins were let go
+    double first = 5.0;  ///< the first wait after a let-go
+    double wait = 5.0;   ///< seconds to the next look
     unsigned long long let_go = 0, pins = 0, looks = 0, away = 0; ///< changes so far
 };
 
-/// LetGo: the pins are cleared. Look: the first step of a try. Pin: the second, the pins are
-/// set. Away: the look found the cores busy, back to no CPU sets.
+/// LetGo: the pins are cleared. Look: the game leaves the three cores for one reading. Pin: the
+/// look found them free, the pins are set. Away: it found one busy, back to no CPU sets.
 enum class Action { None, LetGo, Look, Pin, Away };
 
-/// One reading `seconds` after the last. `worst_core`: what other programs took of the busiest
-/// pinned core (while looking: what they took at least) and `hot_cores` of all three together.
-/// `whole_pc`: what other programs took on the whole PC. All as a percentage of one logical CPU.
-inline Action Step(State& s, const Limits& l, double seconds, double worst_core, double hot_cores,
-                   double whole_pc) {
+/// One reading `seconds` after the last. `full`: one of the three cores was full in it (while
+/// looking: would be with its GPU thread on it; not looked at while let go).
+inline Action Step(State& s, const Limits& l, double seconds, bool full) {
     s.since += seconds;
-    const auto failed = [&] { // a try that did not hold: both waits double
-        s.need = std::min(s.need * 2.0, l.calm_seconds_max);
-        s.probe = std::min(s.probe * 2.0, l.probe_seconds_max);
-    };
-    const auto free = [&] {
-        s.phase = Pins::Free;
-        s.since = s.calm = 0.0;
-        s.busy = 0;
-    };
     if (s.phase == Pins::Held) {
-        s.busy = worst_core >= l.busy_percent ? s.busy + 1 : 0;
+        s.busy = full ? s.busy + 1 : 0;
         const bool fresh = s.pins && s.since <= l.fresh_seconds;
         if (s.busy < (fresh ? 1u : l.busy_readings)) {
             return Action::None;
         }
-        if (s.pins && s.since < l.held_seconds) {
-            failed();
-        } else {
-            s.need = l.calm_seconds;
-            s.probe = l.probe_seconds;
-        }
-        s.level = whole_pc;
-        s.offender = hot_cores;
-        free();
+        // A pin that did not last: wait longer before the next try.
+        s.first = s.pins && s.since < l.held_seconds ? std::min(s.first * 2.0, l.wait_seconds_max)
+                                                     : l.wait_seconds;
+        s.wait = s.first;
+        s.phase = Pins::Free;
+        s.since = s.out = 0.0;
+        s.busy = 0;
         ++s.let_go;
         return Action::LetGo;
     }
+    s.out += seconds;
     if (s.phase == Pins::Free) {
-        const double limit = std::max(s.level - s.offender / 2.0, l.busy_percent);
-        s.calm = whole_pc <= limit ? s.calm + seconds : 0.0;
-        if (s.calm < s.need && s.since < s.probe) {
+        if (s.since < s.wait) {
             return Action::None;
         }
         s.phase = Pins::Look;
         ++s.looks;
         return Action::Look;
     }
-    if (worst_core >= l.busy_percent) {
-        failed();
-        free();
+    if (full) {
+        s.wait = std::min(s.wait * 2.0, l.wait_seconds_max);
+        s.phase = Pins::Free;
+        s.since = 0.0;
         ++s.away;
         return Action::Away;
     }
@@ -176,13 +177,16 @@ inline Action Step(State& s, const Limits& l, double seconds, double worst_core,
     return Action::Pin;
 }
 
-/// Milliseconds to the next reading: quick while pinned (quicker right after pinning again)
-/// and for the look, once a second while let go.
+/// Milliseconds to the next reading: four a second while pinned (eight right after pinning
+/// again and after a full reading), one for the look, one a second while let go.
 inline unsigned PeriodMs(const State& s, const Limits& l) {
     if (s.phase == Pins::Free) {
         return 1000;
     }
-    return s.phase == Pins::Held && s.pins && s.since < l.fresh_seconds ? 125 : 250;
+    if (s.phase == Pins::Look) {
+        return 250;
+    }
+    return s.busy || (s.pins && s.since < l.fresh_seconds) ? 125 : 250;
 }
 
 /// One statistics window.
@@ -239,7 +243,6 @@ struct Watch {
     Mode mode = Mode::Hold;
     SetSets set_default = nullptr, set_thread = nullptr;
     std::vector<ULONG> rest, hot[Cores];  ///< CPU set ids: the other threads', each pinned core's
-    std::vector<ULONG> look[Cores];       ///< rest and the core's own: a GPU thread's while looking
     std::vector<unsigned> cpus[Cores];    ///< each pinned core's logical CPU numbers
     HANDLE thread[Cores] = {};
     DWORD thread_id[Cores] = {};
@@ -254,11 +257,6 @@ struct Watch {
 inline Watch& Shared() {
     static Watch watch;
     return watch;
-}
-
-/// The CPU sets GPU thread `slot` has in `phase` (null: none of its own).
-inline const std::vector<ULONG>* SetsOf(const Watch& w, unsigned slot, Pins phase) {
-    return phase == Pins::Held ? &w.hot[slot] : phase == Pins::Look ? &w.look[slot] : nullptr;
 }
 
 /// PinHot, on GPU thread `slot`: remembers the thread and gives it its core's CPU sets `ids`,
@@ -279,19 +277,17 @@ inline void Take(unsigned slot, SetSets set_thread, const std::vector<ULONG>& id
     }
     if (w.state.phase == Pins::Held || slot >= Cores) {
         set_thread(GetCurrentThread(), ids.data(), ULONG(ids.size()));
-    } else if (const std::vector<ULONG>* sets = SetsOf(w, slot, w.state.phase); sets && !sets->empty()) {
-        set_thread(GetCurrentThread(), sets->data(), ULONG(sets->size()));
     }
 }
 
-/// Sets the CPU sets of `phase`, or clears them (the caller holds the mutex).
+/// Sets the CPU sets of `phase`, or clears them (the caller holds the mutex). While looking
+/// the GPU threads have none of their own, so they follow the process's: off the three cores.
 inline void Apply(Watch& w, Pins phase) {
-    const bool sets = phase != Pins::Free;
+    const bool sets = phase != Pins::Free, own = phase == Pins::Held;
     w.set_default(GetCurrentProcess(), sets ? w.rest.data() : nullptr, sets ? ULONG(w.rest.size()) : 0);
     for (unsigned c = 0; c < Cores; ++c) {
         if (w.thread[c]) {
-            const std::vector<ULONG>* own = SetsOf(w, c, phase);
-            w.set_thread(w.thread[c], own ? own->data() : nullptr, own ? ULONG(own->size()) : 0);
+            w.set_thread(w.thread[c], own ? w.hot[c].data() : nullptr, own ? ULONG(w.hot[c].size()) : 0);
         }
     }
 }
@@ -299,23 +295,15 @@ inline void Apply(Watch& w, Pins phase) {
 struct Reading {
     unsigned long long idle[Cores] = {}, own[Cores] = {}; ///< each pinned core, its GPU thread
     unsigned long long clock = 0;                         ///< the cycle counter
-    unsigned long long idle_all = 0, self = 0;            ///< every CPU's idle cycles, this process's
-    unsigned count = 0;                                   ///< logical CPUs
     bool ok = false;
 };
 
 inline Reading Read(Watch& w) {
     Reading r;
     static std::vector<unsigned long long> idle; // the watcher thread only
-    ULONG64 self = 0;
     r.clock = __rdtsc();
-    if (!ReadIdleCycles(idle) || !QueryProcessCycleTime(GetCurrentProcess(), &self)) {
+    if (!ReadIdleCycles(idle)) {
         return r;
-    }
-    r.self = self;
-    r.count = unsigned(idle.size());
-    for (const unsigned long long one : idle) {
-        r.idle_all += one;
     }
     std::scoped_lock lock{w.mutex};
     for (unsigned c = 0; c < Cores; ++c) {
@@ -343,29 +331,41 @@ inline void Run() {
     Reading before = Read(w);
     auto last = Clock::now();
     unsigned period = 250;
+    Limits limits;
+    {
+        std::scoped_lock lock{w.mutex};
+        limits = w.limits;
+    }
+    bool looking = false; // this reading is the look's: no thread of the game was on the cores
     for (;;) {
         Sleep(period);
         const Reading now = Read(w);
         const auto time = Clock::now();
         const double seconds = std::chrono::duration<double>(time - last).count();
         last = time;
-        if (!now.ok || !before.ok || now.clock <= before.clock || now.idle_all < before.idle_all) {
+        if (!now.ok || !before.ok || now.clock <= before.clock) {
             before = now;
             continue;
         }
         const unsigned long long length = now.clock - before.clock;
-        double worst = 0.0, sum = 0.0;
+        double worst = 0.0; // other programs on the busiest of the three cores
+        bool full = false;
         for (unsigned c = 0; c < Cores; ++c) {
-            // A thread that was not there at the last reading (or is a new one) counts as all own.
-            const unsigned long long own =
-                before.own[c] && now.own[c] >= before.own[c] ? now.own[c] - before.own[c] : ~0ull;
-            const unsigned long long idle = now.idle[c] >= before.idle[c] ? now.idle[c] - before.idle[c] : ~0ull;
-            const double other = OtherPercent(BusyCycles(length, unsigned(w.cpus[c].size()), idle), own, length);
-            worst = std::max(worst, other);
-            sum += other;
+            const bool known = before.own[c] && now.own[c] >= before.own[c];
+            if (!known && !looking) {
+                continue; // a thread that was not there at the last reading (or is a new one)
+            }
+            const unsigned long long own = known ? now.own[c] - before.own[c] : 0;
+            const unsigned cpus = unsigned(w.cpus[c].size());
+            const unsigned long long busy =
+                BusyCycles(length, cpus, now.idle[c] >= before.idle[c] ? now.idle[c] - before.idle[c] : ~0ull);
+            // While looking the thread was not on its core: all that was busy there is other
+            // programs', and the idle share is what would be left with the thread's work added.
+            const double others = OtherPercent(busy, looking ? 0 : own, length);
+            const double idle = IdlePercent(length, cpus, looking ? busy + own : busy);
+            worst = std::max(worst, others);
+            full = full || Full(limits, others, idle);
         }
-        const double whole = OtherPercent(BusyCycles(length, now.count, now.idle_all - before.idle_all),
-                                          now.self >= before.self ? now.self - before.self : ~0ull, length);
         Action action = Action::None;
         double let_go_s = 0.0;
         unsigned long long change = 0;
@@ -380,8 +380,8 @@ inline void Run() {
                 w.free_s += seconds;
             }
             if (w.mode == Mode::Auto) {
-                let_go_s = w.state.since + seconds;
-                action = Step(w.state, w.limits, seconds, worst, sum, whole);
+                let_go_s = w.state.out + seconds;
+                action = Step(w.state, limits, seconds, full);
             }
             if (action == Action::LetGo) {
                 Apply(w, Pins::Free);
@@ -396,21 +396,23 @@ inline void Run() {
                 Apply(w, Pins::Held);
                 change = w.state.pins;
             }
-            period = PeriodMs(w.state, w.limits);
+            period = PeriodMs(w.state, limits);
         }
         if (action == Action::LetGo && change <= 10) {
-            std::printf("Threads: another program is busy on a core of the GPU threads (%.0f%% of one CPU): they may "
-                        "run on any core until it is over (GOW3_PIN=hold keeps them, GOW3_PIN=0 never pins)\n",
+            std::printf("Threads: other programs fill a core of the GPU threads (%.0f%% of one CPU is theirs): the "
+                        "GPU threads may run on any core until it is over (GOW3_PIN=hold keeps them, GOW3_PIN=0 "
+                        "never pins)\n",
                         worst);
         } else if (action == Action::Away && change <= 10) {
-            std::printf("Threads: a core of the GPU threads is still busy with another program (%.0f%% of one CPU or "
-                        "more): no pins yet\n",
+            std::printf("Threads: a core of the GPU threads is still full (%.0f%% of one CPU is other programs'): no "
+                        "pins yet\n",
                         worst);
         } else if (action == Action::Pin && change <= 10) {
             std::printf("Threads: the GPU threads have their own cores again (after %.0f s)\n", let_go_s);
         }
-        if (action == Action::Look) {
-            // The game's other threads leave the three cores at their next switch: not part of
+        looking = action == Action::Look;
+        if (looking) {
+            // The game's threads leave the three cores within a few milliseconds: not part of
             // the look's reading.
             Sleep(100);
             before = Read(w);
@@ -437,8 +439,6 @@ inline void Start(Mode mode, SetSets set_default, SetSets set_thread, const std:
         }
         w.hot[c] = hot[c];
         w.cpus[c] = cpus[c];
-        w.look[c] = rest;
-        w.look[c].insert(w.look[c].end(), hot[c].begin(), hot[c].end());
     }
     w.mode = mode;
     w.set_default = set_default;
