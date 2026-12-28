@@ -482,6 +482,70 @@ void TestSharedBinaries(const std::filesystem::path& root) {
     create(3); // its file is gone: compiled, and stored as a reference at once (the file is good)
     assert(Shared::compiled == 6 && is_reference(3));
 
+    // gow3 (RAM5): a write that was killed. Save writes a sibling and renames it into place, so a
+    // kill leaves that sibling (whole or cut) and no shared file, or the shared file as it was.
+    // The sibling is never read. A shared file that is cut all the same (a disk that lost its
+    // end, or kept its length and lost the bytes) is not used at any length: the pipeline that
+    // refers to it is compiled again, and the file is written again with the next one.
+    {
+        const auto whole = EncodeShared(global_key, large_key, Shared::LargeBytes());
+        const auto write = [](const std::filesystem::path& to, std::span<const u8> bytes) {
+            std::ofstream out(to, std::ios::binary | std::ios::trunc);
+            out.write(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+        };
+        const auto again = [&] {
+            // Pipelines 2 and 3 have references. A new start: 2 is compiled and keeps the bytes (it
+            // is the only holder yet), 3 is compiled and brings the shared file back, 2 is then
+            // restored from its own bytes and becomes a reference again.
+            ForgetShared();
+            const auto compiled = Shared::compiled, restored = Shared::restored;
+            create(2);
+            assert(Shared::compiled == compiled + 1 && Shared::restored == restored);
+            assert(!is_reference(2));
+            create(3);
+            assert(Shared::compiled == compiled + 2 && Shared::restored == restored);
+            assert(is_reference(3));
+            assert(LoadShared(shared_file, global_key, large_key) == Shared::LargeBytes());
+            create(2);
+            assert(Shared::compiled == compiled + 2 && Shared::restored == restored + 1);
+            assert(is_reference(2));
+        };
+        {
+            std::ifstream in(shared_file, std::ios::binary);
+            const std::vector<u8> on_disk{std::istreambuf_iterator<char>(in), {}};
+            assert(on_disk == whole); // what Save left is the encoding, nothing more
+        }
+        // Killed before the rename: the sibling alone, whole and then cut in half.
+        const std::filesystem::path sibling = shared_file.string() + ".123456.0.tmp";
+        for (const size_t length : {whole.size(), whole.size() / 2}) {
+            std::filesystem::remove(shared_file);
+            write(sibling, std::span(whole).first(length));
+            assert(!LoadShared(shared_file, global_key, large_key));
+            again();
+            assert(std::filesystem::file_size(sibling) == length); // left alone
+        }
+        std::filesystem::remove(sibling);
+        // The shared file itself, cut at several lengths.
+        for (const size_t length :
+             {size_t{0}, size_t{1}, size_t{8}, whole.size() / 2, whole.size() - 8, whole.size() - 1}) {
+            write(shared_file, std::span(whole).first(length));
+            assert(!LoadShared(shared_file, global_key, large_key));
+            again();
+        }
+        // Its whole length, the second half zeros (written, never flushed), and bytes after its end.
+        auto zeros = whole;
+        std::fill(zeros.begin() + zeros.size() / 2, zeros.end(), u8{0});
+        write(shared_file, zeros);
+        assert(!LoadShared(shared_file, global_key, large_key));
+        again();
+        auto longer = whole;
+        longer.insert(longer.end(), 16, u8{0});
+        write(shared_file, longer);
+        assert(!LoadShared(shared_file, global_key, large_key));
+        again();
+        assert(is_reference(1) && Shared::plain == 0);
+    }
+
     // A shared file of another driver version (global key) or binary is not taken.
     assert(!LoadShared(shared_file, Key{9, 9}, large_key));
     assert(!LoadShared(shared_file, global_key, Key{0x98}));
