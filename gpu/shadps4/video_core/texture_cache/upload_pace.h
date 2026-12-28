@@ -11,7 +11,7 @@
 // the Low VRAM mode image (Image::host_mip_base), which every path of the texture cache already
 // handles. Only the levels it keeps are copied. The frames after it make those textures whole
 // again (Runtime::PromoteImage, the call any operation that needs the whole image already
-// makes), each within GOW3_UPLOAD_PACE_PROMOTE_MB of texture bytes (default: the same budget).
+// makes), each within GOW3_UPLOAD_PACE_PROMOTE_MB of texture bytes (default: 16 MB).
 // Until then such a texture is one or two levels less sharp.
 //
 // No Vulkan here (tests/test_upload_pace.cpp).
