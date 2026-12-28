@@ -110,7 +110,9 @@ launcher: the game opens its window at that size, not at gamescope's `-w/-h`.
 **Overlays and community tools:** MangoHud (`mangohud ./kzsf.sh --play`, or Steam's performance overlay)
 and vkBasalt work as Vulkan layers. **lsfg-vk (Lossless Scaling frame generation) needs your own Lossless
 Scaling DLL and must not be combined with the game's frame generation** (keep frame generation off when
-it is on). OptiScaler is for the Windows build under Proton only; this native build has no DXGI/DLSS
+it is on). On the Deck's own screen, lsfg-vk (Decky) did not turn 30 into 60 in our tests: the made-up
+frames reach the compositor less than 2 ms before the real ones and only the real one is shown; its FPS
+overlay can read 60 although the screen shows 30. OptiScaler is for the Windows build under Proton only; this native build has no DXGI/DLSS
 entry point for it.
 
 ## Logs
