@@ -88,7 +88,8 @@ class Wiring(unittest.TestCase):
         self.assertLess(skip, text.index('pool->Queued() >= Warmup::SmallBatch'))
         self.assertIn('const bool small_fill = Warmup::SmallWarmup() && !Warmup::TinyWarmup();', text)
         self.assertIn('g_warmup_record = listed ? std::string{} : std::string(name);', text)
-        self.assertLess(text.index('g_warmup_used_phase = true;'), text.index('for (const auto& [name, count] : uses) {'))
+        # (The loop that reads them: the last one; the prepare pass's count has one before it.)
+        self.assertLess(text.index('g_warmup_used_phase = true;'), text.rindex('for (const auto& [name, count] : uses) {'))
         self.assertGreaterEqual(text.count('save_filled();'), 2)         # while it runs, and at the end
         # Every place that knows the file is there says so.
         self.assertEqual(text.count('thread_on_disk = true;'), 4)
