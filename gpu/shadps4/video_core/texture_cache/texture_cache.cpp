@@ -1635,9 +1635,6 @@ void TextureCache::RefreshImage(Image& image) {
     if (Gow3Copy::ProbeEnabled()) {
         // GOW3_COPY_PROBE=1: what this upload is, for the report on copies whose source pages
         // were not in the working set.
-        const bool plain = image.usage.texture && !image.usage.storage &&
-                           !image.usage.render_target && !image.usage.depth_target &&
-                           !image.usage.vo_surface && !is_gpu_modified;
         Gow3Copy::ProbeDescribe(
             image.info.guest_address, image.info.guest_size,
             fmt::format("{}x{}x{} {}, {} levels, {} layers{}{}{}{}{}{}", image.info.size.width,
@@ -1650,11 +1647,10 @@ void TextureCache::RefreshImage(Image& image) {
                         image.usage.vo_surface ? ", display surface" : "",
                         is_gpu_modified ? ", GPU-modified" : ""),
             // The kind, for the census of a frame's uploads: what could leave levels for later.
-            fmt::format("{} {}, {}{}{}", vk::to_string(image.info.pixel_format),
+            fmt::format("{} {}, {}{}", vk::to_string(image.info.pixel_format),
                         image.info.props.is_volume ? "3D" : num_layers > 1 ? "layered" : "2D",
                         num_mips == 1 ? "1 level" : num_mips < 6 ? "2-5 levels" : "6+ levels",
-                        skip != 0 ? ", top levels left out" : "",
-                        plain ? "" : ", not a plain texture"),
+                        skip != 0 ? ", top levels left out" : ""),
             upload_size);
     }
     UploadPace::Shared().frame_bytes.fetch_add(upload_size, std::memory_order_relaxed);

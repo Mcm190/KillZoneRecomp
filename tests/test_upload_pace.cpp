@@ -54,12 +54,13 @@ int main() {
     assert(BudgetBytes("96") == 96 * MB);
     assert(BudgetBytes("1") == 16 * MB);        // a budget too small to upload anything whole
     assert(BudgetBytes("99999") == 4096 * MB);  // a budget no frame reaches: as good as off
-    // GOW3_UPLOAD_PACE_PROMOTE_MB: its own megabytes; not set or not a number: the budget; and
+    // GOW3_UPLOAD_PACE_PROMOTE_MB: its own megabytes; not set or not a number: 16 MB; and
     // nothing at all while pacing is off.
-    assert(PromoteBytes(nullptr, 96 * MB) == 96 * MB);
-    assert(PromoteBytes("", 96 * MB) == 96 * MB);
-    assert(PromoteBytes("0", 96 * MB) == 96 * MB);
-    assert(PromoteBytes("x", 96 * MB) == 96 * MB);
+    assert(PromoteBytes(nullptr, 96 * MB) == DefaultPromote);
+    assert(PromoteBytes("", 96 * MB) == DefaultPromote);
+    assert(PromoteBytes("0", 96 * MB) == DefaultPromote);
+    assert(PromoteBytes("x", 96 * MB) == DefaultPromote);
+    assert(DefaultPromote == 16 * MB);
     assert(PromoteBytes("32", 96 * MB) == 32 * MB);
     assert(PromoteBytes("4", 96 * MB) == 16 * MB); // same clamp as the budget
     assert(PromoteBytes("512", 96 * MB) == 512 * MB); // more than the budget is allowed

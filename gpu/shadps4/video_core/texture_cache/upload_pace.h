@@ -46,13 +46,16 @@ inline std::uint64_t BudgetBytes(const char* value) {
 /// GOW3_UPLOAD_PACE_PROMOTE_MB: texture megabytes a later frame may copy in all, its own new
 /// textures included, before the tick stops making reduced textures whole in it. A smaller
 /// value than the budget spreads them over more, shorter frames. Not set, 0 or not a number:
-/// the budget.
+/// DefaultPromote. Measured at a level start (chapter 5, budget 48 MB): 16 MB adds about 1 ms
+/// to each later frame for 2.5 s, 32 MB about 3 ms for 1.2 s, the whole budget of 96 MB made
+/// frames of 41-58 ms.
+inline constexpr std::uint64_t DefaultPromote = 16ull << 20;
 inline std::uint64_t PromoteBytes(const char* value, std::uint64_t budget) {
     if (budget == 0) {
         return 0;
     }
     const std::uint64_t own = BudgetBytes(value);
-    return own == 0 ? budget : own;
+    return own == 0 ? DefaultPromote : own;
 }
 
 /// Ticks in a row without a texture made whole after which the tick makes one whole whatever
