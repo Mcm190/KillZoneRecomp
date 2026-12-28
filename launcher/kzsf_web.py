@@ -1450,7 +1450,7 @@ class Api(kzsf_wave2_api.Wave2Api):
 
     def _suggested_method(self):
         """The upscaler Auto picks for this graphics card, as its menu label. A Steam Deck: the Deck profile."""
-        if self._core.on_steam_deck(self._card()[0]):
+        if self._core.on_steam_deck():
             return self._t('res_method_deck')
         method = self._core.auto_preset(self._card())[1]
         return self._t({'dlss': 'res_method_dlss', 'fsr4': 'res_method_fsr4',

@@ -39,9 +39,14 @@ sharpness for frame rate; they are off by default.
 ## Deck profile
 
 On a Deck's first start `kzsf.sh` merges the Deck profile into `user/` (`apply-profile.py`, once; a
-marker file `user/deck-profile.applied` remembers it, `KZSF_DECK_PROFILE=0` skips it, `python3
-apply-profile.py user --force` applies it again). Your other settings stay; the two files are backed up
-as `*.before-deck`.
+marker file `user/deck-profile.applied` remembers it, `python3 apply-profile.py user --force` applies it
+again). Your other settings stay; the two files are backed up as `*.before-deck`.
+
+OWL takes a machine for a Steam Deck when its board is Valve's and is named `Jupiter` (the Deck LCD) or `Galileo`
+(the Deck OLED). Any other Valve machine is set up like a PC. `KZSF_DECK_PROFILE=0` switches the Deck set-up off
+(no profile at the first start, *Auto* as on a PC); `KZSF_DECK_PROFILE=1` switches it on for any machine, for a
+Deck this version does not know yet. The LCD name was read on a Deck LCD; the OLED name comes from the Linux
+kernel's own list and was not tried on an OLED.
 
 | Setting | Deck profile | Why |
 |---|---|---|
