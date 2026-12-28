@@ -138,10 +138,20 @@ inline constexpr u64 SmallStopSlackMiB = 384;
 /// more than a kept one, so this preload takes less memory than doing nothing.
 inline constexpr u64 TinyCommitMiB = GuestPoolMiB; ///< 5632
 inline constexpr u64 TinyKeepMiB = 256;
+/// TinyKeepMiB as a number of pipelines (0.128 MiB each, made from their shaders): the tiny
+/// warm-up's budget is counted, the most used first.
+inline constexpr u32 TinyKeepPipelines = 2000;
 enum class WarmupSize { None, Tiny, Small, Full };
 WarmupSize SizeForCommit(u64 free_commit_mib);
 /// The tiny warm-up's stop line: TinyKeepMiB under what is free when it is chosen.
 u64 TinyStopFor(u64 free_commit_mib);
+/// Whether the tiny warm-up's reader reads no more; `read`: the records it has read (each one a
+/// kept pipeline). Its budget is that count. Free commit is the safety line only, with a job's
+/// slack (SmallPreloadStops, `building`): the start of a preload holds about 240 MiB for a moment
+/// (the shipped list, the store's index), which put the free commit 137 MiB under the line at the
+/// first record and ended every tiny warm-up there with nothing kept (run fin7, S5: 6,839 MiB free
+/// against a line of 6,976, and 7,085 two seconds later).
+bool TinyReaderStops(u32 read, u64 free_commit_mib, u64 stop_mib);
 /// What the kept pipelines may take of the free commit on a PC that does not have KeepCommitMiB free
 /// after them: 768 MiB, about 6,000 pipelines made from their shaders (the most used ones first).
 inline constexpr u64 KeepBudgetMiB = 768;

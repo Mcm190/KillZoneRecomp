@@ -2156,7 +2156,8 @@ void PipelineCache::WarmUp(const std::function<void(u32, u32, const char*)>& pro
                     std::this_thread::sleep_for(std::chrono::milliseconds(2));
                     report();
                 }
-                if (used_before_read || g_warmup_gate.StoppedForReader(wait_idle)) {
+                if (used_before_read ||
+                    g_warmup_gate.StoppedForReader(wait_idle, num_total_pipelines)) {
                     g_warmup_gate.CountLeft(false);
                     return;
                 }
@@ -2325,8 +2326,7 @@ void PipelineCache::WarmUp(const std::function<void(u32, u32, const char*)>& pro
                     "needs them), %u were left for the game to build when it needs them (the "
                     "preload stops under %llu MiB of free commit)\n",
                     Warmup::TinyWarmup() ? "low" : "small", num_pipelines, on_disk_before,
-                    small_left,
-                    static_cast<unsigned long long>(Warmup::g_small_stop_mib.load()));
+                    small_left, static_cast<unsigned long long>(Warmup::ReaderStopLineMiB()));
     } else if (g_warmup_filled) {
         std::printf("Pipeline warm-up: %u pipelines were built into the driver's cache only (memory "
                     "limits), %u kept ready\n",

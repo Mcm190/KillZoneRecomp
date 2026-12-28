@@ -271,6 +271,10 @@ bool SmallPreloadStops(u64 free_commit_mib, u64 stop_mib, bool building) {
     return free_commit_mib + (building ? SmallStopSlackMiB : 0) < stop_mib;
 }
 
+bool TinyReaderStops(u32 read, u64 free_commit_mib, u64 stop_mib) {
+    return read >= TinyKeepPipelines || SmallPreloadStops(free_commit_mib, stop_mib, true);
+}
+
 SmallStep SmallStepFor(bool used_before, u64 free_commit_mib, u64 keep_line_mib, u64 stop_mib) {
     if (SmallPreloadStops(free_commit_mib, stop_mib)) {
         return SmallStep::Leave;

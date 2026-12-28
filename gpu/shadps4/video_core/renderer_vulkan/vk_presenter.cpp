@@ -413,10 +413,11 @@ Presenter::Presenter(Frontend::WindowSDL& window_, AmdGpu::Liverpool* liverpool_
         Warmup::StartTinyWarmup(m.free_commit_mib);
         std::printf("Warm-up: low memory mode, only %llu MiB of commit free (%llu MiB needed): no "
                     "shader seed; only the pipelines the game used before are preloaded and kept "
-                    "ready, while more than %llu MiB stays free\n",
+                    "ready (the %u most used at most), while more than %llu MiB stays free\n",
                     static_cast<unsigned long long>(m.free_commit_mib),
                     static_cast<unsigned long long>(Warmup::SmallCommitMiB),
-                    static_cast<unsigned long long>(Warmup::g_small_stop_mib.load()));
+                    Warmup::TinyKeepPipelines,
+                    static_cast<unsigned long long>(Warmup::ReaderStopLineMiB()));
         if (prepare_allowed) {
             std::printf("Warm-up: the shader seed runs all the same: this start may be a prepare "
                         "pass (it then says so below)\n");

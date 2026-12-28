@@ -166,6 +166,12 @@ inline void StartTinyWarmup(u64 free_commit_mib) {
 inline bool TinyWarmup() {
     return g_tiny_warmup.load(std::memory_order_relaxed);
 }
+/// The free commit under which the preload's reader reads no more (what the log names): the stop
+/// line, and for the tiny warm-up SmallStopSlackMiB under it (TinyReaderStops).
+inline u64 ReaderStopLineMiB() {
+    const u64 stop = g_small_stop_mib.load(std::memory_order_relaxed);
+    return TinyWarmup() ? stop - std::min<u64>(stop, SmallStopSlackMiB) : stop;
+}
 
 /// The prepare pass (PrepareWanted). AllowPrepare: the presenter found that this start may be one.
 /// StartPrepare: the preload found that it is one (enough records are not on disk): the small
@@ -292,7 +298,7 @@ public:
     /// the pipelines that are being made (`wait_idle`) and looks again, so that the memory they
     /// hold for a moment does not end the preload.
     template <typename WaitIdle>
-    bool StoppedForReader(WaitIdle&& wait_idle) {
+    bool StoppedForReader(WaitIdle&& wait_idle, u32 read = 0) {
         const u64 stop = g_small_stop_mib.load(std::memory_order_relaxed);
         if (!stop) {
             return false;
@@ -300,11 +306,16 @@ public:
         if (stopped.load(std::memory_order_relaxed)) {
             return true;
         }
-        if (!SmallPreloadStops(CurrentMemoryUse().free_commit_mib, stop)) {
+        // (The tiny warm-up: `read` records are its budget, and its line has a job's slack.)
+        const auto under = [&] {
+            const u64 free = CurrentMemoryUse().free_commit_mib;
+            return TinyWarmup() ? TinyReaderStops(read, free, stop) : SmallPreloadStops(free, stop);
+        };
+        if (!under()) {
             return false;
         }
         wait_idle();
-        if (SmallPreloadStops(CurrentMemoryUse().free_commit_mib, stop)) {
+        if (under()) {
             stopped.store(true, std::memory_order_relaxed);
         }
         return stopped.load(std::memory_order_relaxed);

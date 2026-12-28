@@ -63,6 +63,17 @@ static void MemoryRules() {
     Check(TinyStopFor(8000) == 8000 - TinyKeepMiB && TinyStopFor(TinyCommitMiB) == TinyCommitMiB - TinyKeepMiB &&
               TinyStopFor(100) == 1,
           "the tiny warm-up may take 256 MiB");
+    // Its reader: the budget is counted, free commit is the safety line with a job's slack. Run
+    // fin7 (S5): 6,839 MiB free at the first record against a line of 6,976 ended it with nothing
+    // kept, though the 240 MiB were the preload's own start and were back two seconds later.
+    Check(!TinyReaderStops(0, 6839, 6976) && !TinyReaderStops(652, 6839, 6976) &&
+              !TinyReaderStops(0, 6976 - SmallStopSlackMiB, 6976),
+          "the tiny warm-up's reader goes on while the free commit is within a job's slack of its line");
+    Check(TinyReaderStops(0, 6976 - SmallStopSlackMiB - 1, 6976) && TinyReaderStops(0, 0, 6976),
+          "the tiny warm-up's reader stops when the free commit is well under its line");
+    Check(!TinyReaderStops(TinyKeepPipelines - 1, 40000, 6976) && TinyReaderStops(TinyKeepPipelines, 40000, 6976) &&
+              TinyKeepPipelines * 128 / 1000 == TinyKeepMiB,
+          "the tiny warm-up's reader stops after the pipelines its 256 MiB pay for");
     Check(SizeForCommit(11999) == WarmupSize::Small && SizeForCommit(12000) == WarmupSize::Full &&
               SizeForCommit(40000) == WarmupSize::Full,
           "12000 MiB and more: the full warm-up, unchanged");

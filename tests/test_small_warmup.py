@@ -39,7 +39,15 @@ class Wiring(unittest.TestCase):
                         serialization.index('Storage::BlobType::PipelineKey, [&](std::string_view name, std::vector<u8>&& data)'))
         # The reader stops, not the jobs it has queued: they are still built. Under its line it first waits
         # for the pipelines that are being made and looks again (the memory they hold for a moment).
-        self.assertIn('if (used_before_read || g_warmup_gate.StoppedForReader(wait_idle)) {', serialization)
+        self.assertIn('if (used_before_read ||\n                    g_warmup_gate.StoppedForReader(wait_idle, '
+                      'num_total_pipelines)) {', serialization)
+        # Its budget is counted and its line has a job's slack: the start of a preload holds 240 MiB for
+        # a moment, which ended every tiny warm-up at its first record (run fin7).
+        memory = source('vk_warmup_memory.h')
+        self.assertIn('return TinyWarmup() ? TinyReaderStops(read, free, stop) : SmallPreloadStops(free, stop);',
+                      memory)
+        self.assertIn('return read >= TinyKeepPipelines || SmallPreloadStops(free_commit_mib, stop_mib, true);',
+                      source('vk_warmup_files.cpp'))
         self.assertEqual(serialization.count('used_before_read'), 4)
         self.assertIn('Warm-up: small memory mode, %llu MiB of commit free', text)
         # The line the launcher's support file looks for when nothing ran is unchanged.
