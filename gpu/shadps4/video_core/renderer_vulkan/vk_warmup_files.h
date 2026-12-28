@@ -162,6 +162,27 @@ std::vector<std::string> ParseFilled(std::string_view text, u64 driver_tag);
 /// The middle of the player's note after a small warm-up: how many pipelines ("shaders" to the
 /// player) are ready, how many more are on disk and how many were left, without the ones that are 0.
 std::string SmallNoteText(u32 kept, u32 on_disk, u32 left);
+
+/// The prepare pass (RAM5). With less free commit than the full warm-up needs, a start first builds
+/// for the disk every pipeline that is not there yet and does nothing else: it keeps none and never
+/// takes the game's guest memory, so it may build down to PrepareStopCommitMiB, and all it took goes
+/// back to Windows when it ends. The game is then started again (runtime_restart: the launcher or
+/// the start script) and finds its pipelines on disk. Never two prepare passes in a row.
+inline constexpr u64 PrepareStopCommitMiB = 2048; ///< the prepare pass builds no more under this
+inline constexpr u32 PrepareMinRecords = 512;     ///< fewer pipelines to build: no prepare pass
+/// Whether a start may be a prepare pass at all: the small or the tiny warm-up, and something that
+/// starts the game again. `switched_off`: GOW3_WARMUP_PREPARE=0.
+bool PrepareAllowed(WarmupSize size, bool can_restart, bool switched_off);
+/// Whether it is one. `after_prepare`: the start before this one was a prepare pass. `unlisted`: the
+/// records whose pipeline is not known to be on disk. `floor`: how many of them the last prepare
+/// pass could not put there (they would otherwise ask for a prepare pass on every second start).
+bool PrepareWanted(bool allowed, bool after_prepare, u32 unlisted, u32 floor);
+/// The floor a prepare pass leaves: what it did not put on disk, or 0 when it stopped for memory
+/// after real work (the next one goes on from there).
+u32 PrepareFloor(u32 unlisted_before, u32 put_on_disk, bool stopped);
+/// The prepare pass's state (owl-prepare.txt in the cache folder), one line.
+std::string PrepareState(bool after_prepare, u32 floor);
+bool ParsePrepare(std::string_view text, bool& after_prepare, u32& floor);
 /// The free RAM the preload leaves for the game in a level: a quarter of the PC's RAM, at least
 /// KeepRamMiB and at most 8 GiB (32 GB PC: 7965 MiB); a selected texture pack, which loads after the
 /// preload, adds its expected residency (`pack_ram_mib`) so the preload leaves room for it, up to 5/8 of the RAM.

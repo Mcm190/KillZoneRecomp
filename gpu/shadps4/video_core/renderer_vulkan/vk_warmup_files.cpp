@@ -338,6 +338,40 @@ std::string SmallNoteText(u32 kept, u32 on_disk, u32 left) {
     return text;
 }
 
+bool PrepareAllowed(WarmupSize size, bool can_restart, bool switched_off) {
+    return can_restart && !switched_off &&
+           (size == WarmupSize::Tiny || size == WarmupSize::Small);
+}
+
+bool PrepareWanted(bool allowed, bool after_prepare, u32 unlisted, u32 floor) {
+    return allowed && !after_prepare && unlisted >= u64(floor) + PrepareMinRecords;
+}
+
+u32 PrepareFloor(u32 unlisted_before, u32 put_on_disk, bool stopped) {
+    if (stopped && put_on_disk >= PrepareMinRecords) {
+        return 0;
+    }
+    return unlisted_before - std::min(unlisted_before, put_on_disk);
+}
+
+std::string PrepareState(bool after_prepare, u32 floor) {
+    return std::string("owl-prepare 1 after ") + (after_prepare ? "1" : "0") + " floor " +
+           std::to_string(floor) + "\n";
+}
+
+bool ParsePrepare(std::string_view text, bool& after_prepare, u32& floor) {
+    const std::string line{text.substr(0, text.find('\n'))};
+    unsigned after = 0, left = 0;
+    char extra = 0;
+    if (std::sscanf(line.c_str(), "owl-prepare 1 after %u floor %u%c", &after, &left, &extra) != 2 ||
+        after > 1) {
+        return false;
+    }
+    after_prepare = after == 1;
+    floor = left;
+    return true;
+}
+
 u64 KeepLineFor(u64 free_commit_mib) {
     const u64 line = free_commit_mib > KeepBudgetMiB ? free_commit_mib - KeepBudgetMiB : 0;
     return std::clamp(line, SmallStopCommitMiB, KeepCommitMiB);

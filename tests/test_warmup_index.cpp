@@ -109,6 +109,41 @@ static void MemoryRules() {
               "lines that are not record names are skipped");
         Check(ParseFilled(header, tag).empty(), "a header alone: empty");
     }
+    // The prepare pass: the small and the tiny warm-up, only where the game can be started again.
+    Check(PrepareAllowed(WarmupSize::Small, true, false) && PrepareAllowed(WarmupSize::Tiny, true, false),
+          "the small and the tiny warm-up may be a prepare pass");
+    Check(!PrepareAllowed(WarmupSize::Full, true, false) && !PrepareAllowed(WarmupSize::None, true, false),
+          "the full warm-up and no warm-up are never one");
+    Check(!PrepareAllowed(WarmupSize::Small, false, false) && !PrepareAllowed(WarmupSize::Small, true, true),
+          "not without a restart, not when it is switched off");
+    Check(PrepareWanted(true, false, 13546, 0) && PrepareWanted(true, false, PrepareMinRecords, 0),
+          "enough records are not on disk: a prepare pass");
+    Check(!PrepareWanted(true, false, PrepareMinRecords - 1, 0) && !PrepareWanted(false, false, 13546, 0),
+          "too few, or not allowed: none");
+    Check(!PrepareWanted(true, true, 13546, 0), "never two prepare passes in a row");
+    Check(!PrepareWanted(true, false, 900, 600) && PrepareWanted(true, false, 600 + PrepareMinRecords, 600),
+          "what the last pass could not build does not ask for another one");
+    Check(PrepareWanted(true, false, 0xffffffffu, 0xffffffffu - 100) == false, "no overflow at the top");
+    // The floor a pass leaves.
+    Check(PrepareFloor(13546, 13500, false) == 46 && PrepareFloor(13546, 13546, false) == 0 &&
+              PrepareFloor(100, 500, false) == 0,
+          "a complete pass: what it did not put on disk");
+    Check(PrepareFloor(13546, 9000, true) == 0, "stopped after real work: the next pass goes on");
+    Check(PrepareFloor(13546, 20, true) == 13526, "stopped with next to nothing done: not again for the same");
+    {
+        bool after = false;
+        u32 floor = 7;
+        Check(PrepareState(true, 46) == "owl-prepare 1 after 1 floor 46\n", "the state line");
+        Check(ParsePrepare(PrepareState(true, 46), after, floor) && after && floor == 46, "it reads back");
+        Check(ParsePrepare("owl-prepare 1 after 0 floor 0\nmore", after, floor) && !after && floor == 0,
+              "only the first line counts");
+        after = true;
+        floor = 9;
+        Check(!ParsePrepare("", after, floor) && !ParsePrepare("owl-prepare 2 after 1 floor 3\n", after, floor) &&
+                  !ParsePrepare("owl-prepare 1 after 2 floor 3\n", after, floor) &&
+                  !ParsePrepare("owl-prepare 1 after 1 floor 3x\n", after, floor) && after && floor == 9,
+              "anything else is no state and changes nothing");
+    }
     // The player's note after a small warm-up names only what there is.
     Check(SmallNoteText(0, 13546, 0) == "13546 shaders are prepared on disk (a few ms each when the game needs them)",
           "a first start: everything on disk, nothing kept");

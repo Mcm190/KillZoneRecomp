@@ -30,12 +30,13 @@ class Wiring(unittest.TestCase):
         tiny = text.index('Warmup::StartTinyWarmup(')
         self.assertLess(none, tiny)
         self.assertLess(tiny, seed)
-        self.assertIn('if (!tiny_warmup && PipelineCache::ShaderWarmupRequested())', text)
+        # (A start that may be a prepare pass seeds in the tiny warm-up too: the pass builds the seed.)
+        self.assertIn('if ((!tiny_warmup || prepare_allowed) && PipelineCache::ShaderWarmupRequested())', text)
         serialization = source('vk_pipeline_serialization.cpp')
         self.assertLess(serialization.index('pipelines the game used before go first'),
                         serialization.index('if (Warmup::TinyWarmup()) {\n        used_before_read = true;'))
         self.assertLess(serialization.index('used_before_read = true;'),
-                        serialization.index('Storage::BlobType::PipelineKey, [&](std::string_view name'))
+                        serialization.index('Storage::BlobType::PipelineKey, [&](std::string_view name, std::vector<u8>&& data)'))
         # The reader stops, not the jobs it has queued: they are still built. Under its line it first waits
         # for the pipelines that are being made and looks again (the memory they hold for a moment).
         self.assertIn('if (used_before_read || g_warmup_gate.StoppedForReader(wait_idle)) {', serialization)
@@ -83,7 +84,7 @@ class Wiring(unittest.TestCase):
         self.assertLess(graphics.index('g_warmup_gate.NoteFilled(std::move(record))'), graphics.index('if (!keep) {'))
         # The reader: a listed record that the game did not use is not read (before the batch wait and the
         # stop), and only the small warm-up skips it.
-        skip = text.index('if (small_fill && listed && !g_warmup_used_phase) {')
+        skip = text.index('if (small_fill && listed && (prepare || !g_warmup_used_phase)) {')
         self.assertLess(skip, text.index('pool->Queued() >= Warmup::SmallBatch'))
         self.assertIn('const bool small_fill = Warmup::SmallWarmup() && !Warmup::TinyWarmup();', text)
         self.assertIn('g_warmup_record = listed ? std::string{} : std::string(name);', text)
@@ -99,6 +100,53 @@ class Wiring(unittest.TestCase):
         self.assertLess(rule.index('game_shaders_slow.load'), rule.index('commit_tight.load'))
         self.assertIn('(commit_tight.load(std::memory_order_relaxed) && SharedKnown(directory))', rule)
         self.assertEqual(text.count('PipelineBinaryCache::SetTightCommit(Warmup::SmallWarmup());'), 2)
+
+    def test_prepare_pass_builds_for_the_disk_and_starts_the_game_again(self):
+        presenter = source('vk_presenter.cpp')
+        # Allowed only where the game can be started again, with loose cache files, and not switched off.
+        allowed = presenter[presenter.index('const bool prepare_allowed ='):]
+        allowed = allowed[:allowed.index(';')]
+        for part in ('!EmulatorSettings.IsPipelineCacheArchived()', 'Warmup::PrepareAllowed(warmup_size,',
+                     '!std::strcmp(Warmup::MemoryMode(), "auto")',
+                     'restart_command && *restart_command', 'Flag("GOW3_LAUNCHER_RESTART", false)',
+                     '!EmulatorSettingsImpl::Flag("GOW3_WARMUP_PREPARE", true)'):
+            self.assertIn(part, allowed)
+        # The preload is told before it runs; the restart comes after the seed marker is cleared, and
+        # the test switch ends the process instead.
+        allow = presenter.index('Warmup::AllowPrepare();')
+        warm = presenter.index('rasterizer->GetPipelineCache().WarmUp(loading);')
+        built = presenter.index('rasterizer->GetPipelineCache().ShaderWarmupBuilt();')
+        done = presenter.index('if (Warmup::PreparePass()) {')
+        self.assertLess(allow, warm)
+        self.assertLess(warm, built)
+        self.assertLess(built, done)
+        end = presenter[done:presenter.index('Presenter::~Presenter()')]
+        self.assertLess(end.index('if (prepare_test) {\n            std::_Exit(0);'), end.index('runtime_restart();'))
+        self.assertIn('extern "C" void runtime_restart(void);', presenter)
+        # The preload decides with the records that are not listed, before it reads any.
+        text = source('vk_pipeline_serialization.cpp')
+        decide = text.index('if (track_uses && Warmup::PrepareIsAllowed()) {')
+        self.assertLess(text.index('filled_before.insert(std::move(name));'), decide)
+        self.assertLess(decide, text.index('const bool small_fill = Warmup::SmallWarmup() && !Warmup::TinyWarmup();'))
+        block = text[decide:text.index('const bool prepare = Warmup::PreparePass();')]
+        self.assertIn('Warmup::LoadPrepare(folder, after_prepare, floor);', block)
+        self.assertIn('unlisted_before += !filled_before.contains(std::string(name));', block)
+        self.assertIn('if (Warmup::PrepareWanted(true, after_prepare, unlisted_before, floor)) {\n            '
+                      'Warmup::StartPrepare();', block)
+        # The start after a prepare pass takes the mark away: the one after it may be one again.
+        self.assertIn('if (after_prepare) {\n                Warmup::SavePrepare(folder, false, floor);', block)
+        # It leaves its state: this was a prepare pass, and what it could not put on disk.
+        self.assertIn('Warmup::PrepareFloor(unlisted_before, g_warmup_gate.Filled(), stopped);', text)
+        self.assertIn('Warmup::SavePrepare(Storage::DataBase::Instance().Folder(), true, floor);', text)
+        self.assertIn('const bool stopped = g_warmup_gate.WasStopped();', text)
+        # It keeps nothing, has its own stop line and is not the tiny warm-up.
+        memory = source('vk_warmup_memory.h')
+        keep = memory[memory.index('bool Keep(bool used_before = true) {'):memory.index('bool Stopped() {')]
+        self.assertLess(keep.index('if (PreparePass()) {\n            return false;'), keep.index('if (mode) {'))
+        start = memory[memory.index('inline void StartPrepare() {'):memory.index('inline bool PreparePass() {')]
+        for part in ('PrepareStopCommitMiB', 'g_small_stop_mib.store(', 'g_tiny_warmup.store(false);',
+                     'g_prepare_pass.store(true);'):
+            self.assertIn(part, start)
 
     def test_seed_reads_blocks_and_seeds_late(self):
         text = source('vk_warmup.cpp')

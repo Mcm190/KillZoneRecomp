@@ -29,6 +29,8 @@
 #include "video_core/renderer_vulkan/vk_rasterizer.h"
 #include "video_core/texture_cache/image.h"
 
+extern "C" void runtime_restart(void); // src/probe.c: starts the game again, ends this process
+
 #include <miniz.h>
 
 #include <algorithm>
@@ -392,6 +394,18 @@ Presenter::Presenter(Frontend::WindowSDL& window_, AmdGpu::Liverpool* liverpool_
     }
     // gow3 (RAM5): how far down the kept pipelines may take the free commit (KeepLineFor).
     Warmup::SetKeepLine(Warmup::CurrentMemoryUse().free_commit_mib);
+    // gow3 (RAM5): whether this start may be a prepare pass (Warmup::PrepareAllowed): the game can
+    // be started again (the launcher, the start script; GOW3_WARMUP_PREPARE_TEST=1 ends instead,
+    // for the test scripts), the cache is loose files, GOW3_WARMUP_PREPARE is not 0, and the
+    // warm-up's size is this PC's own (not one forced with GOW3_WARMUP_MEMORY, which tests do).
+    const bool prepare_test = EmulatorSettingsImpl::Flag("GOW3_WARMUP_PREPARE_TEST", false);
+    const char* restart_command = std::getenv("GOW3_RESTART_COMMAND");
+    const bool prepare_allowed =
+        !EmulatorSettings.IsPipelineCacheArchived() && !std::strcmp(Warmup::MemoryMode(), "auto") &&
+        Warmup::PrepareAllowed(warmup_size,
+                               prepare_test || (restart_command && *restart_command) ||
+                                   EmulatorSettingsImpl::Flag("GOW3_LAUNCHER_RESTART", false),
+                               !EmulatorSettingsImpl::Flag("GOW3_WARMUP_PREPARE", true));
     // The tiny warm-up: no seed, only the pipelines the game used before (Warmup::TinyCommitMiB).
     const bool tiny_warmup = warmup_size == Warmup::WarmupSize::Tiny;
     if (tiny_warmup) {
@@ -403,6 +417,10 @@ Presenter::Presenter(Frontend::WindowSDL& window_, AmdGpu::Liverpool* liverpool_
                     static_cast<unsigned long long>(m.free_commit_mib),
                     static_cast<unsigned long long>(Warmup::SmallCommitMiB),
                     static_cast<unsigned long long>(Warmup::g_small_stop_mib.load()));
+        if (prepare_allowed) {
+            std::printf("Warm-up: the shader seed runs all the same: this start may be a prepare "
+                        "pass (it then says so below)\n");
+        }
     }
     const bool small_warmup = tiny_warmup || warmup_size == Warmup::WarmupSize::Small;
     if (small_warmup && !tiny_warmup) {
@@ -418,7 +436,8 @@ Presenter::Presenter(Frontend::WindowSDL& window_, AmdGpu::Liverpool* liverpool_
                     static_cast<unsigned long long>(Warmup::g_keep_line_mib.load()),
                     static_cast<unsigned long long>(Warmup::g_small_stop_mib.load()));
     }
-    if (!tiny_warmup && PipelineCache::ShaderWarmupRequested()) {
+    // (A start that may be a prepare pass seeds in the tiny warm-up too: the pass builds the seed.)
+    if ((!tiny_warmup || prepare_allowed) && PipelineCache::ShaderWarmupRequested()) {
         Gow3Overlay::SetLoading(true, 0, 0);
         PresentLoadingFrame();
         seeded = rasterizer->GetPipelineCache().RunShaderWarmup(loading);
@@ -449,11 +468,24 @@ Presenter::Presenter(Frontend::WindowSDL& window_, AmdGpu::Liverpool* liverpool_
     if (precompile) {
         std::printf("Pipeline startup: precompiling the cached pipelines before the game\n");
     }
+    if (prepare_allowed) {
+        Warmup::AllowPrepare(); // the preload decides: it knows how many records are not on disk
+    }
     rasterizer->GetPipelineCache().WarmUp(loading);
     if (seeded) {
         rasterizer->GetPipelineCache().ShaderWarmupBuilt();
     }
     Gow3Overlay::SetLoading(false, 0, 0);
+    // gow3 (RAM5): a prepare pass ends here. The game starts again and gets back all the memory
+    // this start took; the pipelines are on disk.
+    if (Warmup::PreparePass()) {
+        std::printf("Warm-up: the prepare pass is done: the game starts again now\n");
+        std::fflush(stdout);
+        if (prepare_test) {
+            std::_Exit(0);
+        }
+        runtime_restart();
+    }
     // gow3: measuring the precompile alone: quit once it is done, before the game runs.
     if (precompile && EmulatorSettingsImpl::Flag("GOW3_PRECOMPILE_EXIT", false)) {
         std::fflush(stdout);

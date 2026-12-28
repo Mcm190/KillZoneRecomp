@@ -1827,6 +1827,39 @@ void PipelineCache::WarmUp(const std::function<void(u32, u32, const char*)>& pro
                                  g_warmup_gate.TakeFilled());
         }
     };
+    // gow3 (RAM5): the prepare pass (Warmup::PrepareWanted). With enough records that are not on
+    // disk, this start builds them there and nothing else; the presenter then starts the game
+    // again, which gets back all the memory this took.
+    u32 unlisted_before = 0;
+    if (track_uses && Warmup::PrepareIsAllowed()) {
+        const auto& folder = Storage::DataBase::Instance().Folder();
+        bool after_prepare = false;
+        u32 floor = 0;
+        Warmup::LoadPrepare(folder, after_prepare, floor);
+        Storage::DataBase::Instance().ForEachBlobName(
+            Storage::BlobType::PipelineKey, [&](std::string_view name) {
+                unlisted_before += !filled_before.contains(std::string(name));
+            });
+        if (Warmup::PrepareWanted(true, after_prepare, unlisted_before, floor)) {
+            Warmup::StartPrepare();
+            std::printf("Warm-up: prepare pass: %u of %u pipelines are not on disk yet: this start "
+                        "builds them there and keeps none (down to %llu MiB of free commit: it "
+                        "never takes the game's memory), then the game starts again\n",
+                        unlisted_before, expected,
+                        static_cast<unsigned long long>(Warmup::g_small_stop_mib.load()));
+        } else {
+            if (after_prepare) {
+                Warmup::SavePrepare(folder, false, floor);
+            }
+            std::printf("Warm-up: no prepare pass: %u of %u pipelines are not on disk yet%s (one "
+                        "starts with %u more than the %u the last one left)\n",
+                        unlisted_before, expected,
+                        after_prepare ? ", and this start follows a prepare pass" : "",
+                        Warmup::PrepareMinRecords, floor);
+        }
+        std::fflush(stdout);
+    }
+    const bool prepare = Warmup::PreparePass();
     const bool small_fill = Warmup::SmallWarmup() && !Warmup::TinyWarmup();
     u32 on_disk_before = 0; // records the small warm-up did not read: listed
     if (const u64 pack_mib = TexturePack::ExpectedRamMiB()) {
@@ -1846,7 +1879,8 @@ void PipelineCache::WarmUp(const std::function<void(u32, u32, const char*)>& pro
         warmup_pool = pool.get();
     }
     // In parallel mode the screen follows the pipelines built, not the ones read.
-    const char* stage = "Preparing shaders";
+    const char* stage =
+        prepare ? "Preparing shaders (the game starts again when this is done)" : "Preparing shaders";
     u64 read_ns = 0; // the calling thread, inside the store loop (reads, modules, queueing)
     auto last_line = started;
     const auto report = [&] {
@@ -1895,7 +1929,7 @@ void PipelineCache::WarmUp(const std::function<void(u32, u32, const char*)>& pro
             // built, and reads no more once memory is short: the rest is for a later start or
             // the game. A pipeline that is on disk and that the game did not use is not read.
             if (Warmup::SmallWarmup()) {
-                if (small_fill && listed && !g_warmup_used_phase) {
+                if (small_fill && listed && (prepare || !g_warmup_used_phase)) {
                     ++on_disk_before;
                     return;
                 }
@@ -2041,7 +2075,17 @@ void PipelineCache::WarmUp(const std::function<void(u32, u32, const char*)>& pro
         g_warmup_filled.load() - std::min(g_warmup_filled.load(), g_warmup_gate.LeftQueued());
     const u32 small_kept = num_pipelines - std::min(num_pipelines, small_disk_now);
     const u32 small_on_disk = small_disk_now + on_disk_before;
-    if (small_fill) {
+    if (prepare) {
+        const bool stopped = g_warmup_gate.WasStopped();
+        const u32 floor = Warmup::PrepareFloor(unlisted_before, g_warmup_gate.Filled(), stopped);
+        Warmup::SavePrepare(Storage::DataBase::Instance().Folder(), true, floor);
+        std::printf("Pipeline warm-up: prepare pass: %u pipelines built for the disk or found there "
+                    "(%u are listed as on disk now), %u were listed before, %u were left%s; the "
+                    "next prepare pass starts with %u more than %u\n",
+                    small_disk_now, g_warmup_gate.Filled(), on_disk_before, small_left,
+                    stopped ? " (it stopped: the free commit was under its line)" : "",
+                    Warmup::PrepareMinRecords, floor);
+    } else if (small_fill) {
         std::printf("Pipeline warm-up: small memory mode: %u pipelines are ready, %u more are on "
                     "disk (%u built or found there now, %u listed by an earlier start), %u were "
                     "left for a later start or for the game to build when it needs them (the "
@@ -2066,7 +2110,9 @@ void PipelineCache::WarmUp(const std::function<void(u32, u32, const char*)>& pro
                     static_cast<unsigned long long>(on_disk));
     }
     Warmup::LogMemory("after the pipeline preload");
-    if (Warmup::SmallWarmup()) {
+    if (prepare) {
+        // The game that starts next writes the player's note.
+    } else if (Warmup::SmallWarmup()) {
         Warmup::LogSmallMemory(small_kept, small_fill ? small_on_disk : 0, small_left);
     } else if (g_warmup_filled) {
         Warmup::LogTightMemory(num_pipelines - g_warmup_filled.load(), num_pipelines,

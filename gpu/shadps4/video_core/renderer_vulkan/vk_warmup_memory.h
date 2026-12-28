@@ -167,6 +167,29 @@ inline bool TinyWarmup() {
     return g_tiny_warmup.load(std::memory_order_relaxed);
 }
 
+/// The prepare pass (PrepareWanted). AllowPrepare: the presenter found that this start may be one.
+/// StartPrepare: the preload found that it is one (enough records are not on disk): the small
+/// warm-up's machinery with the prepare pass's stop line, and nothing is kept (KeepGate).
+/// GOW3_WARMUP_PREPARE_STOP_MB=N overrides the line (tests).
+inline std::atomic<bool> g_prepare_allowed{false};
+inline std::atomic<bool> g_prepare_pass{false};
+inline void AllowPrepare() {
+    g_prepare_allowed.store(true);
+}
+inline bool PrepareIsAllowed() {
+    return g_prepare_allowed.load();
+}
+inline void StartPrepare() {
+    const char* env = std::getenv("GOW3_WARMUP_PREPARE_STOP_MB");
+    const u64 stop = env && *env ? std::strtoull(env, nullptr, 10) : PrepareStopCommitMiB;
+    g_small_stop_mib.store(std::max<u64>(stop, 1));
+    g_tiny_warmup.store(false);
+    g_prepare_pass.store(true);
+}
+inline bool PreparePass() {
+    return g_prepare_pass.load(std::memory_order_relaxed);
+}
+
 /// The free RAM the preload leaves for the game (KeepRamReserveMiB of this PC's RAM).
 /// GOW3_WARMUP_RAM_RESERVE_MB=N overrides (tests, A/B; 2500 is the 1.3 rule).
 inline std::atomic<u64> g_pack_expected_mib{0};
@@ -220,6 +243,9 @@ public:
     }
     /// `used_before`: the game drew with this pipeline in an earlier session (the use file).
     bool Keep(bool used_before = true) {
+        if (PreparePass()) {
+            return false; // it only builds for the disk: the game is started again afterwards
+        }
         if (mode) {
             return mode == 1;
         }
@@ -281,6 +307,10 @@ public:
         if (SmallPreloadStops(CurrentMemoryUse().free_commit_mib, stop)) {
             stopped.store(true, std::memory_order_relaxed);
         }
+        return stopped.load(std::memory_order_relaxed);
+    }
+    /// Whether it has stopped (asks nothing of the system: what Stopped and StoppedForReader found).
+    bool WasStopped() const {
         return stopped.load(std::memory_order_relaxed);
     }
     /// One pipeline the small warm-up left for the game to build; `queued`: its record was read (and
@@ -360,6 +390,25 @@ inline void AppendFilled(const std::filesystem::path& folder, const std::vector<
     for (const auto& name : names) {
         out << name << '\n';
     }
+}
+
+/// The prepare pass's state (ParsePrepare) in the cache folder.
+inline std::filesystem::path PrepareFile(const std::filesystem::path& folder) {
+    return folder / "owl-prepare.txt";
+}
+inline void LoadPrepare(const std::filesystem::path& folder, bool& after_prepare, u32& floor) {
+    after_prepare = false;
+    floor = 0;
+    std::ifstream in{PrepareFile(folder), std::ios::binary};
+    if (in) {
+        std::stringstream buffer;
+        buffer << in.rdbuf();
+        ParsePrepare(buffer.str(), after_prepare, floor);
+    }
+}
+inline void SavePrepare(const std::filesystem::path& folder, bool after_prepare, u32 floor) {
+    std::ofstream out{PrepareFile(folder), std::ios::binary | std::ios::trunc};
+    out << PrepareState(after_prepare, floor);
 }
 
 /// The pipeline use file (ParseUses) in the cache folder.
