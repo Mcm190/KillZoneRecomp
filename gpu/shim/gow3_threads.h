@@ -15,6 +15,7 @@
 #include <mutex>
 #include <vector>
 #include <windows.h>
+#include "gow3_pin_watch.h"
 #else
 #include <sched.h>
 #include <sys/resource.h>
@@ -101,6 +102,8 @@ inline bool ChooseHotCores(const std::vector<CoreInfo>& cores, unsigned slots, b
 /// and anything sharing a core's second hardware thread slowed them: restricting the whole
 /// process to one thread per core gave +7% draws per second in Killzone (5800X3D).
 /// Needs SMT and at least 6 cores; otherwise nothing changes.
+/// Other programs are not kept off those cores, so the pins are let go while one is busy there
+/// (gow3_pin_watch.h); GOW3_PIN=hold keeps them whatever else runs.
 inline void PinHot(unsigned slot) {
     struct CpuSet { // SYSTEM_CPU_SET_INFORMATION (own copy: older SDK headers lack it)
         DWORD size, type, id;
@@ -119,8 +122,8 @@ inline void PinHot(unsigned slot) {
     std::call_once(once, [] {
         // OWL: on by default (5800X3D, 4K DLSS: +3-4% on top of the step 13 changes);
         // GOW3_PIN=0 turns it off.
-        const char* env = std::getenv("GOW3_PIN");
-        if (env && env[0] == '0') {
+        const Gow3PinWatch::Mode mode = Gow3PinWatch::ModeFrom(std::getenv("GOW3_PIN"));
+        if (mode == Gow3PinWatch::Mode::Off) {
             return;
         }
         const HMODULE kernel = GetModuleHandleA("kernel32.dll");
@@ -140,6 +143,8 @@ inline void PinHot(unsigned slot) {
             return;
         }
         std::map<unsigned, CoreInfo> by_core; // (group, core) -> its CPU sets
+        std::map<ULONG, unsigned> number;     // CPU set -> logical CPU number, for the pin watcher
+        bool one_group = true;
         for (ULONG at = 0; at + sizeof(CpuSet) <= bytes;) {
             const auto* set = reinterpret_cast<const CpuSet*>(buffer.data() + at);
             if (set->size < sizeof(CpuSet)) {
@@ -151,6 +156,8 @@ inline void PinHot(unsigned slot) {
                 core.key = key;
                 core.efficiency = set->efficiency;
                 core.ids.push_back(set->id);
+                number[set->id] = set->logical_index;
+                one_group = one_group && set->group == 0;
             }
             at += set->size;
         }
@@ -177,9 +184,17 @@ inline void PinHot(unsigned slot) {
         }
         set_thread = thread_sets;
         std::printf("Threads: %s (GOW3_PIN)\n", why);
+        // The watcher reads one processor group's CPUs: with more groups the pins just stay.
+        std::vector<std::vector<unsigned>> cpus(Slots);
+        for (unsigned i = 0; one_group && i < Slots; ++i) {
+            for (const ULONG id : hot[i]) {
+                cpus[i].push_back(number[id]);
+            }
+        }
+        Gow3PinWatch::Start(mode, set_default, thread_sets, rest, chosen, cpus);
     });
     if (set_thread && slot < Slots && !hot[slot].empty()) {
-        set_thread(GetCurrentThread(), hot[slot].data(), ULONG(hot[slot].size()));
+        Gow3PinWatch::Take(slot, set_thread, hot[slot]); // its core, unless the pins are let go
     }
 }
 #else

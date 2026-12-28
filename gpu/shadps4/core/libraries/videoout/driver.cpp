@@ -21,6 +21,7 @@
 #include "gow3_pacing.h"
 #include "gow3_refresh_advice.h"
 #include "gow3_vrr.h"
+#include "gow3_pin_watch.h"
 #include "gow3_thread_times.h"
 #include "gow3_settings.h"
 #include "gow3_frame_gen_live.h"
@@ -566,6 +567,7 @@ void VideoOutDriver::Flip(const Request& req) {
                         Gow3Stats::tick_wait_ns.exchange(0) / (window * 1e7),
                         frames ? double(Gow3Stats::reduced_draws.exchange(0)) / frames : 0.0,
                         frames ? double(Gow3Stats::scene_draws.exchange(0)) / frames : 0.0);
+            Gow3PinWatch::Report(); // gow3 (B56): GOW3_PIN and other programs on its cores
             presenter->GetRasterizer().GetPipelineCache().ReportCompilerStats();
             Vulkan::WaitDiagnostics::Report();
             // Frame pacing: spread of the guest flip intervals (judder that the mean hides).
