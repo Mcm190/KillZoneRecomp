@@ -226,4 +226,4 @@ Merry Christmas, and good hunting. 🦉
 
 ### Virus scan
 SHA-256 of the zip: `3451fd41ab997c05d43f49b353b9f3af7d0b1ae6190bd661b9396f23cbdb809c`
-VirusTotal: [VIRUSTOTAL LINK: add after upload]
+VirusTotal: https://www.virustotal.com/gui/file/3451fd41ab997c05d43f49b353b9f3af7d0b1ae6190bd661b9396f23cbdb809c
