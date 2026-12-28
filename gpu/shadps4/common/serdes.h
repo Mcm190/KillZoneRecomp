@@ -37,6 +37,12 @@ struct Archive {
         return container.size();
     }
 
+    /// gow3: the bytes written so far. The container can be longer: Writer grows it whenever a
+    /// write reaches its end, also after a caller reserved room with Grow.
+    [[nodiscard]] size_t Written() const {
+        return offset;
+    }
+
     u8* CurrPtr() {
         return container.data() + offset;
     }
