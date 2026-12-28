@@ -280,7 +280,3 @@ Las licencias de todos los archivos de terceros están en la carpeta `licenses`,
 ### Análisis de virus
 SHA-256 del zip: **[PLACEHOLDER: SHA-256 del zip final de Windows, entre comillas invertidas en esta línea]**
 VirusTotal: **[PLACEHOLDER: enlace de VirusTotal del zip final, que imprime packaging/windows/release_check.sh]**
-
-<!--
-Fuentes: el origen de cada cifra está en el comentario oculto al final de OWL-1.4.0.md.
--->
