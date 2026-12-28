@@ -60,9 +60,10 @@ enum {
     GOW3_PROMPT_MENUS = 4,
     /* Icon sets, each with its own copies: 0 keys and mouse, 1 Xbox buttons, 2 Nintendo buttons
      * (letters where a Nintendo pad prints them), 3 DualSense (the game's PS4 icons with the
-     * DualSense's Options and touchpad). Sets from GOW3_PROMPT_SET_LAZY are made on first use. */
+     * DualSense's Options and touchpad), 4 Steam Deck / Steam Controller (their own View, Menu, L1-R5 and
+     * trackpad). Sets from GOW3_PROMPT_SET_LAZY are made on first use. */
     GOW3_PROMPT_SET_KEYBOARD = 0, GOW3_PROMPT_SET_XBOX = 1, GOW3_PROMPT_SET_NINTENDO = 2,
-    GOW3_PROMPT_SET_DUALSENSE = 3, GOW3_PROMPT_SETS = 4, GOW3_PROMPT_SET_LAZY = 2,
+    GOW3_PROMPT_SET_DUALSENSE = 3, GOW3_PROMPT_SET_STEAM = 4, GOW3_PROMPT_SETS = 5, GOW3_PROMPT_SET_LAZY = 2,
     /* Icons past the 16 buttons, as OWL_ICON_* of src/pad_family.h: the menus' d-pad pairs, sticks
      * and touchpad images, and the HUD atlas's stick axes (GOW3_PROMPT_ICON_AXIS + its axis). */
     GOW3_PROMPT_ICON_UPDOWN = 16, GOW3_PROMPT_ICON_LEFTRIGHT = 17, GOW3_PROMPT_ICON_DPAD = 18,

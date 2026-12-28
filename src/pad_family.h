@@ -14,7 +14,7 @@ enum { OWL_PAD_GENERIC, OWL_PAD_XBOX, OWL_PAD_PS4, OWL_PAD_PS5, OWL_PAD_NINTENDO
 
 /* The prompt sets (GOW3_PROMPT_SET_* of prompt_hook.h, -1 the game's own PS4 icons). */
 enum { OWL_PROMPTS_PS4 = -1, OWL_PROMPTS_KEYBOARD = 0, OWL_PROMPTS_XBOX = 1, OWL_PROMPTS_NINTENDO = 2,
-       OWL_PROMPTS_DUALSENSE = 3 };
+       OWL_PROMPTS_DUALSENSE = 3, OWL_PROMPTS_STEAM = 4 };
 
 /* Prompt icons past the game's 16 buttons (EIconType 0..15), which the prompt bindings
  * (runtime_pad_prompt_*_binding) also draw: the menus' images of two or four d-pad directions
@@ -51,19 +51,21 @@ static inline int owl_pad_family(int type, uint16_t vendor, uint16_t product, in
 }
 
 /* The prompts a family gets on Automatic: PlayStation pads their own look, Nintendo pads their
- * letters (A right, B bottom), everything else (Xbox, Steam controllers, generic pads, GameCube)
+ * letters (A right, B bottom), the Steam Deck and the Steam Controller their own buttons (View, Menu,
+ * L1/R1, L2/R2, the rear L4 L5 R4 R5, the trackpads), everything else (Xbox, generic pads, GameCube)
  * Xbox's, which SDL's button names follow. */
 static inline int owl_pad_family_prompts(int family) {
     switch (family) {
     case OWL_PAD_PS4: return OWL_PROMPTS_PS4;
     case OWL_PAD_PS5: return OWL_PROMPTS_DUALSENSE;
     case OWL_PAD_NINTENDO: return OWL_PROMPTS_NINTENDO;
+    case OWL_PAD_STEAM: return OWL_PROMPTS_STEAM;
     default: return OWL_PROMPTS_XBOX;
     }
 }
 
 /* The Button prompts setting (0 automatic, 1 keyboard and mouse, 2 PS4, 3 Xbox, 4 DualSense,
- * 5 Nintendo): its set, or -2 for Automatic. */
+ * 5 Nintendo, 6 Steam Deck / Steam Controller): its set, or -2 for Automatic. */
 static inline int owl_prompt_style_set(int style) {
     switch (style) {
     case 1: return OWL_PROMPTS_KEYBOARD;
@@ -71,6 +73,7 @@ static inline int owl_prompt_style_set(int style) {
     case 3: return OWL_PROMPTS_XBOX;
     case 4: return OWL_PROMPTS_DUALSENSE;
     case 5: return OWL_PROMPTS_NINTENDO;
+    case 6: return OWL_PROMPTS_STEAM;
     default: return -2;
     }
 }

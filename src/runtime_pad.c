@@ -638,13 +638,13 @@ static uint32_t quick_menu_buttons(SDL_Gamepad *g, uint64_t now) {
  * (src/pad_family.h: PS4 for a DualShock 4, DualSense, Nintendo, Xbox for the others). */
 static int prompt_device;
 static int prompt_pad_set=OWL_PROMPTS_PS4;
-/* A Button prompts setting from the pad file (token prompts=0..5, kept until the next one), so a
+/* A Button prompts setting from the pad file (token prompts=0..6, kept until the next one), so a
  * scripted run can switch sets live; -1: the setting's own. */
 static int injected_prompt_style=-1;
 static int far_from_center(uint8_t x, uint8_t y) { return x<64 || x>192 || y<64 || y>192; }
 
 /* The icons gameplay prompts show (the menu's Button prompts setting: 0 auto, 1 keyboard, 2 PS4,
- * 3 Xbox, 4 DualSense, 5 Nintendo): a GOW3_PROMPT_SET_* or -1 for the game's PS4 ones. Auto
+ * 3 Xbox, 4 DualSense, 5 Nintendo, 6 Steam): a GOW3_PROMPT_SET_* or -1 for the game's PS4 ones. Auto
  * follows the device last used, and a gamepad's own family. */
 int runtime_pad_prompt_set(void) {
     const int injected=__atomic_load_n(&injected_prompt_style,__ATOMIC_RELAXED);
@@ -805,6 +805,19 @@ static const PromptName nintendo_names[]={
     {SDL_GAMEPAD_BUTTON_BACK,"MINUS"}, {SDL_GAMEPAD_BUTTON_TOUCHPAD,"MINUS"},
     {SDL_GAMEPAD_BUTTON_DPAD_UP,"UP"}, {SDL_GAMEPAD_BUTTON_DPAD_DOWN,"DOWN"},
     {SDL_GAMEPAD_BUTTON_DPAD_LEFT,"LEFT"}, {SDL_GAMEPAD_BUTTON_DPAD_RIGHT,"RIGHT"}, {0,NULL}};
+/* The Steam Deck and the Steam Controller: A B X Y where an Xbox pad has them, the bumpers and
+ * triggers as printed on them (L1 R1, L2 R2), the stick clicks L3 R3, their own View and Menu buttons,
+ * the rear buttons L4 L5 R4 R5 (SDL's paddles). The game's touchpad button is View on these pads (OWL's
+ * Steam templates leave the trackpads off; prompt_art.h's RPAD is there for a template that maps one). */
+static const PromptName steam_names[]={
+    {SDL_GAMEPAD_BUTTON_SOUTH,"A"}, {SDL_GAMEPAD_BUTTON_EAST,"B"}, {SDL_GAMEPAD_BUTTON_WEST,"X"},
+    {SDL_GAMEPAD_BUTTON_NORTH,"Y"}, {SDL_GAMEPAD_BUTTON_LEFT_SHOULDER,"L1"}, {SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER,"R1"},
+    {SDL_GAMEPAD_BUTTON_LEFT_STICK,"L3"}, {SDL_GAMEPAD_BUTTON_RIGHT_STICK,"R3"}, {SDL_GAMEPAD_BUTTON_START,"SMENU"},
+    {SDL_GAMEPAD_BUTTON_BACK,"SVIEW"}, {SDL_GAMEPAD_BUTTON_TOUCHPAD,"SVIEW"},
+    {SDL_GAMEPAD_BUTTON_LEFT_PADDLE1,"L4"}, {SDL_GAMEPAD_BUTTON_LEFT_PADDLE2,"L5"},
+    {SDL_GAMEPAD_BUTTON_RIGHT_PADDLE1,"R4"}, {SDL_GAMEPAD_BUTTON_RIGHT_PADDLE2,"R5"},
+    {SDL_GAMEPAD_BUTTON_DPAD_UP,"UP"}, {SDL_GAMEPAD_BUTTON_DPAD_DOWN,"DOWN"},
+    {SDL_GAMEPAD_BUTTON_DPAD_LEFT,"LEFT"}, {SDL_GAMEPAD_BUTTON_DPAD_RIGHT,"RIGHT"}, {0,NULL}};
 static int prompt_names_binding(unsigned icon, char *label, size_t size, const PromptName *names,
                                 const char *left_trigger, const char *right_trigger) {
     static const uint32_t buttons[16]={BTN_TRIANGLE,BTN_CIRCLE,BTN_CROSS,BTN_SQUARE,
@@ -856,6 +869,9 @@ static int prompt_xbox_binding(unsigned icon, char *label, size_t size) {
 static int prompt_nintendo_binding(unsigned icon, char *label, size_t size) {
     return prompt_names_binding(icon,label,size,nintendo_names,"ZL","ZR");
 }
+static int prompt_steam_binding(unsigned icon, char *label, size_t size) {
+    return prompt_names_binding(icon,label,size,steam_names,"L2","R2");
+}
 
 /* The maps can be rebuilt by a pad sample (rebinding in the menu): read them under the lock. */
 int runtime_pad_prompt_binding(unsigned icon, char *label, size_t size) {
@@ -873,6 +889,12 @@ int runtime_pad_prompt_xbox_binding(unsigned icon, char *label, size_t size) {
 int runtime_pad_prompt_nintendo_binding(unsigned icon, char *label, size_t size) {
     pthread_mutex_lock(&lock);
     const int kind=prompt_nintendo_binding(icon,label,size);
+    pthread_mutex_unlock(&lock);
+    return kind;
+}
+int runtime_pad_prompt_steam_binding(unsigned icon, char *label, size_t size) {
+    pthread_mutex_lock(&lock);
+    const int kind=prompt_steam_binding(icon,label,size);
     pthread_mutex_unlock(&lock);
     return kind;
 }
@@ -1309,7 +1331,7 @@ static void read_inject(void) {
         if (!strcmp(token,"replay") && replay_armed!=1) { replay_armed=1; replay_start=0; } /* GOW3_PAD_REPLAY */
         for (size_t i=0;i<sizeof(ps_names)/sizeof(*ps_names);++i) if (!strcmp(token,ps_names[i].name)) injected.buttons|=ps_names[i].ps;
         for (int i=0;i<4;++i) if (!strncmp(token,sticks[i],3)) { int v=atoi(token+3); injected.stick[i]=v<0 ? 0 : v>255 ? 255 : v; }
-        if (!strncmp(token,"prompts=",8) && token[8]>='0' && token[8]<='5' && !token[9]) {
+        if (!strncmp(token,"prompts=",8) && token[8]>='0' && token[8]<='6' && !token[9]) {
             __atomic_store_n(&injected_prompt_style,token[8]-'0',__ATOMIC_RELAXED);
             printf("Runtime: pad file: Button prompts setting %c\n",token[8]);
         }

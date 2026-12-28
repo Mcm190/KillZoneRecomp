@@ -1743,9 +1743,9 @@ static unsigned prompt_sheet_draws[GOW3_PROMPT_SETS];
 static unsigned prompt_widget_draws[GOW3_PROMPT_SETS];
 static const Gow3PromptBinding prompt_bindings[GOW3_PROMPT_SETS] = {
     runtime_pad_prompt_binding, runtime_pad_prompt_xbox_binding, runtime_pad_prompt_nintendo_binding,
-    runtime_pad_prompt_dualsense_binding};
+    runtime_pad_prompt_dualsense_binding, runtime_pad_prompt_steam_binding};
 static const char *const prompt_set_names[GOW3_PROMPT_SETS] = {"keyboard and mouse", "Xbox", "Nintendo",
-                                                               "DualSense"};
+                                                               "DualSense", "Steam"};
 _Static_assert((int)GOW3_PROMPT_SET_XBOX == OWL_PROMPTS_XBOX && (int)GOW3_PROMPT_SET_NINTENDO == OWL_PROMPTS_NINTENDO &&
                (int)GOW3_PROMPT_SET_DUALSENSE == OWL_PROMPTS_DUALSENSE && (int)GOW3_PROMPT_SET_KEYBOARD == OWL_PROMPTS_KEYBOARD,
                "prompt sets of src/pad_family.h and src/prompt_hook.h");
@@ -2139,8 +2139,10 @@ static ABI void prompt_draw(uintptr_t command, uint64_t size, uintptr_t uv) {
  * textures instead. Runs while text is laid out, so a device switch shows on the next layout. */
 static ABI void prompt_text_image(uintptr_t builder, uint64_t *texture, uint64_t *rect) {
     const int wanted = runtime_pad_prompt_set();
-    if (!*texture || !*rect || wanted < 0) return;
-    if (__atomic_load_n(&prompt_any_ready, __ATOMIC_ACQUIRE)) {
+    /* With the PS4 icons wanted (-1) the ImageMap is still noted and its copies made, so a switch to
+     * another set later (a pad found after the menu was laid out) has them on the next layout. */
+    if (!*texture || !*rect) return;
+    if (wanted >= 0 && __atomic_load_n(&prompt_any_ready, __ATOMIC_ACQUIRE)) {
         int32_t glyph[4];
         uint64_t render = 0;
         if (!prompt_read(*rect, glyph, sizeof(glyph)) || !prompt_read(*texture + 0x18, &render, 8)) return;
@@ -2193,7 +2195,7 @@ static ABI void prompt_text_image(uintptr_t builder, uint64_t *texture, uint64_t
             slot = i;
         }
     }
-    if (slot == GOW3_PROMPT_MENUS || __atomic_load_n(&prompt_menu_states[wanted][slot], __ATOMIC_ACQUIRE) != 2) return;
+    if (slot == GOW3_PROMPT_MENUS || wanted < 0 || __atomic_load_n(&prompt_menu_states[wanted][slot], __ATOMIC_ACQUIRE) != 2) return;
     int32_t r[4] = {0, 0, 0, 0};
     uint64_t render = 0;
     if (!prompt_read(*rect, r, sizeof(r)) || !prompt_read(*texture + 0x18, &render, 8)) return;

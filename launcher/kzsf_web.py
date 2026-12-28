@@ -908,7 +908,7 @@ class Api(kzsf_wave2_api.Wave2Api):
                     slider('mouse_sprint_turn', 'sprint_turn', 100, 500, 25, '%', 'sprint_turn_help', default=100),
                 ]},
                 {'title': t('sec_prompts'), 'items': [
-                    select('prompt_style', 'prompt_style', [0, 1, 2, 3, 4, 5], t('prompt_styles'), 'prompt_style_help')]},
+                    select('prompt_style', 'prompt_style', [0, 1, 2, 3, 4, 5, 6], t('prompt_styles'), 'prompt_style_help')]},
             ]},
             {'id': 'pad', 'title': t('sub_pad'), 'sections': [
                 {'type': 'pads', 'help': t('controller_help'), 'groups': groups,

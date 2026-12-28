@@ -2,7 +2,7 @@
 {
 	"version"		"3"
 	"title"		"OWL: Steam Controller, rear buttons command the OWL"
-	"description"		"The pad as the game expects it, trackpads off. The four rear buttons command the OWL drone without taking your thumbs off the sticks: L4 up, L5 down, R4 left, R5 right (each holds the left stick click and presses a D-pad direction; OWL's option “Swipes for pads without a touchpad” must be on L3, its default). Capture = OWL photo mode. Made from Steam's own files for this controller, without the controller in hand."
+	"description"		"Same layout on the Steam Deck and the Steam Controller: A B X Y, sticks, D-pad, bumpers (L1 R1) and triggers (L2 R2) as the game expects them, View = the game's touchpad button, Menu = pause, trackpads off. The four rear buttons command the OWL drone without taking your thumbs off the sticks: L4 up, L5 down, R4 left, R5 right (each holds the left stick click and presses a D-pad direction; OWL's option “Swipes for pads without a touchpad” must be on L3, its default). Rear-button idea: Hiliston's Steam Deck edition (GPL-2.0). Steam Controller: Capture = OWL photo mode (the Steam Deck has no Capture button). Made from Steam's own files for this controller, without the controller in hand."
 	"controller_type"		"controller_triton"
 	"major_revision"		"0"
 	"minor_revision"		"0"
@@ -12,12 +12,12 @@
 		"english"
 		{
 			"title"		"OWL: Steam Controller, rear buttons command the OWL"
-			"description"		"The pad as the game expects it, trackpads off. The four rear buttons command the OWL drone without taking your thumbs off the sticks: L4 up, L5 down, R4 left, R5 right (each holds the left stick click and presses a D-pad direction; OWL's option “Swipes for pads without a touchpad” must be on L3, its default). Capture = OWL photo mode. Made from Steam's own files for this controller, without the controller in hand."
+			"description"		"Same layout on the Steam Deck and the Steam Controller: A B X Y, sticks, D-pad, bumpers (L1 R1) and triggers (L2 R2) as the game expects them, View = the game's touchpad button, Menu = pause, trackpads off. The four rear buttons command the OWL drone without taking your thumbs off the sticks: L4 up, L5 down, R4 left, R5 right (each holds the left stick click and presses a D-pad direction; OWL's option “Swipes for pads without a touchpad” must be on L3, its default). Rear-button idea: Hiliston's Steam Deck edition (GPL-2.0). Steam Controller: Capture = OWL photo mode (the Steam Deck has no Capture button). Made from Steam's own files for this controller, without the controller in hand."
 		}
 		"spanish"
 		{
 			"title"		"OWL: Steam Controller, botones traseros para el OWL"
-			"description"		"El mando como lo espera el juego, trackpads apagados. Los cuatro botones traseros dan órdenes al OWL sin soltar los sticks: L4 arriba, L5 abajo, R4 izquierda, R5 derecha (cada uno mantiene el clic del stick izquierdo y pulsa una dirección de la cruceta; en OWL, «Deslizar del touchpad sin touchpad» debe estar en L3, que es lo normal). Captura = modo foto de OWL. Hecha con los archivos de Steam para este mando, sin tenerlo en la mano."
+			"description"		"La misma disposición en la Steam Deck y en el Steam Controller: A B X Y, sticks, cruceta, bumpers (L1 R1) y gatillos (L2 R2) como los espera el juego, View = el botón del touchpad del juego, Menu = pausa, trackpads apagados. Los cuatro botones traseros dan órdenes al OWL sin soltar los sticks: L4 arriba, L5 abajo, R4 izquierda, R5 derecha (cada uno mantiene el clic del stick izquierdo y pulsa una dirección de la cruceta; en OWL, «Deslizar del touchpad sin touchpad» debe estar en L3, que es lo normal). Idea de los botones traseros: la edición Steam Deck de Hiliston (GPL-2.0). Steam Controller: Captura = modo foto de OWL (la Steam Deck no tiene botón Captura). Hecha con los archivos de Steam para este mando, sin tenerlo en la mano."
 		}
 	}
 	"group"

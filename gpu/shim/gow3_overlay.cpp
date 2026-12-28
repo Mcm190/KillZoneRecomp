@@ -785,12 +785,12 @@ void CameraAndHudRows() {
     ImGui::SeparatorText("HUD");
     if (BeginRows("##prompts")) {
         static const char* const prompt_labels[] = {"Automatic", "Keyboard and mouse", "PS4", "Xbox",
-                                                    "DualSense (PS5)", "Nintendo"};
-        ChoiceRow("Button prompts", s.prompt_style, prompt_labels, nullptr, 6,
+                                                    "DualSense (PS5)", "Nintendo", "Steam (Deck / Steam Controller)"};
+        ChoiceRow("Button prompts", s.prompt_style, prompt_labels, nullptr, 7,
                   "Gameplay button icons: the keys bound to them (Mouse & keyboard tab), or your "
                   "controller's buttons. Automatic follows the last device used: DualShock 4 shows PS4, "
-                  "DualSense PS5, Nintendo controllers their letters (A right, B bottom), Xbox, Steam and "
-                  "any other one Xbox. Sticks keep their PS4 icons.");
+                  "DualSense PS5, Nintendo controllers their letters (A right, B bottom), Steam Deck and Steam "
+                  "Controller their own buttons, Xbox and any other one Xbox. Sticks keep their PS4 icons.");
         // OWL 1.4 (B37): the safe area the game is told (runtime_services.c safe_area).
         SliderRow("HUD screen area", s.safe_area, 90, 100, "%d%%",
                   "How much of the screen the game may use for its HUD and subtitles: below 100% "
@@ -2599,7 +2599,8 @@ std::vector<OwlRow> OwlSettingsRows(int page, const OwlIni& ini) {
         header(T("BUTTON ICONS", "ICONOS DE BOTONES"));
         setting("prompt_style", "0", T("In-game button icons", "Iconos de botones del juego"),
                 {{"0", T("Automatic", "Autom\xc3\xa1tico")}, {"1", T("Keyboard and mouse", "Teclado y mouse")}, {"2", "PS4"},
-                 {"3", "Xbox"}, {"4", "DualSense (PS5)"}, {"5", T("Nintendo (A/B, X/Y swapped)", "Nintendo (A/B, X/Y cambiados)")}},
+                 {"3", "Xbox"}, {"4", "DualSense (PS5)"}, {"5", T("Nintendo (A/B, X/Y swapped)", "Nintendo (A/B, X/Y cambiados)")},
+                 {"6", "Steam (Deck / Steam Controller)"}},
                 When::Live, T("Which icons the game shows for buttons. Automatic: the last device used.",
                               "Qu\xc3\xa9 iconos muestra el juego. Autom\xc3\xa1tico: el \xc3\xbaltimo dispositivo usado."));
         info(T("Key bindings", "Asignaci\xc3\xb3n de teclas"), T("Insert menu or launcher", "Men\xc3\xba Insert o launcher"),

@@ -309,10 +309,11 @@ TEXTS = {
                           'por tus parlantes (0% = apagado).',
         'prompt_style': 'Íconos de botones en el juego',
         'prompt_styles': ['Automático (último dispositivo y tipo de mando)', 'Teclado y mouse', 'PS4', 'Xbox',
-                          'DualSense (PS5)', 'Nintendo (A/B y X/Y invertidos)'],
+                          'DualSense (PS5)', 'Nintendo (A/B y X/Y invertidos)', 'Steam (Deck / Steam Controller)'],
         'prompt_style_help': 'Los avisos del juego muestran la tecla asignada (o el mouse), o los botones de tu mando, '
                              'en vez del botón de PS4. En automático: DualShock 4, PS4; DualSense, PS5; mandos de '
-                             'Nintendo, sus letras (A a la derecha, B abajo); Xbox, Steam y los demás, Xbox. '
+                             'Nintendo, sus letras (A a la derecha, B abajo); Steam Deck y Steam Controller, sus propios botones; '
+                             'Xbox y los demás, Xbox. '
                              'Los sticks siguen con el ícono de PS4.',
         'mouse_look': 'Apuntar con el mouse',
         'mouse_look_help': 'El mouse mueve la cámara 1:1, sin la zona muerta ni el tope de un stick '
@@ -734,11 +735,11 @@ TEXTS = {
                           'play on your speakers (0% = off).',
         'prompt_style': 'In-game button icons',
         'prompt_styles': ['Automatic (last device and controller type)', 'Keyboard and mouse', 'PS4', 'Xbox',
-                          'DualSense (PS5)', 'Nintendo (A/B and X/Y swapped)'],
+                          'DualSense (PS5)', 'Nintendo (A/B and X/Y swapped)', 'Steam (Deck / Steam Controller)'],
         'prompt_style_help': 'Game prompts show the bound key (or the mouse), or your controller\'s buttons, '
                              'instead of the PS4 button. On automatic: DualShock 4 shows PS4, DualSense PS5, '
-                             'Nintendo controllers their letters (A on the right, B at the bottom), Xbox, Steam '
-                             'and any other one Xbox. Sticks keep their PS4 icons.',
+                             'Nintendo controllers their letters (A on the right, B at the bottom), Steam Deck and '
+                             'Steam Controller their own buttons, Xbox and any other one Xbox. Sticks keep their PS4 icons.',
         'mouse_look': 'Aim with the mouse',
         'mouse_look_help': "The mouse moves the camera 1:1, without a stick's dead zone or limit (recommended "
                            'sensitivity: about 1); left click fires (R2), right click aims (L2). Fast turns '

@@ -116,6 +116,7 @@ int runtime_pad_prompt_binding(unsigned icon, char *label, size_t size);
 int runtime_pad_prompt_xbox_binding(unsigned icon, char *label, size_t size);
 int runtime_pad_prompt_nintendo_binding(unsigned icon, char *label, size_t size);
 int runtime_pad_prompt_dualsense_binding(unsigned icon, char *label, size_t size);
+int runtime_pad_prompt_steam_binding(unsigned icon, char *label, size_t size);
 /* Bumped by each rebind in the in-game menu: the prompt art is drawn again when it changes. */
 unsigned runtime_pad_bindings_generation(void);
 /* Free camera (src/free_camera_hook.h): while active the game reads a neutral pad and the camera

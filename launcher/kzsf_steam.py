@@ -556,15 +556,22 @@ _REAR_EN = ('The four rear buttons command the OWL drone without taking your thu
 _REAR_ES = ('Los cuatro botones traseros dan órdenes al OWL sin soltar los sticks: L4 arriba, L5 abajo, R4 izquierda, '
             'R5 derecha (cada uno mantiene el clic del stick izquierdo y pulsa una dirección de la cruceta; en OWL, '
             '\u00abDeslizar del touchpad sin touchpad\u00bb debe estar en L3, que es lo normal).')
+# The Steam Deck and the Steam Controller get one layout (Jan, 2026-12-27): the same OWL commands on the same
+# physical places and the same words; each description ends with the one place where the hardware differs.
+_STEAM_EN = ('Same layout on the Steam Deck and the Steam Controller: A B X Y, sticks, D-pad, bumpers (L1 R1) and '
+             'triggers (L2 R2) as the game expects them, View = the game\'s touchpad button, Menu = pause, trackpads '
+             'off. ' + _REAR_EN + ' Rear-button idea: Hiliston\'s Steam Deck edition (GPL-2.0).')
+_STEAM_ES = ('La misma disposición en la Steam Deck y en el Steam Controller: A B X Y, sticks, cruceta, bumpers '
+             '(L1 R1) y gatillos (L2 R2) como los espera el juego, View = el botón del touchpad del juego, Menu = '
+             'pausa, trackpads apagados. ' + _REAR_ES + ' Idea de los botones traseros: la edición Steam Deck de '
+             'Hiliston (GPL-2.0).')
 _PADDLES_EN = ' Back paddles, if the pad has them: hold one and press a D-pad direction for the same commands.'
 _PADDLES_ES = ' Palancas traseras, si el mando las tiene: mantén una y pulsa una dirección de la cruceta para lo mismo.'
 
 TITLES = {
-    'deck': ('OWL: rear buttons command the OWL', 'OWL: botones traseros para el OWL',
-             'Gamepad for Killzone Shadow Fall (OWL). ' + _REAR_EN +
-             ' Rear-button idea: Hiliston\'s Steam Deck edition (GPL-2.0).',
-             'Mando para Killzone Shadow Fall (OWL). ' + _REAR_ES +
-             ' Idea de los botones traseros: la edición Steam Deck de Hiliston (GPL-2.0).'),
+    'deck': ('OWL: Steam Deck, rear buttons command the OWL', 'OWL: Steam Deck, botones traseros para el OWL',
+             _STEAM_EN + ' Steam Deck: the touchscreen and the Steam and Quick Access buttons stay with Steam.',
+             _STEAM_ES + ' Steam Deck: la pantalla táctil y los botones Steam y de acceso rápido quedan para Steam.'),
     'xbox': ('OWL: Xbox-style gamepad', 'OWL: mando tipo Xbox',
              'The pad as the game expects it. ' + _COMMANDS_EN,
              'El mando como lo espera el juego. ' + _COMMANDS_ES),
@@ -596,9 +603,9 @@ TITLES = {
                 'El mando como lo espera el juego. ' + _COMMANDS_ES + _PADDLES_ES),
     'triton': ('OWL: Steam Controller, rear buttons command the OWL',
                'OWL: Steam Controller, botones traseros para el OWL',
-               'The pad as the game expects it, trackpads off. ' + _REAR_EN + ' Capture = OWL photo mode. Made '
+               _STEAM_EN + ' Steam Controller: Capture = OWL photo mode (the Steam Deck has no Capture button). Made '
                'from Steam\'s own files for this controller, without the controller in hand.',
-               'El mando como lo espera el juego, trackpads apagados. ' + _REAR_ES + ' Captura = modo foto de OWL. '
+               _STEAM_ES + ' Steam Controller: Captura = modo foto de OWL (la Steam Deck no tiene botón Captura). '
                'Hecha con los archivos de Steam para este mando, sin tenerlo en la mano.'),
 }
 
