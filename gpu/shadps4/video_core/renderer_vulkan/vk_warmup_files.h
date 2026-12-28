@@ -10,6 +10,7 @@
 #pragma once
 
 #include <filesystem>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -238,6 +239,27 @@ bool IsTopUp(std::string_view old_stamp, std::string_view stamp);
 /// start in low memory mode, which seeds nothing, filled it while the player played; or it is from
 /// before the seed existed). The list is then added to it the way a top-up is, once.
 bool IsLateSeed(bool stamped, bool interrupted, bool empty);
+
+/// Where a variant of the shipped list goes in a cache that has variants of its own (the late seed
+/// and the top-up). The game numbers a program's variants in the order it meets them and the list
+/// has its own numbers, so a cache that play filled holds the list's variants under other numbers,
+/// and other variants at the list's numbers: 892 of the 920 variants of a cache one chapter had
+/// filled (run fin6), and the seed, which left those alone, wrote 9,824 of the list's 13,939
+/// pipelines. The cache's numbers win: they are the ones the game asks for.
+enum class TopUpPlace {
+    Same,      ///< at the list's number: free in the cache, or the cache has this variant there
+    Elsewhere, ///< the cache has it under another number: nothing is written, that number is used
+    Fresh,     ///< the list's number holds another variant: it is written under a new number
+};
+struct TopUpChoice {
+    TopUpPlace place;
+    u32 perm; ///< the variant's number in the cache
+    bool operator==(const TopUpChoice&) const = default;
+};
+/// `held`: the number under which the cache holds this variant, if it does; `number_taken`: the
+/// cache holds another variant at `list_perm`; `fresh`: a number that no variant of the program
+/// has, in the cache or in the list.
+TopUpChoice TopUpPlaceFor(u32 list_perm, std::optional<u32> held, bool number_taken, u32 fresh);
 /// A .core.patch applied to the compressed .core (same rules as scripts/dlc_keys.py).
 bool ApplyPatch(std::span<const u8> base, std::span<const u8> patch, std::vector<u8>& out);
 /// A Decima .core file's LZ4 blocks.

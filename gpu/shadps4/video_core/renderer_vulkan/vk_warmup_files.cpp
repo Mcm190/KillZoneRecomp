@@ -478,6 +478,14 @@ bool IsLateSeed(bool stamped, bool interrupted, bool empty) {
     return !stamped && !interrupted && !empty;
 }
 
+TopUpChoice TopUpPlaceFor(u32 list_perm, std::optional<u32> held, bool number_taken, u32 fresh) {
+    if (held) {
+        return {*held == list_perm ? TopUpPlace::Same : TopUpPlace::Elsewhere, *held};
+    }
+    return number_taken ? TopUpChoice{TopUpPlace::Fresh, fresh}
+                        : TopUpChoice{TopUpPlace::Same, list_perm};
+}
+
 bool Gunzip(std::span<const u8> in, std::vector<u8>& out) {
     // 10 bytes of header (RFC 1952), optional fields, deflate data, CRC32 and size.
     if (in.size() < 18 || in[0] != 0x1f || in[1] != 0x8b || in[2] != 8) {

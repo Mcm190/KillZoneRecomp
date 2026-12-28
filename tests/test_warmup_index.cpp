@@ -254,6 +254,21 @@ static void TopUpStamps() {
     Check(!IsTopUp("", now), "empty stamp");
     Check(!IsTopUp("something else binary 8 game 01.81\n", now), "foreign stamp");
     Check(!IsTopUp("list 00000000000000bb\n", now), "stamp without a build");
+    // The top-up on a cache with its own numbering (run fin6: 892 of a played cache's 920 variants were
+    // in the list's way, and 4,111 of 13,939 pipelines were left out): the cache's numbers win.
+    {
+        using enum TopUpPlace;
+        Check(TopUpPlaceFor(1, std::nullopt, false, 5) == TopUpChoice{Same, 1},
+              "a number that is free in the cache: the variant is written at the list's number");
+        Check(TopUpPlaceFor(1, 1, false, 5) == TopUpChoice{Same, 1},
+              "the cache has the variant at the list's number: nothing to do");
+        Check(TopUpPlaceFor(1, 0, false, 5) == TopUpChoice{Elsewhere, 0} &&
+                  TopUpPlaceFor(1, 0, true, 5) == TopUpChoice{Elsewhere, 0} &&
+                  TopUpPlaceFor(0, 3, true, 5) == TopUpChoice{Elsewhere, 3},
+              "the cache has the variant under another number: that number is used, nothing is written twice");
+        Check(TopUpPlaceFor(0, std::nullopt, true, 5) == TopUpChoice{Fresh, 5},
+              "the list's number holds another variant: the list's variant takes a new number");
+    }
     // A cache that was never seeded (filled by a start in low memory mode) gets the list once.
     Check(IsLateSeed(false, false, false), "no stamp, not empty: late seed");
     Check(!IsLateSeed(true, false, false), "a stamped cache is never a late seed");
