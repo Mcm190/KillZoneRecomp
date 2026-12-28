@@ -73,8 +73,9 @@ the crowd scene and make the chapter 1 dip 26 to 29 FPS (2 runs).
 **40 FPS does not hold on the LCD.** With the Performance panel at 40 Hz, light scenes run 38 to 39 FPS and
 heavy ones 24 to 32 (2 runs each in chapters 1 and 5), which feels worse than a steady 30. If you still want
 to try it: set 40 Hz in the Performance panel (... button) and, in the launcher, Graphics -> Base frame rate
-to 40 (`base_fps` in `user/launcher.json`). That pair was run once (2026-12-28): 38 FPS in a light stretch and
-24 in the crowd scene; with the panel left at 60 Hz, 39 and 32 with uneven frames. *Refresh* (`fps_limit=-1`) is
+to 40 (`base_fps` in `user/launcher.json`). That pair was run twice (2026-12-28): 38 to 39 FPS in a light
+stretch, and 24 in one run and 32 in the other in the crowd scene, so 24 to 32 and never 40; with the panel left
+at 60 Hz, 39 and 32 with uneven frames (2 runs). *Refresh* (`fps_limit=-1`) is
 not 40: the game never takes a screen as slower than 60 Hz. The OLED Deck at 90 Hz with *half*
 (`fps_limit=-2`, 45 FPS) is untested. Leave Steam's own frame limiter off: the game paces itself.
 
