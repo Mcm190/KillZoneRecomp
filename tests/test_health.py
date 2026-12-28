@@ -1254,18 +1254,23 @@ class LinuxTextTests(unittest.TestCase):
             self.assertIsNone(health.linux_memory(Path(tmp) / 'missing'))
 
     def test_steam_deck(self):
+        """A Deck is a Valve board named Jupiter or Galileo; every case is in tests/test_deck_detect.py."""
         import kzsf_platform
         with tempfile.TemporaryDirectory() as tmp:
-            vendor = Path(tmp) / 'board_vendor'
-            vendor.write_text('Valve\n', encoding='utf-8')
+            dmi = Path(tmp)
+            (dmi / 'board_vendor').write_bytes(b'Valve\n')
+            (dmi / 'product_name').write_bytes(b'Jupiter\n')
             with mock.patch.object(kzsf_platform, 'native_linux', return_value=True):
-                self.assertTrue(kzsf_platform.steam_deck(vendor))
-                vendor.write_text('ASUSTeK COMPUTER INC.\n', encoding='utf-8')
-                self.assertFalse(kzsf_platform.steam_deck(vendor))
-                self.assertFalse(kzsf_platform.steam_deck(Path(tmp) / 'missing'))
+                self.assertTrue(kzsf_platform.steam_deck(dmi, {}))
+                (dmi / 'product_name').write_bytes(b'Another machine\n')
+                self.assertFalse(kzsf_platform.steam_deck(dmi, {}))  # Valve's, but not a Deck
+                (dmi / 'product_name').write_bytes(b'Jupiter\n')
+                (dmi / 'board_vendor').write_bytes(b'ASUSTeK COMPUTER INC.\n')
+                self.assertFalse(kzsf_platform.steam_deck(dmi, {}))
+                self.assertFalse(kzsf_platform.steam_deck(dmi / 'missing', {}))
             with mock.patch.object(kzsf_platform, 'native_linux', return_value=False):
-                vendor.write_text('Valve\n', encoding='utf-8')
-                self.assertFalse(kzsf_platform.steam_deck(vendor))
+                (dmi / 'board_vendor').write_bytes(b'Valve\n')
+                self.assertFalse(kzsf_platform.steam_deck(dmi, {}))
 
     def test_linux_texts_name_no_windows(self):
         for lang in ('en', 'es'):

@@ -140,7 +140,8 @@ file `user/launcher.log`.
 - **On a Steam Deck, FSR 3.1 and frame generation stay off.** The Deck profile (720p with FSR 1, 30 FPS) is applied
   on the first start. In our one test FSR 3.1 ran slower on a Deck than the profile, and frame generation was never
   run on one. *Check my setup* says so if you turn them on, with a button that goes back to the profile's picture.
-  The *Auto* graphics preset and the 60-second test give the same profile on a Deck.
+  The *Auto* graphics preset and the 60-second test give the same profile on a Deck. Only a Steam Deck itself (LCD
+  or OLED) is taken for one: another Valve machine is set up like any PC.
 - **The launcher is a page in your web browser**, not a window of its own, and it does not update itself.
 - **The first visit to each level can freeze for a few seconds** while shaders are built (measured: about 3.4 s in
   all at the start of chapter 5, against 0.2 s on Windows). The shader list OWL ships was recorded on Windows and

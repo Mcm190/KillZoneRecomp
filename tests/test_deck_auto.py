@@ -3,7 +3,7 @@
 off. Before, they gave the game's own 1080p at a 60 limit, which ran 22 FPS in the heaviest view on a Deck LCD
 (2026-12-27, owl-tools/linux/DECK-SETTINGS-LADDER-1227.md). Every other PC keeps what it had.
 
-The Deck is faked: kzsf_platform.steam_deck (a Valve board) and the card's Vulkan name (RADV VANGOGH)."""
+The Deck is faked: kzsf_platform.steam_deck answers yes (how it decides: tests/test_deck_detect.py)."""
 from paths import ROOT  # noqa: F401  (puts scripts/ on the path)
 import json
 import sys
@@ -23,12 +23,12 @@ DECK_LCD = ('AMD Custom GPU 0405 (RADV VANGOGH)', 1024)
 DECK_OLED = ('AMD Custom GPU 0932 (RADV VANGOGH)', 1024)
 RX6600 = ('AMD Radeon RX 6600', 8176)                    # the same chip family in a Windows PC
 RX6600_MESA = ('AMD Radeon RX 6600 (RADV NAVI23)', 8176)  # and in a Linux PC
-OTHER_VALVE = ('AMD Radeon RX 7600 (RADV NAVI33)', 8176)  # a Valve board that is not a Deck
+OTHER_DRIVER = ('AMD Custom GPU 0405', 0)  # the Deck's chip under a name without RADV VANGOGH (made up)
 PICTURE = {'render_resolution': '720p', 'fsr1': '1', 'fps_limit': '30'}
 DECK_LABEL = "the Deck profile's picture (720p with FSR 1, 30 FPS)"
 
 
-def valve_board(on=True):
+def a_deck(on=True):
     return mock.patch('kzsf_platform.steam_deck', return_value=on)
 
 
@@ -63,17 +63,13 @@ class ProfileTests(unittest.TestCase):
         self.assertEqual({k: core.DECK_GRAPHICS[k] for k in low}, low)
         self.assertEqual(core.fsr3_in_use(dict(core.DECK_SETTINGS), dict(core.DECK_GRAPHICS)), (False, False))
 
-    def test_a_deck_is_a_valve_board_with_the_deck_s_chip(self):
-        with valve_board():
-            self.assertTrue(core.on_steam_deck(DECK_LCD[0]))
-            self.assertTrue(core.on_steam_deck(DECK_OLED[0]))
-            self.assertTrue(core.on_steam_deck(''))  # the chip could not be named: still the careful choice
-            self.assertFalse(core.on_steam_deck(OTHER_VALVE[0]))
-            with mock.patch.object(core, 'graphics_card', lambda: DECK_LCD):
-                self.assertTrue(core.on_steam_deck())
-        with valve_board(False):
-            self.assertFalse(core.on_steam_deck(DECK_LCD[0]))  # the same name on another board (never seen): a PC
-            self.assertFalse(core.on_steam_deck(''))
+    def test_auto_asks_the_one_deck_detection(self):
+        with a_deck():
+            self.assertTrue(core.on_steam_deck())
+        with a_deck(False):
+            self.assertFalse(core.on_steam_deck())
+            self.assertEqual(core.auto_preset(DECK_LCD)[1], 'native')  # the chip's name alone makes no Deck
+            self.assertNotIn('fps_limit', core.apply_preset('auto', {}, DECK_LCD)[0])
 
 
 class DeckTests(Base):
@@ -81,7 +77,7 @@ class DeckTests(Base):
 
     def setUp(self):
         super().setUp()
-        patcher = valve_board()
+        patcher = a_deck()
         patcher.start()
         self.addCleanup(patcher.stop)
 
@@ -92,7 +88,8 @@ class DeckTests(Base):
         self.assertEqual(core.fsr3_in_use(settings, graphics), (False, False), where)
 
     def test_the_auto_preset(self):
-        for card in (DECK_LCD, DECK_OLED, (DECK_LCD[0], 8192), ('', 0)):
+        # Whatever name the chip reports (another driver, none): the board said it is a Deck.
+        for card in (DECK_LCD, DECK_OLED, (DECK_LCD[0], 8192), ('', 0), OTHER_DRIVER):
             self.assertEqual(core.auto_preset(card), ('low', 'native'), card)
             settings = {'res_method': 'upscale', 'upscale_quality': 'performance', 'frame_gen': 'fsr3'}
             values, method = core.apply_preset('auto', settings, card)
@@ -159,23 +156,14 @@ class DeckTests(Base):
         self.assertEqual([s['id'] for s in found], ['recommended'])  # "lighter" would be the same 720p again
         self.assert_profile(found[0]['settings'], found[0]['graphics'], 'benchmark')
 
-    def test_another_valve_machine_keeps_the_usual_auto(self):
-        settings = {'frame_gen': 'fsr3'}
-        values, method = core.apply_preset('auto', settings, OTHER_VALVE)
-        self.assertEqual((method, settings['frame_gen']), ('upscale', 'fsr3'))
-        self.assertNotIn('fps_limit', values)
-        self.assertNotIn('render_resolution', values)
-        _, graphics, _, _ = kt.start_values(core, kt.pc(core, OTHER_VALVE, desktop=(1920, 1080)), {})
-        self.assertEqual(graphics['fps_limit'], '60')
-
 
 @mock.patch('kzsf_platform.native_linux', new=lambda: False)  # the Windows choices (Linux: test_linux_platform)
 class OtherPcTests(Base):
-    """No Valve board: everything as before, also for the Deck's chip family."""
+    """Not a Deck: everything as before, also for the Deck's chip family."""
 
     def test_the_same_chip_family_in_a_pc(self):
         for card in (RX6600, RX6600_MESA):
-            self.assertFalse(core.on_steam_deck(card[0]))
+            self.assertFalse(core.on_steam_deck())
             self.assertEqual(core.auto_preset(card), ('medium', 'native'), card)
             settings = {'res_method': 'upscale', 'upscale_quality': 'quality', 'frame_gen': 'fsr3'}
             values, method = core.apply_preset('auto', settings, card)

@@ -1736,15 +1736,10 @@ DECK_GRAPHICS = {'render_resolution': '720p', 'fsr1': '1', 'fps_limit': '30', 'a
 DECK_SETTINGS = {'upscale_quality': 'native', 'frame_gen': 'off'}
 
 
-def on_steam_deck(name=None):
-    """True when Auto is the Deck profile: a Valve board (kzsf_platform.steam_deck) whose graphics chip is the
-    Deck's own (RADV VANGOGH, LCD and OLED) or could not be named. Another Valve machine with another chip keeps
-    the usual Auto. name: the card's Vulkan name (None: asked)."""
-    if not kzsf_platform.steam_deck():
-        return False
-    if name is None:
-        name = graphics_card()[0]
-    return not name or 'VANGOGH' in str(name).upper()
+def on_steam_deck():
+    """True when Auto is the Deck profile: on a Steam Deck (kzsf_platform.steam_deck: its own board names, or
+    KZSF_DECK_PROFILE=1), whatever name its graphics chip reports. Another Valve machine is not one."""
+    return kzsf_platform.steam_deck()
 
 
 def auto_preset(card=None):
@@ -1754,7 +1749,7 @@ def auto_preset(card=None):
     shared chip reports (apply_preset adds the profile's 720p, FSR 1 and 30 FPS limit)."""
     import re
     name, mb = card if card is not None else graphics_card()
-    if on_steam_deck(name):
+    if on_steam_deck():
         return 'low', 'native'
     upper = name.upper()
     method = ('native' if is_radeon_rdna12(name) else 'dlss' if 'RTX' in upper else
@@ -1773,7 +1768,7 @@ def apply_preset(preset, settings, card=None):
     if preset == 'auto':
         card = card if card is not None else graphics_card()
         preset, method = auto_preset(card)
-        deck = on_steam_deck(card[0])
+        deck = on_steam_deck()
     values = dict(PRESET_VALUES.get(preset, {}))
     if values.get('shadow_quality', 'standard') != 'standard':
         values['shadow_quality'] = preset_shadow_quality(values['shadow_quality'],

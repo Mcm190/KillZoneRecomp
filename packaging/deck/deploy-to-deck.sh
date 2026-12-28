@@ -23,7 +23,7 @@ fi
 package=$(ls -t dist/KillzoneShadowFall-Deck-*.tar.gz | head -1)
 name=$(basename "$package" .tar.gz)
 echo "Package: $package"
-ssh -o ConnectTimeout=10 "$host" 'uname -a; df -h ~ | tail -1; cat /sys/devices/virtual/dmi/id/board_vendor /sys/devices/virtual/dmi/id/product_name 2>/dev/null'
+ssh -o ConnectTimeout=10 "$host" 'uname -a; df -h ~ | tail -1; (cd /sys/devices/virtual/dmi/id && grep -H . board_vendor sys_vendor product_name board_name 2>/dev/null) || true'
 ssh "$host" "mkdir -p $dir"
 rsync -a --info=progress2 "$package" "$host:$dir/"
 # The package's own files are replaced; user/ (settings, saves, logs, cache) stays.

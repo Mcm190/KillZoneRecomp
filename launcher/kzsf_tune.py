@@ -354,7 +354,7 @@ def start_values(core, the_pc, settings):
     method = method or base.get('res_method', 'upscale')
     out = {k: base[k] for k in ('res_method', 'upscale_quality') if k in base}
     out.update(frame_gen='off', base_fps='limit')
-    if core.on_steam_deck(the_pc['name']):
+    if core.on_steam_deck():
         return out, graphics, method, preset
     if method == 'native':
         graphics['render_resolution'] = 'native'
@@ -409,7 +409,7 @@ def recommend(core, the_pc, settings, measured=None, packs=(), active_pack='0', 
     def say(key, kind, rule, **v):
         lines.append({'text': tr(core, key, **v), 'kind': kind, 'rule': rule})
 
-    if core.on_steam_deck(the_pc['name']):
+    if core.on_steam_deck():
         # The answer was measured on a Deck (RULES['deck']): the profile, whatever the light test map showed.
         m = measured if measured and measured.get('low1') is not None and measured.get('fps') else None
         if m:
