@@ -540,7 +540,7 @@ void TestSharedBinaries(const std::filesystem::path& root) {
         create(1);
         create(2);
         assert(Shared::plain == plain + 2 && Shared::restored == restored_now);
-        Shared::plain_sleep_ms = 30; // the driver's cache does not have this one
+        Shared::plain_sleep_ms = 130; // the driver's cache does not have this one
         create(3);
         Shared::plain_sleep_ms = 0;
         assert(Shared::plain == plain + 3 && Shared::restored == restored_now);
@@ -626,11 +626,16 @@ void TestSharedBinaries(const std::filesystem::path& root) {
         }
         create(2);
         assert(Shared::plain == plain + 2 && Shared::restored == restored_now + 1);
-        Shared::plain_sleep_ms = 30; // the driver's cache does not have this one
+        Shared::plain_sleep_ms = 30; // one hiccup among hits does not end it (GameFromShadersNote)
+        create(3);
+        Shared::plain_sleep_ms = 0;
+        create(2);
+        assert(Shared::plain == plain + 4 && Shared::restored == restored_now + 1);
+        Shared::plain_sleep_ms = 130; // the driver's cache does not have this one
         create(3);
         Shared::plain_sleep_ms = 0;
         create(1); // the rest of the session: restored
-        assert(Shared::plain == plain + 3 && Shared::restored == restored_now + 2);
+        assert(Shared::plain == plain + 5 && Shared::restored == restored_now + 2);
         // What the preload builds for the disk only says where it is: found there, or written.
         {
             const ScopedPurpose fill{Purpose::Fill};
@@ -649,12 +654,42 @@ void TestSharedBinaries(const std::filesystem::path& root) {
         ForgetShared();
         const auto restored_then = Shared::restored;
         create(1);
-        assert(Shared::plain == plain + 3 && Shared::restored == restored_then + 1);
+        assert(Shared::plain == plain + 5 && Shared::restored == restored_then + 1);
     }
     static_assert(!FromShadersIsSlow(FromShadersSamples - 1, UINT64_C(1) << 40)); // too few
     static_assert(!FromShadersIsSlow(64, 64 * FromShadersSlowNs));                // 15 ms: not yet
     static_assert(FromShadersIsSlow(64, 64 * (FromShadersSlowNs + 1)));
     static_assert(!FromShadersIsSlow(64, 64 * UINT64_C(5'000'000)));              // a cache hit
+    // The game's own pipelines: a window's time together, not one pipeline's.
+    {
+        u64 window = 0, ns = 0;
+        // One of 29.3 ms among hits of 0.4 ms (block fin7, run S2) does not end it, nor one of 86 ms.
+        assert(!GameFromShadersNote(window, ns, UINT64_C(29'300'000)));
+        for (int i = 0; i < 14; ++i) {
+            assert(!GameFromShadersNote(window, ns, UINT64_C(400'000)));
+        }
+        assert(window == 15);
+        assert(!GameFromShadersNote(window, ns, UINT64_C(400'000))); // the window is full: a new one
+        assert(window == 0 && ns == 0);
+        assert(!GameFromShadersNote(window, ns, UINT64_C(86'000'000)));
+        // A second one like it in the same window does.
+        assert(GameFromShadersNote(window, ns, UINT64_C(86'000'000)));
+        // A pipeline the driver's cache does not have (427 ms in a player's log): at once.
+        window = ns = 0;
+        assert(GameFromShadersNote(window, ns, UINT64_C(427'000'000)));
+        // Compiles of 30 ms each (a fast PC without the driver's cache): after five.
+        window = ns = 0;
+        int taken = 1;
+        while (!GameFromShadersNote(window, ns, UINT64_C(30'000'000))) {
+            ++taken;
+        }
+        assert(taken == 5);
+        // Hits only: never.
+        window = ns = 0;
+        for (int i = 0; i < 1000; ++i) {
+            assert(!GameFromShadersNote(window, ns, UINT64_C(6'000'000)));
+        }
+    }
     ForgetShared();
     dispatch = original;
 }

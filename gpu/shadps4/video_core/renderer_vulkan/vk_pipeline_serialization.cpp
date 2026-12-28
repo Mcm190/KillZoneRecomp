@@ -389,6 +389,7 @@ std::atomic<bool> shaders_slow{false};
 std::atomic<bool> shaders_proven{false}, game_shaders_slow{false};
 std::mutex from_shaders_mutex;
 u64 from_shaders_window = 0, from_shaders_window_ns = 0;
+u64 game_window = 0, game_window_ns = 0; ///< GameFromShadersNote, under from_shaders_mutex
 thread_local PipelineBinaryCache::Purpose thread_purpose = PipelineBinaryCache::Purpose::Game;
 /// The pipeline this thread made last has its binaries on disk (PipelineBinaryCache::OnDisk).
 thread_local bool thread_on_disk = false;
@@ -397,7 +398,7 @@ thread_local bool thread_on_disk = false;
 /// a restored pipeline holds is what the game cannot spare (650 pipelines of a chapter: 1.3 GiB):
 /// where this driver's binaries carry the big shared one (a ".shared" file is in the folder, or
 /// one was met in this process) the game's pipelines are made from their shaders without that
-/// proof. The first slow one still ends it (GameFromShadersSlowNs).
+/// proof. Slow ones still end it (GameFromShadersNote).
 std::atomic<bool> commit_tight{false};
 std::atomic<int> shared_on_disk{-1}; ///< -1: the folder was not looked at yet
 /// 0: the rule; 1: always restore; 2: never restore when a file is there.
@@ -431,11 +432,17 @@ void NoteFromShaders(u64 ns) {
     ++from_shaders;
     if (thread_purpose == PipelineBinaryCache::Purpose::Game) {
         ++game_from_shaders;
-        if (ns > PipelineBinaryCache::GameFromShadersSlowNs && RestoreRule() == 0 &&
+        if (RestoreRule() != 0 || game_shaders_slow.load(std::memory_order_relaxed)) {
+            return;
+        }
+        std::scoped_lock lock{from_shaders_mutex};
+        if (PipelineBinaryCache::GameFromShadersNote(game_window, game_window_ns, ns) &&
             !game_shaders_slow.exchange(true)) {
-            std::printf("Pipeline binary cache: a pipeline the game needed took %.1f ms from its "
-                        "shaders (the driver's own cache did not have it): from here on the "
-                        "game's pipelines are restored from their binaries\n",
+            std::printf("Pipeline binary cache: the last %llu pipelines the game needed took "
+                        "%.1f ms from their shaders, this one %.1f ms (the driver's own cache "
+                        "does not have them): from here on the game's pipelines are restored "
+                        "from their binaries\n",
+                        static_cast<unsigned long long>(game_window + 1), game_window_ns / 1e6,
                         ns / 1e6);
         }
         return;
@@ -730,6 +737,8 @@ void ForgetShared() {
     shaders_slow = false;
     shaders_proven = false;
     game_shaders_slow = false;
+    game_window = 0;
+    game_window_ns = 0;
     game_from_shaders = 0;
     not_made_on_disk = 0;
     shared_on_disk = -1;

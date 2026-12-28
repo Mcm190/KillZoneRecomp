@@ -109,6 +109,14 @@ class Wiring(unittest.TestCase):
         rule = text[text.index('bool FromShaders(const std::filesystem::path& directory) {'):]
         rule = rule[:rule.index('\n}')]
         self.assertLess(rule.index('game_shaders_slow.load'), rule.index('commit_tight.load'))
+        # What ends it is a window of the game's pipelines that was slow together, not one hiccup.
+        note = text[text.index('void NoteFromShaders(u64 ns) {'):]
+        note = note[:note.index('std::scoped_lock lock{from_shaders_mutex};\n    from_shaders_window_ns')]
+        self.assertIn('PipelineBinaryCache::GameFromShadersNote(game_window, game_window_ns, ns)', note)
+        self.assertNotIn('GameFromShadersSlowNs', text)
+        header = source('vk_pipeline_serialization.h')
+        self.assertIn('constexpr u64 GameFromShadersSamples = 16;', header)
+        self.assertIn("constexpr u64 GameFromShadersBudgetNs = 120'000'000;", header)
         self.assertIn('(commit_tight.load(std::memory_order_relaxed) && SharedKnown(directory))', rule)
         self.assertEqual(text.count('PipelineBinaryCache::SetTightCommit(Warmup::SmallWarmup());'), 2)
 

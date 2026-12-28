@@ -59,8 +59,8 @@ void ForgetShared();
 /// the game needs now (Game) is restored, the sure way to have it fast, until the preload has
 /// shown that the driver's cache has this PC's pipelines (a full batch that was not slow): from
 /// then on the game's are made from their shaders too (0.14 ms each against 1.7 ms restored on
-/// the test PC, and 2 MiB less held for as long as the pipeline lives). The first one that takes
-/// longer than GameFromShadersSlowNs ends that for the session.
+/// the test PC, and 2 MiB less held for as long as the pipeline lives). When they turn out slow
+/// (GameFromShadersNote) that ends for the session.
 /// A pipeline the preload makes only to have its binaries on disk and does not keep (Fill: the
 /// small warm-up, or no memory left to keep it) is not made at all when its file is there:
 /// restoring and destroying it filled nothing and left 0.4-0.5 GiB of freed driver memory behind
@@ -76,8 +76,8 @@ u64 NotMadeOnDisk();
 bool OnDisk();
 /// The small warm-up runs (free commit is short): the game's pipelines that have a binary file are
 /// made from their shaders without the preload's proof that the driver's own cache has them, where
-/// this driver's binaries carry a big shared one (2 MiB a restored pipeline on NVIDIA). The first
-/// one slower than GameFromShadersSlowNs ends it for the session, as with the proof.
+/// this driver's binaries carry a big shared one (2 MiB a restored pipeline on NVIDIA). Slow ones
+/// (GameFromShadersNote) end it for the session, as with the proof.
 void SetTightCommit(bool tight);
 class ScopedPurpose {
 public:
@@ -97,7 +97,27 @@ constexpr u64 FromShadersSlowNs = 15'000'000;
 constexpr bool FromShadersIsSlow(u64 count, u64 total_ns) {
     return count >= FromShadersSamples && total_ns / count > FromShadersSlowNs;
 }
-constexpr u64 GameFromShadersSlowNs = 25'000'000;
+/// The game's own pipelines made from their shaders are judged GameFromShadersSamples at a time:
+/// slow as soon as the ones of the window have taken more than GameFromShadersBudgetNs together.
+/// A pipeline the driver's cache does not have takes that long alone on most PCs (427 ms on
+/// average in a player's log) and ends it at once, as the single limit of 25 ms did before; a
+/// hiccup of tens of ms among hits of 0.2-0.4 ms no longer does. Measured at a tight commit limit
+/// (block fin7, run S2): one pipeline of 29.3 ms ended it, the 255 the level needed after it were
+/// restored (1.1 ms and 2 MiB each instead of 0.4 ms), and the first restore was a wait of 86 ms.
+constexpr u64 GameFromShadersSamples = 16;
+constexpr u64 GameFromShadersBudgetNs = 120'000'000;
+/// Adds a pipeline that took `ns` to the window; true when the game's pipelines are slow.
+constexpr bool GameFromShadersNote(u64& window, u64& window_ns, u64 ns) {
+    window_ns += ns;
+    if (window_ns > GameFromShadersBudgetNs) {
+        return true;
+    }
+    if (++window >= GameFromShadersSamples) {
+        window = 0;
+        window_ns = 0;
+    }
+    return false;
+}
 bool Save(const std::filesystem::path& file, std::span<const u8> bytes);
 /// `or_untagged`: a file whose stored hash is 0 loads too (a file from before the driver tags,
 /// PipelineFallback::DriverTag, which CreateCachedGraphicsPipeline stores in that field).
