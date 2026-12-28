@@ -671,13 +671,21 @@ bool PipelineCache::RunShaderWarmup(const Progress& progress) {
     // Top-up: the names of the SPIR-V files the cache holds. (Block b21: a top-up of 10423 variants
     // took 70 s, nearly all of it opening each .meta twice and each .spv once, 4 ms a file on a
     // busy PC. Each .meta is read once now, on the prefetch threads as well, and no .spv at all:
-    // a blob is written beside and renamed into place, so a name is a whole file.)
+    // a blob is written beside and renamed into place, so a name with a whole shader's size is a
+    // whole file. An empty or cut file, as a build before that rule could leave, is built again.)
     std::unordered_set<std::string> binaries;
     if (topup && !interrupted) {
+        const auto reading = Clock::now();
         db.StartPrefetch();
         cached = CachedSpecs();
-        db.ForEachBlobName(Storage::BlobType::ShaderBinary,
-                           [&](std::string_view name) { binaries.emplace(name); });
+        db.ForEachBlobSize(Storage::BlobType::ShaderBinary,
+                           [&](std::string_view name, u64 bytes) {
+                               if (Warmup::WholeBinary(bytes)) {
+                                   binaries.emplace(name);
+                               }
+                           });
+        std::printf("Shader warm-up seed: read what the cache holds in %.1f s (%zu shader files)\n",
+                    Seconds(reading), binaries.size());
         std::printf("Shader warm-up seed: %s: adding what the cache lacks (%zu variants in it)\n",
                     motion_topup ? "this cache was seeded without the motion-vector shaders (no "
                                    "upscaler or frame generation then)"

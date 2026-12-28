@@ -125,6 +125,14 @@ static void TopUpStamps() {
     Check(!NeedsMotionTopUp(now, now, true), "motion shaders added for this list already");
     Check(!NeedsMotionTopUp(now, "", false), "no object-motion buffers: nothing can be added");
     Check(!NeedsMotionTopUp("", "", true), "no stamp, no top-up");
+
+    // A top-up takes "the cache holds this shader" from the .spv file's size.
+    using Vulkan::Warmup::WholeBinary;
+    Check(!WholeBinary(0), "an empty .spv is no shader");
+    Check(!WholeBinary(16), "shorter than SPIR-V's header");
+    Check(WholeBinary(20), "the header's five words");
+    Check(!WholeBinary(1022), "a cut word");
+    Check(WholeBinary(1024), "whole words");
 }
 
 static void BuiltData() {
