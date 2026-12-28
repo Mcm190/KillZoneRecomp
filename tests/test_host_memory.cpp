@@ -52,6 +52,15 @@ int main() {
     static_assert(AfterFailure(false, 3000) == OnFailure::GiveUp, "and the game ends after the patience");
     static_assert(OnTick(true, 5000) == 0 && OnTick(true, 191) == -1, "given back when commit is nearly gone");
     static_assert(OnTick(false, 2047) == 0 && OnTick(false, 2048) == 1, "taken again when the room is back");
+    // Refused video memory (a buffer, an arena block): commit is the cause only when little is free.
+    using Reserve::AfterRefusal, Reserve::OnRefusal;
+    static_assert(AfterRefusal(true, false, 0, 24, 0) == OnRefusal::NotCommit, "free commit unknown: the caller's error");
+    static_assert(AfterRefusal(true, true, 24 + 2048, 24, 0) == OnRefusal::NotCommit, "commit to spare: the card is full");
+    static_assert(AfterRefusal(false, true, 9000, 24, 5000) == OnRefusal::NotCommit, "whatever was waited");
+    static_assert(AfterRefusal(true, true, 24 + 2047, 24, 0) == OnRefusal::GiveReserve, "little commit: the reserve first");
+    static_assert(AfterRefusal(false, true, 700, 16, 0) == OnRefusal::Wait && AfterRefusal(false, true, 0, 24, 2999) == OnRefusal::Wait,
+                  "then a wait for Windows");
+    static_assert(AfterRefusal(false, true, 0, 24, 3000) == OnRefusal::GiveUp, "then the game's own end, not an assertion");
     // How far the page file can grow (the texture pack counts it as commit it may take).
     static_assert(PageFileMaxMiB(true, 0, 16384, 512000) == 49152, "system-managed: three times the RAM");
     static_assert(PageFileMaxMiB(true, 0, 16384, 240000) == 30000, "no more than an eighth of the volume");
@@ -65,6 +74,7 @@ int main() {
     (void)CommitGrowMiB();               // reads this PC's settings: must not fail
     assert(!Reserve::TakeEmergency());   // nothing happened yet
     assert(!Reserve::Give("test"));      // never armed here: nothing to give
+    assert(!Reserve::VideoMemoryRefused(24ull << 20));   // not armed: the caller's own error stands
     const uint64_t free_now = FreeCommitBytes();
     assert(free_now == UNKNOWN || free_now > 16 * MiB);
     std::puts("PASS: host memory policy");

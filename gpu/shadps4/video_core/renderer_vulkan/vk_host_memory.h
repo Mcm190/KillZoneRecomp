@@ -65,6 +65,22 @@ constexpr OnFailure AfterFailure(bool held, uint64_t waited_ms, uint64_t patienc
 constexpr int OnTick(bool held, uint64_t free_commit_mib) {
     return held ? (free_commit_mib < LowMiB ? -1 : 0) : (free_commit_mib >= RearmMiB ? 1 : 0);
 }
+/// What a refused allocation of video memory does. Video memory is commit on Windows, so a PC out
+/// of commit refuses it as a full card does. Commit is the cause when less than the request and
+/// VideoMarginMiB is free (the driver commits in blocks larger than the request): the reserve goes
+/// back, then the game waits, then it ends with its out-of-memory line. With commit to spare the
+/// card itself is full and the caller's own error stands.
+inline constexpr uint64_t VideoMarginMiB = 2048;
+enum class OnRefusal : uint8_t { NotCommit, GiveReserve, Wait, GiveUp };
+constexpr OnRefusal AfterRefusal(bool held, bool commit_known, uint64_t free_commit_mib,
+                                 uint64_t need_mib, uint64_t waited_ms,
+                                 uint64_t patience_ms = PatienceMs) {
+    if (!commit_known || free_commit_mib >= need_mib + VideoMarginMiB) {
+        return OnRefusal::NotCommit;
+    }
+    return held ? OnRefusal::GiveReserve
+                : waited_ms < patience_ms ? OnRefusal::Wait : OnRefusal::GiveUp;
+}
 /// Takes the reserve and makes failed allocations come here (once; GOW3_COMMIT_RESERVE=0: off).
 void Arm();
 /// Gives the reserve back; true when it was there. `why` goes to game.log.
@@ -74,6 +90,11 @@ void Tick(uint64_t free_commit_mib);
 /// True once after the reserve was given back or an allocation had to wait: the caller frees
 /// what it can (the GPU thread).
 bool TakeEmergency();
+/// The driver refused `bytes` of video memory (a buffer, a block of the buffer arena), on any
+/// thread. True: try again (the reserve was given back, or the game waited a moment: PatienceMs
+/// in all, then it ends with the out-of-memory line, exit 21). False: commit is not the cause, or
+/// the reserve is off: the caller's own error.
+bool VideoMemoryRefused(uint64_t bytes);
 } // namespace Reserve
 
 /// Free physical RAM in bytes (Windows: available = free + standby; Linux: MemAvailable); UNKNOWN when not said.

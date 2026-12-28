@@ -212,6 +212,40 @@ void Tick(uint64_t free_commit_mib) {
 bool TakeEmergency() {
     return emergency.exchange(false);
 }
+
+bool VideoMemoryRefused(uint64_t bytes) {
+#ifdef _WIN32
+    if (!armed.load()) {
+        return false;
+    }
+    static thread_local uint64_t first = 0, last = 0;
+    const uint64_t now = GetTickCount64();
+    if (now - last > 1000) {
+        first = now; // a new refusal, not the same one tried again
+    }
+    last = now;
+    const uint64_t free_now = FreeCommitBytes();
+    switch (AfterRefusal(block.load() != nullptr, free_now != UNKNOWN,
+                         free_now == UNKNOWN ? 0 : free_now / MiB, bytes / MiB, now - first)) {
+    case OnRefusal::NotCommit:
+        return false;
+    case OnRefusal::GiveReserve:
+        Give("video memory was refused");
+        return true;
+    case OnRefusal::Wait:
+        emergency.store(true);
+        waits.fetch_add(1);
+        Sleep(25);
+        return true;
+    case OnRefusal::GiveUp:
+        GiveUp();
+    }
+    return false;
+#else
+    (void)bytes;
+    return false;
+#endif
+}
 } // namespace Reserve
 
 uint64_t FreeRamBytes() {

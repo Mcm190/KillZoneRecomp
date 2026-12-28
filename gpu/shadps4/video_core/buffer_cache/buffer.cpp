@@ -15,6 +15,7 @@
 #include "common/alignment.h"
 #include "common/assert.h"
 #include "video_core/buffer_cache/buffer.h"
+#include "video_core/renderer_vulkan/vk_host_memory.h"
 #include "video_core/renderer_vulkan/vk_instance.h"
 #include "video_core/renderer_vulkan/vk_platform.h"
 #include "video_core/renderer_vulkan/vk_scheduler.h"
@@ -206,6 +207,23 @@ void UniqueBuffer::Create(vk::BufferCreateInfo& buffer_ci, MemoryType mem_type,
                 std::printf("VRAM: buffer of %llu MiB refused by the budget; %s %s\n",
                             (unsigned long long)(buffer_ci.size >> 20), where,
                             result == VK_SUCCESS ? "instead" : "failed too");
+            }
+        }
+        // gow3 (vk_host_memory.h): video memory is commit on Windows, so a PC out of commit
+        // refuses a buffer as a full card does. The game's reserve goes back and the buffer is
+        // tried again, then the game waits a moment for Windows; with commit still gone it ends
+        // with the line that says so, not with the assertion below.
+        while ((result == VK_ERROR_OUT_OF_DEVICE_MEMORY || result == VK_ERROR_OUT_OF_HOST_MEMORY) &&
+               Vulkan::HostMemory::Reserve::VideoMemoryRefused(buffer_ci.size)) {
+            VmaAllocationCreateInfo again_ci = alloc_ci;
+            again_ci.flags &= ~VMA_ALLOCATION_CREATE_WITHIN_BUDGET_BIT;
+            result = vmaCreateBuffer(allocator, &buffer_ci_unsafe, &again_ci, &unsafe_buffer,
+                                     &allocation, out_alloc_info);
+            if (result != VK_SUCCESS) {
+                again_ci.usage = VMA_MEMORY_USAGE_AUTO_PREFER_HOST;
+                again_ci.preferredFlags = 0;
+                result = vmaCreateBuffer(allocator, &buffer_ci_unsafe, &again_ci, &unsafe_buffer,
+                                         &allocation, out_alloc_info);
             }
         }
         ASSERT_MSG(result == VK_SUCCESS, "Failed allocating buffer with error {}",
