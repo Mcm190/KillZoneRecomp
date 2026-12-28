@@ -63,14 +63,18 @@ reads the card's Vulkan name (`RADV VANGOGH` on a Deck).
 the heaviest view found (the crowd scene that opens chapter 5) runs about 32 FPS (31.8 to 32.7 in 5 runs) with
 the chip at its 15 W limit, so there is no room above 30. At the profile's 30 FPS limit that scene held 30
 (3 runs), and so did a 15-minute stretch in that chapter, with the chip level at 85 C and the fan at about
-5,900 rpm (1 run). The first scene of chapter 1 dipped to 22 to 28 FPS for about 35 seconds (2 runs). Lower
+5,900 rpm (1 run). The first scene of chapter 1 dipped to 22 to 28 FPS for about 35 seconds (2 runs); with the
+limit off it ran 25 to 32 FPS for the same half minute (1 run), so that view is more than the chip can draw at
+30, and the limit is not the cause. The opening of the second chapter in the list held 30 with room to spare
+(53 FPS with the limit off, 1 run). Lower
 settings change this little: anisotropic filtering at *Game default*, LOD 50 and the post effects off gain about 1 FPS in
 the crowd scene and make the chapter 1 dip 26 to 29 FPS (2 runs).
 
 **40 FPS does not hold on the LCD.** With the Performance panel at 40 Hz, light scenes run 38 to 39 FPS and
 heavy ones 24 to 32 (2 runs each in chapters 1 and 5), which feels worse than a steady 30. If you still want
 to try it: set 40 Hz in the Performance panel (... button) and, in the launcher, Graphics -> Base frame rate
-to 40 (`base_fps` in `user/launcher.json`; that pair was not run on the Deck). *Refresh* (`fps_limit=-1`) is
+to 40 (`base_fps` in `user/launcher.json`). That pair was run once (2026-12-28): 38 FPS in a light stretch and
+24 in the crowd scene; with the panel left at 60 Hz, 39 and 32 with uneven frames. *Refresh* (`fps_limit=-1`) is
 not 40: the game never takes a screen as slower than 60 Hz. The OLED Deck at 90 Hz with *half*
 (`fps_limit=-2`, 45 FPS) is untested. Leave Steam's own frame limiter off: the game paces itself.
 

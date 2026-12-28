@@ -51,8 +51,8 @@ def native_linux():
 
 
 DMI_DIR = '/sys/devices/virtual/dmi/id'
-# The Steam Deck's own board names. Jupiter is the Deck LCD: read on one on 2026-12-27 (board_vendor "Valve",
-# product_name "Jupiter"; its board_name was not read). Galileo is the Deck OLED: from the Linux kernel's own list
+# The Steam Deck's own board names. Jupiter is the Deck LCD: read on one on 2026-12-28 (board_vendor and sys_vendor
+# "Valve", product_name and board_name "Jupiter"). Galileo is the Deck OLED: from the Linux kernel's own list
 # (drm_panel_orientation_quirks.c: sys_vendor "Valve", product_name "Jupiter" and "Galileo"), not seen here.
 DECK_BOARDS = ('Jupiter', 'Galileo')
 

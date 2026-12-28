@@ -4,8 +4,8 @@ Valve's is not enough: Valve makes other machines, and a strong PC of theirs mus
 
 Three places ask, and they must agree: steam_deck() in launcher/kzsf_platform.py (the Auto preset, Check my setup,
 Tune my PC) and is_steam_deck in the two start scripts (the profile at the first start). The boards are faked as
-folders of dmi files. What is known about the real ones: board_vendor "Valve" and product_name "Jupiter" were read on
-a Deck LCD on 2026-12-27 (its board_name was not read); "Galileo" is from the Linux kernel's own list
+folders of dmi files. What is known about the real ones: on a Deck LCD, board_vendor and sys_vendor "Valve" and
+product_name and board_name "Jupiter" were read on 2026-12-28; "Galileo" is from the Linux kernel's own list
 (drm_panel_orientation_quirks.c), not seen here. The names of Valve's other machines are not known here: the ones
 below are made up."""
 from paths import ROOT  # noqa: F401  (puts scripts/ on the path; the no-window guard for the bash started here)
@@ -29,8 +29,8 @@ from test_linux_package_version import bash  # noqa: E402
 SCRIPTS = ('packaging/deck/kzsf.sh', 'packaging/linux/kzsf-folder/kzsf.sh')
 # name: (board_vendor, product_name, board_name, a Deck?); None = the file is not there
 BOARDS = {
-    'deck_lcd': ('Valve', 'Jupiter', 'Jupiter', True),
-    'deck_lcd_as_read': ('Valve', 'Jupiter', None, True),          # the two files read on a Deck LCD
+    'deck_lcd': ('Valve', 'Jupiter', 'Jupiter', True),              # as read on a Deck LCD on 2026-12-28
+    'deck_lcd_without_board_name': ('Valve', 'Jupiter', None, True),
     'deck_oled': ('Valve', 'Galileo', 'Galileo', True),
     'deck_named_by_its_board_only': ('Valve', 'Default string', 'Galileo', True),
     'another_valve_machine': ('Valve', 'Fremont', 'Fremont', False),  # a made-up name
@@ -218,7 +218,7 @@ class WholePathTests(Base):
                 self.assertNotEqual(graphics.get('fsr1'), '1', where)
 
     def test_a_deck_lcd_and_a_deck_oled_get_the_profile(self):
-        for board in ('deck_lcd', 'deck_lcd_as_read', 'deck_oled', 'deck_named_by_its_board_only'):
+        for board in ('deck_lcd', 'deck_lcd_without_board_name', 'deck_oled', 'deck_named_by_its_board_only'):
             self.assert_profile(board, DECK_CHIP)
 
     def test_another_valve_machine_is_set_up_like_a_pc(self):
