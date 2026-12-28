@@ -303,10 +303,12 @@ struct Rebuilt {
 };
 
 /// Rebuilds the variants one after another. `check`: the recorded SPIR-V hashes belong to this
-/// build and GPU. `keep` receives each variant whose rebuild is good.
+/// build and GPU. `motion_too`: motion vertex shaders are built as well when this session has
+/// their buffers. `keep` receives each variant whose rebuild is good.
 void BuildAll(const std::vector<Warmup::Variant>& variants,
               const std::map<CodeKey, std::vector<u32>>& code, const Shader::Profile& profile,
-              bool check, CrashGuard& guard, Counts& counts, const Progress& progress,
+              bool check, bool motion_too, CrashGuard& guard, Counts& counts,
+              const Progress& progress,
               const std::filesystem::path& mismatch_folder,
               const std::function<void(Rebuilt&)>& keep) {
     auto pools = std::make_unique<Shader::Pools>();
@@ -346,7 +348,7 @@ void BuildAll(const std::vector<Warmup::Variant>& variants,
         // that.
         const bool motion =
             hw_stage == Shader::HwStage::Vertex && recorded.runtime_info.hw.vs.motion_vectors;
-        if (motion && !MotionPreload::Enabled()) {
+        if (motion && !(motion_too && MotionPreload::Enabled())) {
             ++counts.motion;
             continue;
         }
@@ -592,8 +594,8 @@ bool PipelineCache::RunShaderWarmup(const Progress& progress) {
         const auto built = Clock::now();
         CrashGuard guard{folder};
         Counts counts;
-        BuildAll(variants, code, profile, !from_list || list_checkable, guard, counts, progress,
-                 folder / "warmup-verify", [](Rebuilt&) {});
+        BuildAll(variants, code, profile, !from_list || list_checkable, false, guard, counts,
+                 progress, folder / "warmup-verify", [](Rebuilt&) {});
         std::printf("Shader warm-up verify: %zu variants in %.1f s: %s\n", variants.size(),
                     Seconds(built), Describe(counts).c_str());
         std::fflush(stdout);
@@ -705,7 +707,11 @@ bool PipelineCache::RunShaderWarmup(const Progress& progress) {
     u32 written = 0;
     {
         CrashGuard guard{folder};
-        BuildAll(to_build, code, profile, list_checkable, guard, counts, progress, {},
+        // Motion shaders only into a cache the seed fills from empty. A top-up cannot see which
+        // motion variants a played cache holds (their records are refused when read without
+        // their buffers' addresses), so it would write a variant the player has at another
+        // index a second time, and the pipeline loader refuses a variant at two indices.
+        BuildAll(to_build, code, profile, list_checkable, !topup, guard, counts, progress, {},
                  [&](Rebuilt& rebuilt) {
                      const Warmup::Variant& v = rebuilt.variant;
                      const u64 perm_hash = HashCombine(v.pgm_hash, u64(v.perm));
