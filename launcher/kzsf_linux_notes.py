@@ -3,7 +3,8 @@
 the game from Steam. Shown in Advanced (first section) and as one line in the first setup, only on Linux: the native
 build (kzsf_platform.native_linux) or the Windows build under Proton (kzsf_platform.under_wine). Nothing on Windows.
 
-Every line comes from a proven row of owl-tools/linux/PARITY-MATRIX.md (2026-12-25/26, Bazzite on an RX 9070 XT);
+Every line comes from a proven row of owl-tools/linux/PARITY-FINAL.md (2026-12-25 to 27, Bazzite on an RX 9070 XT)
+or, for the Steam Deck lines, of STEAMDECK-TEST-1227.md (a Deck LCD, 2026-12-27);
 a row that is not proven goes under "Not tested yet", never under "Same as Windows". README.md "On Linux" says the
 same in the same words; the greyed upscaler choices (kzsf_platform.TEXTS) use the same reasons. English only for now
 (the Spanish launcher shows the English card).
@@ -25,6 +26,10 @@ TEXTS = {
             'Video memory handling for 8 GB cards (checked by limiting a 16 GB card), and the shader warm-up when a '
             'chapter starts.',
             'Sound (through PipeWire), FSR 4 and FSR 3.1 upscaling up to 4K, AMD Anti-Lag 2, Botzone.',
+            'Frame generation (FSR 3.1, 2x): two frames shown for each game frame.',
+            'AI texture packs: built on Linux with OWL\'s own upscaler; a pack built on Windows loads too.',
+            'A DualSense on a USB cable (PlayStation icons, light bar, adaptive triggers, rumble), and other pads '
+            'through Steam Input (checked with an 8BitDo Ultimate 2).',
             'FSR 4.1.2, with the Windows build of OWL under Proton.',
         ],
         'differs': [
@@ -33,17 +38,17 @@ TEXTS = {
             'FSR 4.1.2 uses AMD\'s Windows DLLs: it runs with the Windows build under Proton, not in the Linux build.',
             'NVIDIA cards: use the Windows build under Proton for now (DLSS needs it). The Linux build on NVIDIA '
             'is experimental.',
-            'The AI texture pack cannot be built on Linux yet: its tools are Windows programs.',
             'HDR needs the game started from Steam (gamescope, for example Game Mode).',
+            'Steam Deck: the Deck profile is applied on the first start (720p with FSR 1, 30 FPS). FSR 3.1 and frame '
+            'generation stay off there.',
         ],
         'untested': [
             'Not tested yet:',
-            'DualSense and other controllers on Linux.',
-            'Steam Deck.',
+            'A DualSense over Bluetooth, and how its adaptive triggers and rumble feel.',
+            'A Steam Deck by hand: a Deck LCD ran a level at 30 FPS with the Deck profile (2026-12-27, driven over '
+            'the network); nobody held it.',
             'NVIDIA cards (the Linux build, and the Windows build under Proton).',
-            'Frame generation: on Linux it adds fewer frames in some places than on Windows; a fix is waiting for '
-            'its Windows check.',
-            'Long sessions, save sync, and loading an AI texture pack built on Windows.',
+            'Long sessions.',
         ],
         'steam': [
             'Start it from Steam or Game Mode:',

@@ -136,8 +136,8 @@ Your saves and settings live in `user\` next to the launcher, and updates never 
 ## On Linux
 
 OWL 1.4 runs on Linux two ways: the **Linux build**, or the **Windows build under Proton**. Everything below was
-checked on a Radeon RX 9070 XT with Bazzite (OWL 1.4 work in progress); the launcher shows the same notes in
-*Advanced → On Linux*.
+checked on a Radeon RX 9070 XT with Bazzite (OWL 1.4 work in progress), the Steam Deck lines on a Steam Deck LCD;
+the launcher shows the same notes in *Advanced → On Linux*.
 
 **Same as Windows**
 - The game's menus and the OWL tab in its Options open as on Windows.
@@ -146,6 +146,10 @@ checked on a Radeon RX 9070 XT with Bazzite (OWL 1.4 work in progress); the laun
 - Video memory handling for 8 GB cards (checked by limiting a 16 GB card), and the shader warm-up when a chapter
   starts.
 - Sound (through PipeWire), FSR 4 and FSR 3.1 upscaling up to 4K, AMD Anti-Lag 2, Botzone.
+- Frame generation (FSR 3.1, 2x): two frames shown for each game frame.
+- AI texture packs: built on Linux with OWL's own upscaler; a pack built on Windows loads too.
+- A DualSense on a USB cable (PlayStation icons, light bar, adaptive triggers, rumble), and other pads through
+  Steam Input (checked with an 8BitDo Ultimate 2).
 - FSR 4.1.2, with the Windows build of OWL under Proton.
 
 **Different, and why**
@@ -153,16 +157,16 @@ checked on a Radeon RX 9070 XT with Bazzite (OWL 1.4 work in progress); the laun
 - FSR 4.1.2 uses AMD's Windows DLLs: it runs with the Windows build under Proton, not in the Linux build.
 - NVIDIA cards: use the Windows build under Proton for now (DLSS needs it). The Linux build on NVIDIA is
   experimental.
-- The AI texture pack cannot be built on Linux yet: its tools are Windows programs.
 - HDR needs the game started from Steam (gamescope, for example Game Mode).
+- Steam Deck: the Deck profile is applied on the first start (720p with FSR 1, 30 FPS). FSR 3.1 and frame
+  generation stay off there.
 
 **Not tested yet**
-- DualSense and other controllers on Linux.
-- Steam Deck.
+- A DualSense over Bluetooth, and how its adaptive triggers and rumble feel.
+- A Steam Deck by hand: a Deck LCD ran a level at 30 FPS with the Deck profile (2026-12-27, driven over the
+  network); nobody held it.
 - NVIDIA cards (the Linux build, and the Windows build under Proton).
-- Frame generation: on Linux it adds fewer frames in some places than on Windows; a fix is waiting for its
-  Windows check.
-- Long sessions, save sync, and loading an AI texture pack built on Windows.
+- Long sessions.
 
 **Start it from Steam or Game Mode**
 1. Close Steam completely (Steam menu → Exit).

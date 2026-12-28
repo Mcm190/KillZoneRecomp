@@ -45,6 +45,21 @@ class LinuxNotesTests(unittest.TestCase):
                     continue  # the steps are written with the README's own markup
                 self.assertIn(' '.join(line.split()), section, line)
 
+    def test_the_card_is_not_behind_what_was_checked(self):
+        # owl-tools/linux/PARITY-FINAL.md and STEAMDECK-TEST-1227.md (2026-12-26/27): texture packs build on Linux,
+        # frame generation shows two frames per game frame, a Steam Deck ran with its profile.
+        same, differs, untested = (' '.join(notes.tr(g)) for g in ('same', 'differs', 'untested'))
+        self.assertIn('AI texture packs: built on Linux', same)
+        self.assertIn('Frame generation (FSR 3.1, 2x): two frames shown for each game frame', same)
+        self.assertNotIn('cannot be built on Linux', differs)
+        self.assertNotIn('adds fewer frames', untested)
+        self.assertNotIn('Frame generation', untested)
+        # The Deck: what its profile does, and what nobody tried. Never FSR 3.1 or frame generation there.
+        self.assertIn('Steam Deck: the Deck profile is applied on the first start (720p with FSR 1, 30 FPS). '
+                      'FSR 3.1 and frame generation stay off there.', differs)
+        self.assertIn('A Steam Deck by hand', untested)
+        self.assertNotIn('Steam Deck', same)
+
     def test_greyed_reasons_use_the_card_wording(self):
         card = ' '.join(' '.join(notes.tr(g)) for g in notes.GROUPS)
         self.assertIn('DLSS and XeSS need Windows DLLs', card)
