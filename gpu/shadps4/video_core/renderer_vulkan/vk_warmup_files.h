@@ -285,6 +285,27 @@ struct TopUpChoice {
 /// cache holds another variant at `list_perm`; `fresh`: a number that no variant of the program
 /// has, in the cache or in the list.
 TopUpChoice TopUpPlaceFor(u32 list_perm, std::optional<u32> held, bool number_taken, u32 fresh);
+/// The numbers a top-up gives the list's variants: TopUpPlaceFor for each, in the list's order, with
+/// the bookkeeping between them. The seed uses it, and tests/test_warmup_index.cpp compares it with
+/// the rule it replaced (a variant whose number or recipe the cache had elsewhere was skipped).
+class TopUpNumbers {
+public:
+    explicit TopUpNumbers(std::span<const Variant> list);
+    /// `at`: the recipe the cache holds at the variant's number in the list, or null; `held`: the
+    /// number under which the cache holds this recipe, if it does; `next`: the program's next free
+    /// number in the cache, one above the highest on disk (PipelineCache::CheckCacheProfile sets it
+    /// before the seed reads the list), which a fresh number takes.
+    TopUpChoice Place(const Variant& v, const std::vector<u8>* at, std::optional<u32> held,
+                      size_t& next);
+    /// The list's stage (HashCombine of program and number) -> the stage in this cache, for every
+    /// variant whose number differs: the list's pipelines are written with these.
+    std::unordered_map<u64, u64> moved;
+    u32 elsewhere = 0;  ///< variants the cache holds under another number
+    u32 renumbered = 0; ///< variants written under a new number
+
+private:
+    std::unordered_map<u64, u32> list_next; ///< program -> the first number above the list's
+};
 
 /// Whether a cache seeded for `stamp` still lacks the list's motion-vector shaders. They can only be
 /// built while the object-motion buffers exist (an upscaler or frame generation is on), so a cache

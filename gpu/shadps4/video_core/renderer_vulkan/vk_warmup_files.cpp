@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Copyright 2026 OWL fork
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include "common/hash.h"
 #include "video_core/renderer_vulkan/vk_warmup_files.h"
 
 #include <algorithm>
@@ -484,6 +485,30 @@ TopUpChoice TopUpPlaceFor(u32 list_perm, std::optional<u32> held, bool number_ta
     }
     return number_taken ? TopUpChoice{TopUpPlace::Fresh, fresh}
                         : TopUpChoice{TopUpPlace::Same, list_perm};
+}
+
+TopUpNumbers::TopUpNumbers(std::span<const Variant> list) {
+    for (const Variant& v : list) {
+        auto& next = list_next[v.pgm_hash];
+        next = std::max(next, v.perm + 1);
+    }
+}
+
+TopUpChoice TopUpNumbers::Place(const Variant& v, const std::vector<u8>* at,
+                                std::optional<u32> held, size_t& next) {
+    const auto choice = TopUpPlaceFor(v.perm, held, at && *at != v.spec,
+                                      u32(std::max<size_t>(next, list_next[v.pgm_hash])));
+    if (choice.place == TopUpPlace::Fresh) {
+        next = choice.perm + 1; // taken, whether or not the shader can be built
+        ++renumbered;
+    } else if (choice.place == TopUpPlace::Elsewhere) {
+        ++elsewhere;
+    }
+    if (choice.perm != v.perm) {
+        moved.emplace(HashCombine(v.pgm_hash, u64(v.perm)),
+                      HashCombine(v.pgm_hash, u64(choice.perm)));
+    }
+    return choice;
 }
 
 bool NeedsMotionTopUp(std::string_view stamp, std::string_view motion_stamp, bool buffers) {

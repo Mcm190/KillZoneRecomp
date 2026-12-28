@@ -236,6 +236,8 @@ struct CacheHoldings {
     std::unordered_map<u64, std::vector<u8>> specs;
     /// Program and specialization -> the (lowest) number the cache holds that variant under.
     std::unordered_map<u64, u32> held;
+    /// Program -> one above the highest number a variant of it has here (by its meta).
+    std::unordered_map<u64, u32> next;
     static u64 Pair(u64 pgm_hash, const std::vector<u8>& spec) {
         return HashCombine(pgm_hash, XXH3_64bits(spec.data(), spec.size()));
     }
@@ -275,6 +277,8 @@ CacheHoldings CachedSpecs() {
                     place->second = std::min(place->second, u32(perm_idx));
                 }
                 out.specs[HashCombine(info.pgm_hash, u64(perm_idx))] = std::move(bytes);
+                auto& next = out.next[info.pgm_hash];
+                next = std::max(next, u32(perm_idx) + 1);
             } catch (const std::exception&) {
             }
         });
@@ -731,11 +735,10 @@ bool PipelineCache::RunShaderWarmup(const Progress& progress) {
     std::vector<Warmup::Variant> to_build;
     u32 kept = 0, elsewhere = 0, renumbered = 0;
     CacheHoldings cached;
-    // gow3 (RAM5): a top-up uses the cache's numbers (Warmup::TopUpPlaceFor). `moved`: the list's
+    // gow3 (RAM5): a top-up uses the cache's numbers (Warmup::TopUpNumbers). `moved`: the list's
     // stage hash -> the stage hash in this cache, for every variant whose number differs.
-    // `list_next`: per program, the first number above the list's.
     std::unordered_map<u64, u64> moved;
-    std::unordered_map<u64, u32> list_next;
+    std::optional<Warmup::TopUpNumbers> numbers;
     // Top-up: the names of the SPIR-V files the cache holds. (Block b21: a top-up of 10423 variants
     // took 70 s, nearly all of it opening each .meta twice and each .spv once, 4 ms a file on a
     // busy PC. Each .meta is read once now, on the prefetch threads as well, and no .spv at all:
@@ -746,10 +749,7 @@ bool PipelineCache::RunShaderWarmup(const Progress& progress) {
         const auto reading = Clock::now();
         db.StartPrefetch();
         cached = CachedSpecs();
-        for (const Warmup::Variant& v : variants) {
-            auto& next = list_next[v.pgm_hash];
-            next = std::max(next, v.perm + 1);
-        }
+        numbers.emplace(variants);
         db.ForEachBlobSize(Storage::BlobType::ShaderBinary,
                            [&](std::string_view name, u64 bytes) {
                                if (Warmup::WholeBinary(bytes)) {
@@ -774,26 +774,24 @@ bool PipelineCache::RunShaderWarmup(const Progress& progress) {
         // the player's is touched, and no variant is ever written under two numbers (the pipeline
         // loader refuses that): the list's pipelines are written with the cache's numbers instead.
         u32 perm = v.perm;
-        if (topup && !interrupted) {
+        if (numbers) {
+            // A fresh number must be above every number the program has in the cache, or the
+            // list's variant would overwrite a player's. next_permutation is one above the highest
+            // shader file's (CheckCacheProfile, at the top of this function: tests/
+            // test_seed_source_order.py keeps it there), and the metas this top-up has just read
+            // say the same for a variant whose shader file is missing.
+            auto& next = next_permutation[v.pgm_hash];
+            if (const auto own = cached.next.find(v.pgm_hash); own != cached.next.end()) {
+                next = std::max<size_t>(next, own->second);
+            }
             const auto at = cached.specs.find(HashCombine(v.pgm_hash, u64(v.perm)));
             const auto held = cached.held.find(CacheHoldings::Pair(v.pgm_hash, v.spec));
-            auto& next = next_permutation[v.pgm_hash];
-            const auto choice = Warmup::TopUpPlaceFor(
-                v.perm,
-                held == cached.held.end() ? std::nullopt : std::optional<u32>{held->second},
-                at != cached.specs.end() && at->second != v.spec,
-                u32(std::max<size_t>(next, list_next[v.pgm_hash])));
-            perm = choice.perm;
-            if (choice.place == Warmup::TopUpPlace::Fresh) {
-                next = perm + 1; // taken, whether or not the shader can be built
-                ++renumbered;
-            } else if (choice.place == Warmup::TopUpPlace::Elsewhere) {
-                ++elsewhere;
-            }
-            if (perm != v.perm) {
-                moved.emplace(HashCombine(v.pgm_hash, u64(v.perm)),
-                              HashCombine(v.pgm_hash, u64(perm)));
-            }
+            perm = numbers
+                       ->Place(v, at == cached.specs.end() ? nullptr : &at->second,
+                               held == cached.held.end() ? std::nullopt
+                                                         : std::optional<u32>{held->second},
+                               next)
+                       .perm;
         }
         const u64 perm_hash = HashCombine(v.pgm_hash, u64(perm));
         // Whether the cache holds this variant with its SPIR-V, at its number in this cache. After an
@@ -830,6 +828,11 @@ bool PipelineCache::RunShaderWarmup(const Progress& progress) {
         auto& next = next_permutation[v.pgm_hash];
         next = std::max<size_t>(next, perm + 1);
         ++kept;
+    }
+    if (numbers) {
+        moved = std::move(numbers->moved);
+        elsewhere = numbers->elsewhere;
+        renumbered = numbers->renumbered;
     }
 
     // Only the shaders still to be built are read from the game files (a top-up needs few).

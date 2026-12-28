@@ -21,6 +21,7 @@
 #include <set>
 #include <string>
 
+#include "common/hash.h"
 #include "video_core/renderer_vulkan/vk_warmup_files.h"
 
 using namespace Vulkan::Warmup;
@@ -300,6 +301,271 @@ static void TopUpStamps() {
     Check(!IsLateSeed(true, false, false), "a stamped cache is never a late seed");
     Check(!IsLateSeed(false, true, false), "an interrupted first seed continues instead");
     Check(!IsLateSeed(false, false, true), "an empty cache gets the first seed");
+}
+
+// The seed's numbering against the rule of owl-1.4 d3c7e07, on model caches. A cache here is what
+// the seed reads and writes: recipes by (program, number), and pipelines by their stages. Shader
+// files are whole and the object-motion buffers exist in both rules (those checks did not change).
+namespace {
+struct ModelCache {
+    struct Entry {
+        u64 program;
+        u32 number;
+        std::vector<u8> recipe;
+        bool operator==(const Entry&) const = default;
+    };
+    std::map<u64, Entry> variants;         ///< HashCombine(program, number) -> the variant
+    std::set<std::vector<u64>> pipelines;  ///< each pipeline: its stages' hashes
+    bool operator==(const ModelCache&) const = default;
+
+    static u64 Stage(u64 program, u32 number) {
+        return HashCombine(program, u64(number));
+    }
+    void Put(u64 program, u32 number, std::vector<u8> recipe) {
+        variants[Stage(program, number)] = {program, number, std::move(recipe)};
+    }
+    const std::vector<u8>* At(u64 program, u32 number) const {
+        const auto it = variants.find(Stage(program, number));
+        return it == variants.end() ? nullptr : &it->second.recipe;
+    }
+    /// The lowest number under which the cache holds this recipe of the program.
+    std::optional<u32> Held(u64 program, const std::vector<u8>& recipe) const {
+        std::optional<u32> lowest;
+        for (const auto& [stage, entry] : variants) {
+            if (entry.program == program && entry.recipe == recipe &&
+                (!lowest || entry.number < *lowest)) {
+                lowest = entry.number;
+            }
+        }
+        return lowest;
+    }
+    /// One above the program's highest number (what CheckCacheProfile gives the seed).
+    size_t Next(u64 program) const {
+        size_t next = 0;
+        for (const auto& [stage, entry] : variants) {
+            if (entry.program == program) {
+                next = std::max<size_t>(next, entry.number + 1);
+            }
+        }
+        return next;
+    }
+    /// The pipelines as (program, recipe) of each stage: what they draw, whatever the numbers.
+    std::set<std::vector<std::pair<u64, std::vector<u8>>>> Drawn() const {
+        std::set<std::vector<std::pair<u64, std::vector<u8>>>> out;
+        for (const auto& pipeline : pipelines) {
+            std::vector<std::pair<u64, std::vector<u8>>> stages;
+            for (const u64 stage : pipeline) {
+                const auto it = variants.find(stage);
+                stages.emplace_back(it == variants.end() ? 0 : it->second.program,
+                                    it == variants.end() ? std::vector<u8>{} : it->second.recipe);
+            }
+            out.insert(std::move(stages));
+        }
+        return out;
+    }
+};
+
+struct ModelList {
+    std::vector<Variant> variants;
+    std::vector<std::vector<std::pair<u64, u32>>> pipelines; ///< stages as (program, list number)
+    void Add(u64 program, u32 number, std::vector<u8> recipe) {
+        Variant v{};
+        v.pgm_hash = program;
+        v.perm = number;
+        v.spec = std::move(recipe);
+        variants.push_back(std::move(v));
+    }
+};
+
+/// owl-1.4 d3c7e07, RunShaderWarmup's top-up: a variant keeps the list's number; one whose number
+/// holds another recipe in the cache, or whose recipe the cache has under another number, is
+/// skipped ("++clashes; continue"), and so is every pipeline that needs it.
+ModelCache SeedOwl14(ModelCache cache, const ModelList& list, u32& clashes) {
+    std::set<u64> available;
+    for (const Variant& v : list.variants) {
+        const auto* at = cache.At(v.pgm_hash, v.perm);
+        if (at ? *at != v.spec : cache.Held(v.pgm_hash, v.spec).has_value()) {
+            ++clashes;
+            continue;
+        }
+        if (!at) {
+            cache.Put(v.pgm_hash, v.perm, v.spec);
+        }
+        available.insert(ModelCache::Stage(v.pgm_hash, v.perm));
+    }
+    for (const auto& pipeline : list.pipelines) {
+        std::vector<u64> stages;
+        bool complete = true;
+        for (const auto& [program, number] : pipeline) {
+            stages.push_back(ModelCache::Stage(program, number));
+            complete &= available.contains(stages.back());
+        }
+        if (complete) {
+            cache.pipelines.insert(std::move(stages));
+        }
+    }
+    return cache;
+}
+
+/// This build: the seed's own TopUpNumbers decides each variant's number, the list's pipelines are
+/// written with the stages it moved.
+ModelCache SeedNow(ModelCache cache, const ModelList& list, TopUpNumbers& numbers) {
+    std::map<u64, size_t> next; // per program, as next_permutation after CheckCacheProfile
+    for (const Variant& v : list.variants) {
+        next.try_emplace(v.pgm_hash, cache.Next(v.pgm_hash));
+    }
+    for (const Variant& v : list.variants) {
+        const u32 number = numbers
+                               .Place(v, cache.At(v.pgm_hash, v.perm),
+                                      cache.Held(v.pgm_hash, v.spec), next[v.pgm_hash])
+                               .perm;
+        if (!cache.At(v.pgm_hash, number)) {
+            cache.Put(v.pgm_hash, number, v.spec);
+        }
+        next[v.pgm_hash] = std::max<size_t>(next[v.pgm_hash], number + 1);
+    }
+    for (const auto& pipeline : list.pipelines) {
+        std::vector<u64> stages;
+        for (const auto& [program, number] : pipeline) {
+            const u64 stage = ModelCache::Stage(program, number);
+            const auto to = numbers.moved.find(stage);
+            stages.push_back(to == numbers.moved.end() ? stage : to->second);
+        }
+        cache.pipelines.insert(std::move(stages));
+    }
+    return cache;
+}
+} // namespace
+
+static void TopUpAgainstOwl14() {
+    // Two programs. A: a vertex shader with a plain recipe (number 0) and a motion-vector recipe
+    // (number 1). B: a fragment shader with two recipes. Three pipelines.
+    const u64 A = 0xa11ce, B = 0xb0b;
+    const std::vector<u8> plain{1, 0}, motion{1, 1}, b0{7}, b1{8}, played{9, 9}, played2{9, 8};
+    ModelList list;
+    list.Add(A, 0, plain);
+    list.Add(A, 1, motion);
+    list.Add(B, 0, b0);
+    list.Add(B, 1, b1);
+    list.pipelines = {{{A, 0}, {B, 0}}, {{A, 1}, {B, 0}}, {{A, 1}, {B, 1}}};
+    // The cache a seed from the list leaves: its variants at its numbers, its pipelines as they are.
+    ModelCache whole;
+    for (const Variant& v : list.variants) {
+        whole.Put(v.pgm_hash, v.perm, v.spec);
+    }
+    for (const auto& pipeline : list.pipelines) {
+        std::vector<u64> stages;
+        for (const auto& [program, number] : pipeline) {
+            stages.push_back(ModelCache::Stage(program, number));
+        }
+        whole.pipelines.insert(std::move(stages));
+    }
+    // How many of the list's 3 pipelines a cache can draw with the list's own recipes.
+    const auto of_the_list = [&](const ModelCache& cache) {
+        const auto drawn = cache.Drawn();
+        size_t count = 0;
+        for (const auto& pipeline : whole.Drawn()) {
+            count += drawn.contains(pipeline);
+        }
+        return count;
+    };
+
+    // (a) A new cache. (The seed does not even ask TopUpNumbers then; asked, it changes nothing.)
+    {
+        u32 clashes = 0;
+        TopUpNumbers numbers{list.variants};
+        const ModelCache before = SeedOwl14({}, list, clashes);
+        const ModelCache now = SeedNow({}, list, numbers);
+        Check(before == whole && clashes == 0, "model: owl-1.4 seeds a new cache with the list as it is");
+        Check(now == before, "a new cache: the same content as owl-1.4's seed");
+        Check(numbers.moved.empty() && !numbers.elsewhere && !numbers.renumbered,
+              "a new cache: every variant at the list's number");
+    }
+    // (b) A cache seeded from this list without the motion-vector shaders (no upscaler then): the
+    // motion recipe and the two pipelines that need it are missing; the top-up adds them.
+    ModelCache no_motion;
+    no_motion.Put(A, 0, plain);
+    no_motion.Put(B, 0, b0);
+    no_motion.Put(B, 1, b1);
+    no_motion.pipelines.insert({ModelCache::Stage(A, 0), ModelCache::Stage(B, 0)});
+    {
+        u32 clashes = 0;
+        TopUpNumbers numbers{list.variants};
+        const ModelCache before = SeedOwl14(no_motion, list, clashes);
+        const ModelCache now = SeedNow(no_motion, list, numbers);
+        Check(before == whole && clashes == 0, "model: owl-1.4's motion top-up completes the cache");
+        Check(now == before, "the motion top-up: the same content as owl-1.4's");
+        Check(numbers.moved.empty() && !numbers.elsewhere && !numbers.renumbered,
+              "the motion top-up: every variant at the list's number");
+    }
+    // (c) The same cache after play: the game numbers a program's recipes as it meets them, so the
+    // player's own recipes of A took numbers 1 (the list's number for the motion recipe) and 2.
+    {
+        ModelCache clashing = no_motion;
+        clashing.Put(A, 1, played);
+        clashing.Put(A, 2, played2);
+        clashing.pipelines.insert({ModelCache::Stage(A, 1), ModelCache::Stage(B, 0)}); // the player's
+        u32 clashes = 0;
+        TopUpNumbers numbers{list.variants};
+        const ModelCache before = SeedOwl14(clashing, list, clashes);
+        const ModelCache now = SeedNow(clashing, list, numbers);
+        // owl-1.4: the motion recipe is skipped and both pipelines that need it are left out: the
+        // cache is as it was. Worse, the list's pipeline {A 1, B 0} has the same stage numbers as
+        // the player's, so it could not be written at all without drawing the player's recipe.
+        Check(clashes == 1 && before == clashing,
+              "model: owl-1.4 skips the clashing variant and the 2 pipelines that need it");
+        // Now: it is written under number 3 (above the cache's numbers, 0 to 2, and the list's, 0
+        // and 1) and the two pipelines are written with that stage. Everything else is as owl-1.4
+        // leaves it.
+        Check(numbers.renumbered == 1 && numbers.elsewhere == 0 && numbers.moved.size() == 1 &&
+                  numbers.moved.at(ModelCache::Stage(A, 1)) == ModelCache::Stage(A, 3),
+              "a clashing number: the list's variant takes a number no variant of the cache has");
+        ModelCache expected = before;
+        expected.Put(A, 3, motion);
+        expected.pipelines.insert({ModelCache::Stage(A, 3), ModelCache::Stage(B, 0)});
+        expected.pipelines.insert({ModelCache::Stage(A, 3), ModelCache::Stage(B, 1)});
+        Check(now == expected, "a clashing number: owl-1.4's content plus the skipped variant and its 2 pipelines");
+        Check(*now.At(A, 1) == played && *now.At(A, 2) == played2 && now.pipelines.contains({ModelCache::Stage(A, 1), ModelCache::Stage(B, 0)}),
+              "a clashing number: the player's variant and pipeline are untouched");
+        Check(of_the_list(now) == 3 && of_the_list(before) == 1,
+              "a clashing number: all 3 of the list's pipelines draw their own recipes (owl-1.4: 1 of 3)");
+        // A second top-up of that cache changes nothing (the variant is found under its number here).
+        TopUpNumbers again{list.variants};
+        Check(SeedNow(now, list, again) == now && again.elsewhere == 1 && again.renumbered == 0,
+              "a clashing number: running the top-up again writes nothing");
+    }
+    // (c2) A cache that play filled before any seed: it holds B's recipes in the order the game met
+    // them (b1 first), the reverse of the list's.
+    {
+        ModelCache played_first;
+        played_first.Put(B, 0, b1);
+        u32 clashes = 0;
+        TopUpNumbers numbers{list.variants};
+        const ModelCache before = SeedOwl14(played_first, list, clashes);
+        const ModelCache now = SeedNow(played_first, list, numbers);
+        // owl-1.4: b0 (its number holds b1) and b1 (held under number 0) are both skipped, and all
+        // three pipelines with them; only A's two variants are written.
+        Check(clashes == 2 && before.variants.size() == 3 && before.pipelines.empty(),
+              "model: owl-1.4 skips both of B's variants and every pipeline");
+        Check(numbers.elsewhere == 1 && numbers.renumbered == 1 &&
+                  numbers.moved.at(ModelCache::Stage(B, 1)) == ModelCache::Stage(B, 0) &&
+                  numbers.moved.at(ModelCache::Stage(B, 0)) == ModelCache::Stage(B, 2),
+              "a played cache: b1 is used where the cache has it, b0 takes a new number");
+        for (const auto& [stage, entry] : before.variants) {
+            Check(now.variants.contains(stage) && now.variants.at(stage) == entry,
+                  "a played cache: every variant owl-1.4 writes is written the same");
+        }
+        Check(now.variants.size() == 4 && now.pipelines.size() == 3 && now.Drawn() == whole.Drawn() &&
+                  of_the_list(before) == 0,
+              "a played cache: the list's 3 pipelines are written and draw the list's recipes");
+        for (const Variant& v : list.variants) {
+            u32 copies = 0;
+            for (const auto& [stage, entry] : now.variants) {
+                copies += entry.program == v.pgm_hash && entry.recipe == v.spec;
+            }
+            Check(copies == 1, "a played cache: no recipe under two numbers");
+        }
+    }
 }
 
 static void PutBytes(std::vector<u8>& out, const std::string& text) {
@@ -716,6 +982,7 @@ static void GameData(const std::filesystem::path& ship, const std::filesystem::p
 
 int main(int argc, char** argv) {
     TopUpStamps();
+    TopUpAgainstOwl14();
     MemoryRules();
     RecipeClasses();
     BuiltData();
