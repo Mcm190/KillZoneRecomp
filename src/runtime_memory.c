@@ -172,6 +172,22 @@ static size_t save_protections(uintptr_t start, uintptr_t end, ProtRun **runs, s
     }
     return count;
 }
+/* GOW3_FRAME_STATS=1: parts of mapped views that a map or unmap next to them mapped anew (Windows
+ * cannot split a view). Their pages stay in memory, but the new view's page tables start empty:
+ * the next access to every page is a page fault, about 1 us each
+ * (owl-tools/research/LEVELSTART-14.md, 4.5). */
+static uint64_t remap_events, remap_bytes;
+static void note_remap(uintptr_t a, uintptr_t b, uint64_t left, uint64_t right) {
+    static int log=-1, shown;
+    if (log<0) { const char *env=getenv("GOW3_FRAME_STATS"); log=env && env[0]=='1'; }
+    ++remap_events; remap_bytes+=left+right;
+    if (log && left+right>=((uint64_t)16<<20) && shown<60) {
+        ++shown;
+        printf("Runtime: view remap: a map or unmap of %" PRIu64 " KiB at %p mapped %" PRIu64 " MiB before it and %" PRIu64
+               " MiB after it anew (%" PRIu64 " MiB in %" PRIu64 " remaps so far)\n",
+               (uint64_t)(b-a)>>10,(void *)a,left>>20,right>>20,remap_bytes>>20,remap_events);
+    }
+}
 /* Leaves [a,b) as exactly one unmapped placeholder; returns its region index. */
 static size_t carve_host(uintptr_t a, uintptr_t b) {
     size_t first=region_index(a), last=first;
@@ -182,6 +198,7 @@ static size_t carve_host(uintptr_t a, uintptr_t b) {
     HostRegion left=regions[first], right=regions[last-1];
     int keep_left=left.mapped && lo<a, keep_right=right.mapped && b<hi;
     if (first==last-1 && !left.mapped && lo==a && hi==b) return first;
+    if (keep_left || keep_right) note_remap(a,b,keep_left ? a-lo : 0,keep_right ? hi-b : 0);
     ProtRun *runs=NULL; size_t nruns=0, capacity=0, left_runs=0;
     if (keep_left) left_runs=nruns=save_protections(lo,a,&runs,nruns,&capacity);
     if (keep_right) nruns=save_protections(b,hi,&runs,nruns,&capacity);
@@ -222,11 +239,41 @@ static size_t carve_host(uintptr_t a, uintptr_t b) {
     free(runs);
     return at;
 }
+/* A mapping is made of views of at most view_granule() bytes that end on its multiples. Windows
+ * cannot split a view: when the game maps or unmaps part of one, carve_host maps the rest of that
+ * view anew, and every page of it then takes a page fault on its next use. Killzone gives back the
+ * top 100 MiB of its 3.57 GiB GPU pool seven times while a level loads; as one view, the 3+ GiB
+ * that stayed were mapped anew each time, and a third of the level's texture pages faulted in the
+ * copies of the level's first frame (0.8 GB/s per copy thread instead of 5.7;
+ * owl-tools/research/LEVELSTART-14.md, 4.6). With 4 MiB views such a step maps at most 4 MiB anew.
+ * GOW3_VIEW_MB sets the size in MiB (0: one view per mapping, as before). */
+static uintptr_t view_granule(void) {
+    static uintptr_t granule=1;
+    if (granule==1) {
+        const char *env=getenv("GOW3_VIEW_MB");
+        long mb=env ? atol(env) : 4;
+        if (mb<0 || mb>4096) mb=4;
+        granule=(uintptr_t)mb<<20;
+    }
+    return granule;
+}
 static int host_map(uintptr_t address, uint64_t size, int prot, int reserved, uint64_t phys) {
     size_t i=carve_host(address,address+size);
     if (reserved) return 0;
-    regions[i].phys=phys; regions[i].mapped=1;
-    view_map(&regions[i],win_prot(prot));
+    const uintptr_t end=address+size, granule=view_granule();
+    const DWORD protect=win_prot(prot);
+    for (uintptr_t at=address; at<end; ++i) {
+        uintptr_t next=granule ? (at/granule+1)*granule : end;
+        if (next>end || next<=at) next=end;
+        if (next<end) { /* regions[i] is the placeholder [at,end): cut [at,next) off it */
+            if (!VirtualFree((void *)at,next-at,MEM_RELEASE|MEM_PRESERVE_PLACEHOLDER)) win_fail("splitting a placeholder",at,next-at);
+            regions[i].end=next;
+            region_insert(i+1,(HostRegion){next,end,0,0});
+        }
+        regions[i].phys=phys+(at-address); regions[i].mapped=1;
+        view_map(&regions[i],protect);
+        at=next;
+    }
     return 0;
 }
 static int host_unmap(uintptr_t address, uint64_t size) { carve_host(address,address+size); return 0; }
@@ -978,5 +1025,8 @@ void runtime_memory_report(void) {
            allocations, maps, live_bytes, POOL_SIZE);
     printf("Runtime: flexible maps=%zu, in use=%" PRIu64 ", protects=%zu, queries=%zu, regions=%zu\n",
            flexible_maps, flexible_bytes, protects, queries, vma_count);
+#ifdef _WIN32
+    printf("Runtime: view remaps=%" PRIu64 ", %" PRIu64 " MiB mapped anew\n", remap_events, remap_bytes>>20);
+#endif
 }
 

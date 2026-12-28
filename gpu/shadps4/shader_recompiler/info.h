@@ -255,6 +255,13 @@ struct Info : InfoPersistent {
 
     void ReadTessConstantBuffer(TessellationDataConstantBuffer& tess_constants) const {
         ASSERT(tess_consts_dword_offset >= 0); // We've already tracked the V# UD
+        if (sharp_override) [[unlikely]] {
+            // gow3 (shader warm-up): no game memory to read the buffer from. The values the
+            // translation uses are in the variant's specialization.
+            tess_constants = {};
+            sharp_override->GetTessConstants(tess_constants);
+            return;
+        }
         auto buf = ReadUdReg<AmdGpu::Buffer>(static_cast<u32>(tess_consts_ptr_base),
                                              static_cast<u32>(tess_consts_dword_offset));
         VAddr tess_constants_addr = buf.base_address;

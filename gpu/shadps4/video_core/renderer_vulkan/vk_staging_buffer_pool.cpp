@@ -3,6 +3,7 @@
 
 #include "gow3_pacing.h"
 #include "gow3_toggles.h"
+#include "gow3_copy.h"
 #include <algorithm>
 #include <bit>
 #include <cstdio>
@@ -421,6 +422,12 @@ void StagingBufferPool::Prewarm() {
         if (!block.buffer->mapped_data.empty()) {
             // The kernel populates the pages now, not in the first copy into them.
             std::memset(block.buffer->mapped_data.data(), 0, block.buffer->mapped_data.size());
+            if (Gow3Stats::enabled && !protection_logged) {
+                protection_logged = true;
+                std::printf("Staging: host blocks are mapped with page protection 0x%lx (0x400 set "
+                            "= write-combined)\n",
+                            Gow3Copy::PageProtection(block.buffer->mapped_data.data()));
+            }
         }
     }
     if (device_turn) {

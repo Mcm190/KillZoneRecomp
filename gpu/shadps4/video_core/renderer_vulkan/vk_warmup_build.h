@@ -34,7 +34,7 @@ constexpr std::array<Guess, 4> Guesses{{{0, false}, {3, false}, {0, true}, {3, t
 
 enum class BuildStatus {
     Built,
-    Skipped,      ///< a stage the warm-up does not rebuild (tessellation)
+    Skipped,      ///< a tessellation stage with GOW3_WARMUP_TESSELLATION=0
     SpecMismatch, ///< the rebuilt shader's specialization is another one
     Faulted,      ///< the recompiler accessed memory it cannot; give it new pools
 };

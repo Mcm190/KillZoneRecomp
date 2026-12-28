@@ -10,12 +10,14 @@
 #include <time.h>
 #ifdef _WIN32
 #include <windows.h>
+#include <psapi.h>
 #endif
 #ifndef _WIN32
 #include <sys/resource.h>
 #endif
 #include "common/assert.h"
 #include "gow3_toggles.h"
+#include "gow3_copy.h"
 #include "video_core/renderer_vulkan/vk_anti_lag.h"
 #include "video_core/renderer_vulkan/vk_low_latency.h"
 #include "gow3_pacing.h"
@@ -418,10 +420,18 @@ void VideoOutDriver::Flip(const Request& req) {
         last_si = si;
         last_sm = sm;
         const u64 copy_ns = Gow3Stats::t_copy.load(), copy_bytes = Gow3Stats::copy_bytes.load();
+        static u64 last_copy_wait;
+        const u64 copy_wait = Gow3Stats::t_copy_wait.load();
         u64 proc_flt = 0;
 #ifndef _WIN32
         if (rusage usage{}; getrusage(RUSAGE_SELF, &usage) == 0) {
             proc_flt = usage.ru_minflt;
+        }
+#else
+        // All threads, soft faults included (a copy into memory touched for the first time).
+        if (PROCESS_MEMORY_COUNTERS counters{};
+            K32GetProcessMemoryInfo(GetCurrentProcess(), &counters, sizeof(counters))) {
+            proc_flt = counters.PageFaultCount;
         }
 #endif
         const u64 t_now[6] = {Gow3Stats::t_resident.load(), Gow3Stats::t_protect.load(),
@@ -473,6 +483,48 @@ void VideoOutDriver::Flip(const Request& req) {
                         (sys_us - last_sys) / 1e3, static_cast<unsigned long long>(invol - last_invol),
                         static_cast<unsigned long long>(vol - last_vol));
         }
+        // gow3 (level-start hitches): stages of a draw on the recording side, and parts inside
+        // them (they overlap: bind textures holds find image, which holds register and track,
+        // which holds protect).
+        static u64 last_more[18];
+        const u64 more[18] = {Gow3Stats::t_bind_textures.load(), Gow3Stats::t_bind_buffers.load(),
+                              Gow3Stats::t_begin_rendering.load(), Gow3Stats::t_pipeline_lookup.load(),
+                              Gow3Stats::t_find_image.load(), Gow3Stats::t_register.load(),
+                              Gow3Stats::t_track.load(), Gow3Stats::t_image_view.load(),
+                              Gow3Stats::t_tiling_pipeline.load(), Gow3Stats::t_image_query.load(),
+                              Gow3Stats::t_image_alloc.load(), Gow3Stats::t_object_name.load(),
+                              Gow3Stats::deferred_marked_pages.load(),
+                              Gow3Stats::deferred_protect_pages.load(),
+                              Gow3Stats::t_protect_deferred.load(),
+                              Gow3Stats::deferred_late_pages.load(),
+                              Gow3Stats::image_alloc_slow.load(),
+                              Gow3Stats::t_image_alloc_slow.load()};
+        if (stall) {
+            std::printf("       stages ms: bind textures %.1f, bind buffers %.1f, begin rendering %.1f, "
+                        "pipeline lookup %.1f; inside: find image %.1f, register %.1f, track %.1f, "
+                        "image views %.1f, tiling pipelines %.1f; image create: format query %.1f, "
+                        "allocation %.1f, names %.1f\n",
+                        (more[0] - last_more[0]) / 1e6, (more[1] - last_more[1]) / 1e6,
+                        (more[2] - last_more[2]) / 1e6, (more[3] - last_more[3]) / 1e6,
+                        (more[4] - last_more[4]) / 1e6, (more[5] - last_more[5]) / 1e6,
+                        (more[6] - last_more[6]) / 1e6, (more[7] - last_more[7]) / 1e6,
+                        (more[8] - last_more[8]) / 1e6, (more[9] - last_more[9]) / 1e6,
+                        (more[10] - last_more[10]) / 1e6, (more[11] - last_more[11]) / 1e6);
+            if (more[12] != last_more[12] || more[13] != last_more[13]) {
+                std::printf("       protection put off for %llu pages; copies protected %llu pages, "
+                            "the safety net %llu, in %.1f ms\n",
+                            static_cast<unsigned long long>(more[12] - last_more[12]),
+                            static_cast<unsigned long long>(more[13] - last_more[13]),
+                            static_cast<unsigned long long>(more[15] - last_more[15]),
+                            (more[14] - last_more[14]) / 1e6);
+            }
+            if (more[16] != last_more[16]) {
+                std::printf("       image allocations over 0.25 ms: %llu, %.1f ms\n",
+                            static_cast<unsigned long long>(more[16] - last_more[16]),
+                            (more[17] - last_more[17]) / 1e6);
+            }
+        }
+        std::copy(std::begin(more), std::end(more), std::begin(last_more));
         if (stall) {
             std::printf("       ms in: resident %.1f, protect %.1f, image create %.1f, "
                         "image refresh %.1f, staging %.1f, waiting for host copies %.1f\n",
@@ -495,13 +547,52 @@ void VideoOutDriver::Flip(const Request& req) {
         last_rp = rp;
         last_minflt = minflt;
         if (stall && copy_ns > last_copy_ns) {
-            std::printf("       guest copies %.1f MB in %.1f thread-ms, %.1f ms on CPU (kernel %.1f ms, "
-                        "%llu page faults in large copies) (%.2f GB/s per thread)\n",
+            // Copies of 64 KiB and more (texture uploads, large buffers); the time includes page
+            // faults and, for textures, the page protection the copy applies.
+            std::printf("       guest copies %.1f MB in %.1f thread-ms (%.2f GB/s per thread); "
+                        "waiting for the copy threads %.1f ms\n",
                         (copy_bytes - last_copy_bytes) / 1e6, (copy_ns - last_copy_ns) / 1e6,
-                        (copy_cpu - last_copy_cpu) / 1e6, (copy_sys - last_copy_sys) / 1e3,
-                        static_cast<unsigned long long>(copy_flt - last_copy_flt),
-                        double(copy_bytes - last_copy_bytes) / double(copy_ns - last_copy_ns));
+                        double(copy_bytes - last_copy_bytes) / double(copy_ns - last_copy_ns),
+                        (copy_wait - last_copy_wait) / 1e6);
         }
+        last_copy_wait = copy_wait;
+        static u64 last_mipped, last_mipped_bytes, last_top_bytes;
+        const u64 mipped = Gow3Stats::image_upload_mipped.load(),
+                  mipped_bytes = Gow3Stats::image_upload_mipped_bytes.load(),
+                  top_bytes = Gow3Stats::image_upload_top_bytes.load();
+        if (stall && mipped > last_mipped) {
+            std::printf("       uploads with a mip chain: %llu images, %.1f MB, of which the top "
+                        "level %.1f MB\n",
+                        static_cast<unsigned long long>(mipped - last_mipped),
+                        (mipped_bytes - last_mipped_bytes) / 1e6, (top_bytes - last_top_bytes) / 1e6);
+        }
+        last_mipped = mipped;
+        last_mipped_bytes = mipped_bytes;
+        last_top_bytes = top_bytes;
+        static u64 last_absent_src, last_absent_dst, last_absent_bytes, last_absent_ns;
+        const u64 absent_src = Gow3Stats::copy_absent_src.load(),
+                  absent_dst = Gow3Stats::copy_absent_dst.load(),
+                  absent_bytes = Gow3Stats::copy_absent_bytes.load(),
+                  absent_ns = Gow3Stats::t_copy_absent.load();
+        if (stall && copy_ns > last_copy_ns && Gow3Copy::ProbeEnabled()) {
+            // GOW3_COPY_PROBE=1: which copies ran into page faults, and how fast the others were.
+            const u64 clean_bytes = (copy_bytes - last_copy_bytes) - (absent_bytes - last_absent_bytes);
+            const u64 clean_ns = (copy_ns - last_copy_ns) - (absent_ns - last_absent_ns);
+            std::printf("       copy probe: %llu source and %llu destination pages were not in the "
+                        "working set; copies that touched such pages: %.1f MB in %.1f thread-ms, "
+                        "the others: %.1f MB in %.1f thread-ms\n",
+                        static_cast<unsigned long long>(absent_src - last_absent_src),
+                        static_cast<unsigned long long>(absent_dst - last_absent_dst),
+                        (absent_bytes - last_absent_bytes) / 1e6, (absent_ns - last_absent_ns) / 1e6,
+                        clean_bytes / 1e6, clean_ns / 1e6);
+            Gow3Copy::ProbeReport(true, 24);
+        } else if (Gow3Copy::ProbeEnabled()) {
+            Gow3Copy::ProbeReport(false, 0);
+        }
+        last_absent_src = absent_src;
+        last_absent_dst = absent_dst;
+        last_absent_bytes = absent_bytes;
+        last_absent_ns = absent_ns;
         last_copy_ns = copy_ns;
         last_copy_cpu = copy_cpu;
         last_copy_sys = copy_sys;

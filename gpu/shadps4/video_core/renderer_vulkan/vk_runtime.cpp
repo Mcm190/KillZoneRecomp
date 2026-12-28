@@ -12,6 +12,7 @@
 #include "video_core/renderer_vulkan/vk_scheduler.h"
 #include "video_core/texture_cache/blit_helper.h"
 #include "video_core/texture_cache/image.h"
+#include "video_core/texture_cache/upload_pace.h"
 
 #include <vulkan/vulkan_format_traits.hpp>
 
@@ -813,9 +814,16 @@ void Runtime::PromoteImage(VideoCore::Image* image, bool storage) {
     }
     BeforeImageAccess();
     const auto& info = image->info;
+    // gow3 (paced uploads): such an image was always going to be whole again; counted apart.
+    const bool paced = image->paced_upload;
+    image->paced_upload = false;
+    if (paced) {
+        VideoCore::UploadPace::Shared().promoted.fetch_add(1, std::memory_order_relaxed);
+    }
     auto& low = VideoCore::LowVramCounters();
-    const u64 count = (storage ? low.promoted_storage : low.promoted_runtime)
-                          .fetch_add(1, std::memory_order_relaxed) + 1;
+    const u64 count = paced ? ~0ull
+                            : (storage ? low.promoted_storage : low.promoted_runtime)
+                                      .fetch_add(1, std::memory_order_relaxed) + 1;
     if (count <= 12) {
         std::printf("Low VRAM: image %ux%u %s %#llx back to full size (%s)\n", info.size.width,
                     info.size.height, vk::to_string(info.pixel_format).c_str(),

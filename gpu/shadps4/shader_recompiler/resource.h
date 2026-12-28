@@ -25,6 +25,7 @@ struct BufferResource;
 struct ImageResource;
 struct SamplerResource;
 struct FMaskResource;
+struct TessellationDataConstantBuffer;
 
 /// gow3 (shader warm-up): rebuilding a cached shader happens without the game's memory. While
 /// one is set, the descriptors that would be read from there come from it instead (made up from
@@ -34,6 +35,11 @@ struct SharpOverride {
     virtual AmdGpu::Image GetImage(const ImageResource& desc) const = 0;
     virtual AmdGpu::Sampler GetSampler(const SamplerResource& desc) const = 0;
     virtual AmdGpu::Image GetFMask(const FMaskResource& desc) const = 0;
+    /// The tessellation constants a hull or domain shader is translated with (the game keeps them
+    /// in a buffer of its own memory). False when it has none: the caller gets zeros.
+    virtual bool GetTessConstants(TessellationDataConstantBuffer& constants) const {
+        return false;
+    }
 
 protected:
     ~SharpOverride() = default;

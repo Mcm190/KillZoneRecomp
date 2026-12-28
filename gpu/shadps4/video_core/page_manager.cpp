@@ -21,6 +21,7 @@
 #include "core/signals.h"
 #include "video_core/page_manager.h"
 #include "video_core/page_state.h"
+#include "video_core/page_watch.h"
 #include "video_core/renderer_vulkan/vk_rasterizer.h"
 
 #ifndef _WIN64
@@ -61,7 +62,13 @@ struct PageManager::Impl {
     inline static Vulkan::Rasterizer* rasterizer;
 
     Impl() = default;
-    virtual ~Impl() = default;
+    virtual ~Impl() {
+#ifdef _WIN64
+        VirtualFree(deferred_bits, 0, MEM_RELEASE);
+#else
+        munmap(deferred_bits, DEFERRED_BYTES);
+#endif
+    }
 
     virtual void OnMap(VAddr address, size_t size) {
         // No-op
@@ -214,10 +221,10 @@ struct PageManager::Impl {
     }
 
     template <bool track, bool is_read>
-    void UpdatePageWatchers(VAddr addr, u64 size) {
+    void UpdatePageWatchers(VAddr addr, u64 size, bool defer = false) {
         RENDERER_TRACE;
 
-        size_t page = addr >> PM_PAGE_BITS;
+        const size_t page = addr >> PM_PAGE_BITS;
         const u64 page_end = Common::DivCeil(addr + size, PM_PAGE_SIZE);
 
         // Acquire locks for the range of pages
@@ -225,22 +232,6 @@ struct PageManager::Impl {
         const auto lock_end = locks.begin() + Common::DivCeil(page_end, PAGES_PER_LOCK);
         Common::RangeLockGuard lk(lock_start, lock_end);
 
-        auto perms = cached_pages[page].Perms();
-        u64 range_begin = 0;
-        u64 range_bytes = 0;
-        u64 potential_range_bytes = 0;
-
-        const auto release_pending = [&] {
-            if (range_bytes > 0) {
-                RENDERER_TRACE;
-                // Perform pending (un)protect action
-                Protect(range_begin << PM_PAGE_BITS, range_bytes, perms);
-                range_bytes = 0;
-                potential_range_bytes = 0;
-            }
-        };
-
-        // Iterate requested pages
         const u64 aligned_addr = page << PM_PAGE_BITS;
         const u64 aligned_end = page_end << PM_PAGE_BITS;
         if (!rasterizer->IsMapped(aligned_addr, aligned_end - aligned_addr)) {
@@ -249,35 +240,19 @@ struct PageManager::Impl {
                         aligned_addr, aligned_end);
         }
 
-        for (; page != page_end; ++page) {
-            PageState& state = cached_pages[page];
-
-            // Apply the change to the page state
-            const u8 new_count = state.AddDelta<track ? 1 : -1, is_read>();
-
-            if (auto new_perms = state.Perms(); new_perms != perms) [[unlikely]] {
-                // If the protection changed add pending (un)protect action
-                release_pending();
-                perms = new_perms;
-            } else if (range_bytes != 0) {
-                // If the protection did not change, extend the potential range
-                potential_range_bytes += PM_PAGE_SIZE;
-            }
-
-            // Only start a new range if the page must be (un)protected
-            if ((new_count == 0 && !track) || (new_count == 1 && track)) {
-                if (range_bytes == 0) {
-                    // Start a new potential range
-                    range_begin = page;
-                    potential_range_bytes = PM_PAGE_SIZE;
-                }
-                // Extend current range up to potential range
-                range_bytes = potential_range_bytes;
-            }
+        // The bookkeeping itself is in page_watch.h (unchanged from here, plus the deferred
+        // protection of new textures).
+        const bool check_deferred = deferred.Any();
+        if (defer || check_deferred) {
+            PrepareDeferredBits(page, page_end);
         }
-
-        // Add pending (un)protect action
-        release_pending();
+        PageWatch::UpdateRange<track, is_read>(
+            cached_pages.data(), deferred, page, page_end, defer, check_deferred,
+            [](u64) { return true; },
+            [this](u64 first_page, u64 bytes, Core::MemoryPermission perms) {
+                RENDERER_TRACE;
+                Protect(first_page << PM_PAGE_BITS, bytes, perms);
+            });
     }
 
     template <bool track, bool is_read>
@@ -296,58 +271,87 @@ struct PageManager::Impl {
         size_t base_page = (base_addr >> PM_PAGE_BITS);
         ASSERT(base_page % PAGES_PER_LOCK == 0);
         std::scoped_lock lk(locks[base_page / PAGES_PER_LOCK]);
-        auto perms = cached_pages[base_page + start_range.first].Perms();
-        u64 range_begin = 0;
-        u64 range_bytes = 0;
-        u64 potential_range_bytes = 0;
-
-        const auto release_pending = [&] {
-            if (range_bytes > 0) {
+        const bool check_deferred = deferred.Any();
+        if (check_deferred) {
+            PrepareDeferredBits(base_page + start_range.first, base_page + end_range.second);
+        }
+        PageWatch::UpdateRange<track, is_read>(
+            cached_pages.data(), deferred, base_page + start_range.first,
+            base_page + end_range.second, false, check_deferred,
+            [&mask, base_page](u64 page) { return mask.Get(page - base_page); },
+            [this](u64 first_page, u64 bytes, Core::MemoryPermission perms) {
                 RENDERER_TRACE;
-                // Perform pending (un)protect action
-                Protect((range_begin << PM_PAGE_BITS), range_bytes, perms);
-                range_bytes = 0;
-                potential_range_bytes = 0;
-            }
-        };
+                Protect(first_page << PM_PAGE_BITS, bytes, perms);
+            });
+    }
 
-        // Iterate pages
-        for (size_t page = start_range.first; page < end_range.second; ++page) {
-            PageState& state = cached_pages[base_page + page];
-            const bool update = mask.Get(page);
+    /// gow3 (level-start hitches): applies the write protection that TrackDeferred put off for
+    /// the pages touching [addr, addr + size); returns how many pages that were. Any thread;
+    /// cheap when nothing is put off.
+    u64 FlushDeferred(VAddr addr, u64 size) {
+        if (!deferred.Any()) {
+            return 0;
+        }
+        const size_t page = addr >> PM_PAGE_BITS;
+        const u64 page_end = Common::DivCeil(addr + size, PM_PAGE_SIZE);
+        const auto lock_start = locks.begin() + (page / PAGES_PER_LOCK);
+        const auto lock_end = locks.begin() + Common::DivCeil(page_end, PAGES_PER_LOCK);
+        Common::RangeLockGuard lk(lock_start, lock_end);
+        PrepareDeferredBits(page, page_end);
+        return PageWatch::FlushRange(
+            cached_pages.data(), deferred, page, page_end,
+            [this](u64 first_page, u64 bytes, Core::MemoryPermission perms) {
+                Gow3Stats::Timer timer{Gow3Stats::t_protect_deferred};
+                Protect(first_page << PM_PAGE_BITS, bytes, perms);
+            });
+    }
 
-            // Apply the change to the page state
-            const u8 new_count =
-                update ? state.AddDelta<track ? 1 : -1, is_read>() : state.AddDelta<0, is_read>();
+    /// The deferred marks: one bit per page, 32 MiB of address space. Only address space is
+    /// taken here; PrepareDeferredBits backs it in pieces of 64 KiB (the marks of 2 GiB of guest
+    /// addresses) where textures are, so this costs well under 1 MiB of memory.
+    static constexpr size_t DEFERRED_BYTES = NUM_ADDRESS_PAGES / 8;
+    static constexpr size_t DEFERRED_PIECE_BYTES = 64 * 1024;
+    static constexpr u64 PAGES_PER_DEFERRED_PIECE = DEFERRED_PIECE_BYTES * 8;
+    static constexpr size_t NUM_DEFERRED_PIECES = DEFERRED_BYTES / DEFERRED_PIECE_BYTES;
 
-            if (auto new_perms = state.Perms(); new_perms != perms) [[unlikely]] {
-                // If the protection changed add pending (un)protect action
-                release_pending();
-                perms = new_perms;
-            } else if (range_bytes != 0) {
-                // If the protection did not change, extend the potential range
-                potential_range_bytes += PM_PAGE_SIZE;
-            }
+    static u64* ReserveDeferredBits() {
+#ifdef _WIN64
+        void* const memory = VirtualAlloc(nullptr, DEFERRED_BYTES, MEM_RESERVE, PAGE_READWRITE);
+#else
+        void* memory = mmap(nullptr, DEFERRED_BYTES, PROT_READ | PROT_WRITE,
+                            MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+        if (memory == MAP_FAILED) {
+            memory = nullptr;
+        }
+#endif
+        ASSERT_MSG(memory, "No address space for the page manager's deferred-protection marks");
+        return static_cast<u64*>(memory);
+    }
 
-            // If the page is not being updated, skip it
-            if (!update) {
+    /// Makes the marks of the pages [page, page_end) readable and writable (all clear when new).
+    /// Any thread; called before the marks of a range are looked at or set.
+    void PrepareDeferredBits(u64 page, u64 page_end) {
+#ifdef _WIN64
+        if (page_end <= page) {
+            return;
+        }
+        const u64 last_piece = (page_end - 1) / PAGES_PER_DEFERRED_PIECE;
+        for (u64 piece = page / PAGES_PER_DEFERRED_PIECE; piece <= last_piece; ++piece) {
+            if (deferred_piece_ready[piece].load(std::memory_order_acquire)) [[likely]] {
                 continue;
             }
-
-            // If the page must be (un)protected
-            if ((new_count == 0 && !track) || (new_count == 1 && track)) {
-                if (range_bytes == 0) {
-                    // Start a new potential range
-                    range_begin = base_page + page;
-                    potential_range_bytes = PM_PAGE_SIZE;
-                }
-                // Extend current rango up to potential range
-                range_bytes = potential_range_bytes;
-            }
+            // Committing twice is harmless (two threads may get here together).
+            void* const address =
+                reinterpret_cast<u8*>(deferred_bits) + piece * DEFERRED_PIECE_BYTES;
+            const void* const done =
+                VirtualAlloc(address, DEFERRED_PIECE_BYTES, MEM_COMMIT, PAGE_READWRITE);
+            ASSERT_MSG(done, "No memory for the page manager's deferred-protection marks");
+            deferred_piece_ready[piece].store(true, std::memory_order_release);
         }
-
-        // Add pending (un)protect action
-        release_pending();
+#else
+        // Anonymous memory is backed on first touch.
+        (void)page, (void)page_end;
+#endif
     }
 
     std::array<PageState, NUM_ADDRESS_PAGES> cached_pages{};
@@ -357,6 +361,11 @@ struct PageManager::Impl {
     using LockType = Common::SpinLock;
 #endif
     std::array<LockType, NUM_ADDRESS_LOCKS> locks{};
+    // A lock covers whole words of the deferred bits (page_watch.h).
+    static_assert(PAGES_PER_LOCK % 64 == 0);
+    u64* const deferred_bits = ReserveDeferredBits();
+    std::array<std::atomic<bool>, NUM_DEFERRED_PIECES> deferred_piece_ready{};
+    PageWatch::DeferredPages deferred{deferred_bits};
 };
 
 #ifdef __linux__
@@ -553,6 +562,19 @@ void PageManager::UpdatePageWatchers(VAddr addr, u64 size) const {
 template <bool track, bool is_read>
 void PageManager::UpdatePageWatchersForRegion(VAddr base_addr, RegionBits& mask) const {
     impl->UpdatePageWatchersForRegion<track, is_read>(base_addr, mask);
+}
+
+void PageManager::TrackDeferred(VAddr addr, u64 size) const {
+    if (Gow3Stats::enabled) {
+        Gow3Stats::deferred_marked_pages.fetch_add(
+            Common::DivCeil(addr + size, PM_PAGE_SIZE) - (addr >> PM_PAGE_BITS),
+            std::memory_order_relaxed);
+    }
+    impl->UpdatePageWatchers<true, false>(addr, size, true);
+}
+
+u64 PageManager::FlushDeferred(VAddr addr, u64 size) const {
+    return impl->FlushDeferred(addr, size);
 }
 
 template void PageManager::UpdatePageWatchers<true>(VAddr addr, u64 size) const;
