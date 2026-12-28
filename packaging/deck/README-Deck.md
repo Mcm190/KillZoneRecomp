@@ -57,8 +57,8 @@ reads the card's Vulkan name (`RADV VANGOGH` on a Deck).
 **30 FPS is the Deck's frame rate for this game.** Measured on a Deck LCD (2026-12-27): with the limit off,
 the heaviest view found (the crowd scene that opens chapter 5) runs about 32 FPS (31.8 to 32.7 in 5 runs) with
 the chip at its 15 W limit, so there is no room above 30. At the profile's 30 FPS limit that scene held 30
-(3 runs), and so did a 15-minute stretch in that chapter, with the chip level at 85 C and the fan near its top
-speed (1 run). The first scene of chapter 1 dipped to 22 to 28 FPS for about 35 seconds (2 runs). Lower
+(3 runs), and so did a 15-minute stretch in that chapter, with the chip level at 85 C and the fan at about
+5,900 rpm (1 run). The first scene of chapter 1 dipped to 22 to 28 FPS for about 35 seconds (2 runs). Lower
 settings change this little: anisotropic filtering off, LOD 50 and the post effects off gain about 1 FPS in
 the crowd scene and make the chapter 1 dip 26 to 29 FPS (2 runs).
 
