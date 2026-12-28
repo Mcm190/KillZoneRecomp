@@ -22,7 +22,8 @@ on players' logs, emulated budgets and unit tests); Intel processors with P and 
 NVIDIA and Intel cards on Linux; any Linux system other than Bazzite; a Steam Deck OLED; a Steam Deck held in
 the hands (the Deck LCD was driven over the network); battery life and frame generation on the Deck; an EU copy
 of the game (CUSA00002); a dlcldr.prx build of eboot.bin; a real exFAT drive; how the per-weapon-model triggers
-feel on a DualSense; "Softer shadow edges" compared on screen.
+feel on a DualSense; HDR output together with frame generation
+looked at on an HDR screen; "Softer shadow edges" compared on screen.
 
 ### Shaders: fewer compile stutters
 
@@ -109,7 +110,7 @@ feel on a DualSense; "Softer shadow edges" compared on screen.
 
 ### Frame generation
 
-- **HDR output works together with frame generation** (`GOW3_FG_HDR=0` gives the 1.3 behaviour; about 33 MB of
+- **HDR output no longer switches off with frame generation**: implemented, not yet looked at on an HDR screen (`GOW3_FG_HDR=0` gives the 1.3 behaviour; about 33 MB of
   video memory per generated frame at 4K). A bug that made generated frames about 20 percent brighter was fixed
   on the way.
 - **Frame generation really doubles the frames in scenes like the chapter 1 bedroom** (issues #11 and #31). A
@@ -136,7 +137,8 @@ feel on a DualSense; "Softer shadow edges" compared on screen.
   and third person work as on Windows; menus and movies are capped at 60 FPS; the shipped shader list's keys
   match (before: chapter 5 recompiled 403 fragment shaders on a first visit, about 3 s of frozen frames); AI texture
   packs can be built on Linux (RX 9070 XT build times: 7 min / 4 h / 4.5 h for the three presets) and are
-  identical to the Windows ones. Built on the work of Lesca, locossaurorex, TheRhysWyrill, HilistonGit, darokk
+  very close to the Windows ones (36 textures: 45 to 51 dB on average, lowest 37.7 dB; not compared side by
+  side). Built on the work of Lesca, locossaurorex, TheRhysWyrill, HilistonGit, darokk
   and deadcoalminer (all GPL-2.0).
 - **Steam Deck**: Auto, "Use the automatic preset" and the 60-second test give the Deck profile: 720p with FSR 1
   to 1280x800, 30 FPS limit, VSync, frame pacer, 4096 MB video memory budget (`KZSF_DECK_PROFILE=1/0`). Deck
@@ -163,7 +165,9 @@ feel on a DualSense; "Softer shadow edges" compared on screen.
 
 - **AMD Anti-Lag 2** (off by default) and **FSR 4.1.2 through AMD's FidelityFX SDK 2.4.0** (experimental, off, a
   download button of about 36 MB). Neither has run on a Radeon under Windows. On the Linux PC (RX 9070 XT),
-  Anti-Lag 2 was checked with the Linux build and FSR 4.1.2 with the Windows build under Proton.
+  Anti-Lag 2 ran with the Linux build (2 runs: the log shows the driver holding the game before it reads input,
+  16.32 ms per frame at a 60 limit; the input delay it saves was not measured) and FSR 4.1.2 with the Windows
+  build under Proton.
 
 ### Launcher
 

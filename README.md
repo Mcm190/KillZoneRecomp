@@ -34,7 +34,8 @@ work of Buser; the port underneath is Lesca's and the open-source projects it bu
 - **No compile stutter on the first camera turn of a level** with DLSS, FSR or frame generation (issue #22): the
   pipelines that write motion vectors are now preloaded too.
 - **Fewer frame drops when turning at a wide field of view** (issue #22).
-- **HDR output together with frame generation** (it was switched off in 1.3).
+- **HDR output no longer switches off with frame generation** (implemented in 1.4; not yet looked at on an HDR
+  screen).
 - **More frame limits:** 45, 75 and 90, and three that follow your monitor: *Monitor refresh*, *Half refresh* and
   *Just under refresh* (for G-Sync and FreeSync monitors).
 - **Core pinning gives way to other programs** (see [What you need](#what-you-need)).
@@ -87,9 +88,9 @@ is in [CHANGELOG-OWL.md](CHANGELOG-OWL.md).
   minute once, then about 20 seconds more at each start (it can be switched off). That means fewer compile pauses
   when a level shows something new; it does not remove every stutter.
 - **Share your shader list** (see below): each release builds more shaders ahead of time.
-- **Frame generation** (DLSS and FSR 3.1) that really adds frames: about twice the FPS on screen. Since 1.4 HDR output works
-  together with it (about 33 MB of video memory per generated frame at 4K; `GOW3_FG_HDR=0` switches HDR off while
-  frame generation is on, as in 1.3). 3x and 4x are offered on GeForce RTX 50 cards and are untested.
+- **Frame generation** (DLSS and FSR 3.1) that really adds frames: about twice the FPS on screen. Since 1.4 HDR output can
+  stay on with it: implemented, not yet looked at on an HDR screen (about 33 MB of video memory per generated
+  frame at 4K; `GOW3_FG_HDR=0` switches HDR off while frame generation is on, as in 1.3). 3x and 4x are offered on GeForce RTX 50 cards and are untested.
 - **Even frame pacing**, uncapped loading screens, and on Intel hybrid CPUs (12th gen and later) the
   graphics threads get performance cores of their own.
 
@@ -97,7 +98,8 @@ is in [CHANGELOG-OWL.md](CHANGELOG-OWL.md).
 - **Profile-guided build:** the game's code is optimised for how it actually runs (about 10-13% more
   FPS), plus CPU speed fixes taken from BlackPope215's fork (about 17-22% more FPS in our tests).
 - **NVIDIA Reflex** for lower input delay, and **AMD Anti-Lag 2** on Radeon (RX 5000 or newer; off by
-  default, not yet tested on a Radeon).
+  default). Not tested on a Radeon under Windows. On the Linux PC (RX 9070 XT, 2 runs) the game log shows the
+  driver holding the game before it reads input; how much input delay that saves was not measured.
 - **DualSense:** optional adaptive triggers, gyro aiming, and the light strip (the game's colours,
   your own, or off).
 
@@ -387,6 +389,7 @@ time, so everyone gets fewer stutters.
 - 8 GB graphics cards (issue #18): the 1.4 video memory changes are not yet confirmed on a real 8 GB card.
 - Intel graphics: issues #14 and #29 are still open (see [What you need](#what-you-need)).
 - AMD cards under Windows: none was run here, so Anti-Lag 2 and FSR 4.1.2 are not tested on a Radeon under Windows.
+- HDR output together with frame generation is implemented in 1.4 and has not been looked at on an HDR screen yet.
 - Bullet marks: shots leave dark marks (decals, not see-through holes) that stay on walls and floors; tested on concrete for over a minute; on metal they can be faint or missing. One test, 1080p only.
 - Lighting: some players may still see small brightness pulses when enemies fire and distant lights flickering in firefights; not traced yet.
 - EU copies (CUSA00002) may still close at the campaign start: please send the game log.

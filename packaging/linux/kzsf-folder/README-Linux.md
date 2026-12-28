@@ -150,8 +150,12 @@ file `user/launcher.log`.
   generation on, that level start still builds about a hundred shaders the list does not hold yet (107 short
   waits, 0.82 s in all, 2 runs). Later visits to the same place are smooth.
 - **AI texture packs** are built with OWL's own newer upscaler on Linux (faster on Radeon RX 9000 cards); Windows
-  uses the 2022 release. The pictures are the same within rounding. A pack built on Windows loads on Linux.
-- **Anti-Lag 2** works on AMD cards (it is part of the Mesa driver). Reflex is NVIDIA-only.
+  uses the 2022 release. The pictures are very close (measured on 36 textures: 45 to 51 dB on
+  average, lowest 37.7 dB; not compared side by side). A pack built on Windows loads on Linux.
+- **Anti-Lag 2** on AMD cards is part of the Mesa driver: no extra layer is needed. Measured on the one RX 9070 XT
+  (Mesa 26.3.2, 2 runs, with and without frame generation): the game log shows it on and the driver holding the
+  game before it reads input (16.32 ms per frame at a 60 FPS limit). Not measured: how much input delay that
+  saves. Reflex is NVIDIA-only.
 - **HDR** works in Game Mode. From a desktop session it depends on the desktop.
 - **Keyboard keys for the free camera (F8, F9, F10)** reach the game only when its window has the focus: start it
   from Steam.

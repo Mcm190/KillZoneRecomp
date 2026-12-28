@@ -7,7 +7,7 @@
 
 **[PLACEHOLDER: una línea de apertura de Jan, con sus propias palabras, como la primera línea de las notas de 1.3]**
 
-Hola, soy Buser. La 1.3.0 salió el 22 de diciembre. La 1.4 llega 346 commits después. En resumen: menos pausas la primera vez que giras la cámara, un juego que comparte el procesador cuando tu PC está ocupado, HDR junto con la generación de fotogramas, un launcher en el que es más fácil orientarse, y dos sitios nuevos donde jugar: una versión nativa para Linux y un perfil para Steam Deck.
+Hola, soy Buser. La 1.3.0 salió el 22 de diciembre. La 1.4 llega 346 commits después. En resumen: menos pausas la primera vez que giras la cámara, un juego que comparte el procesador cuando tu PC está ocupado, un HDR que ya no se apaga con la generación de fotogramas, un launcher en el que es más fácil orientarse, y dos sitios nuevos donde jugar: una versión nativa para Linux y un perfil para Steam Deck.
 
 Tres promesas antes de la lista:
 - **Cada número de abajo viene de una prueba real**, y dice dónde se hizo y cuántas veces:
@@ -80,14 +80,14 @@ Si quieres el comportamiento anterior, pon la variable de entorno `GOW3_PIN=hold
 
 ## 🖼️ Generación de fotogramas, HDR y límites de FPS
 
-- **La salida HDR ahora funciona junto con la generación de fotogramas.** En la 1.3, el HDR se apagaba mientras la generación de fotogramas estaba activada. Cuesta unos 33 MB de memoria de vídeo por cada fotograma generado a 4K. Por el camino arreglé un fallo que hacía que los fotogramas generados fueran un 20 por ciento más brillantes que los reales.
+- **La salida HDR ya no se apaga con la generación de fotogramas.** En la 1.3, el HDR se apagaba mientras la generación de fotogramas estaba activada. En la 1.4 las dos cosas pueden estar activadas: está implementado, y **Sin probar** todavía en una pantalla HDR, así que no puedo decirte cómo se ve. Cuesta unos 33 MB de memoria de vídeo por cada fotograma generado a 4K. De paso arreglé un fallo que hacía que los fotogramas generados salieran un 20 por ciento más brillantes que los reales.
 - **La generación de fotogramas ahora sí duplica los fotogramas en todas partes** (issues #11 y #31). En escenas como el dormitorio del capítulo 1 se perdían la mayoría de los fotogramas generados y la imagen se veía a saltos. **Medido (PC con Linux)**, FSR 3.1 a 1080p con la generación de fotogramas de FSR 3.1, límite de 60: 1.25–1.32 fotogramas mostrados por cada fotograma del juego antes, 2.00 después. La versión de Windows con Proton: 1.45–1.49 antes, 2.00 después. **Medido (mi PC)** a 1440p con un límite de 60: 2.00, y el tiempo entre fotogramas mostrados varió 0.34 ms (desviación estándar).
 - **"Frames base del juego"** es un control nuevo junto a la generación de fotogramas: los FPS a los que va el propio juego (**Follow the frame rate limit**, 30, 35, 40, 45, 50, 60, **Unlimited**, **Match my monitor**). Una frase debajo te dice qué obtienes, por ejemplo "The game runs at 40 FPS, you see 80 (frame generation 2x)" (el juego va a 40 FPS y tú ves 80).
 - **Con la generación de fotogramas activada y VSync desactivado, OWL ahora elige una forma más estable de mostrar los fotogramas.** **Medido (mi PC)**, 4K nativo, generación de fotogramas DLSS, límite de 120, capítulo 2: 54 FPS de juego y 10 atascos en 3 minutos, frente a 30 FPS de juego y 100 atascos con la opción anterior. Si elegiste tú un modo de presentación, se respeta.
 - **Más opciones de límite de FPS:** 30, 45, 60, 75, 90, 120, 144, 240, sin límite, y tres que siguen a tu monitor: Frecuencia del monitor, Mitad de la frecuencia y Justo bajo la frecuencia (138 en una pantalla de 144 Hz, 59 en una de 60 Hz).
 - **Consejos de ritmo de fotogramas.** Cuando el juego no puede mantener su límite, el launcher muestra una línea de consejo debajo del límite de FPS. Tu límite guardado nunca cambia. Un ajuste nuevo de Pantalla, **Mi pantalla tiene frecuencia variable (G-Sync, FreeSync o VRR)**, elige qué consejo recibes: Auto, Sí o No. En tarjetas NVIDIA, OWL se lo pregunta al driver. En AMD e Intel todavía no puede preguntar: entonces Auto muestra los dos tipos de consejo, o lo ajustas tú.
 - **Avisos más claros.** El launcher te avisa cuando tus ajustes hacen que el juego vaya por debajo de 40 FPS con la generación de fotogramas, o cuando la activas en una pantalla de 60 Hz (ahí 2x significa un juego a 30 FPS). La generación de fotogramas sigue apagada salvo que la actives tú.
-- **AMD Anti-Lag 2** y **FSR 4.1.2 mediante el propio SDK de AMD** están en esta versión, los dos desactivados por defecto. **Sin probar** en Windows: ninguna Radeon los ha ejecutado ahí. En el PC con Linux, Anti-Lag 2 se comprobó con la versión de Linux y FSR 4.1.2 con la versión de Windows con Proton.
+- **AMD Anti-Lag 2** y **FSR 4.1.2 mediante el propio SDK de AMD** están en esta versión, los dos desactivados por defecto. **Sin probar** en Windows: ninguna Radeon los ha ejecutado ahí. **Medido (PC con Linux)**, 2 ejecuciones: con Anti-Lag 2 activado, el registro del juego muestra que el controlador retiene el juego antes de leer la entrada (16.32 ms por fotograma con un límite de 60). No se midió cuánto retraso de entrada ahorra. FSR 4.1.2 funcionó ahí con la versión de Windows con Proton.
 
 ## 💻 Memoria: tarjetas de 8 GB, PC de 16 GB y 32 GB
 
@@ -104,7 +104,7 @@ OWL ahora tiene una **versión nativa para Linux**: sin Wine, sin Proton. **Medi
 - **El launcher se abre como una página en tu navegador.**
 - **Igual que en Windows:** los menús del juego y la pestaña OWL de sus Opciones; trucos, cámara libre, modo foto y tercera persona; el campo de visión, los límites de FPS y los topes de 60 FPS para menús y vídeos; la preparación previa de shaders; el sonido; el escalado con FSR 4 y FSR 3.1 hasta 4K; AMD Anti-Lag 2; Botzone; la generación de fotogramas de FSR 3.1 (2.00 fotogramas mostrados por cada fotograma del juego, mira arriba); un DualSense con cable USB.
 - **Simulado en Linux:** la gestión de la memoria de vídeo para tarjetas de 8 GB, limitando la tarjeta de 16 GB.
-- **Los paquetes de texturas con IA se pueden crear en Linux** y salen idénticos a los de Windows. **Medido (PC con Linux)**: 7 minutos, 4 horas o 4.5 horas para los tres presets.
+- **Los paquetes de texturas con IA se pueden crear en Linux**, y un paquete creado en Windows también se carga. Las imágenes son muy parecidas a las de Windows (**Medido** en 36 texturas: de 45 a 51 dB de media, el más bajo 37.7 dB; no se compararon una al lado de la otra). **Medido (PC con Linux)**: 7 minutos, 4 horas o 4.5 horas para los tres presets.
 - **En gris en Linux, con el motivo:** DLSS, XeSS y FSR 4.1.2. Necesitan archivos de Windows. FSR 4.1.2 sí funciona con la versión de Windows de OWL con Proton (**Medido (PC con Linux)**).
 - **No demostrado en Linux:** tarjetas gráficas NVIDIA e Intel; cualquier sistema que no sea Bazzite; HDR (necesita que el juego se inicie desde el Modo Juego de Steam); un DualSense por Bluetooth; sesiones largas; cualquier cosa que una persona haga con el ratón.
 
@@ -195,7 +195,7 @@ Nadie ha probado esto. Si lo haces tú, cuéntame cómo te fue.
 - **Steam Deck:** una Deck OLED; la Deck en las manos; la duración de la batería; la generación de fotogramas; una partida completa.
 - **Copias del juego:** una copia europea; una copia que necesite `dlcldr.prx`.
 - **Mandos:** la sensación de los gatillos por modelo de arma; los deslizamientos con L3 + cruceta en un mando de verdad; la configuración del Steam Controller en un Steam Controller.
-- **Imagen:** Bordes de sombra más suaves; Calidad de sombras comparada en pantalla.
+- **Imagen:** la salida HDR junto con la generación de fotogramas, vista en una pantalla HDR; Bordes de sombra más suaves; Calidad de sombras comparada en pantalla.
 - **Paquete de texturas Balanced a 4K en una tarjeta de 16 GB:** **[PLACEHOLDER: todavía no se ha medido.]** El paquete Best solo se ha ejecutado en mi tarjeta de 24 GB.
 
 ## 🛠️ En qué estoy trabajando

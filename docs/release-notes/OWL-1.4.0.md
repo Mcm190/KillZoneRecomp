@@ -7,7 +7,7 @@
 
 **[PLACEHOLDER: one opening line from Jan, in his own words, like the first line of the 1.3 notes]**
 
-Hi, Buser here. 1.3.0 came out on December 22. 1.4 is 346 commits later. The short version: fewer pauses the first time you turn the camera, a game that shares the processor when your PC is busy, HDR together with frame generation, a launcher that is easier to find your way in, and two new places to play: a native Linux build and a Steam Deck profile.
+Hi, Buser here. 1.3.0 came out on December 22. 1.4 is 346 commits later. The short version: fewer pauses the first time you turn the camera, a game that shares the processor when your PC is busy, HDR that no longer switches off with frame generation, a launcher that is easier to find your way in, and two new places to play: a native Linux build and a Steam Deck profile.
 
 Three promises before the list:
 - **Every number below comes from a real test**, and says where it ran and how many times:
@@ -80,14 +80,14 @@ If you want the old behaviour, set the environment variable `GOW3_PIN=hold` (the
 
 ## 🖼️ Frame generation, HDR and frame limits
 
-- **HDR output now works together with frame generation.** In 1.3 HDR switched off while frame generation was on. It costs about 33 MB of video memory per generated frame at 4K. On the way I fixed a bug that made generated frames about 20 percent brighter than real ones.
+- **HDR output no longer switches off with frame generation.** In 1.3 HDR switched off while frame generation was on. In 1.4 both can be on: it is implemented, and **Not tested** on an HDR screen yet, so I cannot tell you how it looks. It costs about 33 MB of video memory per generated frame at 4K. On the way I fixed a bug that made generated frames about 20 percent brighter than real ones.
 - **Frame generation really doubles the frames everywhere** (issues #11 and #31). In scenes like the chapter 1 bedroom most generated frames were lost and the picture looked stair-stepped. **Measured (Linux PC)**, FSR 3.1 at 1080p with FSR 3.1 frame generation, 60 limit: 1.25–1.32 frames shown per game frame before, 2.00 after. The Windows build under Proton: 1.45–1.49 before, 2.00 after. **Measured (my PC)** at 1440p with a 60 limit: 2.00, and the time between shown frames varied by 0.34 ms (standard deviation).
 - **"Base frame rate"** is a new control next to frame generation: the rate the game itself runs at (Follow the frame rate limit, 30, 35, 40, 45, 50, 60, Unlimited, Match my monitor). A sentence under it tells you what you get, for example "The game runs at 40 FPS, you see 80 (frame generation 2x)".
 - **With frame generation on and VSync off, OWL now picks a steadier way to show frames.** **Measured (my PC)**, native 4K, DLSS frame generation, 120 limit, chapter 2: 54 game FPS and 10 stalls in 3 minutes, against 30 game FPS and 100 stalls with the old choice. If you picked a present mode yourself, it is kept.
 - **More frame limit choices:** 30, 45, 60, 75, 90, 120, 144, 240, unlimited, and three that follow your monitor: Monitor refresh, Half refresh, and Just under refresh (138 on a 144 Hz screen, 59 on a 60 Hz one).
 - **Pacing advice.** When the game cannot hold its limit, the launcher shows one line of advice under the FPS limit. Your saved limit is never changed. A new Display setting, **My screen has variable refresh (G-Sync, FreeSync or VRR)**, picks which advice you get: Auto, Yes or No. On NVIDIA cards OWL asks the driver. On AMD and Intel it cannot ask yet: Auto then shows both kinds of advice, or you set it yourself.
 - **Plainer warnings.** The launcher tells you when your settings make the game run under 40 FPS with frame generation, or when you turn it on for a 60 Hz screen (2x there means a 30 FPS game). Frame generation is still off unless you turn it on.
-- **AMD Anti-Lag 2** and **FSR 4.1.2 through AMD's own SDK** are in the build, both off by default. **Not tested** under Windows: no Radeon has run them there. On the Linux PC, Anti-Lag 2 was checked with the Linux build and FSR 4.1.2 with the Windows build under Proton.
+- **AMD Anti-Lag 2** and **FSR 4.1.2 through AMD's own SDK** are in the build, both off by default. **Not tested** under Windows: no Radeon has run them there. **Measured (Linux PC)**, 2 runs: with Anti-Lag 2 on, the game log shows the driver holding the game before it reads input (16.32 ms per frame at a 60 limit). How much input delay that saves was not measured. FSR 4.1.2 ran there with the Windows build under Proton.
 
 ## 💻 Memory: 8 GB cards, 16 GB and 32 GB PCs
 
@@ -104,7 +104,7 @@ OWL now has a **native Linux build**: no Wine, no Proton. **Measured (Linux PC)*
 - **The launcher opens as a page in your browser.**
 - **The same as Windows:** the game's menus and the OWL tab in its Options; cheats, free camera, photo mode and third person; field of view, the frame limits and the 60 FPS caps for menus and movies; the shader warm-up; sound; FSR 4 and FSR 3.1 upscaling up to 4K; AMD Anti-Lag 2; Botzone; FSR 3.1 frame generation (2.00 frames shown per game frame, see above); a DualSense on a USB cable.
 - **Simulated on Linux:** video memory handling for 8 GB cards, by limiting the 16 GB card.
-- **AI texture packs can be built on Linux** and come out identical to the Windows ones. **Measured (Linux PC)**: 7 minutes, 4 hours or 4.5 hours for the three presets.
+- **AI texture packs can be built on Linux**, and a pack built on Windows loads too. The pictures are very close to the Windows ones (**Measured** on 36 textures: 45 to 51 dB on average, lowest 37.7 dB; not compared side by side). **Measured (Linux PC)**: 7 minutes, 4 hours or 4.5 hours for the three presets.
 - **Greyed out on Linux, with the reason:** DLSS, XeSS and FSR 4.1.2. They need Windows files. FSR 4.1.2 does run with the Windows build of OWL under Proton (**Measured (Linux PC)**).
 - **Not proven on Linux:** NVIDIA and Intel graphics cards; any system other than Bazzite; HDR (it needs the game started from Steam's Game Mode); a DualSense over Bluetooth; long sessions; anything a person clicks with a mouse.
 
@@ -195,7 +195,7 @@ Nobody has run these. If you do, tell me how it went.
 - **Steam Deck:** a Deck OLED; the Deck held in the hands; battery life; frame generation; a full playthrough.
 - **Game copies:** a European copy; a copy that needs `dlcldr.prx`.
 - **Controllers:** the per-weapon-model trigger feel; L3 + D-pad swipes on a real pad; the Steam Controller layout on a Steam Controller.
-- **Picture:** Softer shadow edges; Shadow quality compared on screen.
+- **Picture:** HDR output together with frame generation, looked at on an HDR screen; Softer shadow edges; Shadow quality compared on screen.
 - **Balanced texture pack at 4K on a 16 GB card:** **[PLACEHOLDER: not measured yet.]** The Best pack has only run on my 24 GB card.
 
 ## 🛠️ What I'm working on
@@ -342,7 +342,15 @@ FRAME GENERATION, HDR, LIMITS
 - Frame limits, 138 / 59: CL "more frame limit choices" (0ae1164, 658d1c4).
 - Pacing advice, VRR setting: commits 90b3ccb, 15b385e, 4bb22f1, fab11fa, 6b10e39. AMD/Intel not asked: 6b10e39.
 - Under 40 FPS warning, 60 Hz: commit e1ab031.
-- Anti-Lag 2, FSR 4.1.2 untested: CL entries (88cc107, 7eef2f5, a054da3).
+- Anti-Lag 2, FSR 4.1.2 untested under Windows: CL entries (88cc107, 7eef2f5, a054da3). Anti-Lag 2 on the Linux PC:
+  owl-tools\linux\PARITY-MATRIX.md, "2026-12-26 afternoon" (runs al-nofg-20261226-135319: "the driver held the
+  game 16.32 ms per frame before input (worst 16.46), 300 present markers"; al-fg-20261226-140112 with FSR 3.1
+  frame generation: 30.59 ms, 151 present markers). No input delay measurement exists.
+- HDR with frame generation: implemented (bc3c4dd, 11ca6e2); no record of a look on an HDR screen. The
+  coordinator has asked for that check (2026-12-28).
+- Linux texture pack closeness: owl-tools\linux\AI-TEXTURES-LINUX-PLAN.md, "Pixel check against the Windows
+  pack's copies of the same 36 textures": 12 data textures byte-identical; 24 colour textures, per-channel mean
+  45.2 to 51.2 dB, lowest 37.7 dB (one BC1 texture, one channel); "Nobody looked at these 24 side by side."
 
 MEMORY
 - 2.4 GB free on the player's PC; quarter of RAM; 64 MB per frame (was 256); 2.5 GB: CL "less stutter on 32 GB
