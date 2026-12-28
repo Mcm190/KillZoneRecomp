@@ -18,6 +18,7 @@
 #include "video_core/renderer_vulkan/vk_runtime.h"
 #include "video_core/renderer_vulkan/vk_scheduler.h"
 #include "video_core/renderer_vulkan/vk_staging_buffer_pool.h"
+#include "video_core/renderer_vulkan/texture_pack_file.h"
 #include "video_core/renderer_vulkan/vk_texture_pack.h"
 #include "video_core/renderer_vulkan/vk_warmup_files.h"
 #include "video_core/texture_cache/image_alloc_retry.h"
@@ -524,6 +525,8 @@ void TexturePack::Tick() {
             if (done.front()->pack == active) {
                 bytes += done.front()->file.size();
                 ready.push_back(std::move(done.front()));
+            } else {
+                TexturePackFile::Release(done.front()->file); // read for a pack switched away from
             }
             done.pop_front();
         }
@@ -612,11 +615,11 @@ void TexturePack::Upload(Entry& entry, bool limited) {
     }
     if (file.size() < header + total) {
         std::printf("Texture pack: cannot load %s\n", entry.path.c_str());
-        entry.file = {};
+        TexturePackFile::Release(entry.file);
         return;
     }
     if (limited && total > room) {
-        entry.file = {};
+        TexturePackFile::Release(entry.file);
         entry.state = Entry::State::Unloaded;
         entry.retry_at = now + RetrySeconds;
         ++no_room;
@@ -665,7 +668,7 @@ void TexturePack::Upload(Entry& entry, bool limited) {
     entry.levels = levels;
     entry.bytes = total;
     entry.last_used = now;
-    entry.file = {};
+    TexturePackFile::Release(entry.file);
     entry.state = Entry::State::Ready;
     resident_bytes += total;
     if (limited) {
