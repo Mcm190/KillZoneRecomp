@@ -33,7 +33,7 @@ class TopUpReads(unittest.TestCase):
                         'the .meta read must be on the interrupted path only')
 
     def test_the_prefetch_starts_before_the_top_up_reads(self):
-        self.assertLess(self.seed.index('db.StartPrefetch();'), self.seed.index('cached = CachedSpecs();'))
+        self.assertLess(self.seed.index('db.StartPrefetch();'), self.seed.index('cached = CachedSpecs('))
 
     def test_the_size_rule(self):
         files = (RV / 'vk_warmup_files.h').read_text(encoding='utf-8')

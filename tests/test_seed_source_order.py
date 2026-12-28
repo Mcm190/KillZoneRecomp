@@ -32,7 +32,7 @@ class SeedOrderTests(unittest.TestCase):
     def test_the_cache_is_opened_once_before_the_top_up_reads_or_numbers_anything(self):
         self.assertEqual(self.seed.count('CheckCacheProfile();'), 1)
         opened = self.seed.index('CheckCacheProfile();')
-        for step in ('CachedSpecs()', 'numbers.emplace(', '->Place(', 'BuildAll('):
+        for step in ('cached = CachedSpecs(', 'numbers.emplace(', '->Place(', 'BuildAll('):
             self.assertIn(step, self.seed)
             self.assertLess(opened, self.seed.index(step), step)
 
