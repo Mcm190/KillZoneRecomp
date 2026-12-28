@@ -57,7 +57,10 @@ unsigned long long ZeroPages(unsigned long long address, unsigned long long size
                              const std::vector<unsigned char>& map);
 
 /// GOW3_COPY_PROBE=1: what is about to be uploaded from [address, address + size) (an image).
-void ProbeDescribe(unsigned long long address, unsigned long long size, std::string text);
+/// `kind` and `bytes` are for the census of the frame's uploads: the upload's kind and what it
+/// copies (less than `size` when top levels are left out). No `kind`: not in the census.
+void ProbeDescribe(unsigned long long address, unsigned long long size, std::string text,
+                   std::string kind = {}, unsigned long long bytes = 0);
 
 /// GOW3_COPY_PROBE=1: a copy from [address, address + size) found `absent` of its source pages
 /// outside the working set; `zero` of those held only zeros.
@@ -65,7 +68,9 @@ void ProbeNote(unsigned long long address, unsigned long long size, unsigned lon
                unsigned long long zero);
 
 /// Prints (when `print`) what the two calls above collected since the last report, the uploads
-/// with the most such pages first and at most `lines` of them, and forgets it.
+/// with the most such pages first and at most `lines` of them, and forgets it. Before that, when
+/// the uploads described since the last report copy 32 MB or more: their census by kind and the
+/// largest of them.
 void ProbeReport(bool print, unsigned lines);
 
 /// The Windows page protection of the mapping at `address` (0x400 set = write-combined); 0 where

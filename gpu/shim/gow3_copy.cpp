@@ -413,7 +413,8 @@ unsigned long long ZeroPages(unsigned long long address, unsigned long long size
 namespace {
 struct ProbeUpload {
     unsigned long long address, size;
-    std::string text;
+    std::string text, kind;
+    unsigned long long bytes = 0;
     unsigned long long absent = 0, zero = 0;
     unsigned copies = 0, reports = 0;
 };
@@ -422,9 +423,10 @@ std::vector<ProbeUpload> probe_uploads;
 unsigned long long probe_other_absent = 0, probe_other_zero = 0;
 } // namespace
 
-void ProbeDescribe(unsigned long long address, unsigned long long size, std::string text) {
+void ProbeDescribe(unsigned long long address, unsigned long long size, std::string text,
+                   std::string kind, unsigned long long bytes) {
     std::scoped_lock lock{probe_mutex};
-    probe_uploads.push_back({address, size, std::move(text)});
+    probe_uploads.push_back({address, size, std::move(text), std::move(kind), bytes});
 }
 
 void ProbeNote(unsigned long long address, unsigned long long size, unsigned long long absent,
@@ -446,6 +448,47 @@ void ProbeNote(unsigned long long address, unsigned long long size, unsigned lon
 void ProbeReport(bool print, unsigned lines) {
     std::scoped_lock lock{probe_mutex};
     if (print) {
+        // The census: every upload described since the last report (an upload that stayed for a
+        // second report was counted in the first).
+        struct Kind {
+            const std::string* name;
+            unsigned long long uploads = 0, bytes = 0;
+        };
+        std::vector<Kind> kinds;
+        std::vector<const ProbeUpload*> fresh;
+        unsigned long long census_bytes = 0;
+        for (const auto& upload : probe_uploads) {
+            if (upload.reports != 0 || upload.kind.empty()) {
+                continue;
+            }
+            fresh.push_back(&upload);
+            census_bytes += upload.bytes;
+            auto kind = std::find_if(kinds.begin(), kinds.end(),
+                                     [&](const Kind& k) { return *k.name == upload.kind; });
+            if (kind == kinds.end()) {
+                kinds.push_back({&upload.kind});
+                kind = kinds.end() - 1;
+            }
+            ++kind->uploads;
+            kind->bytes += upload.bytes;
+        }
+        if (census_bytes >= 32ull << 20) {
+            std::sort(kinds.begin(), kinds.end(),
+                      [](const Kind& a, const Kind& b) { return a.bytes > b.bytes; });
+            std::sort(fresh.begin(), fresh.end(),
+                      [](const auto* a, const auto* b) { return a->bytes > b->bytes; });
+            std::printf("       upload census: %zu image uploads copy %.1f MB; %zu kinds, by "
+                        "bytes:\n",
+                        fresh.size(), census_bytes / 1e6, kinds.size());
+            for (std::size_t i = 0; i < kinds.size() && i < 16; ++i) {
+                std::printf("         %8.1f MB in %4llu: %s\n", kinds[i].bytes / 1e6,
+                            kinds[i].uploads, kinds[i].name->c_str());
+            }
+            for (std::size_t i = 0; i < fresh.size() && i < 8; ++i) {
+                std::printf("         largest: %.1f MB: %s\n", fresh[i]->bytes / 1e6,
+                            fresh[i]->text.c_str());
+            }
+        }
         std::vector<const ProbeUpload*> hit;
         unsigned long long absent = 0, zero = 0, bytes = 0, all_zero_uploads = 0, all_zero_bytes = 0;
         for (const auto& upload : probe_uploads) {

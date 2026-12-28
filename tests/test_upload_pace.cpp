@@ -54,6 +54,16 @@ int main() {
     assert(BudgetBytes("96") == 96 * MB);
     assert(BudgetBytes("1") == 16 * MB);        // a budget too small to upload anything whole
     assert(BudgetBytes("99999") == 4096 * MB);  // a budget no frame reaches: as good as off
+    // GOW3_UPLOAD_PACE_PROMOTE_MB: its own megabytes; not set or not a number: the budget; and
+    // nothing at all while pacing is off.
+    assert(PromoteBytes(nullptr, 96 * MB) == 96 * MB);
+    assert(PromoteBytes("", 96 * MB) == 96 * MB);
+    assert(PromoteBytes("0", 96 * MB) == 96 * MB);
+    assert(PromoteBytes("x", 96 * MB) == 96 * MB);
+    assert(PromoteBytes("32", 96 * MB) == 32 * MB);
+    assert(PromoteBytes("4", 96 * MB) == 16 * MB); // same clamp as the budget
+    assert(PromoteBytes("512", 96 * MB) == 512 * MB); // more than the budget is allowed
+    assert(PromoteBytes("32", 0) == 0);
     // GOW3_UPLOAD_PACE_LEVELS: 1, everything else 2.
     assert(MaxLevels(nullptr) == 2);
     assert(MaxLevels("") == 2);
@@ -111,6 +121,42 @@ int main() {
     // TextureCache::TickUploadPace: it starts another texture while under the budget).
     const std::uint64_t per_tick = 96 * MB + whole;
     assert((reduced * whole + per_tick - 1) / per_tick <= 24);
+
+    // The tick: another texture is made whole while the frame is under the promote budget.
+    assert(MayPromote(32 * MB, 0, 0, 0));
+    assert(MayPromote(32 * MB, 32 * MB - 1, 5, 0));
+    assert(!MayPromote(32 * MB, 32 * MB, 0, 0));
+    assert(!MayPromote(32 * MB, 500 * MB, 0, StarvedTicks - 1));
+    // Frames that copy more than that by themselves, tick after tick, still let one texture
+    // through every few ticks, and only one.
+    assert(MayPromote(32 * MB, 500 * MB, 0, StarvedTicks));
+    assert(!MayPromote(32 * MB, 500 * MB, 1, StarvedTicks));
+    // So a list of 100 textures drains even under a stream of such frames.
+    {
+        unsigned pending = 100, starved = 0, ticks = 0;
+        while (pending != 0 && ticks < 10000) {
+            unsigned done = 0;
+            std::uint64_t used = 500 * MB;
+            while (pending != 0 && MayPromote(32 * MB, used, done, starved)) {
+                --pending;
+                ++done;
+                used += whole;
+            }
+            starved = done != 0 ? 0 : starved + 1;
+            ++ticks;
+        }
+        assert(pending == 0 && ticks == 100 * (StarvedTicks + 1));
+    }
+    // With a quiet frame the same budget takes several per tick: 32 MiB of 5.6 MiB textures.
+    {
+        unsigned done = 0;
+        std::uint64_t used = 0;
+        while (MayPromote(32 * MB, used, done, 0)) {
+            ++done;
+            used += whole;
+        }
+        assert(done == 6 && used >= 32 * MB && used < 32 * MB + whole);
+    }
 
     // Before the first tick nothing is reduced (a texture pack or dump may be reading).
     assert(!Shared().allowed.load());

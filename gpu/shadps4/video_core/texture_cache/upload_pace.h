@@ -10,8 +10,9 @@
 // budget creates further big block-compressed textures without their top one or two mip levels:
 // the Low VRAM mode image (Image::host_mip_base), which every path of the texture cache already
 // handles. Only the levels it keeps are copied. The frames after it make those textures whole
-// again within the same budget (Runtime::PromoteImage, the call any operation that needs the
-// whole image already makes). Until then such a texture is one or two levels less sharp.
+// again (Runtime::PromoteImage, the call any operation that needs the whole image already
+// makes), each within GOW3_UPLOAD_PACE_PROMOTE_MB of texture bytes (default: the same budget).
+// Until then such a texture is one or two levels less sharp.
 //
 // No Vulkan here (tests/test_upload_pace.cpp).
 
@@ -40,6 +41,31 @@ inline std::uint64_t BudgetBytes(const char* value) {
         return 0;
     }
     return std::clamp<unsigned long long>(megabytes, 16, 4096) << 20;
+}
+
+/// GOW3_UPLOAD_PACE_PROMOTE_MB: texture megabytes a later frame may copy in all, its own new
+/// textures included, before the tick stops making reduced textures whole in it. A smaller
+/// value than the budget spreads them over more, shorter frames. Not set, 0 or not a number:
+/// the budget.
+inline std::uint64_t PromoteBytes(const char* value, std::uint64_t budget) {
+    if (budget == 0) {
+        return 0;
+    }
+    const std::uint64_t own = BudgetBytes(value);
+    return own == 0 ? budget : own;
+}
+
+/// Ticks in a row without a texture made whole after which the tick makes one whole whatever
+/// the frame has copied: frames that keep copying more than the promote budget by themselves
+/// must not keep textures reduced for good.
+inline constexpr unsigned StarvedTicks = 4;
+
+/// Whether the tick starts making another texture whole. `used`: texture bytes of this frame so
+/// far (its own and the tick's); `done`: textures this tick has made whole; `starved`: ticks in
+/// a row before this one that made none.
+inline bool MayPromote(std::uint64_t promote, std::uint64_t used, unsigned done,
+                       unsigned starved) {
+    return used < promote || (done == 0 && starved >= StarvedTicks);
 }
 
 /// GOW3_UPLOAD_PACE_LEVELS: how many top levels a texture may leave for later, 1 or 2 (2).
@@ -86,6 +112,12 @@ inline State& Shared() {
 inline std::uint64_t Budget() {
     static const std::uint64_t budget = BudgetBytes(std::getenv("GOW3_UPLOAD_PACE_MB"));
     return budget;
+}
+
+inline std::uint64_t Promote() {
+    static const std::uint64_t promote =
+        PromoteBytes(std::getenv("GOW3_UPLOAD_PACE_PROMOTE_MB"), Budget());
+    return promote;
 }
 
 inline unsigned Levels() {

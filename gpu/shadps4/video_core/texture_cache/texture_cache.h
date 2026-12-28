@@ -512,6 +512,12 @@ private:
     /// the log line of an episode: its frames so far and the images this tick made whole.
     std::deque<std::pair<ImageId, u64>> paced_images;
     u32 paced_frames{}, paced_by_tick{}, paced_lines{};
+    /// Ticks in a row that made no texture whole (UploadPace::StarvedTicks), and for the log
+    /// line the time of the frame that left the levels out and of the frames after it.
+    u32 paced_starved{}, paced_timed{}, paced_slow{};
+    bool paced_report_due{};
+    double paced_first_ms{}, paced_sum_ms{}, paced_worst_ms{};
+    std::chrono::steady_clock::time_point paced_last_tick{};
     BlitHelper blit_helper;
     TileManager tile_manager;
     Common::SlotVector<Image> slot_images;

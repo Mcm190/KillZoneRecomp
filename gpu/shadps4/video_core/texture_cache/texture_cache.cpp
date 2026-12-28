@@ -1635,6 +1635,9 @@ void TextureCache::RefreshImage(Image& image) {
     if (Gow3Copy::ProbeEnabled()) {
         // GOW3_COPY_PROBE=1: what this upload is, for the report on copies whose source pages
         // were not in the working set.
+        const bool plain = image.usage.texture && !image.usage.storage &&
+                           !image.usage.render_target && !image.usage.depth_target &&
+                           !image.usage.vo_surface && !is_gpu_modified;
         Gow3Copy::ProbeDescribe(
             image.info.guest_address, image.info.guest_size,
             fmt::format("{}x{}x{} {}, {} levels, {} layers{}{}{}{}{}{}", image.info.size.width,
@@ -1645,7 +1648,14 @@ void TextureCache::RefreshImage(Image& image) {
                         image.usage.render_target ? ", render target" : "",
                         image.usage.depth_target ? ", depth target" : "",
                         image.usage.vo_surface ? ", display surface" : "",
-                        is_gpu_modified ? ", GPU-modified" : ""));
+                        is_gpu_modified ? ", GPU-modified" : ""),
+            // The kind, for the census of a frame's uploads: what could leave levels for later.
+            fmt::format("{} {}, {}{}{}", vk::to_string(image.info.pixel_format),
+                        image.info.props.is_volume ? "3D" : num_layers > 1 ? "layered" : "2D",
+                        num_mips == 1 ? "1 level" : num_mips < 6 ? "2-5 levels" : "6+ levels",
+                        skip != 0 ? ", top levels left out" : "",
+                        plain ? "" : ", not a plain texture"),
+            upload_size);
     }
     UploadPace::Shared().frame_bytes.fetch_add(upload_size, std::memory_order_relaxed);
     if (skip != 0) {
@@ -1811,12 +1821,32 @@ void TextureCache::TickUploadPace(bool allowed) {
     // What the frame copied by itself (the copies of the tick before it are not counted twice).
     u64 used = pace.frame_bytes.exchange(0, std::memory_order_relaxed);
     pace.tick_bytes.store(0, std::memory_order_relaxed);
+    const auto now = std::chrono::steady_clock::now();
     std::scoped_lock lock{mutex};
-    if (paced_images.empty()) {
+    const double frame_ms =
+        std::chrono::duration<double, std::milli>(now - paced_last_tick).count();
+    paced_last_tick = now;
+    if (paced_images.empty() && !paced_report_due) {
         return;
     }
-    ++paced_frames;
-    while (!paced_images.empty() && used < budget) {
+    // For the log line. The frame that ends here either left the levels out (the first tick of
+    // an episode) or carried the copies an earlier tick started.
+    if (paced_frames == 0) {
+        paced_first_ms = frame_ms;
+    } else {
+        paced_sum_ms += frame_ms;
+        paced_worst_ms = std::max(paced_worst_ms, frame_ms);
+        paced_slow += frame_ms > 25.0;
+        ++paced_timed;
+    }
+    if (!paced_images.empty()) {
+        ++paced_frames;
+        paced_report_due = false;
+    }
+    const u64 promote = UploadPace::Promote();
+    u32 done = 0;
+    while (!paced_images.empty() &&
+           UploadPace::MayPromote(promote, used, done, paced_starved)) {
         const auto [image_id, uid] = paced_images.front();
         paced_images.pop_front();
         if (!IsLiveImage(image_id, uid)) {
@@ -1833,25 +1863,41 @@ void TextureCache::TickUploadPace(bool allowed) {
         TrackImage(image_id);
         runtime.PromoteImage(&image, false);
         ++paced_by_tick;
+        ++done;
     }
+    paced_starved = done != 0 ? 0 : paced_starved + 1;
     // Those copies run during the next frame: its new textures count them, its tick does not.
     pace.tick_bytes.store(pace.frame_bytes.exchange(0, std::memory_order_relaxed),
                           std::memory_order_relaxed);
-    if (paced_images.empty()) {
-        const u64 reduced = pace.reduced.exchange(0, std::memory_order_relaxed);
-        const u64 bytes = pace.put_off_bytes.exchange(0, std::memory_order_relaxed);
-        const u64 promoted = pace.promoted.exchange(0, std::memory_order_relaxed);
-        if (reduced != 0 && paced_lines++ < 60) {
-            std::printf("Upload pacing: %llu textures left %.0f MB of top levels for later "
-                        "frames; all whole again after %u frames (%llu of them early, by an "
-                        "operation that needed the whole image)\n",
-                        static_cast<unsigned long long>(reduced), bytes / 1048576.0, paced_frames,
-                        static_cast<unsigned long long>(
-                            promoted > paced_by_tick ? promoted - paced_by_tick : 0));
-        }
-        paced_frames = 0;
-        paced_by_tick = 0;
+    if (!paced_images.empty()) {
+        return;
     }
+    if (done != 0 && !paced_report_due) {
+        // The copies this tick started run during the next frame: the line waits for its time.
+        paced_report_due = true;
+        return;
+    }
+    const u64 reduced = pace.reduced.exchange(0, std::memory_order_relaxed);
+    const u64 bytes = pace.put_off_bytes.exchange(0, std::memory_order_relaxed);
+    const u64 promoted = pace.promoted.exchange(0, std::memory_order_relaxed);
+    if (reduced != 0 && paced_lines++ < 60) {
+        std::printf("Upload pacing: %llu textures left %.0f MB of top levels for later frames; "
+                    "all whole again after %u frames (%llu of them early, by an operation that "
+                    "needed the whole image); the frame that left them out took %.0f ms, the %u "
+                    "after it %.1f ms on average, %.1f ms the longest, %u over 25 ms\n",
+                    static_cast<unsigned long long>(reduced), bytes / 1048576.0, paced_frames,
+                    static_cast<unsigned long long>(
+                        promoted > paced_by_tick ? promoted - paced_by_tick : 0),
+                    paced_first_ms, paced_timed, paced_timed ? paced_sum_ms / paced_timed : 0.0,
+                    paced_worst_ms, paced_slow);
+    }
+    paced_frames = 0;
+    paced_by_tick = 0;
+    paced_starved = 0;
+    paced_timed = 0;
+    paced_slow = 0;
+    paced_report_due = false;
+    paced_first_ms = paced_sum_ms = paced_worst_ms = 0.0;
 }
 
 void TextureCache::TickDeferredProtection(bool allowed) {
