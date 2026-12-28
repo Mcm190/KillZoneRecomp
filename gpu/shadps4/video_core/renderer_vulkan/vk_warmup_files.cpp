@@ -314,6 +314,30 @@ std::vector<std::string> ParseFilled(std::string_view text, u64 driver_tag) {
     return names;
 }
 
+std::string SmallNoteText(u32 kept, u32 on_disk, u32 left) {
+    std::vector<std::string> parts;
+    if (kept) {
+        parts.push_back(std::to_string(kept) + " shaders are ready (the ones you use most first)");
+    }
+    if (on_disk) {
+        parts.push_back(std::to_string(on_disk) + (parts.empty() ? " shaders" : " more") +
+                        " are prepared on disk (a few ms each when the game needs them)");
+    }
+    if (left) {
+        parts.push_back(std::to_string(left) + (parts.empty() ? " shaders" : " more") +
+                        " are built when the game needs them, which can stutter the first time");
+    }
+    if (parts.empty()) {
+        return "no shader was prepared";
+    }
+    std::string text = parts[0];
+    for (size_t i = 1; i < parts.size(); ++i) {
+        text += i + 1 == parts.size() ? " and " : ", ";
+        text += parts[i];
+    }
+    return text;
+}
+
 u64 KeepLineFor(u64 free_commit_mib) {
     const u64 line = free_commit_mib > KeepBudgetMiB ? free_commit_mib - KeepBudgetMiB : 0;
     return std::clamp(line, SmallStopCommitMiB, KeepCommitMiB);

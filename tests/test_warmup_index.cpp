@@ -109,6 +109,21 @@ static void MemoryRules() {
               "lines that are not record names are skipped");
         Check(ParseFilled(header, tag).empty(), "a header alone: empty");
     }
+    // The player's note after a small warm-up names only what there is.
+    Check(SmallNoteText(0, 13546, 0) == "13546 shaders are prepared on disk (a few ms each when the game needs them)",
+          "a first start: everything on disk, nothing kept");
+    Check(SmallNoteText(640, 9210, 3696) ==
+              "640 shaders are ready (the ones you use most first), 9210 more are prepared on disk (a few ms each "
+              "when the game needs them) and 3696 more are built when the game needs them, which can stutter the "
+              "first time",
+          "kept, on disk and left");
+    Check(SmallNoteText(129, 0, 13417) == "129 shaders are ready (the ones you use most first) and 13417 more are "
+                                          "built when the game needs them, which can stutter the first time",
+          "the tiny warm-up: kept and left");
+    Check(SmallNoteText(0, 0, 500) == "500 shaders are built when the game needs them, which can stutter the first time" &&
+              SmallNoteText(0, 0, 0) == "no shader was prepared" &&
+              SmallNoteText(7, 0, 0) == "7 shaders are ready (the ones you use most first)",
+          "one part alone, and none");
     // The keep line (RAM5): one rule for the small and the full warm-up.
     Check(KeepLineFor(40000) == KeepCommitMiB && KeepLineFor(KeepCommitMiB + KeepBudgetMiB) == KeepCommitMiB,
           "plenty free: pipelines are kept down to 14000 MiB, as before");

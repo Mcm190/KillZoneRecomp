@@ -436,19 +436,9 @@ inline void LogTightMemory(u32 kept, u32 total, u32 driver_only) {
 inline void LogSmallMemory(u32 built, u32 on_disk, u32 left) {
     const MemoryUse m = CurrentMemoryUse();
     std::printf("OWL note: Windows' memory limit is tight: %llu MB of it (RAM + page file) is free "
-                "after the shader preload, which ran in its %s mode: %u shaders are ready (the "
-                "ones you use most first)",
+                "after the shader preload, which ran in its %s mode: %s",
                 static_cast<unsigned long long>(m.free_commit_mib),
-                TinyWarmup() ? "smallest" : "small", built);
-    if (on_disk) {
-        std::printf("%s %u more are prepared on disk (a few ms each when the game needs them)",
-                    left ? "," : " and", on_disk);
-    }
-    if (left) {
-        std::printf(" and %u more are built when the game needs them, which can stutter the first "
-                    "time",
-                    left);
-    }
+                TinyWarmup() ? "smallest" : "small", SmallNoteText(built, on_disk, left).c_str());
     std::printf(". To help: close other programs before playing, or let Windows manage the page file "
                 "size (Settings > System > About > Advanced system settings > Performance > Advanced > "
                 "Virtual memory).\n");

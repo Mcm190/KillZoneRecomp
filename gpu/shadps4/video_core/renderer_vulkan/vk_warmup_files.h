@@ -159,6 +159,9 @@ bool SmallPreloadStops(u64 free_commit_mib, u64 stop_mib = SmallStopCommitMiB, b
 /// are not given to this one.
 std::string FilledHeader(u64 driver_tag);
 std::vector<std::string> ParseFilled(std::string_view text, u64 driver_tag);
+/// The middle of the player's note after a small warm-up: how many pipelines ("shaders" to the
+/// player) are ready, how many more are on disk and how many were left, without the ones that are 0.
+std::string SmallNoteText(u32 kept, u32 on_disk, u32 left);
 /// The free RAM the preload leaves for the game in a level: a quarter of the PC's RAM, at least
 /// KeepRamMiB and at most 8 GiB (32 GB PC: 7965 MiB); a selected texture pack, which loads after the
 /// preload, adds its expected residency (`pack_ram_mib`) so the preload leaves room for it, up to 5/8 of the RAM.
