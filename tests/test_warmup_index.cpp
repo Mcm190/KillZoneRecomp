@@ -117,6 +117,14 @@ static void TopUpStamps() {
     Check(!IsTopUp("", now), "empty stamp");
     Check(!IsTopUp("something else binary 8 game 01.81\n", now), "foreign stamp");
     Check(!IsTopUp("list 00000000000000bb\n", now), "stamp without a build");
+
+    using Vulkan::Warmup::NeedsMotionTopUp;
+    const std::string older = "list 00000000000000bb binary 8 game 01.81\n";
+    Check(NeedsMotionTopUp(now, "", true), "seeded without an upscaler, the buffers exist now");
+    Check(NeedsMotionTopUp(now, older, true), "motion shaders added for an older list only");
+    Check(!NeedsMotionTopUp(now, now, true), "motion shaders added for this list already");
+    Check(!NeedsMotionTopUp(now, "", false), "no object-motion buffers: nothing can be added");
+    Check(!NeedsMotionTopUp("", "", true), "no stamp, no top-up");
 }
 
 static void BuiltData() {

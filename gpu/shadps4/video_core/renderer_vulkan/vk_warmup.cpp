@@ -214,7 +214,18 @@ CacheHoldings CachedSpecs() {
                 std::optional<Shader::Gcn::FetchShaderData> fetch;
                 Shader::StageSpecialization spec{};
                 size_t perm_idx{};
-                if (!LoadShaderMeta(ar, info, fetch, spec, perm_idx)) {
+                // Motion-vector vertex shaders too: only the specialization is read here, the
+                // binary (with another session's buffer addresses) is not touched.
+                struct Accept {
+                    Accept() { MotionPreload::accept = true; }
+                    ~Accept() { MotionPreload::accept = false; }
+                };
+                bool read = false;
+                {
+                    const Accept accept;
+                    read = LoadShaderMeta(ar, info, fetch, spec, perm_idx);
+                }
+                if (!read) {
                     return;
                 }
                 Serialization::Archive spec_ar;
@@ -606,6 +617,7 @@ bool PipelineCache::RunShaderWarmup(const Progress& progress) {
 
     const SeedMarker marker{folder};
     const auto stamp_path = folder / "seeded.stamp";
+    const auto motion_stamp_path = folder / "seeded-motion.stamp";
     const auto state_path = folder / "seeding.state";
     const std::string stamp =
         fmt::format("list {:016x} binary {} game {}\n", shipped.list_hash,
@@ -615,13 +627,25 @@ bool PipelineCache::RunShaderWarmup(const Progress& progress) {
     // A cache seeded by an older list (the same build and game, another list): the new list's
     // missing recipes are added once ("top-up"); the player's own entries are never touched.
     bool topup = false;
+    // The list's motion-vector shaders can only be built while the object-motion buffers exist (an
+    // upscaler or frame generation is on). A cache seeded without them gets them once, as a top-up,
+    // at the first start that has the buffers.
+    const bool motion_buffers = MotionPreload::Enabled();
+    bool motion_topup = false;
     if (Warmup::ReadWholeFile(stamp_path, bytes)) {
         const std::string_view old_stamp{reinterpret_cast<const char*>(bytes.data()), bytes.size()};
         if (old_stamp == stamp) {
-            std::printf("Shader warm-up seed: this cache was seeded already\n");
-            return marker.Retry();
+            std::vector<u8> motion_bytes;
+            Warmup::ReadWholeFile(motion_stamp_path, motion_bytes);
+            const std::string_view motion_stamp{reinterpret_cast<const char*>(motion_bytes.data()),
+                                                motion_bytes.size()};
+            if (!Warmup::NeedsMotionTopUp(stamp, motion_stamp, motion_buffers)) {
+                std::printf("Shader warm-up seed: this cache was seeded already\n");
+                return marker.Retry();
+            }
+            motion_topup = true;
         }
-        topup = Warmup::IsTopUp(old_stamp, stamp);
+        topup = motion_topup || Warmup::IsTopUp(old_stamp, stamp);
     }
     const bool interrupted = std::filesystem::exists(state_path, error);
     if (!interrupted && !topup && (db.CountBlobs(Storage::BlobType::ShaderBinary) ||
@@ -648,8 +672,10 @@ bool PipelineCache::RunShaderWarmup(const Progress& progress) {
     CacheHoldings cached;
     if (topup && !interrupted) {
         cached = CachedSpecs();
-        std::printf("Shader warm-up seed: a newer list than this cache was seeded with: adding "
-                    "what the cache lacks (%zu variants in it)\n",
+        std::printf("Shader warm-up seed: %s: adding what the cache lacks (%zu variants in it)\n",
+                    motion_topup ? "this cache was seeded without the motion-vector shaders (no "
+                                   "upscaler or frame generation then)"
+                                 : "a newer list than this cache was seeded with",
                     cached.specs.size());
         std::fflush(stdout);
     }
@@ -685,7 +711,13 @@ bool PipelineCache::RunShaderWarmup(const Progress& progress) {
             to_build.push_back(v);
             continue;
         }
-        // Written before the interruption.
+        // A motion-vector shader the cache holds is offered to the list's pipelines only while
+        // its buffers exist: without them the pipeline loader refuses its record.
+        if (!motion_buffers && Shader::HwStage(v.hw_stage) == Shader::HwStage::Vertex &&
+            recorded.runtime_info.hw.vs.motion_vectors) {
+            continue;
+        }
+        // Written before the interruption, or by the player's own play (a top-up).
         available.emplace(perm_hash, recorded.fetch_shader_data.has_value());
         auto& next = next_permutation[v.pgm_hash];
         next = std::max<size_t>(next, v.perm + 1);
@@ -707,11 +739,10 @@ bool PipelineCache::RunShaderWarmup(const Progress& progress) {
     u32 written = 0;
     {
         CrashGuard guard{folder};
-        // Motion shaders only into a cache the seed fills from empty. A top-up cannot see which
-        // motion variants a played cache holds (their records are refused when read without
-        // their buffers' addresses), so it would write a variant the player has at another
-        // index a second time, and the pipeline loader refuses a variant at two indices.
-        BuildAll(to_build, code, profile, list_checkable, !topup, guard, counts, progress, {},
+        // Motion shaders too (BuildAll leaves them out while their buffers do not exist). In a
+        // top-up the rule above covers them like any variant: CachedSpecs reads the motion
+        // variants a played cache holds, so none is written a second time at another index.
+        BuildAll(to_build, code, profile, list_checkable, true, guard, counts, progress, {},
                  [&](Rebuilt& rebuilt) {
                      const Warmup::Variant& v = rebuilt.variant;
                      const u64 perm_hash = HashCombine(v.pgm_hash, u64(v.perm));
@@ -796,6 +827,9 @@ bool PipelineCache::RunShaderWarmup(const Progress& progress) {
     }
     db.Flush();
     write_text(stamp_path, stamp);
+    if (motion_buffers) {
+        write_text(motion_stamp_path, stamp);
+    }
     std::filesystem::remove(state_path, error);
     std::printf("Shader warm-up seed: wrote %u shaders (%u kept) and %zu of %zu pipelines in "
                 "%.1f s: %s\n",

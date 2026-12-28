@@ -134,6 +134,11 @@ inline constexpr size_t MaxUseNames = 32768;
 /// older or newer list than `stamp` for the same build and game: the cache then only needs the
 /// recipes it lacks. Another build or game, or a stamp that is not one of ours, is not.
 bool IsTopUp(std::string_view old_stamp, std::string_view stamp);
+/// Whether a cache seeded for `stamp` still lacks the list's motion-vector shaders. They can only be
+/// built while the object-motion buffers exist (an upscaler or frame generation is on), so a cache
+/// seeded without them gets them once, at the first start that has the buffers: `motion_stamp` is
+/// the stamp they were last added for (empty: never), `buffers` whether they exist now.
+bool NeedsMotionTopUp(std::string_view stamp, std::string_view motion_stamp, bool buffers);
 /// A .core.patch applied to the compressed .core (same rules as scripts/dlc_keys.py).
 bool ApplyPatch(std::span<const u8> base, std::span<const u8> patch, std::vector<u8>& out);
 /// A Decima .core file's LZ4 blocks.
