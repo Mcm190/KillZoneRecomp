@@ -51,7 +51,7 @@ Three promises before the list:
 - **Heavy scenes at a wide field of view run more evenly** (issue #22). The game used to stop and wait for the graphics card many times per frame in scenes like the chapter 2 forest. **Measured (my PC)**, 4K DLSS Performance, 60 limit, FOV 150: the time lost in those waits fell from 48–59 ms per second to 3–13 ms, and the worst frame in chapter 5 from 98 ms to 31 ms (run count not recorded). At 1080p in the forest, frames over 25 ms went from 37 to 4 in 55 seconds.
 - **Movies no longer run at thousands of frames per second.** With the limit above 60 or off, movies and screens without a 3D scene are now capped at 60. **Measured (Linux PC)** before the fix: a movie ran at 2,000–2,800 FPS at about 300 W, and the chapter 2 opening movie took the graphics card from 46 to 93 °C in about 90 seconds.
 - **A rare crash in heavy scenes is caught** (exit code 23). I saw it in 1 of 12 runs of chapter 2 at FOV 150. The game now recovers instead of closing.
-- **Smaller things at level start:** tessellation shaders are built during the warm-up (they cost about 22–25 ms each in the first frame before), and the way the game's memory is mapped on Windows no longer makes a third of the texture data load twice in the start frame. I do not have a clean before-and-after for the level start as a whole yet: see the last row of the table.
+- **Smaller things at level start:** tessellation shaders are built during the warm-up (they cost about 22–25 ms each in the first frame before), and the way the game's memory is mapped on Windows no longer makes Windows fetch a third of the texture data again in the start frame. I do not have a clean before-and-after for the level start as a whole yet: see the last row of the table.
 
 ## 🧵 The game now makes room when your PC is busy with something else
 
@@ -81,11 +81,11 @@ If you want the old behaviour, set the environment variable `GOW3_PIN=hold` (the
 ## 🖼️ Frame generation, HDR and frame limits
 
 - **HDR output now works together with frame generation.** In 1.3 HDR switched off while frame generation was on. It costs about 33 MB of video memory per generated frame at 4K. On the way I fixed a bug that made generated frames about 20 percent brighter than real ones.
-- **Frame generation really doubles the frames everywhere** (issues #11 and #31). In scenes like the chapter 1 bedroom most generated frames were lost and the picture looked stair-stepped. **Measured (Linux PC)**, FSR 3.1 at 1080p with FSR 3.1 frame generation, 60 limit: 1.25–1.32 frames shown per game frame before, 2.00 after. The Windows build under Proton: 1.45–1.49 before, 2.00 after. **Measured (my PC)** at 1440p with a 60 limit: 2.00, with frames 0.34 ms apart in spread.
+- **Frame generation really doubles the frames everywhere** (issues #11 and #31). In scenes like the chapter 1 bedroom most generated frames were lost and the picture looked stair-stepped. **Measured (Linux PC)**, FSR 3.1 at 1080p with FSR 3.1 frame generation, 60 limit: 1.25–1.32 frames shown per game frame before, 2.00 after. The Windows build under Proton: 1.45–1.49 before, 2.00 after. **Measured (my PC)** at 1440p with a 60 limit: 2.00, and the time between shown frames varied by 0.34 ms (standard deviation).
 - **"Base frame rate"** is a new control next to frame generation: the rate the game itself runs at (Follow the frame rate limit, 30, 35, 40, 45, 50, 60, Unlimited, Match my monitor). A sentence under it tells you what you get, for example "The game runs at 40 FPS, you see 80 (frame generation 2x)".
 - **With frame generation on and VSync off, OWL now picks a steadier way to show frames.** **Measured (my PC)**, native 4K, DLSS frame generation, 120 limit, chapter 2: 54 game FPS and 10 stalls in 3 minutes, against 30 game FPS and 100 stalls with the old choice. If you picked a present mode yourself, it is kept.
 - **More frame limit choices:** 30, 45, 60, 75, 90, 120, 144, 240, unlimited, and three that follow your monitor: Monitor refresh, Half refresh, and Just under refresh (138 on a 144 Hz screen, 59 on a 60 Hz one).
-- **Pacing advice.** When the game cannot hold its limit, the launcher shows one line of advice under the FPS limit. Your saved limit is never changed. A new Display setting, **My screen has variable refresh (G-Sync, FreeSync or VRR)**, picks which advice you get: Auto, Yes or No. On NVIDIA cards OWL asks the driver. On AMD and Intel it cannot ask yet, so set it yourself.
+- **Pacing advice.** When the game cannot hold its limit, the launcher shows one line of advice under the FPS limit. Your saved limit is never changed. A new Display setting, **My screen has variable refresh (G-Sync, FreeSync or VRR)**, picks which advice you get: Auto, Yes or No. On NVIDIA cards OWL asks the driver. On AMD and Intel it cannot ask yet: Auto then shows both kinds of advice, or you set it yourself.
 - **Plainer warnings.** The launcher tells you when your settings make the game run under 40 FPS with frame generation, or when you turn it on for a 60 Hz screen (2x there means a 30 FPS game). Frame generation is still off unless you turn it on.
 - **AMD Anti-Lag 2** and **FSR 4.1.2 through AMD's own SDK** are in the build, both off by default. **Not tested** under Windows: no Radeon has run them there. On the Linux PC, Anti-Lag 2 was checked with the Linux build and FSR 4.1.2 with the Windows build under Proton.
 
@@ -158,7 +158,7 @@ On a Deck, OWL picks its own profile: 720p scaled to the Deck's screen with FSR 
 
 ## 🧪 Intel graphics: test builds, nothing confirmed
 
-Two reports are open: a black picture on a Core Ultra laptop (issue #14) and white dots on an Arc A750 (issue #29). OWL now has an **Intel compatibility mode**, on by itself on Intel cards, and the reporters have had three rounds of test builds. The third carries two candidate fixes, because I have no Intel card to tell which one is right. **Nothing is confirmed fixed on Intel hardware.** If you have an Arc or a Core Ultra, *Help wanted* is for you.
+Two reports are open: a black picture on a Core Ultra laptop (issue #14) and white dots on an Arc A750 (issue #29). OWL now has an **Intel compatibility mode**, on by itself on Intel cards, and three rounds of test builds were made for the reporters. The third carries two candidate fixes, because I have no Intel card to tell which one is right. **Nothing is confirmed fixed on Intel hardware.** If you have an Arc or a Core Ultra, *Help wanted* is for you.
 
 ## 🧯 Fixes, by issue
 
@@ -180,7 +180,7 @@ Two reports are open: a black picture on a Core Ultra laptop (issue #14) and whi
 
 - **Shader pauses can still happen the first time you meet something new**, mostly in Botzone and multiplayer. **Measured (my PC)** on an empty cache with the texture pack off: 26 shader builds in 19.5 minutes across 10 chapters, and 201 in 21.4 minutes across the 10 base Botzone maps. That was with a slightly smaller list than the one that ships.
 - **The start of a level still has a short freeze.** See the last row of the table: no new number yet.
-- **A start can take longer than in 1.3.** **Measured (my PC)** at 4K: the shader preload took 24–27 s in the session that built the cache and 58–65 s in later sessions. The cause is found; the fix is not in this build. **[PLACEHOLDER: result of the fix if it is merged before the freeze.]**
+- **Starts after the first one take longer than the first.** **Measured (my PC)** at 4K: the shader preload took 24–27 s in the session that built the cache and 58–65 s in later sessions (seen in every run of four test blocks). I do not know yet whether 1.3 did the same. The cause is found; the fix is not in this build. **[PLACEHOLDER: result of the fix if it is merged before the freeze.]**
 - **Under heavy background load the game is slower than on an idle PC**: 51–52 FPS instead of 60 with every core full, on my PC.
 - **Steam Deck:** 30 FPS is the target, and the first scene of chapter 1 dips under it.
 - **Intel graphics:** black picture or white dots may remain.
@@ -238,7 +238,7 @@ Each of these is written and not in this build yet. **PENDING**: at the freeze, 
 
 **To everyone whose report shaped this release:**
 - @duke912: the stutter at FOV 150 (#22), which led to three separate fixes
-- @MonoPhantom and @edinwolf: frame generation that did not feel like it (#11, #31)
+- @MonoPhantom and @edinwolf: frame generation that still felt like 30 FPS (#11, #31)
 - @challengeriver: the 8 GB card crashes (#18)
 - @jefsaylo: the game that would not launch from a network share (#24)
 - @ppmeis: the European copy (#28)
@@ -270,7 +270,7 @@ These upscaler libraries are separate third-party files under their own licences
 The licences of all third-party files are in the `licenses` folder, with a list in `licenses\THIRD-PARTY-NOTICES.md`.
 
 ### Virus scan
-SHA-256 of the zip: **[PLACEHOLDER: SHA-256 of the final Windows zip]**
+SHA-256 of the zip: **[PLACEHOLDER: SHA-256 of the final Windows zip, in backticks on this line]**
 VirusTotal: **[PLACEHOLDER: VirusTotal link of the final zip, printed by packaging/windows/release_check.sh]**
 
 <!--
@@ -299,7 +299,9 @@ TABLE
   not known (same section): not in the visible text, decide whether to mention it.
 - Frames over 25 ms 37 -> 4 in 55 s, 58.2 -> 59.7 FPS: CL "submit every 256 draws", commit c72ddd0 (2:2, FOV 150,
   1080p). Run count not in the commit.
-- Busy programs rows: B56-RELEASE-TEXT.md (block s7 on 2759a4a and the before runs), one run per case.
+- Busy programs rows: B56-RELEASE-TEXT.md (block s7 on 2759a4a and the before runs), one run per case. In the
+  pinning table the "Nothing" row has a Before value (60 FPS) but its Runs cell says "1 after": the 60 FPS
+  before is the limit the game held in earlier runs, not a run of that block. Reword or drop the Before cell.
 - 1.25-1.32 -> 2.00 shown per game frame: commit 038619c, BuserMachine, "FSR 3.1 quality 1080p + FSR 3.1 2x,
   limit 60, 5 s windows"; Proton 1.45-1.49 -> 2.00 same commit.
 - Shader list 10,355 / 13,939: counted in warmup/variants.list.gz at d3c7e07; commit d3f74eb. 9,433 / 12,156:

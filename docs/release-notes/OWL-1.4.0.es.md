@@ -1,0 +1,278 @@
+> [!IMPORTANT]
+> **No se incluyen archivos del juego.** Necesitas tu propio volcado de Killzone Shadow Fall: la **versión de EE. UU. 01.81 (CUSA00190)** es la que uso para probar. Puedes probar con otras regiones, pero yo no puedo probarlas (mira *Se busca ayuda*).
+>
+> OWL es software libre bajo la **GNU GPL v2 o posterior**, igual que el port de Lesca sobre el que está hecho. Todos los créditos originales se mantienen.
+
+## OWL 1.4
+
+**[PLACEHOLDER: una línea de apertura de Jan, con sus propias palabras, como la primera línea de las notas de 1.3]**
+
+Hola, soy Buser. La 1.3.0 salió el 22 de diciembre. La 1.4 llega 346 commits después. En resumen: menos pausas la primera vez que giras la cámara, un juego que comparte el procesador cuando tu PC está ocupado, HDR junto con la generación de fotogramas, un launcher en el que es más fácil orientarse, y dos sitios nuevos donde jugar: una versión nativa para Linux y un perfil para Steam Deck.
+
+Tres promesas antes de la lista:
+- **Cada número de abajo viene de una prueba real**, y dice dónde se hizo y cuántas veces:
+  - **Medido (mi PC)**: GeForce RTX 4090, Ryzen 7 5800X3D, 32 GB de RAM, Windows 11.
+  - **Medido (PC con Linux)**: Bazzite, Radeon RX 9070 XT (Mesa 26.3), Ryzen 7 5800X3D, un televisor 4K.
+  - **Medido (Deck LCD)**: una Steam Deck LCD, manejada por red. Nadie la tuvo en las manos.
+  - **Simulado**: mi PC frenado a propósito para que se comporte como uno más pequeño. Eso demuestra que el código hace lo correcto. **No** demuestra cómo se comporta una tarjeta pequeña de verdad.
+  - **Sin probar**: nadie lo ha probado todavía.
+- **Una máquina de cada tipo sigue siendo una sola máquina.** Nada de esto se ha ejecutado en una tarjeta gráfica AMD o Intel con Windows, en una tarjeta gráfica real de 8 GB o 16 GB, en un PC con 16 GB de RAM, en una tarjeta NVIDIA o Intel con Linux, ni en una Steam Deck OLED. La lista completa está abajo, en *Sin probar*.
+- **Cuando falta un número, lo digo** en lugar de adivinarlo.
+
+---
+
+## 📊 Antes y después, en números
+
+"Antes" es la versión justo anterior a cada arreglo, que no siempre es la 1.3.0. "1 ejecución de cada" significa una ejecución antes y una después.
+
+| Lo que notas | Antes | OWL 1.4 | Dónde, y cuántas ejecuciones |
+|---|---|---|---|
+| Primer giro de cámara de un nivel con DLSS activado: peor fotograma, capítulo 2 | 97.1 ms | **25.2 ms** | mi PC, 4K DLSS Rendimiento, 1 ejecución de cada |
+| Lo mismo en el capítulo 4 con FOV (campo de visión) 150 | 161.7 ms | **18.3 ms** | mi PC, 1 ejecución de cada |
+| Lo mismo con generación de fotogramas DLSS, capítulo 2 con FOV 150 | 194.8 ms | **42.5 ms** | mi PC, 1 ejecución de cada |
+| Pausas por shaders en ese primer giro, capítulo 2 | 115 (1,261 ms de espera) | **49** (162 ms) | mi PC, 1 ejecución de cada |
+| Primer inicio de nivel con una caché de shaders nueva y FSR a 4K: el fotograma de inicio | 5.3–5.5 s | **336 y 349 ms** | mi PC, prólogo, 3 ejecuciones antes, 2 después |
+| Bosque pesado con FOV 150: fotogramas de más de 25 ms en 55 segundos | 37 | **4** | mi PC, capítulo 2, 1080p, número de ejecuciones no anotado |
+| La misma escena: FPS con un límite de 60 | 58.2 FPS | **59.7 FPS** | las mismas ejecuciones |
+| 4 programas ocupados más en los núcleos del juego | 23.7–30.5 FPS | **59.0–60.0 FPS** (56.5 en los primeros 5 segundos) | mi PC, capítulo 2 con FOV 150, 1 ejecución de cada |
+| 16 programas ocupados más, todos los núcleos llenos | 27.5–29.6 FPS, fotogramas de hasta 130 ms | **50.7–52.1 FPS**, fotogramas de hasta 29 ms | mi PC, 1 ejecución de cada |
+| Fotogramas mostrados por cada fotograma del juego con la generación de fotogramas de FSR 3.1, capítulo 1, dormitorio | 1.25–1.32 | **2.00** | PC con Linux, número de ejecuciones no anotado |
+| Shaders que vienen con OWL | 9,433 variantes, 12,156 pipelines | **10,355 variantes, 13,939 pipelines** | contados en la lista incluida |
+| La pausa al empezar un nivel: peor fotograma, capítulos 2 y 5 | 209–237 ms y 169–226 ms (notas de la 1.3.0) | **[PLACEHOLDER: fotograma de inicio de nivel de los capítulos 2 y 5 en la versión final 1.4, 3 ejecuciones por variante. Por ahora solo hay una ejecución por número en una rama de desarrollo: capítulo 2 187 ms, capítulo 5 96 + 97 ms o 214 ms. No se anuncia ninguna mejora hasta hacer esta prueba.]** | mi PC |
+
+---
+
+## 🚀 Más fluido
+
+- **El primer giro de cámara de un nivel ya no da tirones** (issue #22). (Un *sombreador (shader)* es un pequeño programa que la tarjeta gráfica tiene que construir antes de poder dibujar algo nuevo; construirlo es lo que causa el pequeño tirón.) Con DLSS, FSR o la generación de fotogramas activados, unos 250 shaders que escriben información de movimiento nunca se preparaban por adelantado, así que el juego los construía la primera vez que girabas la cámara: 110–150 pausas de golpe. Ahora OWL los carga durante la preparación previa. Mira la tabla. Cuesta 0.6–1.0 GiB más de memoria durante la preparación. **Medido (mi PC)**, 1 ejecución de cada.
+- **Una caché de shaders nueva también recibe esos shaders**, así que tu primerísimo inicio de nivel con un reescalador ya no se congela durante segundos. **Medido (mi PC)**, prólogo, 4K con FSR: el fotograma de inicio pasó de 5.3–5.5 s (3 ejecuciones) a 336 y 349 ms (2 ejecuciones). Si activas un reescalador más tarde, OWL añade lo que falta una sola vez en el siguiente inicio: 19.9 s (1 ejecución). El inicio de nivel justo después de ese paso único todavía tuvo 143 pausas por shaders en su primer fotograma (713 ms, 1 ejecución), porque esos shaders son nuevos para tu caché. A partir de ahí ya están.
+- **Vienen más shaders con OWL**: 10,355 variantes y 13,939 pipelines, frente a 9,433 y 12,156. Salen de las listas que enviaron los jugadores (mira *Gracias*) y de mi propia partida por los 10 mapas base de Botzone. Tu caché recoge los nuevos por sí sola en el primer inicio después de actualizar. **[PLACEHOLDER: cuánto tarda ese paso único en una caché de la 1.3.0; no se midió para la 1.4.]**
+- **"Share my shader list" ahora conserva los shaders que necesitan los reescaladores.** Antes, cada lista enviada desde una partida a 4K perdía en silencio 308–322 de ellos.
+- **Las escenas pesadas con un campo de visión amplio van más parejas** (issue #22). El juego se paraba muchas veces por fotograma a esperar a la tarjeta gráfica en escenas como el bosque del capítulo 2. **Medido (mi PC)**, 4K DLSS Rendimiento, límite de 60, FOV 150: el tiempo perdido en esas esperas bajó de 48–59 ms por segundo a 3–13 ms, y el peor fotograma del capítulo 5 de 98 ms a 31 ms (número de ejecuciones no anotado). A 1080p en el bosque, los fotogramas de más de 25 ms pasaron de 37 a 4 en 55 segundos.
+- **Los vídeos ya no van a miles de fotogramas por segundo.** Con el límite por encima de 60 o desactivado, los vídeos y las pantallas sin escena 3D ahora se limitan a 60. **Medido (PC con Linux)** antes del arreglo: un vídeo iba a 2,000–2,800 FPS con unos 300 W, y el vídeo de apertura del capítulo 2 llevó la tarjeta gráfica de 46 a 93 °C en unos 90 segundos.
+- **Se atrapa un cierre poco frecuente en escenas pesadas** (código de salida 23). Lo vi en 1 de 12 ejecuciones del capítulo 2 con FOV 150. Ahora el juego se recupera en lugar de cerrarse.
+- **Cosas más pequeñas al empezar un nivel:** los shaders de teselado se construyen durante la preparación previa (antes costaban unos 22–25 ms cada uno en el primer fotograma), y la forma en que se asigna la memoria del juego en Windows ya no hace que Windows vuelva a traer un tercio de los datos de texturas en el fotograma de inicio. Todavía no tengo un antes y después limpio del inicio de nivel en su conjunto: mira la última fila de la tabla.
+
+## 🧵 El juego ahora deja sitio cuando tu PC está ocupado con otra cosa
+
+**Qué hace.** El juego mantiene cada uno de sus tres hilos gráficos más ocupados en su propio núcleo del procesador, porque así va más rápido. Hasta ahora se quedaba con esos núcleos aunque otro programa los estuviera llenando, y los FPS podían caer a la mitad mientras durara. OWL 1.4 se da cuenta cuando uno de esos núcleos está lleno, deja que Windows ponga los hilos donde haya sitio, y recupera los núcleos por sí solo cuando vuelven a quedar libres.
+
+Lo descubrí en mi propio PC: tramos de 27–37 FPS que duraban 25–110 segundos mientras otro trabajo se ejecutaba en segundo plano, sin que el juego en sí tuviera ningún problema.
+
+**Medido** en mi PC, capítulo 2, FOV 150, 1080p, límite de 60 FPS. Los "otros programas" son programas de prueba que mantienen ocupado el procesador, no un codificador ni un compilador de verdad.
+
+| Otros programas en marcha | Antes (núcleos siempre retenidos) | OWL 1.4 | Ejecuciones |
+|---|---|---|---|
+| Ninguno | 60 FPS | 60 FPS, núcleos retenidos todo el tiempo | 1 después |
+| 1 programa ocupado junto a uno de los tres hilos | 59.3–60.0 FPS | 59.5–60.0 FPS, núcleos retenidos | 1 antes, 1 después |
+| 4 programas ocupados en dos de los tres núcleos | 23.7–30.5 FPS | 56.5 FPS durante los primeros 5 segundos, después **59.0–60.0 FPS** | 1 antes, 1 después |
+| 16 programas ocupados, todos los núcleos llenos | 27.5–29.6 FPS, fotogramas de hasta 130 ms | **50.7–52.1 FPS**, fotogramas de hasta 29 ms | 1 antes, 1 después |
+
+**Qué no hace.**
+- No hace el juego más rápido en un PC que no está haciendo nada más. Ahí no cambia nada: los núcleos se quedan con el juego desde el menú hasta el final del nivel.
+- No hace que un PC ocupado vaya tan rápido como uno libre. Con todos los núcleos llenos medí 51–52 FPS, no 60.
+- No toca otros programas. No se cierra, frena ni mueve nada, y no cambia ningún ajuste de Windows.
+- No es instantáneo. El juego necesita aproximadamente medio segundo para ver que un núcleo está lleno, así que los primeros momentos todavía pueden costar algunos fotogramas lentos. Cuando el otro trabajo termina, el juego puede tardar hasta 30 segundos en recuperar sus núcleos; lo comprueba cada 5 a 30 segundos, y una comprobación puede costar un fotograma lento.
+
+**Un solo PC probado.** Todo esto se ejecutó en un Ryzen 7 5800X3D (8 núcleos, 16 hilos) con Windows 11, en un solo punto del juego, una ejecución por caso. **Sin probar:** procesadores Intel con núcleos P y E, procesadores de 6 núcleos o menos, procesadores sin un segundo hilo por núcleo, y trabajo real en segundo plano como codificar un vídeo.
+
+Si quieres el comportamiento anterior, pon la variable de entorno `GOW3_PIN=hold` (el juego se queda con sus núcleos pase lo que pase). `GOW3_PIN=0` desactiva del todo la fijación de núcleos, como antes. Cuando el juego cede o recupera sus núcleos, game.log lo dice en una línea que empieza por `Threads:`.
+
+## 🖼️ Generación de fotogramas, HDR y límites de FPS
+
+- **La salida HDR ahora funciona junto con la generación de fotogramas.** En la 1.3, el HDR se apagaba mientras la generación de fotogramas estaba activada. Cuesta unos 33 MB de memoria de vídeo por cada fotograma generado a 4K. Por el camino arreglé un fallo que hacía que los fotogramas generados fueran un 20 por ciento más brillantes que los reales.
+- **La generación de fotogramas ahora sí duplica los fotogramas en todas partes** (issues #11 y #31). En escenas como el dormitorio del capítulo 1 se perdían la mayoría de los fotogramas generados y la imagen se veía a saltos. **Medido (PC con Linux)**, FSR 3.1 a 1080p con la generación de fotogramas de FSR 3.1, límite de 60: 1.25–1.32 fotogramas mostrados por cada fotograma del juego antes, 2.00 después. La versión de Windows con Proton: 1.45–1.49 antes, 2.00 después. **Medido (mi PC)** a 1440p con un límite de 60: 2.00, y el tiempo entre fotogramas mostrados varió 0.34 ms (desviación estándar).
+- **"Frames base del juego"** es un control nuevo junto a la generación de fotogramas: los FPS a los que va el propio juego (**Follow the frame rate limit**, 30, 35, 40, 45, 50, 60, **Unlimited**, **Match my monitor**). Una frase debajo te dice qué obtienes, por ejemplo "The game runs at 40 FPS, you see 80 (frame generation 2x)" (el juego va a 40 FPS y tú ves 80).
+- **Con la generación de fotogramas activada y VSync desactivado, OWL ahora elige una forma más estable de mostrar los fotogramas.** **Medido (mi PC)**, 4K nativo, generación de fotogramas DLSS, límite de 120, capítulo 2: 54 FPS de juego y 10 atascos en 3 minutos, frente a 30 FPS de juego y 100 atascos con la opción anterior. Si elegiste tú un modo de presentación, se respeta.
+- **Más opciones de límite de FPS:** 30, 45, 60, 75, 90, 120, 144, 240, sin límite, y tres que siguen a tu monitor: Frecuencia del monitor, Mitad de la frecuencia y Justo bajo la frecuencia (138 en una pantalla de 144 Hz, 59 en una de 60 Hz).
+- **Consejos de ritmo de fotogramas.** Cuando el juego no puede mantener su límite, el launcher muestra una línea de consejo debajo del límite de FPS. Tu límite guardado nunca cambia. Un ajuste nuevo de Pantalla, **Mi pantalla tiene frecuencia variable (G-Sync, FreeSync o VRR)**, elige qué consejo recibes: Auto, Sí o No. En tarjetas NVIDIA, OWL se lo pregunta al driver. En AMD e Intel todavía no puede preguntar: entonces Auto muestra los dos tipos de consejo, o lo ajustas tú.
+- **Avisos más claros.** El launcher te avisa cuando tus ajustes hacen que el juego vaya por debajo de 40 FPS con la generación de fotogramas, o cuando la activas en una pantalla de 60 Hz (ahí 2x significa un juego a 30 FPS). La generación de fotogramas sigue apagada salvo que la actives tú.
+- **AMD Anti-Lag 2** y **FSR 4.1.2 mediante el propio SDK de AMD** están en esta versión, los dos desactivados por defecto. **Sin probar** en Windows: ninguna Radeon los ha ejecutado ahí. En el PC con Linux, Anti-Lag 2 se comprobó con la versión de Linux y FSR 4.1.2 con la versión de Windows con Proton.
+
+## 💻 Memoria: tarjetas de 8 GB, PC de 16 GB y 32 GB
+
+- **Menos tirones en PC de 32 GB con una caché de shaders grande.** Un jugador con una RTX 5090 a 4K y el paquete de texturas Best me mostró un PC donde OWL guardaba shaders en memoria hasta que solo quedaban 2.4 GB de RAM libres. La precarga de shaders ahora deja libre una cuarta parte de tu RAM y se queda con los shaders que más usas; el paquete de texturas se carga en pasos más pequeños (64 MB por fotograma en lugar de 256) y espera mientras haya menos de 2.5 GB libres. **Medido (mi PC)**, 4K, paquete Best, en la pantalla de título: 7.3–8.5 GB de RAM libres después de la precarga. No pude reproducir en mi PC los tirones de ese jugador, así que no puedo demostrar que hayan desaparecido.
+- **Tarjetas gráficas de 8 GB a resoluciones altas** (issue #18). La RX 9060 XT de 8 GB de un jugador se cerraba al cargar un nivel a 4K nativo, mientras que a 1440p funcionaba. Ahora OWL devuelve la memoria de vídeo que no usa y lo vuelve a intentar antes de rendirse, reserva menos en tarjetas de menos de 12 GB, y cuenta la memoria propia de FSR 4 (199 MiB más a 2560x1440, **Medido (mi PC)**). El launcher pone en gris los tamaños de imagen que no caben en tu tarjeta, y si un reescalador falla a un tamaño grande, el siguiente inicio usa uno más pequeño y te lo dice en **Revisar mi equipo**. Solo **Simulado**: antes del cambio, un presupuesto de 8 GB en mi PC retenía 3.7–3.9 GB para 2.2 GB en uso. **Sin probar** en una tarjeta real de 8 GB.
+- **PC con 16 GB de RAM:** las pantallas de carga ya no gastan 2 GiB de una RAM escasa en búferes de subida. **Sin probar** en un PC de 16 GB: solo lo demuestra una prueba unitaria.
+- **Cuando se acaba la memoria, el mensaje dice qué memoria se acabó.** Si el límite es tu archivo de paginación y no tu RAM, OWL ahora lo dice (issue #5).
+
+## 🐧 Linux
+
+OWL ahora tiene una **versión nativa para Linux**: sin Wine, sin Proton. **Medido (PC con Linux)** significa un solo PC, y nadie se sentó delante con un ratón: el launcher se manejó con un script.
+
+- **Instalación:** descomprime el paquete y ejecuta `install.sh`. Se instala en `~/Games/KillzoneShadowFall-OWL` sin root. `undo-update.sh` deshace una actualización, `uninstall.sh` lo desinstala. **En Linux no hay actualización automática.**
+- **El launcher se abre como una página en tu navegador.**
+- **Igual que en Windows:** los menús del juego y la pestaña OWL de sus Opciones; trucos, cámara libre, modo foto y tercera persona; el campo de visión, los límites de FPS y los topes de 60 FPS para menús y vídeos; la preparación previa de shaders; el sonido; el escalado con FSR 4 y FSR 3.1 hasta 4K; AMD Anti-Lag 2; Botzone; la generación de fotogramas de FSR 3.1 (2.00 fotogramas mostrados por cada fotograma del juego, mira arriba); un DualSense con cable USB.
+- **Simulado en Linux:** la gestión de la memoria de vídeo para tarjetas de 8 GB, limitando la tarjeta de 16 GB.
+- **Los paquetes de texturas con IA se pueden crear en Linux** y salen idénticos a los de Windows. **Medido (PC con Linux)**: 7 minutos, 4 horas o 4.5 horas para los tres presets.
+- **En gris en Linux, con el motivo:** DLSS, XeSS y FSR 4.1.2. Necesitan archivos de Windows. FSR 4.1.2 sí funciona con la versión de Windows de OWL con Proton (**Medido (PC con Linux)**).
+- **No demostrado en Linux:** tarjetas gráficas NVIDIA e Intel; cualquier sistema que no sea Bazzite; HDR (necesita que el juego se inicie desde el Modo Juego de Steam); un DualSense por Bluetooth; sesiones largas; cualquier cosa que una persona haga con el ratón.
+
+Esto se apoya en el empaquetado para Linux de Lesca y en los forks de locossaurorex, TheRhysWyrill, HilistonGit, darokk y deadcoalminer. Gracias.
+
+## 🕹️ Steam Deck
+
+**[PLACEHOLDER: qué descarga deben usar los jugadores de Deck: el paquete de Linux (lleva el perfil de Deck) o la versión aparte para Deck. Se decide en el congelamiento.]**
+
+En una Deck, OWL elige su propio perfil: 720p escalado a la pantalla de la Deck con FSR 1, un límite de 30 FPS, VSync y el regulador de ritmo de fotogramas activados. **Medido (Deck LCD)**, enchufada al cargador:
+
+| Dónde | Resultado | Ejecuciones |
+|---|---|---|
+| Escena con multitud del capítulo 5, sin límite | unos 32 FPS (31.8 a 32.7), con el chip en su límite de 15 W | 5 |
+| La misma escena con el límite de 30 | mantuvo 30 | 3 |
+| 15 minutos en ese capítulo con el límite de 30 | mantuvo 30, chip a 85 °C, ventilador a unas 5,900 rpm | 1 |
+| Primera escena del capítulo 1 | bajó a 22 a 28 FPS durante unos 35 segundos | 2 |
+| El segundo capítulo de la lista, sin límite | 53 FPS | 1 |
+| Pantalla ajustada a 40 Hz, escenas pesadas | 24 a 32 FPS, nunca 40 | 2 |
+| La imagen a 1080p como en PC, la vista más pesada | 22 FPS | no anotado |
+
+- Bajar los ajustes gráficos gana aproximadamente 1 FPS en la escena con multitud. Ahí la Deck está en su límite de energía.
+- FSR 3.1 en lugar de FSR 1 costó fotogramas en la única ejecución que hice: 28 FPS en lugar de 32.
+- **Agregar a Steam** en el launcher pone el juego en tu biblioteca, con configuraciones de controles para la Deck e iconos de botones al estilo de Steam.
+- **No demostrado en la Deck:** una Deck OLED (nunca se ejecutó); la Deck en las manos (botones, sonido, el launcher en el Modo Escritorio); la duración de la batería (ningún número); la generación de fotogramas; una partida completa.
+
+## 🎮 Mando
+
+- **Los gatillos adaptativos del DualSense ahora sí cambian según el arma.** En la 1.3, OWL no podía saber qué arma llevabas, así que varias armas tenían una sensación equivocada (los subfusiles se sentían como el fusil). Ahora los subfusiles se sienten como subfusiles, los fusiles de francotirador como fusiles de francotirador y el revólver como una pistola, y una granada ya no convierte R2 en el lanzagranadas. También hay un estilo experimental nuevo, por modelo de arma, desactivado por defecto. **Sin probar**: cómo se siente en un mando de verdad.
+- **Mandos sin touchpad** (Xbox y otros): mantén pulsado **L3** y pulsa la **cruceta** para los cuatro comandos de OWL que dan los deslizamientos del touchpad en un DualSense. **[PLACEHOLDER: una ejecución con un mando Xbox real que muestre que el deslizamiento elige un comando de OWL en el juego. Por ahora solo se probó con un mando virtual.]**
+- **Cualquier otro mando:** **Configurar mando** en el launcher asigna los botones de mandos genéricos y de mandos DirectInput más antiguos.
+- **Agregar a Steam** llama al acceso directo "Killzone Shadow Fall", para que las herramientas de portadas lo encuentren, e incluye siete configuraciones de Steam Input (Deck, Steam Controller, Xbox, DualSense, DualShock 4, Switch Pro, genérico). La configuración del Steam Controller se hizo sin tener el mando.
+- **DualSense y Steam:** una nota en el launcher ahora te dice que las funciones del DualSense necesitan Steam Input desactivado para este juego.
+
+## 🧰 Launcher
+
+- **Un diseño más simple.** Cinco páginas: Jugar, Gráficos, Controles, Ayuda y revisión, Avanzado. La página Jugar tiene **Ajustes rápidos** (preset, reescalador, generación de fotogramas, límite de FPS, paquete de texturas). Gráficos tiene tres pestañas: Imagen, Pantalla y sonido, Rendimiento. Ningún ajuste cambió de significado, y la Vista clásica no se ha tocado.
+- **Primera configuración.** Un asistente corto: elige la carpeta del juego, revísala y haz una **prueba de 60 segundos** (o sáltala). La prueba inicia sola una partida de Botzone y propone ajustes para tu PC. No se guarda nada hasta que haces clic en **Usar estos ajustes**, y se puede deshacer.
+- **Volver atrás viene incluido.** Ahora una actualización conserva la versión que tenías. **Avanzado > Versión anterior** te lleva de vuelta, con tus ajustes de antes de la actualización o los de hoy.
+- **Actualizaciones más seguras.** Una actualización descargada tiene que coincidir con el SHA-256 que indica su release, o no se instala nada.
+- **Los presets de paquetes de texturas muestran cuánto tardan** en las tarjetas que medí (RTX 4090: 5 minutos, 3.5 horas o 4 horas). Las demás tarjetas no muestran una estimación: no voy a inventármela.
+- **¿Dos tarjetas gráficas?** Avanzado tiene **Tarjeta gráfica del juego**.
+- **Una lista completa de las licencias de terceros** viene ahora en la carpeta `licenses`.
+
+## 🎨 Imagen
+
+- **Ajustes de imagen:** brillo, contraste, saturación y gamma, en directo mientras juegas; nitidez con RCAS o CAS; un **Filtro para daltonismo** (protanopía, deuteranopía, tritanopía, con un control de intensidad); y **Área del HUD** de 90 a 100 % para pantallas que cortan los bordes. Con todo en sus valores por defecto, la imagen es exactamente igual que antes.
+- **Calidad de sombras** (experimental): estándar, alta, ultra, máxima. Cuesta 14, 54 o 110 MiB más de memoria de vídeo.
+- **Bordes de sombra más suaves** (experimental, desactivado): para los bordes duros de las sombras a lo lejos (issue #26). **Sin probar**: todavía no lo he comparado en pantalla.
+- **Los paquetes de texturas con IA ahora cubren las texturas que cambió la actualización del juego.**
+
+## 🧪 Gráficos Intel: versiones de prueba, nada confirmado
+
+Hay dos reportes abiertos: imagen negra en un portátil con Core Ultra (issue #14) y puntos blancos en una Arc A750 (issue #29). OWL ahora tiene un modo de **Compatibilidad Intel**, que se activa solo en tarjetas Intel, y se hicieron tres rondas de versiones de prueba para quienes reportaron los fallos. La tercera lleva dos posibles arreglos, porque no tengo una tarjeta Intel para saber cuál es el correcto. **No hay nada confirmado como arreglado en hardware Intel.** Si tienes una Arc o un Core Ultra, *Se busca ayuda* es para ti.
+
+## 🧯 Arreglos, por issue
+
+- **#24, y "Won't launch" en RecompLauncher:** OWL ya no necesita los enlaces simbólicos de Windows para juntar el juego y su actualización. Funciona con enlaces duros, rutas largas, unidades exFAT y carpetas compartidas en red, y lo dice con palabras claras cuando Windows se niega. **Sin probar** en una unidad exFAT real.
+- **#28, copia europea (CUSA00002), "error code 3":** el launcher ahora puede apartar los archivos de idioma. **Sin probar**: no tengo una copia europea. Está hecho a partir del registro de quien lo reportó.
+- **#5 y #19, copias que se paran al empezar:** algunas copias del juego cargan un archivo llamado `dlcldr.prx`. OWL ahora responde a la llamada en la que se paraban esas copias, y el launcher explica la parada con palabras claras. **Sin probar**: no tengo una copia así, así que todavía no sé si esos dos reportes están arreglados.
+- **#22:** los tirones del primer giro y el campo de visión amplio, arriba.
+- **#18:** tarjetas de 8 GB, arriba.
+- **#11 y #31:** generación de fotogramas, arriba.
+- **#14 y #29:** Intel, arriba. Siguen abiertos.
+
+## 🔎 Para curiosos: diagnóstico
+
+- **Revisar mi equipo** anota datos simples sobre los archivos de tu juego (tamaños y sumas de comprobación, nunca los archivos) y te dice cuándo conviene abrir un issue.
+- **Repetición de cierres:** OWL guarda en tu PC lo que hiciste con el mando en las últimas 5 sesiones, para poder reproducir un cierre. Nada sale de tu PC.
+- **game.log** tiene líneas nuevas: un resumen del ritmo de fotogramas cada 30 segundos, `GPU busy:`, tus ajustes al empezar, y `Threads:` cuando el juego cede o recupera sus núcleos.
+
+## ⚠️ Lo que todavía puede fallar
+
+- **Todavía puede haber pausas por shaders la primera vez que te encuentras con algo nuevo**, sobre todo en Botzone y en multijugador. **Medido (mi PC)** con la caché vacía y el paquete de texturas desactivado: 26 construcciones de shaders en 19.5 minutos a lo largo de 10 capítulos, y 201 en 21.4 minutos a lo largo de los 10 mapas base de Botzone. Eso fue con una lista algo más pequeña que la que viene incluida.
+- **El inicio de un nivel todavía tiene una congelación corta.** Mira la última fila de la tabla: todavía no hay un número nuevo.
+- **Los inicios después del primero tardan más que el primero.** **Medido (mi PC)** a 4K: la precarga de shaders tardó 24–27 s en la sesión que creó la caché y 58–65 s en las sesiones siguientes (pasó en todas las ejecuciones de cuatro bloques de prueba). Todavía no sé si la 1.3 hacía lo mismo. La causa está encontrada; el arreglo no está en esta versión. **[PLACEHOLDER: resultado del arreglo si se fusiona antes del congelamiento.]**
+- **Con mucha carga en segundo plano, el juego va más lento que en un PC libre**: 51–52 FPS en lugar de 60 con todos los núcleos llenos, en mi PC.
+- **Steam Deck:** el objetivo son 30 FPS, y la primera escena del capítulo 1 baja de ahí.
+- **Gráficos Intel:** puede seguir habiendo imagen negra o puntos blancos.
+- **La página Benchmark** todavía no tiene botón para ejecutarla. Sigue oculta hasta que pase una ejecución completa.
+
+## 🚫 Sin probar
+
+Nadie ha probado esto. Si lo haces tú, cuéntame cómo te fue.
+
+- **Windows:** cualquier tarjeta gráfica AMD o Intel, así que también AMD Anti-Lag 2 y FSR 4.1.2 en Windows, y el modo de Compatibilidad Intel; una tarjeta gráfica real de 8 GB o 16 GB; un PC con 16 GB de RAM; procesadores Intel con núcleos P y E y procesadores de 6 núcleos o menos, para el nuevo reparto de núcleos; una unidad exFAT real; Windows 10.
+- **Linux:** tarjetas gráficas NVIDIA e Intel; cualquier sistema que no sea Bazzite; DLSS y XeSS con Proton; HDR; un DualSense por Bluetooth; el launcher usado por una persona con clics.
+- **Steam Deck:** una Deck OLED; la Deck en las manos; la duración de la batería; la generación de fotogramas; una partida completa.
+- **Copias del juego:** una copia europea; una copia que necesite `dlcldr.prx`.
+- **Mandos:** la sensación de los gatillos por modelo de arma; los deslizamientos con L3 + cruceta en un mando de verdad; la configuración del Steam Controller en un Steam Controller.
+- **Imagen:** Bordes de sombra más suaves; Calidad de sombras comparada en pantalla.
+- **Paquete de texturas Balanced a 4K en una tarjeta de 16 GB:** **[PLACEHOLDER: todavía no se ha medido.]** El paquete Best solo se ha ejecutado en mi tarjeta de 24 GB.
+
+## 🛠️ En qué estoy trabajando
+
+Todo esto está escrito pero todavía no está en esta versión. **PENDING**: en el congelamiento, lo que se haya fusionado sube a la lista de arriba.
+
+- **PENDING** Memoria en PC de 16 GB con un paquete de texturas: el paquete solo usa lo que el juego deja libre, y una reserva de memoria rechazada ya no cierra el juego.
+- **PENDING** Memoria de vídeo: preguntar al driver cuánta queda libre antes de usar más (issue #18).
+- **PENDING** Una lista de shaders más completa a partir de sesiones de juego más largas, y las listas de los issues #30 y #32.
+- **PENDING** Inicios más cortos con una caché creada antes (mira *Lo que todavía puede fallar*).
+- **PENDING** **[PLACEHOLDER: el valor por defecto del ritmo de fotogramas, si cambia para la 1.4, con su medición.]**
+- Un camino más rápido en el hilo de comandos gráficos está demostrado en 60 ejecuciones y sigue desactivado en la 1.4. Es candidato para la 1.5.
+
+## 🙋 Se busca ayuda
+
+- Quienes tengan **Intel Arc y Core Ultra**: los issues #14 y #29 te necesitan.
+- Quienes tengan **AMD Radeon** con Windows: ¿funciona Anti-Lag 2? ¿Y FSR 4.1.2?
+- **Tarjetas gráficas de 8 GB y 16 GB**, y **PC con 16 GB de RAM**.
+- Jugadores de **Linux** con cualquier cosa que no sea Bazzite con una Radeon.
+- Jugadores de **Steam Deck**, sobre todo de **OLED**: ¿qué tal se juega en las manos, y cuánto dura la batería?
+- **Cualquiera con la copia europea**, o con cualquier copia que no sea la de EE. UU. 01.81 CUSA00190.
+- **Listas de shaders**, sobre todo de Botzone y multijugador.
+
+**Cómo ayudar (todo con clics, sin línea de comandos):**
+1. Juega un rato: unos cuantos capítulos, con algo de combate y escenas de vídeo.
+2. **Para enviar un reporte:** abre **Ayuda y revisión** y haz clic en **Crear archivo de soporte**. Si quieres ver lo que hay dentro, haz clic antes en **Ver qué se envía**. Después abre un issue nuevo en GitHub (el formulario **"Hardware report"** o **"Bug report"**), arrastra el zip y cuéntame qué tarjeta gráfica tienes y qué pasó.
+3. **Para compartir tu lista de shaders:** en la página principal del launcher, busca **Ayuda a que OWL vaya más fluido** y haz clic en **Enviar en GitHub**. Se abre el formulario ya preparado **"Shader list"**; arrastra el archivo y envíalo. Solo lleva IDs de shaders: ningún dato personal, ningún archivo del juego.
+
+## ⬆️ Actualizar y volver atrás
+
+- **Actualizar desde la 1.3.0 en Windows:** usa el botón de actualización del launcher, o descarga el zip de abajo y **extráelo sobre tu carpeta de OWL**. Tus ajustes, partidas guardadas y paquetes de texturas (la carpeta `user`) se conservan.
+- **El primer inicio después de actualizar** añade una sola vez los shaders nuevos a tu caché. **[PLACEHOLDER: cuánto tarda, en una caché de la 1.3.0.]**
+- **¿Quieres volver a la 1.3.0?** Abre **Avanzado > Versión anterior**. Con un clic, OWL puede descargar `KillzoneShadowFall-OWL-1.3.0-windows.zip` (180,158,642 bytes) desde la release 1.3.0 en GitHub, y comprueba que es exactamente el archivo publicado antes de instalar nada.
+- **En Linux:** ejecuta el `install.sh` del paquete nuevo. La versión anterior se guarda como `app.previous`, y `undo-update.sh` te lleva un paso atrás.
+
+## ❤️ Gracias
+
+**A todos los que enviaron una lista de shaders que viene en la 1.4:**
+@Admiralbison · @MonoPhantom
+
+**A todos los que con sus reportes dieron forma a esta versión:**
+- @duke912: los tirones con FOV 150 (#22), que llevaron a tres arreglos distintos
+- @MonoPhantom y @edinwolf: la generación de fotogramas que seguía sintiéndose como 30 FPS (#11, #31)
+- @challengeriver: los cierres en tarjetas de 8 GB (#18)
+- @jefsaylo: el juego que no arrancaba desde una carpeta compartida en red (#24)
+- @ppmeis: la copia europea (#28)
+- @gitsjd y @markusdev: las paradas después del paso de shaders (#5, #19)
+- @Kindrede-Lab y @ghdfjkgh10: por probar versión tras versión en gráficos Intel (#14, #29)
+- el jugador de la RTX 5090 cuyo registro mostró la falta de memoria en los PC de 32 GB
+
+**Y a la gente sobre la que se apoya todo esto:**
+- **Lesca**, por el port de Killzone Shadow Fall para PC sobre el que está hecho OWL, y por el empaquetado para Linux.
+- **locossaurorex**, **TheRhysWyrill**, **HilistonGit**, **darokk** y **deadcoalminer**, cuyos forks son la base del trabajo para Linux y Steam Deck.
+- El **equipo de shadPS4**, por el núcleo de vídeo.
+- **BlackPope215** y **Arsh Kumar Singh**, por el trabajo en stream-out y los arreglos del procesador.
+- **Felipe Prado** (SpartanPort), la base del port de Lesca.
+- **Supermedo**, **deadinside28**, **Mevlock**, **HayatoG**, **clearfeather**, **pearlxcore** y **Marakesch**, como en el README.
+- **NVIDIA** (DLSS y Reflex), **AMD** (FidelityFX FSR 3.1, FSR 4 gracias al trabajo de FireBurn con Vulkan, y Anti-Lag 2) e **Intel** (XeSS, cuya propia DLL viene en el zip bajo la licencia de Intel), por sus SDK.
+- **Microsoft** (DirectXTex), **Real-ESRGAN** y **ncnn**, por las herramientas detrás de los paquetes de texturas con IA.
+- Por el trabajo con el DualSense: el TriggerEffectGenerator de **Nielk1** (MIT), **SDL** (zlib) y **SpartanPort** (GPL).
+- **Claude** (Anthropic), a través de Claude Code, por código, arreglos y documentación bajo mi dirección.
+- **Todos los que probaron, comentaron, compartieron un registro o simplemente dieron las gracias.**
+
+Buena caza. 🦉
+— Buser
+
+---
+
+### Archivos de terceros
+El zip incluye en `bin` los archivos DLSS de NVIDIA (`nvngx_dlss.dll`, `nvngx_dlssg.dll`) y el archivo XeSS de Intel (`libxess.dll`).
+Estas bibliotecas de reescalado son archivos de terceros aparte, con sus propias licencias; puedes borrarlas.
+Las licencias de todos los archivos de terceros están en la carpeta `licenses`, con una lista en `licenses\THIRD-PARTY-NOTICES.md`.
+
+### Análisis de virus
+SHA-256 del zip: **[PLACEHOLDER: SHA-256 del zip final de Windows, entre comillas invertidas en esta línea]**
+VirusTotal: **[PLACEHOLDER: enlace de VirusTotal del zip final, que imprime packaging/windows/release_check.sh]**
+
+<!--
+Fuentes: el origen de cada cifra está en el comentario oculto al final de OWL-1.4.0.md.
+-->

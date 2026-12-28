@@ -156,8 +156,8 @@ feel on a DualSense; "Softer shadow edges" compared on screen.
 
 - **Intel compatibility mode** (Automatic on Intel cards, Always, Never; `GOW3_INTEL_COMPAT`) for the black
   picture on a Core Ultra integrated GPU (issue #14) and the white dots on an Arc A750 (issue #29). Three rounds
-  of test builds went to the reporters; round 3 carries two candidate fixes because no Intel card was at hand to
-  tell which part differs. Nothing is confirmed fixed on Intel hardware.
+  of test builds were made for the reporters; round 3 carries two candidate fixes because no Intel card was at
+  hand to tell which part differs. Nothing is confirmed fixed on Intel hardware.
 
 ### AMD cards (not tested under Windows)
 
