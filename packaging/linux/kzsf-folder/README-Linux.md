@@ -48,6 +48,10 @@ Desktop).
 Game Mode has no web browser, so the launcher cannot show there. Steam starts the game directly instead, with the
 settings you saved.
 
+**Add to Steam cannot be done from Game Mode.** Game Mode has no browser for the launcher, and its Steam is always
+open (close it and Game Mode starts it again at once). Do it once in Desktop Mode, as below; after that the tile
+starts the game in Game Mode.
+
 1. **Close Steam completely:** in Desktop Mode, the Steam window's menu **Steam → Exit**. (Steam rewrites its
    game list when it closes, so adding a game while it runs would be lost. OWL refuses while Steam is open.)
 2. In the launcher: **Advanced → Launcher → Add to Steam → Add.** OWL saves a copy of your Steam game list first
@@ -152,7 +156,9 @@ file `user/launcher.log`.
 
 We say so rather than guess:
 
-- **Steam Deck** (this build has never run on one; it applies a 720p / 30 FPS profile there on the first start).
+- **Steam Deck by hand.** A Steam Deck LCD ran it on 2026-12-27, driven over the network: install, the Deck profile
+  (720p with FSR 1, 30 FPS), Add to Steam, the tile in Game Mode and a level at 30 FPS. Nobody held it: its buttons,
+  the sound, battery life and the launcher page in Desktop Mode were not tried.
 - **NVIDIA and Intel graphics cards** on Linux. On NVIDIA, the Windows build under Proton is the safer choice.
 - **Other Linux systems** than Bazzite (Ubuntu, Fedora, Debian, SteamOS desktop, GNOME desktops).
 - **DualSense over Bluetooth**, and how the adaptive triggers and rumble *feel* (the game accepts them over USB).

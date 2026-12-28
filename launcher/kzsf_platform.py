@@ -49,6 +49,18 @@ def native_linux():
     return sys.platform != 'win32'
 
 
+def steam_deck(vendor_file='/sys/devices/virtual/dmi/id/board_vendor'):
+    """True on a Steam Deck (LCD or OLED): the native Linux build on a Valve board, the test kzsf.sh uses for
+    the Deck profile."""
+    if not native_linux():
+        return False
+    try:
+        with open(vendor_file, encoding='utf-8', errors='replace') as handle:
+            return handle.read().strip().startswith('Valve')
+    except OSError:
+        return False
+
+
 def under_wine():
     """True for the Windows launcher running inside Wine or Proton; False on real Windows and on Linux.
     Wine's ntdll exports wine_get_version, Windows' does not."""

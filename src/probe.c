@@ -1770,10 +1770,16 @@ static int prompt_read(uintptr_t address, void *out, size_t size) {
 #ifdef _WIN32
     return owl_guest_read(address, out, size);
 #else
+    /* Guest memory the runtime mapped: a plain copy. Anything else (the guest threads' stacks, where the
+     * game keeps its rich-text builders; the loaded image) through process_vm_readv, which fails
+     * instead of faulting. Before 2026-12-27 those reads failed, so on Linux no menu legend ever got
+     * the keyboard, Xbox or Nintendo icons (Steam Deck: PS4 icons with its Xbox-style controls). */
     extern uint64_t runtime_memory_clamp(uintptr_t, uint64_t);
-    if (runtime_memory_clamp(address, size) != size) return 0;
-    memcpy(out, (const void *)address, size);
-    return 1;
+    if (runtime_memory_clamp(address, size) == size) {
+        memcpy(out, (const void *)address, size);
+        return 1;
+    }
+    return owl_guest_read(address, out, size);
 #endif
 }
 

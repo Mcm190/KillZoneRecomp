@@ -219,6 +219,9 @@ TEXTS = {
         'names_bad': 'Tienen acentos u otros caracteres no ingleses: {what}. OWL está preparado para eso, pero '
                      'algunos programas y overlays no.',
         'names_fix': 'Si el juego no arranca, prueba con una carpeta sin acentos, por ejemplo C:\\Games\\KZ.',
+        'names_ok_linux': 'Las carpetas y tu nombre de usuario no tienen caracteres especiales.',
+        'names_fix_linux': 'Si el juego no arranca, prueba con una carpeta sin acentos, por ejemplo ~/Games/KZ.',
+        'names_user_linux': 'tu nombre de usuario',
         'onedrive_title': 'OneDrive',
         'onedrive_warn': 'La carpeta de datos de OWL está dentro de OneDrive: OneDrive sube la caché de shaders (varios GB) '
                          'y puede tener abiertos los archivos de opciones y partidas mientras sincroniza; entonces no se '
@@ -267,6 +270,13 @@ TEXTS = {
         'gpu_fix_old': 'Actualiza el driver. Si sigue igual, la tarjeta es demasiado antigua para este port.',
         'gpu_fix_integrated': 'En Windows: Configuración → Pantalla → Gráficos → añade OWL y el juego (bin) con '
                               '«Alto rendimiento».',
+        'gpu_integrated_linux': '{name} (gráfica integrada) · Vulkan {api} · driver {driver}. El juego irá lento; si '
+                                'este equipo tiene una tarjeta dedicada, Vulkan no la está mostrando.',
+        'gpu_fix_integrated_linux': 'Si el equipo tiene una tarjeta dedicada, instala su driver de Vulkan (Mesa para '
+                                    'AMD e Intel, el driver de NVIDIA para NVIDIA) y reinicia. Si no, elige el '
+                                    'preajuste Bajo en Gráficos.',
+        'gpu_deck': '{name} (Steam Deck) · Vulkan {api} · driver {driver}. OWL lo soporta con el perfil de la Deck '
+                    '(720p con FSR 1, 30 FPS), que se aplica en el primer arranque.',
         'gpu_fix_crash': 'Actualiza el driver y cierra programas con overlay (grabadores, medidores de FPS).',
 
         'vram_title': 'Memoria de video',
@@ -329,6 +339,7 @@ TEXTS = {
         'cpu_counts': '{cores} núcleos / {threads} hilos',
         'cpu_threads': '{threads} hilos',
         'cpu_memory': '{ram} GB de RAM, {free} GB de memoria virtual libre',
+        'cpu_memory_linux': '{ram} GB de RAM, {free} GB disponibles',
         'warmup_title': 'Precompilación de shaders',
         'warmup_skip': 'Ahora hay poca memoria libre ({free} GB). La precompilación de shaders se omitirá, así que el juego puede '
                        'dar más tirones la primera vez que pases por cada zona. No impide que el juego funcione. Cerrar otros '
@@ -593,6 +604,9 @@ TEXTS = {
         'names_bad': 'These have accents or other non-English characters: {what}. OWL is built for that, but some '
                      'tools and overlays are not.',
         'names_fix': 'If the game will not start, try a folder without accents, for example C:\\Games\\KZ.',
+        'names_ok_linux': 'The folders and your user name have no special characters.',
+        'names_fix_linux': 'If the game will not start, try a folder without accents, for example ~/Games/KZ.',
+        'names_user_linux': 'your user name',
         'onedrive_title': 'OneDrive',
         'onedrive_warn': "OWL's data folder is inside OneDrive: OneDrive uploads the shader cache (several GB) and can "
                          'hold the options and save files open while it syncs, and then they are not saved.',
@@ -638,6 +652,13 @@ TEXTS = {
         'gpu_fix_old': 'Update the driver. If nothing changes, the card is too old for this port.',
         'gpu_fix_integrated': 'In Windows: Settings → System → Display → Graphics, add OWL and the game (bin) as '
                               '"High performance".',
+        'gpu_integrated_linux': '{name} (integrated graphics) · Vulkan {api} · driver {driver}. The game will be slow; '
+                                'if this computer has a dedicated card, Vulkan is not showing it.',
+        'gpu_fix_integrated_linux': 'If this computer has a dedicated card, install its Vulkan driver (Mesa for AMD and '
+                                    'Intel, NVIDIA\'s driver for NVIDIA) and restart. If not, choose the Low preset '
+                                    'under Graphics.',
+        'gpu_deck': '{name} (Steam Deck) · Vulkan {api} · driver {driver}. OWL supports it with the Deck profile '
+                    '(720p with FSR 1, 30 FPS), applied on the first start.',
         'gpu_fix_crash': 'Update the driver and close programs with an overlay (recorders, FPS meters).',
 
         'vram_title': 'Video memory',
@@ -699,6 +720,7 @@ TEXTS = {
         'cpu_counts': '{cores} cores / {threads} threads',
         'cpu_threads': '{threads} threads',
         'cpu_memory': '{ram} GB RAM, {free} GB free virtual memory',
+        'cpu_memory_linux': '{ram} GB RAM, {free} GB available',
         'warmup_title': 'Shader warm-up',
         'warmup_skip': 'Free memory is low right now ({free} GB). The shader warm-up will be skipped, so the game may stutter '
                        'more the first time through each area. It will not stop the game from running. Closing other '
@@ -1296,11 +1318,12 @@ def check_update_view(ctx):
 
 
 def check_names(ctx):
-    bad = [ctx.t(key) for key, text in (('names_user', Path.home().name), ('names_owl', str(ctx.core.PORT_DIR)),
+    own = '_linux' if kzsf_platform.native_linux() else ''  # no "Windows user name" and no C:\ on Linux
+    bad = [ctx.t(key) for key, text in (('names_user' + own, Path.home().name), ('names_owl', str(ctx.core.PORT_DIR)),
                                         ('names_game', ctx.game_dir)) if not text.isascii()]
     if bad:
-        return ctx.check('names', WARN, ctx.t('names_bad', what=', '.join(bad)), ctx.t('names_fix'))
-    return ctx.check('names', OK, ctx.t('names_ok'))
+        return ctx.check('names', WARN, ctx.t('names_bad', what=', '.join(bad)), ctx.t('names_fix' + own))
+    return ctx.check('names', OK, ctx.t('names_ok' + own))
 
 
 def writable(folder):
@@ -1792,6 +1815,10 @@ def check_gpu(ctx):
     if device['type'] == 1:
         if chosen and any(d['type'] == 2 for d in probe['devices']):
             return ctx.check('gpu', WARN, ctx.t('gpu_integrated_chosen', **values), ctx.t('gpu_fix_chosen'))
+        if kzsf_platform.steam_deck():  # the chip the Deck profile is made for: information, not a warning
+            return ctx.check('gpu', OK, ctx.t('gpu_deck', **values))
+        if kzsf_platform.native_linux():
+            return ctx.check('gpu', WARN, ctx.t('gpu_integrated_linux', **values), ctx.t('gpu_fix_integrated_linux'))
         return ctx.check('gpu', WARN, ctx.t('gpu_integrated', **values), ctx.t('gpu_fix_integrated'), action)
     if gone:
         return ctx.check('gpu', WARN, ctx.t('gpu_ok', **values) + ' ' + ctx.t('gpu_pick_gone'), ctx.t('gpu_fix_chosen'))
@@ -2014,6 +2041,7 @@ def cpu_info():
     GetLogicalProcessorInformationEx); fields it cannot read are '' / 0. Never raises."""
     info = {'name': '', 'cores': 0, 'threads': os.cpu_count() or 0}
     if os.name != 'nt':
+        info.update({k: v for k, v in linux_cpu_info().items() if v})
         return info
     try:
         import winreg
@@ -2047,6 +2075,44 @@ def cpu_info():
     return info
 
 
+def linux_cpu_info(path='/proc/cpuinfo'):
+    """Linux: {'name', 'cores', 'threads'} from /proc/cpuinfo (cores: distinct physical id / core id pairs).
+    '' / 0 for what it does not say. Never raises."""
+    try:
+        text = Path(path).read_text(encoding='utf-8', errors='replace')
+    except OSError:
+        return {'name': '', 'cores': 0, 'threads': 0}
+    name, threads, pairs = '', 0, set()
+    for block in text.split('\n\n'):
+        fields = {}
+        for line in block.splitlines():
+            key, sep, value = line.partition(':')
+            if sep:
+                fields[key.strip()] = value.strip()
+        if 'processor' not in fields:
+            continue
+        threads += 1
+        name = name or ' '.join(fields.get('model name', '').split())
+        if 'core id' in fields:
+            pairs.add((fields.get('physical id', '0'), fields['core id']))
+    return {'name': name, 'cores': len(pairs), 'threads': threads}
+
+
+def linux_memory(path='/proc/meminfo'):
+    """Linux: {'ram', 'available'} in MiB from /proc/meminfo (MemTotal, MemAvailable), or None."""
+    try:
+        values = {}
+        for line in Path(path).read_text(encoding='utf-8', errors='replace').splitlines():
+            key, _, rest = line.partition(':')
+            if key in ('MemTotal', 'MemAvailable') and rest.split():
+                values[key] = int(rest.split()[0]) >> 10  # kB
+    except (OSError, ValueError):
+        return None
+    if 'MemTotal' not in values:
+        return None
+    return {'ram': values['MemTotal'], 'available': values.get('MemAvailable', 0)}
+
+
 def cpu_line(core, info=None, memory=None):
     """The one 'CPU' line of the report: model, cores / threads, RAM and free commit (what is unknown is left out)."""
     info = cpu_info() if info is None else info
@@ -2063,6 +2129,11 @@ def cpu_line(core, info=None, memory=None):
         parts.append(tr(core, 'cpu_threads', threads=info['threads']))
     if memory:
         parts.append(tr(core, 'cpu_memory', ram=round(memory['ram'] / 1024, 1), free=round(memory['commit_free'] / 1024, 1)))
+    elif kzsf_platform.native_linux():  # no commit limit on Linux: total and available RAM
+        linux = linux_memory()
+        if linux:
+            parts.append(tr(core, 'cpu_memory_linux', ram=round(linux['ram'] / 1024, 1),
+                            free=round(linux['available'] / 1024, 1)))
     return ', '.join(parts)
 
 

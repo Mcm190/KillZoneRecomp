@@ -1154,5 +1154,47 @@ class DriveAndGpuPickTests(unittest.TestCase):
             health.perform(core, 'overlay_guide', {}, {})
         opened.assert_called_once_with(health.OVERLAY_GUIDE_URL)
 
+class LinuxTextTests(unittest.TestCase):
+    """Check my setup on the native Linux build: no Windows words, the processor and memory from /proc
+    (Steam Deck test, 2026-12-27)."""
+
+    def test_cpuinfo(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'cpuinfo'
+            blocks = []
+            for n in range(8):
+                blocks.append(f'processor\t: {n}\nvendor_id\t: AuthenticAMD\nmodel name\t: AMD Custom APU  0405\n'
+                              f'physical id\t: 0\ncore id\t\t: {n // 2}\n')
+            path.write_text('\n'.join(blocks), encoding='utf-8')
+            self.assertEqual(health.linux_cpu_info(path), {'name': 'AMD Custom APU 0405', 'cores': 4, 'threads': 8})
+            self.assertEqual(health.linux_cpu_info(Path(tmp) / 'missing'), {'name': '', 'cores': 0, 'threads': 0})
+            meminfo = Path(tmp) / 'meminfo'
+            meminfo.write_text('MemTotal:       14540800 kB\nMemFree:  100 kB\nMemAvailable:   9227468 kB\n', encoding='utf-8')
+            self.assertEqual(health.linux_memory(meminfo), {'ram': 14200, 'available': 9011})
+            self.assertIsNone(health.linux_memory(Path(tmp) / 'missing'))
+
+    def test_steam_deck(self):
+        import kzsf_platform
+        with tempfile.TemporaryDirectory() as tmp:
+            vendor = Path(tmp) / 'board_vendor'
+            vendor.write_text('Valve\n', encoding='utf-8')
+            with mock.patch.object(kzsf_platform, 'native_linux', return_value=True):
+                self.assertTrue(kzsf_platform.steam_deck(vendor))
+                vendor.write_text('ASUSTeK COMPUTER INC.\n', encoding='utf-8')
+                self.assertFalse(kzsf_platform.steam_deck(vendor))
+                self.assertFalse(kzsf_platform.steam_deck(Path(tmp) / 'missing'))
+            with mock.patch.object(kzsf_platform, 'native_linux', return_value=False):
+                vendor.write_text('Valve\n', encoding='utf-8')
+                self.assertFalse(kzsf_platform.steam_deck(vendor))
+
+    def test_linux_texts_name_no_windows(self):
+        for lang in ('en', 'es'):
+            for key in ('names_ok_linux', 'names_fix_linux', 'names_user_linux', 'gpu_integrated_linux',
+                        'gpu_fix_integrated_linux', 'gpu_deck', 'cpu_memory_linux'):
+                text = health.TEXTS[lang][key]
+                self.assertNotIn('Windows', text, (lang, key))
+                self.assertNotIn('C:\\', text, (lang, key))
+
+
 if __name__ == '__main__':
     unittest.main()
