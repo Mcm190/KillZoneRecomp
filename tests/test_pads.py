@@ -178,20 +178,83 @@ class PageTests(unittest.TestCase):
         self.assertIn('id="btn-south"', html.replace('\\"', '"'))
         self.assertIn('padPicture', html)
 
+    def test_menu_copies_kept_while_ps4_icons_are_wanted(self):
+        """With PS4 icons wanted (a pad not yet typed) the rich-text hook still notes the menu's ImageMap and
+        makes its copies, so the legend can switch at its next layout (Steam Deck, 2026-12-27)."""
+        probe = (ROOT / 'src' / 'probe.c').read_text(encoding='utf-8')
+        hook = probe[probe.index('static ABI void prompt_text_image('):]
+        hook = hook[:hook.index('\n}\n')]
+        self.assertNotIn('wanted < 0) return;', hook.split('prompt_menu_maps')[0])
+        self.assertIn('wanted >= 0 &&', hook)
+
     def test_prompt_choices(self):
         import kzsf_launcher as core
         for lang in ('en', 'es'):
-            self.assertEqual(len(core.TEXTS[lang]['prompt_styles']), 6, lang)
+            self.assertEqual(len(core.TEXTS[lang]['prompt_styles']), 7, lang)
+            self.assertEqual(core.TEXTS[lang]['prompt_styles'][6], 'Steam (Deck / Steam Controller)')
         page = (ROOT / 'launcher' / 'kzsf_web.py').read_text(encoding='utf-8')
-        self.assertIn("select('prompt_style', 'prompt_style', [0, 1, 2, 3, 4, 5]", page)
+        self.assertIn("select('prompt_style', 'prompt_style', [0, 1, 2, 3, 4, 5, 6]", page)
         import kzsf_web
         for lang in ('en', 'es'):
             for key in ('pad_picture', 'pad_pic_auto', 'pad_detected', 'pad_none', 'pad_hover_help'):
                 self.assertTrue(kzsf_web.WEB_TEXTS[lang][key], (lang, key))
         overlay = (ROOT / 'gpu' / 'shim' / 'gow3_overlay.cpp').read_text(encoding='utf-8')
-        self.assertIn('"DualSense (PS5)", "Nintendo"};', overlay)
+        self.assertIn('"DualSense (PS5)", "Nintendo", "Steam (Deck / Steam Controller)"};', overlay)
+        self.assertIn('{"6", "Steam (Deck / Steam Controller)"}}', overlay)
         settings = (ROOT / 'gpu' / 'shim' / 'gow3_settings.cpp').read_text(encoding='utf-8')
-        self.assertIn('v.prompt_style = std::clamp(i, 0, 5);', settings)
+        self.assertIn('v.prompt_style = std::clamp(i, 0, 6);', settings)
+
+    def test_prompt_set_before_the_first_menu(self):
+        # Steam Deck, 2026-12-27: the game laid out the main menu's legends after the pad was opened and before
+        # its first read, and the pad's set (Xbox for the Deck's controls) was taken on the first read, so the
+        # main menu kept the PS4 icons. The set and the Button prompts setting are now taken when SDL opens it.
+        pad = (ROOT / 'src' / 'runtime_pad.c').read_text(encoding='utf-8')
+        opener = pad[pad.index('static SDL_Gamepad *current_gamepad(void) {'):]
+        opener = opener[:opener.index('\n}\n')]
+        self.assertIn('prompt_pad_opened(gamepad);', opener)
+        body = pad[pad.index('static void prompt_pad_opened(SDL_Gamepad *g) {'):]
+        body = body[:body.index('\n}\n')]
+        self.assertLess(body.index('gow3gpu_input_settings(&input);'), body.index('owl_pad_family_prompts('))
+        self.assertIn('if (prompt_typed_pad!=g) prompt_pad_opened(g);', pad)
+
+    def test_prompt_set_before_the_first_menu(self):
+        # Steam Deck, 2026-12-27: the game laid out the main menu's legends after the pad was opened and before
+        # its first read, and the pad's set (Xbox for the Deck's controls) was taken on the first read, so the
+        # main menu kept the PS4 icons. The set and the Button prompts setting are now taken when SDL opens it.
+        pad = (ROOT / 'src' / 'runtime_pad.c').read_text(encoding='utf-8')
+        opener = pad[pad.index('static SDL_Gamepad *current_gamepad(void) {'):]
+        opener = opener[:opener.index('\n}\n')]
+        self.assertIn('prompt_pad_opened(gamepad);', opener)
+        body = pad[pad.index('static void prompt_pad_opened(SDL_Gamepad *g) {'):]
+        body = body[:body.index('\n}\n')]
+        self.assertLess(body.index('gow3gpu_input_settings(&input);'), body.index('owl_pad_family_prompts('))
+        self.assertIn('if (prompt_typed_pad!=g) prompt_pad_opened(g);', pad)
+
+    def test_deck_profile_prompt_style(self):
+        # Jan (2026-12-27): the Deck and the Steam Controller share one prompt look, style 6 "Steam" (branch
+        # claude/14-steam-pads), not the Xbox one. The Deck profile never forces Xbox; once style 6 is in the
+        # launcher this test fails until packaging/deck/deck-profile.ini sets prompt_style=6.
+        import re
+        profile = (ROOT / 'packaging' / 'deck' / 'deck-profile.ini').read_text(encoding='utf-8')
+        style = re.findall(r'^prompt_style=(\d+)', profile, re.M)
+        self.assertNotIn('3', style, 'the Deck profile must not force the Xbox prompts')
+        launcher = (ROOT / 'launcher' / 'kzsf_launcher.py').read_text(encoding='utf-8')
+        styles = launcher[launcher.index("        'prompt_styles': ['Automatic"):]
+        styles = styles[:styles.index(']')]
+        if styles.count("'") // 2 < 7 or 'Steam' not in styles:
+            self.skipTest('prompt style 6 (Steam) is not in the launcher yet (claude/14-steam-pads)')
+        self.assertEqual(style, ['6'], 'style 6 exists: set prompt_style=6 in packaging/deck/deck-profile.ini')
+
+    def test_prompt_reads_outside_guest_mappings_on_linux(self):
+        # Linux: the menus' rich-text builders live on the guest threads' stacks, which the runtime's memory map
+        # does not list; prompt_read refused them, so no menu legend got PC icons on Linux. It now falls back to
+        # owl_guest_read (process_vm_readv), which fails instead of faulting.
+        probe = (ROOT / 'src' / 'probe.c').read_text(encoding='utf-8')
+        body = probe[probe.index('static int prompt_read(uintptr_t address, void *out, size_t size) {'):]
+        body = body[:body.index('\n}\n')]
+        linux = body[body.index('#else'):]
+        self.assertIn('runtime_memory_clamp(address, size) == size', linux)
+        self.assertIn('return owl_guest_read(address, out, size);', linux)
 
 
 if __name__ == '__main__':

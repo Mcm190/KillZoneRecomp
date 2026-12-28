@@ -50,6 +50,8 @@ to build.
 
 - Launcher: **Add to Steam** and **Steam Input templates** (Settings). *Add to Steam* puts the game in your Steam library as a non-Steam shortcut with pictures made from your own game folder; *Install* copies three Steam Input layouts, among them one for the Steam Deck that puts the OWL drone's four commands on the rear buttons (idea: Hiliston's Steam Deck edition, GPL-2.0). Not yet tried inside Steam. `docs/steam-input/`, `launcher/kzsf_steam.py`, `tests/test_steam.py`.
 
+- **Steam Deck: Auto gives the Deck profile, and Check my setup says what is known.** On a Steam Deck the *Auto* graphics preset, *Use the automatic preset* in Check my setup and the 60-second test now set the Deck profile (720p with FSR 1, a 30 FPS limit, frame generation off) instead of the game's 1080p at 60, which ran about 22 FPS in heavy scenes there. Check my setup no longer tells Deck owners that FSR 3.1 can make the game lose the graphics card: that crash is reported on Windows PCs with Radeon RX 6000 cards, and on a Deck FSR 3.1 stays off as a precaution and because it ran slower. Its button on a Deck goes back to the Deck profile's picture; measured on one Deck LCD, covered by tests, not pressed by hand on a Deck. Only a Steam Deck itself (LCD or OLED, told by its board name) is set up this way: another Valve machine is treated like any PC, and `KZSF_DECK_PROFILE=1` or `=0` switches the Deck set-up on or off by hand.
+
 - Game and launcher: **controllers SDL has no mapping for** (generic, DirectInput, adapters). The game names them in `game.log`; Controller > *Set up a controller* asks for each button in plain words and saves the map to `user\pad-mappings.txt`, read at the next start. Tested with a virtual pad only, no real generic pad yet. `docs/controller-setup.md`, `launcher/kzsf_genpad.py`, `tests/test_genpad.py`, `tests/test_pad_learn.c`.
 
 - Game: **fewer frame drops when turning at a wide field of view** (GitHub issue #22: FOV 150, chapter 2 woods).
@@ -185,6 +187,30 @@ to build.
   at FOV 100 and 150, so wide FOV is not GPU-bound there.
 - Logs: `GOW3_COMPILE_WAIT_LOG=1` prints one `Compile wait:` line per compile wait (shader or pipeline, hashes, ms,
   whether it is a motion-vector variant; first 400). Off by default; for finding what still compiles in play.
+- Game: **the GPU threads give up their own cores while other programs fill them** (`GOW3_PIN`, the core pinning
+  of 1.0). The game keeps its three GPU-pipeline threads on a core each, but Windows does not keep other programs
+  off those cores. When a video encode, a compile or a scan filled one of them, the thread on it could not run
+  anywhere else: 23.7-30.5 FPS instead of 60 on the test PC for as long as it lasted. Now a watcher reads four
+  times a second how much of each of the three cores other programs take (the processors' idle cycles against the
+  thread's own). When a core is full twice in a row (5% of one logical CPU or less idle, 95% or more of it other
+  programs'), the pins are let go and Windows may place every thread anywhere. While let go, the game looks every
+  5 to 30 s: for a third of a second all its threads stay off the three cores, and if a GPU thread fits there
+  again, the pins are set. `Threads: other programs fill a core of the GPU threads ...` and `Threads: the GPU
+  threads have their own cores again ...` in game.log say when; a `Thread pinning:` line follows each
+  `Frame stats:` line. Measured on the Ryzen 7 5800X3D / RTX 4090 test PC, chapter 2 (2:2), FOV 150, 1080p
+  native, limit 60, one run each:
+
+  | other programs | pins always held (before) | now |
+  |---|---|---|
+  | none | 60 FPS | 60.0 FPS, pins held for all 169 s (menu and level load too) |
+  | one busy process on a second hardware thread | 59.3-60.0 FPS | 59.5-60.0 FPS, pins held: nothing to gain |
+  | 4 busy processes on two of the cores | 23.7-30.5 FPS | 56.5 FPS for the first 5 s, then 59.0-60.0 |
+  | 16 busy processes on all CPUs | 27.5-29.6 FPS, frames up to 130 ms | 50.7-52.1 FPS, frames up to 29 ms |
+
+  In the last case the pins were back about 6 s after the processes ended. `GOW3_PIN=hold` keeps the pins whatever
+  happens (the old behaviour), `GOW3_PIN=0` never pins. After a load ends the pins come back at the next look, up
+  to 30 s later; a look costs at most one slow frame (34.5 ms in one of three measured). Not tested: any other
+  CPU (none without a second hardware thread per core, none with E-cores), more than one run per case.
 
 ## OWL 1.3.0 (2026-12-22)
 

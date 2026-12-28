@@ -48,6 +48,10 @@ Desktop).
 Game Mode has no web browser, so the launcher cannot show there. Steam starts the game directly instead, with the
 settings you saved.
 
+**Add to Steam cannot be done from Game Mode.** Game Mode has no browser for the launcher, and its Steam is always
+open (close it and Game Mode starts it again at once). Do it once in Desktop Mode, as below; after that the tile
+starts the game in Game Mode.
+
 1. **Close Steam completely:** in Desktop Mode, the Steam window's menu **Steam → Exit**. (Steam rewrites its
    game list when it closes, so adding a game while it runs would be lost. OWL refuses while Steam is open.)
 2. In the launcher: **Advanced → Launcher → Add to Steam → Add.** OWL saves a copy of your Steam game list first
@@ -133,6 +137,11 @@ file `user/launcher.log`.
   launcher shows the others greyed, with the reason.
 - **FSR 4.1.2 needs the Windows build**, run through Proton (AMD ships it as Windows libraries). OWL's own FSR 4
   works in this Linux build.
+- **On a Steam Deck, FSR 3.1 and frame generation stay off.** The Deck profile (720p with FSR 1, 30 FPS) is applied
+  on the first start. In our one test FSR 3.1 ran slower on a Deck than the profile, and frame generation was never
+  run on one. *Check my setup* says so if you turn them on, with a button that goes back to the profile's picture.
+  The *Auto* graphics preset and the 60-second test give the same profile on a Deck. Only a Steam Deck itself (LCD
+  or OLED) is taken for one: another Valve machine is set up like any PC.
 - **The launcher is a page in your web browser**, not a window of its own, and it does not update itself.
 - **The first visit to each level can freeze for a few seconds** while shaders are built (measured: about 3.4 s in
   all at the start of chapter 5, against 0.2 s on Windows). The shader list OWL ships was recorded on Windows and
@@ -152,7 +161,9 @@ file `user/launcher.log`.
 
 We say so rather than guess:
 
-- **Steam Deck** (this build has never run on one; it applies a 720p / 30 FPS profile there on the first start).
+- **Steam Deck by hand.** A Steam Deck LCD ran it on 2026-12-27, driven over the network: install, the Deck profile
+  (720p with FSR 1, 30 FPS), Add to Steam, the tile in Game Mode and a level at 30 FPS. Nobody held it: its buttons,
+  the sound, battery life and the launcher page in Desktop Mode were not tried.
 - **NVIDIA and Intel graphics cards** on Linux. On NVIDIA, the Windows build under Proton is the safer choice.
 - **Other Linux systems** than Bazzite (Ubuntu, Fedora, Debian, SteamOS desktop, GNOME desktops).
 - **DualSense over Bluetooth**, and how the adaptive triggers and rumble *feel* (the game accepts them over USB).

@@ -285,6 +285,18 @@ struct TopUpChoice {
 /// cache holds another variant at `list_perm`; `fresh`: a number that no variant of the program
 /// has, in the cache or in the list.
 TopUpChoice TopUpPlaceFor(u32 list_perm, std::optional<u32> held, bool number_taken, u32 fresh);
+
+/// Whether a cache seeded for `stamp` still lacks the list's motion-vector shaders. They can only be
+/// built while the object-motion buffers exist (an upscaler or frame generation is on), so a cache
+/// seeded without them gets them once, at the first start that has the buffers: `motion_stamp` is
+/// the stamp they were last added for (empty: never), `buffers` whether they exist now.
+bool NeedsMotionTopUp(std::string_view stamp, std::string_view motion_stamp, bool buffers);
+/// Whether a .spv file of `bytes` can be a whole shader: SPIR-V's five header words at least, and
+/// whole words. A top-up takes "the cache holds this shader" from the file's name and size and
+/// does not read it (block b21: opening the 10725 files of a cache took 46 s on a busy PC).
+constexpr bool WholeBinary(u64 bytes) {
+    return bytes >= 5 * sizeof(u32) && bytes % sizeof(u32) == 0;
+}
 /// A .core.patch applied to the compressed .core (same rules as scripts/dlc_keys.py).
 bool ApplyPatch(std::span<const u8> base, std::span<const u8> patch, std::vector<u8>& out);
 /// A Decima .core file's LZ4 blocks.

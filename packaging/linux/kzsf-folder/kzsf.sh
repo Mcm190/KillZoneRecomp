@@ -28,9 +28,24 @@ if [[ ! -t 1 ]]; then
     echo "== $(date '+%F %T') kzsf.sh $*"
 fi
 # First start on a Steam Deck: the Deck profile (deck-profile.ini / deck-launcher.json: 720p with FSR 1, 30 FPS, no
-# FSR 3.1 and no frame generation, which lose the GPU on its graphics chip). Once; KZSF_DECK_PROFILE=0 skips it.
-if [[ ${KZSF_DECK_PROFILE:-1} != 0 && ! -e $KZSF_USER_DIR/deck-profile.applied &&
-      $(cat /sys/devices/virtual/dmi/id/board_vendor 2>/dev/null) == Valve* ]]; then
+# FSR 3.1 and no frame generation; why is in deck-profile.ini). Once.
+# A Steam Deck: a Valve board named Jupiter (the Deck LCD: read on one on 2026-12-27) or Galileo (the Deck OLED: from
+# the Linux kernel's own list, not seen here). Any other Valve machine is a PC like the rest.
+# KZSF_DECK_PROFILE=0: never a Deck. KZSF_DECK_PROFILE=1: a Deck whatever the board says.
+# The launcher asks the same way (steam_deck in launcher/kzsf_platform.py); tests/test_deck_detect.py runs both.
+is_steam_deck() {
+    local dmi=${1:-/sys/devices/virtual/dmi/id} vendor='' product='' board=''
+    case ${KZSF_DECK_PROFILE:-} in
+        0) return 1 ;;
+        1) return 0 ;;
+    esac
+    { IFS= read -r vendor < "$dmi/board_vendor"; } 2>/dev/null || true
+    { IFS= read -r product < "$dmi/product_name"; } 2>/dev/null || true
+    { IFS= read -r board < "$dmi/board_name"; } 2>/dev/null || true
+    [[ $vendor == Valve* ]] || return 1
+    [[ $product == Jupiter || $product == Galileo || $board == Jupiter || $board == Galileo ]]
+}
+if [[ ! -e $KZSF_USER_DIR/deck-profile.applied ]] && is_steam_deck; then
     "$launcher" --script "$here/apply-profile.py" "$KZSF_USER_DIR" || true
 fi
 exec "$launcher" "$@"

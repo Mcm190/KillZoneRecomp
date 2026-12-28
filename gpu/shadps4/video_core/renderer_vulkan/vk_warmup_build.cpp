@@ -265,6 +265,25 @@ public:
         return sampler;
     }
 
+    /// The translation takes three values from the game's tessellation constants and nothing
+    /// else (hull_shader_transform.cpp: the other entries become 0 or stay buffer reads). The
+    /// game stores exactly those three in the specialization (RuntimeInfo::InitFromTessConstants),
+    /// so the recorded one gives them back.
+    bool GetTessConstants(Shader::TessellationDataConstantBuffer& constants) const override {
+        const auto& runtime = spec.runtime_info;
+        if (info.sw_stage == Shader::SwStage::TessellationControl) {
+            constants.ls_stride = runtime.sw.tcs.ls_stride;
+            constants.hs_cp_stride = runtime.sw.tcs.hs_output_cp_stride;
+            constants.hs_output_base = runtime.sw.tcs.hs_output_base;
+            return true;
+        }
+        if (info.sw_stage == Shader::SwStage::TessellationEval) {
+            constants.hs_cp_stride = runtime.sw.tes.hs_output_cp_stride;
+            return true;
+        }
+        return false;
+    }
+
     AmdGpu::Image GetFMask(const Shader::FMaskResource& desc) const override {
         const auto found = std::ranges::find(info.fmasks, desc.sharp_idx,
                                              &Shader::FMaskResource::sharp_idx);
@@ -319,14 +338,31 @@ bool ReadSpec(std::span<const u8> bytes, Shader::StageSpecialization& spec) {
     }
 }
 
+std::vector<u8> SpecBytes(const Shader::StageSpecialization& spec) {
+    Serialization::Archive ar;
+    spec.Serialize(ar);
+    const size_t written = ar.Written();
+    std::vector<u8> bytes = ar.TakeOff();
+    bytes.resize(written);
+    return bytes;
+}
+
 BuildStatus Build(const BuildInput& input, std::span<const u32> code,
                   std::span<const u32> copy_code, const Shader::Profile& profile,
                   Shader::Pools& pools, const Guess& guess, BuildOutput& out) {
     using Shader::HwStage;
     using Shader::SwStage;
-    if (input.sw_stage == SwStage::TessellationControl ||
-        input.sw_stage == SwStage::TessellationEval || input.hw_stage == HwStage::Hull ||
-        input.hw_stage == HwStage::Local) {
+    // Tessellation stages (hull, domain, and the vertex shader in front of them) are rebuilt
+    // from the recorded values (SpecSharps::GetTessConstants). GOW3_WARMUP_TESSELLATION=0 leaves
+    // them to the game, as before: it then compiles them in the frame that first draws them.
+    static const bool tessellation = [] {
+        const char* value = std::getenv("GOW3_WARMUP_TESSELLATION");
+        return !(value && value[0] == '0');
+    }();
+    if (!tessellation &&
+        (input.sw_stage == SwStage::TessellationControl ||
+         input.sw_stage == SwStage::TessellationEval || input.hw_stage == HwStage::Hull ||
+         input.hw_stage == HwStage::Local)) {
         return BuildStatus::Skipped;
     }
     Shader::StageSpecialization recorded{};

@@ -13,6 +13,7 @@
 #include "shader_recompiler/backend/spirv/emit_spirv.h"
 #include "shader_recompiler/backend/spirv/emit_spirv_instructions.h"
 #include "shader_recompiler/backend/spirv/spirv_emit_context.h"
+#include "shader_recompiler/device_fallbacks.h"
 #include "shader_recompiler/frontend/translate/translate.h"
 #include "shader_recompiler/ir/basic_block.h"
 #include "shader_recompiler/ir/program.h"
@@ -301,7 +302,13 @@ void SetupCapabilities(const Info& info, const Profile& profile, const RuntimeIn
     if (info.uses_lane_id) {
         ctx.AddCapability(spv::Capability::GroupNonUniform);
     }
-    if (info.uses_group_quad) {
+    if (const auto& fallbacks = ActiveDeviceFallbacks(); !info.uses_group_quad) {
+    } else if (fallbacks.quad_derivative && info.hw_stage == HwStage::Fragment) {
+        // gow3 (issue #29, round 3): quad broadcasts from fine derivatives (emit_spirv_warp.cpp).
+        ctx.AddCapability(spv::Capability::DerivativeControl);
+    } else if (fallbacks.test_quad_self) {
+        // gow3 (a test): the broadcast is the value itself, no capability needed.
+    } else {
         ctx.AddCapability(spv::Capability::GroupNonUniformQuad);
     }
     if (info.uses_group_shuffle) {

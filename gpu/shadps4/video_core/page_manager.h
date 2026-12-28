@@ -46,6 +46,16 @@ public:
     template <bool track, bool is_read = false>
     void UpdatePageWatchersForRegion(VAddr base_addr, RegionBits& mask) const;
 
+    /// gow3 (level-start hitches): as UpdatePageWatchers<true>, but pages that would be write
+    /// protected now are only marked. The caller reads the guest memory through a copy that
+    /// calls FlushDeferred first; every other update of such a page applies its protection
+    /// (video_core/page_watch.h).
+    void TrackDeferred(VAddr addr, u64 size) const;
+
+    /// Applies the protection TrackDeferred put off in the pages touching the region and returns
+    /// how many pages that were. Any thread.
+    u64 FlushDeferred(VAddr addr, u64 size) const;
+
     /// Returns page aligned address.
     static constexpr VAddr GetPageAddr(VAddr addr) {
         return Common::AlignDown(addr, PM_PAGE_SIZE);

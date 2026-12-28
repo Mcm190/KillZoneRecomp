@@ -4,6 +4,7 @@
 #pragma once
 
 #include <array>
+#include <limits>
 #include "shader_recompiler/ir/ir_emitter.h"
 #include "video_core/amdgpu/pixel_format.h"
 
@@ -104,14 +105,62 @@ inline Value UnpackB10G11R11(IREmitter& ir, const U32& word) {
     return ir.CompositeConstruct(r, g, b, ir.Imm32(1.0f));
 }
 
+/// gow3 (issue #29): NaN, or NaN / Inf, found from the bits (exponent all ones), not with float
+/// compares a driver without SignedZeroInfNanPreserve may fold away.
+inline U1 IsNanBits(IREmitter& ir, const F32& value) {
+    return ir.IGreaterThan(U32{ir.BitwiseAnd(ir.BitCast<U32>(value), ir.Imm32(0x7FFFFFFFu))},
+                           ir.Imm32(0x7F800000u), false);
+}
+inline U1 IsNanOrInfBits(IREmitter& ir, const F32& value) {
+    return ir.IGreaterThanEqual(U32{ir.BitwiseAnd(ir.BitCast<U32>(value), ir.Imm32(0x7FFFFFFFu))},
+                                ir.Imm32(0x7F800000u), false);
+}
+
+/// gow3 (issue #29, round 3): V_MIN_F32 / V_MAX_F32 with a NaN operand. `plain` is the FMin / FMax
+/// of the two, whose result SPIR-V leaves undefined then. drop_nan: the other operand, as on the
+/// console (Shader::NanDroppingMin / Max). test_keep_nan (a test): NaN, what a driver may return;
+/// it stands for the driver, so drop_nan decides where both are set.
+inline F32 MinMaxWithNanRule(IREmitter& ir, const F32& a, const F32& b, const F32& plain,
+                             bool drop_nan, bool test_keep_nan) {
+    if (drop_nan) {
+        return F32{ir.Select(IsNanBits(ir, a), b, F32{ir.Select(IsNanBits(ir, b), a, plain)})};
+    }
+    if (test_keep_nan) {
+        return F32{ir.Select(ir.LogicalOr(IsNanBits(ir, a), IsNanBits(ir, b)),
+                             ir.Imm32(std::numeric_limits<float>::quiet_NaN()), plain)};
+    }
+    return plain;
+}
+
+/// gow3 (issue #29, round 3): V_MED3_F32 with a NaN among its operands. The console gives the
+/// smallest of the three by the rule above (Shader::NanDroppingMedian); the FMin / FMax chain of
+/// FPMedTri leaves it to the driver. The switches as in MinMaxWithNanRule.
+inline F32 MedianWithNanRule(IREmitter& ir, const F32& a, const F32& b, const F32& c, bool drop_nan,
+                             bool test_keep_nan) {
+    const F32 plain{ir.FPMedTri(a, b, c)};
+    if (!drop_nan && !test_keep_nan) {
+        return plain;
+    }
+    const U1 any_nan{
+        ir.LogicalOr(ir.LogicalOr(IsNanBits(ir, a), IsNanBits(ir, b)), IsNanBits(ir, c))};
+    if (!drop_nan) {
+        return F32{ir.Select(any_nan, ir.Imm32(std::numeric_limits<float>::quiet_NaN()), plain)};
+    }
+    const F32 ab{MinMaxWithNanRule(ir, a, b, F32{ir.FPMin(a, b)}, true, false)};
+    const F32 smallest{MinMaxWithNanRule(ir, ab, c, F32{ir.FPMin(ab, c)}, true, false)};
+    return F32{ir.Select(any_nan, smallest, plain)};
+}
+
 /// gow3 (issue #29): the float output guard on the exported channels (empty ones stay empty),
-/// before the swizzle. NaN and Inf are found from the bits (exponent all ones), not with float
-/// compares a driver without SignedZeroInfNanPreserve may fold away. mode 1: NaN to 0, +-Inf to
-/// +-limit, finite values clamped to +-limit (Shader::GuardFloatExport is the reference). mode 2
-/// (test): when any channel is NaN or Inf the pixel becomes magenta (1, 0, 1, 1); R and B being
-/// equal keeps it magenta under the RGBA and BGRA swizzles.
+/// before the swizzle. mode 1: NaN to 0, +-Inf to +-limit, finite values clamped to +-limit
+/// (Shader::GuardFloatExport is the reference); channel `blend_alpha` (4: none), an alpha that is
+/// only a blend factor because the target stores none, gets 0 for NaN and -Inf and 1 for +Inf
+/// (Shader::GuardFloatExportAlpha). mode 2 (test): when any channel is NaN or Inf the pixel is
+/// painted in `mark` with alpha 1, and black where `striped` is true (the caller's "an input was
+/// NaN or Inf already, and this pixel is on a stripe").
 inline void ApplyFloatExportGuard(IREmitter& ir, std::array<F32, 4>& components, u32 mode,
-                                  float limit) {
+                                  float limit, const std::array<float, 3>& mark = {1.0f, 0.0f, 1.0f},
+                                  const U1& striped = U1{}, u32 blend_alpha = 4) {
     const auto magnitude = [&ir](const F32& value) {
         return U32{ir.BitwiseAnd(ir.BitCast<U32>(value), ir.Imm32(0x7FFFFFFFu))};
     };
@@ -119,19 +168,23 @@ inline void ApplyFloatExportGuard(IREmitter& ir, std::array<F32, 4>& components,
         U1 bad{ir.Imm1(false)};
         for (const auto& comp : components) {
             if (!comp.IsEmpty()) {
-                bad = ir.LogicalOr(bad,
-                                   ir.IGreaterThanEqual(magnitude(comp), ir.Imm32(0x7F800000u), false));
+                bad = ir.LogicalOr(bad, IsNanOrInfBits(ir, comp));
             }
         }
-        constexpr std::array<float, 4> mark{1.0f, 0.0f, 1.0f, 1.0f};
         for (u32 i = 0; i < 4; ++i) {
-            if (!components[i].IsEmpty()) {
-                components[i] = F32{ir.Select(bad, ir.Imm32(mark[i]), components[i])};
+            if (components[i].IsEmpty()) {
+                continue;
             }
+            F32 paint{ir.Imm32(i < 3 ? mark[i] : 1.0f)};
+            if (i < 3 && !striped.IsEmpty() && mark[i] != 0.0f) {
+                paint = F32{ir.Select(striped, ir.Imm32(0.0f), paint)};
+            }
+            components[i] = F32{ir.Select(bad, paint, components[i])};
         }
         return;
     }
-    for (auto& comp : components) {
+    for (u32 i = 0; i < 4; ++i) {
+        auto& comp = components[i];
         if (comp.IsEmpty()) {
             continue;
         }
@@ -139,7 +192,9 @@ inline void ApplyFloatExportGuard(IREmitter& ir, std::array<F32, 4>& components,
         const U1 special{ir.IGreaterThanEqual(abs_bits, ir.Imm32(0x7F800000u), false)};
         const U1 nan{ir.IGreaterThan(abs_bits, ir.Imm32(0x7F800000u), false)};
         const U1 negative{ir.ILessThan(ir.BitCast<U32>(comp), ir.Imm32(0u), true)};
-        const F32 infinite{ir.Select(negative, ir.Imm32(-limit), ir.Imm32(limit))};
+        const F32 infinite{i == blend_alpha
+                               ? ir.Select(negative, ir.Imm32(0.0f), ir.Imm32(1.0f))
+                               : ir.Select(negative, ir.Imm32(-limit), ir.Imm32(limit))};
         const F32 replaced{ir.Select(nan, ir.Imm32(0.0f), infinite)};
         const F32 clamped{ir.FPClamp(comp, ir.Imm32(-limit), ir.Imm32(limit))};
         comp = F32{ir.Select(special, replaced, clamped)};

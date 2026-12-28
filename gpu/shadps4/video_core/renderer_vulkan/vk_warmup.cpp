@@ -32,6 +32,7 @@
 #include "shader_recompiler/frontend/fetch_shader.h"
 #include "shader_recompiler/info.h"
 #include "video_core/cache_storage.h"
+#include "video_core/renderer_vulkan/gow3_motion_preload.h"
 #include "video_core/renderer_vulkan/vk_instance.h"
 #include "video_core/renderer_vulkan/vk_pipeline_cache.h"
 #include "video_core/renderer_vulkan/vk_pipeline_serialization.h"
@@ -212,8 +213,6 @@ std::vector<Warmup::Variant> HeldVariants() {
                 if (spv.empty()) {
                     return;
                 }
-                Serialization::Archive spec_ar;
-                spec.Serialize(spec_ar);
                 // A soft shadow binary (the setting on) records no hash: the list's recipe is the
                 // same for both variants, its SPIR-V is not (nothing to compare with when off).
                 out.push_back({.pgm_hash = info.pgm_hash,
@@ -223,7 +222,7 @@ std::vector<Warmup::Variant> HeldVariants() {
                                .spv_hash = SoftShadowVariant(info.pgm_hash)
                                                ? 0
                                                : XXH3_64bits(spv.data(), spv.size() * sizeof(u32)),
-                               .spec = spec_ar.TakeOff()});
+                               .spec = Warmup::SpecBytes(spec)});
             } catch (const std::exception&) {
                 // damaged: the normal warm-up reports and removes it
             }
@@ -253,12 +252,23 @@ CacheHoldings CachedSpecs() {
                 std::optional<Shader::Gcn::FetchShaderData> fetch;
                 Shader::StageSpecialization spec{};
                 size_t perm_idx{};
-                if (!LoadShaderMeta(ar, info, fetch, spec, perm_idx)) {
+                // Motion-vector vertex shaders too: only the specialization is read here, the
+                // binary (with another session's buffer addresses) is not touched.
+                struct Accept {
+                    Accept() { MotionPreload::accept = true; }
+                    ~Accept() { MotionPreload::accept = false; }
+                };
+                bool read = false;
+                {
+                    const Accept accept;
+                    read = LoadShaderMeta(ar, info, fetch, spec, perm_idx);
+                }
+                if (!read) {
                     return;
                 }
-                Serialization::Archive spec_ar;
-                spec.Serialize(spec_ar);
-                auto bytes = spec_ar.TakeOff();
+                // Exactly the list's bytes: a spare byte at the end (SpecBytes) made every
+                // shader with fetch-shader attributes look like another variant than the list's.
+                auto bytes = Warmup::SpecBytes(spec);
                 const auto [place, first] =
                     out.held.try_emplace(CacheHoldings::Pair(info.pgm_hash, bytes), u32(perm_idx));
                 if (!first) {
@@ -337,6 +347,7 @@ private:
 struct Counts {
     u32 identical{}, guessed{}, spec{}, differs{}, unchecked{}, faulted{}, no_code{}, motion{},
         tessellation{}, crashed{};
+    u32 motion_built{}; // of the unchecked ones: motion vertex shaders built for this session
 };
 
 struct Rebuilt {
@@ -345,10 +356,12 @@ struct Rebuilt {
 };
 
 /// Rebuilds the variants one after another. `check`: the recorded SPIR-V hashes belong to this
-/// build and GPU. `keep` receives each variant whose rebuild is good.
+/// build and GPU. `motion_too`: motion vertex shaders are built as well when this session has
+/// their buffers. `keep` receives each variant whose rebuild is good.
 void BuildAll(const std::vector<Warmup::Variant>& variants,
               const std::map<CodeKey, std::vector<u32>>& code, const Shader::Profile& profile,
-              bool check, CrashGuard& guard, Counts& counts, const Progress& progress,
+              bool check, bool motion_too, CrashGuard& guard, Counts& counts,
+              const Progress& progress,
               const std::filesystem::path& mismatch_folder,
               const std::function<void(Rebuilt&)>& keep) {
     auto pools = std::make_unique<Shader::Pools>();
@@ -378,8 +391,17 @@ void BuildAll(const std::vector<Warmup::Variant>& variants,
             continue;
         }
         const auto hw_stage = Shader::HwStage(v.hw_stage);
-        // Motion vertex shaders embed buffer addresses of the running process.
-        if (hw_stage == Shader::HwStage::Vertex && recorded.runtime_info.hw.vs.motion_vectors) {
+        // Motion vertex shaders embed buffer addresses of the running process. With the
+        // object-motion buffers there (an upscaler or frame generation is on) the variant is
+        // built for this session's addresses, as a compile in the game builds it; a later
+        // session moves the addresses (gow3_motion_preload.h). Without the buffers there is
+        // nothing to build it for. Left out in every case before: on a new cache the first
+        // level start with an upscaler compiled its 176 motion pipelines in the first frame
+        // (5.3 to 5.5 s on an RTX 4090, level-start block b18). GOW3_MOTION_PRELOAD=0 restores
+        // that.
+        const bool motion =
+            hw_stage == Shader::HwStage::Vertex && recorded.runtime_info.hw.vs.motion_vectors;
+        if (motion && !(motion_too && MotionPreload::Enabled())) {
             ++counts.motion;
             continue;
         }
@@ -403,7 +425,9 @@ void BuildAll(const std::vector<Warmup::Variant>& variants,
                                        .spec = v.spec};
         // A recipe from a player's list has no SPIR-V hash recorded (0): nothing to compare with.
         // "Softer shadow edges" changes the SPIR-V of two shaders on purpose: no hash to compare.
-        const bool compare = check && v.spv_hash != 0 && !SoftShadowVariant(v.pgm_hash);
+        // A motion variant's recorded hash belongs to the recorder's buffer addresses.
+        const bool compare =
+            check && v.spv_hash != 0 && !SoftShadowVariant(v.pgm_hash) && !motion;
         guard.Begin(name);
         Rebuilt rebuilt{v, {}};
         Warmup::BuildStatus status{};
@@ -441,6 +465,7 @@ void BuildAll(const std::vector<Warmup::Variant>& variants,
         }
         if (!compare) {
             ++counts.unchecked;
+            counts.motion_built += motion;
         } else if (!same) {
             ++counts.differs;
             say("SPIR-V differs");
@@ -628,8 +653,8 @@ bool PipelineCache::RunShaderWarmup(const Progress& progress) {
         const auto built = Clock::now();
         CrashGuard guard{folder};
         Counts counts;
-        BuildAll(variants, code, profile, !from_list || list_checkable, guard, counts, progress,
-                 folder / "warmup-verify", [](Rebuilt&) {});
+        BuildAll(variants, code, profile, !from_list || list_checkable, false, guard, counts,
+                 progress, folder / "warmup-verify", [](Rebuilt&) {});
         std::printf("Shader warm-up verify: %zu variants in %.1f s: %s\n", variants.size(),
                     Seconds(built), Describe(counts).c_str());
         std::fflush(stdout);
@@ -640,6 +665,7 @@ bool PipelineCache::RunShaderWarmup(const Progress& progress) {
 
     const SeedMarker marker{folder};
     const auto stamp_path = folder / "seeded.stamp";
+    const auto motion_stamp_path = folder / "seeded-motion.stamp";
     const auto state_path = folder / "seeding.state";
     const std::string stamp =
         fmt::format("list {:016x} binary {} game {}\n", shipped.list_hash,
@@ -649,14 +675,26 @@ bool PipelineCache::RunShaderWarmup(const Progress& progress) {
     // A cache seeded by an older list (the same build and game, another list): the new list's
     // missing recipes are added once ("top-up"); the player's own entries are never touched.
     bool topup = false;
+    // The list's motion-vector shaders can only be built while the object-motion buffers exist (an
+    // upscaler or frame generation is on). A cache seeded without them gets them once, as a top-up,
+    // at the first start that has the buffers.
+    const bool motion_buffers = MotionPreload::Enabled();
+    bool motion_topup = false;
     const bool stamped = Warmup::ReadWholeFile(stamp_path, bytes);
     if (stamped) {
         const std::string_view old_stamp{reinterpret_cast<const char*>(bytes.data()), bytes.size()};
         if (old_stamp == stamp) {
-            std::printf("Shader warm-up seed: this cache was seeded already\n");
-            return marker.Retry();
+            std::vector<u8> motion_bytes;
+            Warmup::ReadWholeFile(motion_stamp_path, motion_bytes);
+            const std::string_view motion_stamp{reinterpret_cast<const char*>(motion_bytes.data()),
+                                                motion_bytes.size()};
+            if (!Warmup::NeedsMotionTopUp(stamp, motion_stamp, motion_buffers)) {
+                std::printf("Shader warm-up seed: this cache was seeded already\n");
+                return marker.Retry();
+            }
+            motion_topup = true;
         }
-        topup = Warmup::IsTopUp(old_stamp, stamp);
+        topup = motion_topup || Warmup::IsTopUp(old_stamp, stamp);
     }
     const bool interrupted = std::filesystem::exists(state_path, error);
     // gow3: a cache that was never seeded gets the list now, as a top-up (which never touches the
@@ -698,21 +736,37 @@ bool PipelineCache::RunShaderWarmup(const Progress& progress) {
     // `list_next`: per program, the first number above the list's.
     std::unordered_map<u64, u64> moved;
     std::unordered_map<u64, u32> list_next;
+    // Top-up: the names of the SPIR-V files the cache holds. (Block b21: a top-up of 10423 variants
+    // took 70 s, nearly all of it opening each .meta twice and each .spv once, 4 ms a file on a
+    // busy PC. Each .meta is read once now, on the prefetch threads as well, and no .spv at all:
+    // a blob is written beside and renamed into place, so a name with a whole shader's size is a
+    // whole file. An empty or cut file, as a build before that rule could leave, is built again.)
+    std::unordered_set<std::string> binaries;
     if (topup && !interrupted) {
+        const auto reading = Clock::now();
+        db.StartPrefetch();
         cached = CachedSpecs();
         for (const Warmup::Variant& v : variants) {
             auto& next = list_next[v.pgm_hash];
             next = std::max(next, v.perm + 1);
         }
-        std::printf(late ? "Shader warm-up seed: this cache was never seeded (a start in low memory "
-                           "mode or an older version filled it): adding what the cache lacks (%zu "
-                           "variants in it)\n"
-                         : "Shader warm-up seed: a newer list than this cache was seeded with: adding "
-                           "what the cache lacks (%zu variants in it)\n",
+        db.ForEachBlobSize(Storage::BlobType::ShaderBinary,
+                           [&](std::string_view name, u64 bytes) {
+                               if (Warmup::WholeBinary(bytes)) {
+                                   binaries.emplace(name);
+                               }
+                           });
+        std::printf("Shader warm-up seed: read what the cache holds in %.1f s (%zu shader files)\n",
+                    Seconds(reading), binaries.size());
+        std::printf("Shader warm-up seed: %s: adding what the cache lacks (%zu variants in it)\n",
+                    late           ? "this cache was never seeded (a start in low memory mode or an "
+                                     "older version filled it)"
+                    : motion_topup ? "this cache was seeded without the motion-vector shaders (no "
+                                     "upscaler or frame generation then)"
+                                   : "a newer list than this cache was seeded with",
                     cached.specs.size());
         std::fflush(stdout);
     }
-    const bool resume = interrupted || topup;
     for (const Warmup::Variant& v : variants) {
         // The variant's number in this cache: the list's, unless a top-up finds the cache's own
         // numbering in the way. The player's cache may have this number for another variant, or
@@ -742,23 +796,36 @@ bool PipelineCache::RunShaderWarmup(const Progress& progress) {
             }
         }
         const u64 perm_hash = HashCombine(v.pgm_hash, u64(perm));
-        std::vector<u8> meta;
-        std::vector<u32> spv;
-        // (A top-up knows what the cache holds: no read of a meta that is not there, which the
-        // file layer would log as an error.)
-        if (resume && (interrupted || cached.specs.contains(perm_hash))) {
-            db.Load(Storage::BlobType::ShaderMeta, fmt::format("{:#018x}", perm_hash), meta);
-        }
-        if (!meta.empty()) {
-            db.Load(Storage::BlobType::ShaderBinary, ShaderBinaryName(v.pgm_hash, perm), spv);
+        // Whether the cache holds this variant with its SPIR-V, at its number in this cache. After an
+        // interruption both files are read; a top-up knows it from what it has read already.
+        bool held = false;
+        if (interrupted || topup) {
+            const std::string binary = ShaderBinaryName(v.pgm_hash, perm);
+            if (interrupted) {
+                std::vector<u8> meta;
+                std::vector<u32> spv;
+                db.Load(Storage::BlobType::ShaderMeta, fmt::format("{:#018x}", perm_hash), meta);
+                if (!meta.empty()) {
+                    db.Load(Storage::BlobType::ShaderBinary, binary, spv);
+                }
+                held = !spv.empty();
+            } else {
+                held = cached.specs.contains(perm_hash) && binaries.contains(binary);
+            }
         }
         Shader::StageSpecialization recorded{};
-        if (spv.empty() || !Warmup::ReadSpec(v.spec, recorded)) {
+        if (!held || !Warmup::ReadSpec(v.spec, recorded)) {
             to_build.push_back(v);
             to_build.back().perm = perm;
             continue;
         }
-        // Written before the interruption, or the player's own.
+        // A motion-vector shader the cache holds is offered to the list's pipelines only while
+        // its buffers exist: without them the pipeline loader refuses its record.
+        if (!motion_buffers && Shader::HwStage(v.hw_stage) == Shader::HwStage::Vertex &&
+            recorded.runtime_info.hw.vs.motion_vectors) {
+            continue;
+        }
+        // Written before the interruption, or by the player's own play (a top-up).
         available.emplace(perm_hash, recorded.fetch_shader_data.has_value());
         auto& next = next_permutation[v.pgm_hash];
         next = std::max<size_t>(next, perm + 1);
@@ -780,7 +847,10 @@ bool PipelineCache::RunShaderWarmup(const Progress& progress) {
     u32 written = 0;
     {
         CrashGuard guard{folder};
-        BuildAll(to_build, code, profile, list_checkable, guard, counts, progress, {},
+        // Motion shaders too (BuildAll leaves them out while their buffers do not exist). In a
+        // top-up the rule above covers them like any variant: CachedSpecs reads the motion
+        // variants a played cache holds, so none is written a second time at another index.
+        BuildAll(to_build, code, profile, list_checkable, true, guard, counts, progress, {},
                  [&](Rebuilt& rebuilt) {
                      const Warmup::Variant& v = rebuilt.variant;
                      const u64 perm_hash = HashCombine(v.pgm_hash, u64(v.perm));
@@ -881,11 +951,19 @@ bool PipelineCache::RunShaderWarmup(const Progress& progress) {
     }
     db.Flush();
     write_text(stamp_path, stamp);
+    if (motion_buffers) {
+        write_text(motion_stamp_path, stamp);
+    }
     std::filesystem::remove(state_path, error);
     std::printf("Shader warm-up seed: wrote %u shaders (%u kept) and %zu of %zu pipelines in "
                 "%.1f s: %s\n",
                 written, kept, records.size(), shipped.list.pipeline_keys.size(), Seconds(built),
                 Describe(counts).c_str());
+    if (counts.motion_built) {
+        std::printf("Shader warm-up seed: %u motion-vector shaders built for this session's buffer "
+                    "addresses (a later session moves them to its own)\n",
+                    counts.motion_built);
+    }
     std::printf("Shader warm-up seed: pipelines left out: %u need a shader that could not be built "
                 "here, %u need this GPU's vertex layout (no dynamic vertex input), %u unreadable\n",
                 no_stage, no_layout, unreadable);

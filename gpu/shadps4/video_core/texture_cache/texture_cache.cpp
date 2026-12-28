@@ -5,6 +5,7 @@
 #include <xxhash.h>
 #include "video_core/amdgpu/liverpool.h"
 
+#include "gow3_copy.h"
 #include "gow3_toggles.h"
 #include "common/assert.h"
 #include "common/debug.h"
@@ -15,6 +16,7 @@
 #include "core/memory.h"
 #include "video_core/buffer_cache/buffer_cache.h"
 #include "video_core/texture_cache/image_counted_size.h"
+#include "video_core/texture_cache/upload_pace.h"
 #include "video_core/page_manager.h"
 #include "video_core/renderer_vulkan/vk_instance.h"
 #include "video_core/renderer_vulkan/vk_runtime.h"
@@ -1218,6 +1220,7 @@ ImageId TextureCache::FindImage(ImageDesc& desc, bool exact_fmt) {
         return cached.image_id;
     }
 
+    Gow3Stats::Timer find_timer{Gow3Stats::t_find_image}; // the uncached path only
     ImageIds image_ids;
     ForEachImageInRegion(info.guest_address, info.guest_size,
                          [&](ImageId image_id, Image& image) { image_ids.push_back(image_id); });
@@ -1562,7 +1565,21 @@ void TextureCache::RefreshImage(Image& image) {
     const bool is_gpu_modified = True(image.flags & ImageFlagBits::GpuModified);
     const bool is_gpu_dirty = True(image.flags & ImageFlagBits::GpuDirty);
 
-    Gow3Stats::image_upload_bytes.fetch_add(image.info.guest_size, std::memory_order_relaxed);
+    // gow3: a reduced image (Low VRAM mode, paced uploads) copies only the levels it keeps; they
+    // are the end of its guest range. GOW3_UPLOAD_TAIL=0: the whole range, as before.
+    const u32 skip = image.host_mip_base != 0 && UploadPace::TailOnly()
+                         ? image.info.mips_layout[image.host_mip_base].offset
+                         : 0;
+    const u32 upload_size = image.info.guest_size - skip;
+    Gow3Stats::image_upload_bytes.fetch_add(upload_size, std::memory_order_relaxed);
+    if (Gow3Stats::enabled && num_mips > 1) {
+        Gow3Stats::image_upload_mipped.fetch_add(1, std::memory_order_relaxed);
+        Gow3Stats::image_upload_mipped_bytes.fetch_add(upload_size, std::memory_order_relaxed);
+        if (image.host_mip_base == 0) {
+            Gow3Stats::image_upload_top_bytes.fetch_add(image.info.mips_layout[0].size,
+                                                        std::memory_order_relaxed);
+        }
+    }
     boost::container::small_vector<vk::BufferImageCopy, 14> image_copies;
     // gow3 (Low VRAM mode): levels left out of the device image are not uploaded (host_mip_base 0 = all).
     for (u32 m = image.host_mip_base; m < num_mips; m++) {
@@ -1600,6 +1617,8 @@ void TextureCache::RefreshImage(Image& image) {
     }
 
     if (image_copies.empty()) {
+        // No upload, so no copy that would apply a protection TrackImage put off.
+        tracker.FlushDeferred(image.info.guest_address, image.info.guest_size);
         image.flags &= ~ImageFlagBits::Dirty;
         return;
     }
@@ -1613,11 +1632,39 @@ void TextureCache::RefreshImage(Image& image) {
         !is_gpu_modified && image.info.guest_size <= 4096
             ? XXH3_64bits(std::bit_cast<const u8*>(image.info.guest_address), image.info.guest_size)
             : 0;
+    if (Gow3Copy::ProbeEnabled()) {
+        // GOW3_COPY_PROBE=1: what this upload is, for the report on copies whose source pages
+        // were not in the working set.
+        Gow3Copy::ProbeDescribe(
+            image.info.guest_address, image.info.guest_size,
+            fmt::format("{}x{}x{} {}, {} levels, {} layers{}{}{}{}{}{}", image.info.size.width,
+                        image.info.size.height, image.info.size.depth,
+                        vk::to_string(image.info.pixel_format), num_mips, num_layers,
+                        image.usage.texture ? ", texture" : "",
+                        image.usage.storage ? ", storage" : "",
+                        image.usage.render_target ? ", render target" : "",
+                        image.usage.depth_target ? ", depth target" : "",
+                        image.usage.vo_surface ? ", display surface" : "",
+                        is_gpu_modified ? ", GPU-modified" : ""),
+            // The kind, for the census of a frame's uploads: what could leave levels for later.
+            fmt::format("{} {}, {}{}", vk::to_string(image.info.pixel_format),
+                        image.info.props.is_volume ? "3D" : num_layers > 1 ? "layered" : "2D",
+                        num_mips == 1 ? "1 level" : num_mips < 6 ? "2-5 levels" : "6+ levels",
+                        skip != 0 ? ", top levels left out" : ""),
+            upload_size);
+    }
+    UploadPace::Shared().frame_bytes.fetch_add(upload_size, std::memory_order_relaxed);
+    if (skip != 0) {
+        // Nothing reads the levels left out: their pages only get the write protection that
+        // TrackImage may have put off for the copies of this upload.
+        buffer_cache.ProtectForImage(image.info.guest_address, skip);
+    }
     const auto [in_buffer, in_offset] =
-        buffer_cache.ObtainBufferForImage(image.info.guest_address, image.info.guest_size);
-    const auto [buffer, offset] = tile_manager.DetileImage(in_buffer, in_offset, image.info);
+        buffer_cache.ObtainBufferForImage(image.info.guest_address + skip, upload_size);
+    const auto [buffer, offset] = tile_manager.DetileImage(
+        in_buffer, in_offset, image.info, skip != 0 ? u32(image.host_mip_base) : 0u);
     for (auto& copy : image_copies) {
-        copy.bufferOffset += offset;
+        copy.bufferOffset = copy.bufferOffset - skip + offset;
     }
 
     runtime.UploadImage(&image, buffer, image_copies);
@@ -1657,6 +1704,7 @@ bool TextureCache::TouchSamplers(const u64* lru_ids, u32 count, u64 generation) 
 }
 
 void TextureCache::RegisterImage(ImageId image_id) {
+    Gow3Stats::Timer register_timer{Gow3Stats::t_register};
     Gow3Stats::images_registered.fetch_add(1, std::memory_order_relaxed);
     Image& image = slot_images[image_id];
     ASSERT_MSG(False(image.flags & ImageFlagBits::Registered),
@@ -1671,6 +1719,9 @@ void TextureCache::RegisterImage(ImageId image_id) {
     ++registered_images;
     image.lru_id = lru_cache.Insert(image_id, gc_tick);
     image.lru_touched_tick = gc_tick;
+    if (image.paced_upload) {
+        paced_images.emplace_back(image_id, image.image_uid);
+    }
 
     AliasState* state{};
     u32 aliases{};
@@ -1723,7 +1774,7 @@ void TextureCache::UnregisterImage(ImageId image_id) {
     });
 }
 
-void TextureCache::TrackImage(ImageId image_id) {
+void TextureCache::TrackImage(ImageId image_id, bool defer_protection) {
     auto& image = slot_images[image_id];
     if (!(image.flags & ImageFlagBits::Registered)) {
         return;
@@ -1733,12 +1784,19 @@ void TextureCache::TrackImage(ImageId image_id) {
     if (image_begin == image.track_addr && image_end == image.track_addr_end) {
         return;
     }
+    Gow3Stats::Timer track_timer{Gow3Stats::t_track};
 
     if (!image.IsTracked()) {
         // Re-track the whole image
         image.track_addr = image_begin;
         image.track_addr_end = image_end;
-        tracker.UpdatePageWatchers<1>(image_begin, image.info.guest_size);
+        if (defer_protection) {
+            // The copies of the upload that follows protect the pages (CanDeferProtection).
+            tracker.TrackDeferred(image_begin, image.info.guest_size);
+            deferred_tracks.emplace_back(image_begin, image.info.guest_size);
+        } else {
+            tracker.UpdatePageWatchers<1>(image_begin, image.info.guest_size);
+        }
     } else {
         if (image_begin < image.track_addr) {
             TrackImageHead(image_id);
@@ -1746,6 +1804,129 @@ void TextureCache::TrackImage(ImageId image_id) {
         if (image.track_addr_end < image_end) {
             TrackImageTail(image_id);
         }
+    }
+}
+
+void TextureCache::TickUploadPace(bool allowed) {
+    auto& pace = UploadPace::Shared();
+    pace.allowed.store(allowed, std::memory_order_relaxed);
+    const u64 budget = UploadPace::Budget();
+    if (budget == 0) {
+        return;
+    }
+    // What the frame copied by itself (the copies of the tick before it are not counted twice).
+    u64 used = pace.frame_bytes.exchange(0, std::memory_order_relaxed);
+    pace.tick_bytes.store(0, std::memory_order_relaxed);
+    const auto now = std::chrono::steady_clock::now();
+    std::scoped_lock lock{mutex};
+    const double frame_ms =
+        std::chrono::duration<double, std::milli>(now - paced_last_tick).count();
+    paced_last_tick = now;
+    if (paced_images.empty() && !paced_report_due) {
+        return;
+    }
+    // For the log line. The frame that ends here either left the levels out (the first tick of
+    // an episode) or carried the copies an earlier tick started.
+    if (paced_frames == 0) {
+        paced_first_ms = frame_ms;
+    } else {
+        paced_sum_ms += frame_ms;
+        paced_worst_ms = std::max(paced_worst_ms, frame_ms);
+        paced_slow += frame_ms > 25.0;
+        ++paced_timed;
+    }
+    if (!paced_images.empty()) {
+        ++paced_frames;
+        paced_report_due = false;
+    }
+    const u64 promote = UploadPace::Promote();
+    // Test switch GOW3_UPLOAD_PACE_HOLD: an episode's first frames make nothing whole.
+    const bool held = UploadPace::Held(UploadPace::Hold(), paced_frames);
+    if (static bool told = false; held && !told) {
+        told = true;
+        std::printf("Upload pacing: test switch GOW3_UPLOAD_PACE_HOLD, textures keep their top "
+                    "levels out for %u frames\n",
+                    UploadPace::Hold());
+    }
+    u32 done = 0;
+    while (!held && !paced_images.empty() &&
+           UploadPace::MayPromote(promote, used, done, paced_starved)) {
+        const auto [image_id, uid] = paced_images.front();
+        paced_images.pop_front();
+        if (!IsLiveImage(image_id, uid)) {
+            continue;
+        }
+        Image& image = slot_images[image_id];
+        if (!image.paced_upload || image.host_mip_base == 0 ||
+            False(image.flags & ImageFlagBits::Registered)) {
+            continue; // an operation that needed the whole image made it whole already
+        }
+        used += image.info.guest_size;
+        // A guest write since the first upload took the tracking away. The upload below reads
+        // the memory as it is now, so the pages are watched again before it.
+        TrackImage(image_id);
+        runtime.PromoteImage(&image, false);
+        ++paced_by_tick;
+        ++done;
+    }
+    paced_starved = done != 0 ? 0 : paced_starved + 1;
+    // Those copies run during the next frame: its new textures count them, its tick does not.
+    pace.tick_bytes.store(pace.frame_bytes.exchange(0, std::memory_order_relaxed),
+                          std::memory_order_relaxed);
+    if (!paced_images.empty()) {
+        return;
+    }
+    if (done != 0 && !paced_report_due) {
+        // The copies this tick started run during the next frame: the line waits for its time.
+        paced_report_due = true;
+        return;
+    }
+    const u64 reduced = pace.reduced.exchange(0, std::memory_order_relaxed);
+    const u64 bytes = pace.put_off_bytes.exchange(0, std::memory_order_relaxed);
+    const u64 promoted = pace.promoted.exchange(0, std::memory_order_relaxed);
+    if (reduced != 0 && paced_lines++ < 60) {
+        std::printf("Upload pacing: %llu textures left %.0f MB of top levels for later frames; "
+                    "all whole again after %u frames (%llu of them early, by an operation that "
+                    "needed the whole image); the frame that left them out took %.0f ms, the %u "
+                    "after it %.1f ms on average, %.1f ms the longest, %u over 25 ms\n",
+                    static_cast<unsigned long long>(reduced), bytes / 1048576.0, paced_frames,
+                    static_cast<unsigned long long>(
+                        promoted > paced_by_tick ? promoted - paced_by_tick : 0),
+                    paced_first_ms, paced_timed, paced_timed ? paced_sum_ms / paced_timed : 0.0,
+                    paced_worst_ms, paced_slow);
+    }
+    paced_frames = 0;
+    paced_by_tick = 0;
+    paced_starved = 0;
+    paced_timed = 0;
+    paced_slow = 0;
+    paced_report_due = false;
+    paced_first_ms = paced_sum_ms = paced_worst_ms = 0.0;
+}
+
+void TextureCache::TickDeferredProtection(bool allowed) {
+    defer_protection_allowed.store(allowed, std::memory_order_relaxed);
+    std::scoped_lock lock{mutex};
+    if (deferred_tracks.empty() && deferred_tracks_previous.empty()) {
+        return;
+    }
+    u64 late = 0;
+    for (const auto& [address, size] : deferred_tracks_previous) {
+        late += tracker.FlushDeferred(address, size);
+    }
+    deferred_tracks_previous.clear();
+    if (allowed) {
+        // Their copies may still be running: looked at again one frame from now.
+        deferred_tracks_previous.swap(deferred_tracks);
+    } else {
+        // The texture pack reads guest memory on the recording thread from the next frame on.
+        for (const auto& [address, size] : deferred_tracks) {
+            late += tracker.FlushDeferred(address, size);
+        }
+        deferred_tracks.clear();
+    }
+    if (late) {
+        Gow3Stats::deferred_late_pages.fetch_add(late, std::memory_order_relaxed);
     }
 }
 

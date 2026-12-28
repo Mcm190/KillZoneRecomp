@@ -8,6 +8,7 @@ the RX 9000 series and has not been tried on other cards in the Linux build. Not
 every function answers "nothing to do" when sys.platform is 'win32' (the Proton build is a Windows program, so it
 keeps the Windows choices), except under_wine(), which only the Proton hint in kzsf_health uses.
 """
+import os
 import sys
 
 TEXTS = {
@@ -47,6 +48,43 @@ def text(key, lang='en'):
 def native_linux():
     """True when this launcher starts the native Linux (or Steam Deck) build."""
     return sys.platform != 'win32'
+
+
+DMI_DIR = '/sys/devices/virtual/dmi/id'
+# The Steam Deck's own board names. Jupiter is the Deck LCD: read on one on 2026-12-28 (board_vendor and sys_vendor
+# "Valve", product_name and board_name "Jupiter"). Galileo is the Deck OLED: from the Linux kernel's own list
+# (drm_panel_orientation_quirks.c: sys_vendor "Valve", product_name "Jupiter" and "Galileo"), not seen here.
+DECK_BOARDS = ('Jupiter', 'Galileo')
+
+
+def deck_override(environ=None):
+    """KZSF_DECK_PROFILE: '0' = never take this machine for a Steam Deck, '1' = always (a Deck this build does
+    not know yet, a test); '' for anything else: the board decides."""
+    value = (os.environ if environ is None else environ).get('KZSF_DECK_PROFILE', '')
+    return value if value in ('0', '1') else ''
+
+
+def steam_deck(dmi_dir=None, environ=None):
+    """True on a Steam Deck: the native Linux build on a Valve board named Jupiter (Deck LCD) or Galileo (Deck
+    OLED), by product_name or board_name. Any other Valve machine is a PC like the rest: being Valve's is not
+    enough, or a strong PC of theirs would start at the Deck profile's 720p and 30 FPS. KZSF_DECK_PROFILE=0 and
+    =1 decide by hand (deck_override). kzsf.sh asks the same way (is_steam_deck) for the first-start profile;
+    tests/test_deck_detect.py runs both on the same made-up boards."""
+    if not native_linux():
+        return False
+    forced = deck_override(environ)
+    if forced:
+        return forced == '1'
+    folder = os.fspath(DMI_DIR if dmi_dir is None else dmi_dir)
+
+    def first_line(name):
+        try:
+            with open(os.path.join(folder, name), encoding='utf-8', errors='replace') as handle:
+                return handle.readline().rstrip('\n')
+        except OSError:
+            return ''
+    return (first_line('board_vendor').startswith('Valve')
+            and (first_line('product_name') in DECK_BOARDS or first_line('board_name') in DECK_BOARDS))
 
 
 def under_wine():

@@ -335,6 +335,7 @@ void Scheduler::WaitHostCopies() {
         }
     }
     Gow3Stats::WaitTimer timer{Gow3Stats::copy_threads_wait_ns};
+    Gow3Stats::Timer stall_timer{Gow3Stats::t_copy_wait};
     Gow3Copy::WaitAsync();
 }
 

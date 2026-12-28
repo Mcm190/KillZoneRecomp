@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "core/emulator_settings.h"
+#include "shader_recompiler/device_fallbacks.h"
 #include "shader_recompiler/ir/program.h"
 #include "shader_recompiler/profile.h"
 #include "video_core/buffer_cache/buffer_cache.h"
@@ -100,6 +101,12 @@ void Visit(Info& info, const IR::Inst& inst) {
         break;
     case IR::Opcode::QuadBroadcast:
         info.uses_group_quad = true;
+        if (ActiveDeviceFallbacks().quad_derivative && info.hw_stage == HwStage::Fragment) {
+            // gow3 (issue #29, round 3): the broadcast from derivatives reads the pixel's
+            // position (emit_spirv_warp.cpp).
+            info.loads.Set(IR::Attribute::FragCoord, 0);
+            info.loads.Set(IR::Attribute::FragCoord, 1);
+        }
         break;
     case IR::Opcode::Shuffle:
     case IR::Opcode::ShuffleXor:

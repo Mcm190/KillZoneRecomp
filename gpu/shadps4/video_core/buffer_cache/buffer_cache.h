@@ -133,6 +133,11 @@ public:
     /// Attempts to obtain a buffer without modifying the cache contents.
     [[nodiscard]] std::pair<const Buffer*, u64> ObtainBufferForImage(VAddr device_addr, u32 size);
 
+    /// gow3 (paced uploads): the part of an image ObtainBufferForImage is not asked for. Its
+    /// pages may wait for write protection like the copied ones (TextureCache::TrackImage with
+    /// defer_protection); the copy threads apply it, without a copy.
+    void ProtectForImage(VAddr device_addr, u64 size);
+
     /// Return true when a region is modified from the CPU
     [[nodiscard]] bool IsRegionCpuModified(VAddr addr, size_t size);
 
@@ -173,6 +178,8 @@ private:
 
     /// gow3: batched small copies on the copy threads (Gow3Copy::QueueCopy).
     static void RunGuestCopy(const Gow3Copy::Item& item);
+    static void RunImageGuestCopy(const Gow3Copy::Item& item);
+    static void RunImageProtect(const Gow3Copy::Item& item);
     void SmallGuestCopy(const Gow3Copy::Item& item);
 
     const Buffer* UploadCopies(const Buffer* arena, std::span<vk::BufferCopy> copies,
@@ -194,6 +201,7 @@ private:
     AmdGpu::Liverpool* liverpool;
     Core::MemoryManager* memory;
     TextureCache& texture_cache;
+    PageManager& page_manager;
     std::unique_ptr<MemoryTracker> memory_tracker;
 
     StreamBuffer stream_buffer;

@@ -252,8 +252,15 @@ def specend(meta):
 
 
 def read_stage(path, perm_hash):
-    """The V line's parts of one .meta: (pgm, hw, sw, perm, spec bytes), 'motion' for a motion-vector
-    vertex shader, None for a file this build cannot use."""
+    """The V line's parts of one .meta: (pgm, hw, sw, perm, spec bytes), None for a file this build
+    cannot use.
+
+    A motion-vector vertex shader (the MOTION_FLAG byte of its spec, used with an upscaler or frame
+    generation) is taken like any other. Its recipe holds no buffer address: those are constants of
+    the compiled shader, which a list never carries, and the game builds the shader for its own
+    buffers when it seeds a cache (vk_warmup.cpp). Until 1.4 these were left out, so no list could
+    hold them and the first level start on a new cache with an upscaler compiled them all in one
+    frame."""
     try:
         meta = Path(path).read_bytes()
     except OSError:
@@ -271,8 +278,6 @@ def read_stage(path, perm_hash):
         return None
     sw, hw = struct.unpack_from('<II', meta, 36)
     spec = bytearray(meta[24:end])  # nothing after end is ever read
-    if hw == HW_VERTEX and spec[MOTION_FLAG]:
-        return 'motion'
     if hw == HW_GEOMETRY and len(spec) >= VS_COPY.stop:
         spec[VS_COPY] = bytes(16)
     return pgm, hw, sw, perm, bytes(spec)

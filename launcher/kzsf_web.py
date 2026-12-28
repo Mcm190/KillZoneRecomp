@@ -185,6 +185,7 @@ WEB_TEXTS = {
         'res_method_xess': 'Intel XeSS (cualquier placa reciente)',
         'res_method_fsr412': 'AMD FSR 4.1.2 con el SDK de AMD (experimental, sin probar)',
         'res_method_native': 'ninguno, resolución nativa (FSR 3.1 puede perder la placa en las Radeon RX 5000/6000)',
+        'res_method_deck': 'la imagen del perfil de la Deck (720p con FSR 1, 30 FPS)',
         'res_method_help': 'Sugerido para tu placa: {pick}. DLSS en una placa que no lo tiene, FSR 4 en una '
                            'Radeon anterior o XeSS sin el libxess.dll de Intel pasan a FSR 3.1. FSR 4.1.2 '
                            '(experimental, sin probar) sin los archivos de AMD pasa a FSR 4.',
@@ -441,6 +442,7 @@ WEB_TEXTS = {
         'res_method_xess': 'Intel XeSS (any recent graphics card)',
         'res_method_fsr412': "AMD FSR 4.1.2 through AMD's SDK (experimental, untested)",
         'res_method_native': 'none, native resolution (FSR 3.1 can lose the card on Radeon RX 5000/6000)',
+        'res_method_deck': 'the Deck profile\'s picture (720p with FSR 1, 30 FPS)',
         'res_method_help': 'Suggested for your graphics card: {pick}. DLSS on a card without it, FSR 4 on an '
                            'older Radeon, or XeSS without Intel\'s libxess.dll falls back to FSR 3.1. FSR 4.1.2 '
                            '(experimental, untested) without AMD\'s files falls back to FSR 4.',
@@ -908,7 +910,7 @@ class Api(kzsf_wave2_api.Wave2Api):
                     slider('mouse_sprint_turn', 'sprint_turn', 100, 500, 25, '%', 'sprint_turn_help', default=100),
                 ]},
                 {'title': t('sec_prompts'), 'items': [
-                    select('prompt_style', 'prompt_style', [0, 1, 2, 3, 4, 5], t('prompt_styles'), 'prompt_style_help')]},
+                    select('prompt_style', 'prompt_style', [0, 1, 2, 3, 4, 5, 6], t('prompt_styles'), 'prompt_style_help')]},
             ]},
             {'id': 'pad', 'title': t('sub_pad'), 'sections': [
                 {'type': 'pads', 'help': t('controller_help'), 'groups': groups,
@@ -1447,7 +1449,9 @@ class Api(kzsf_wave2_api.Wave2Api):
         return item
 
     def _suggested_method(self):
-        """The upscaler Auto picks for this graphics card, as its menu label."""
+        """The upscaler Auto picks for this graphics card, as its menu label. A Steam Deck: the Deck profile."""
+        if self._core.on_steam_deck():
+            return self._t('res_method_deck')
         method = self._core.auto_preset(self._card())[1]
         return self._t({'dlss': 'res_method_dlss', 'fsr4': 'res_method_fsr4',
                         'native': 'res_method_native'}.get(method, 'res_method_upscale'))

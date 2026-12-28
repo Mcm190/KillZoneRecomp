@@ -264,6 +264,22 @@ static void TopUpStamps() {
     Check(!IsTopUp("", now), "empty stamp");
     Check(!IsTopUp("something else binary 8 game 01.81\n", now), "foreign stamp");
     Check(!IsTopUp("list 00000000000000bb\n", now), "stamp without a build");
+    using Vulkan::Warmup::NeedsMotionTopUp;
+    const std::string older = "list 00000000000000bb binary 8 game 01.81\n";
+    Check(NeedsMotionTopUp(now, "", true), "seeded without an upscaler, the buffers exist now");
+    Check(NeedsMotionTopUp(now, older, true), "motion shaders added for an older list only");
+    Check(!NeedsMotionTopUp(now, now, true), "motion shaders added for this list already");
+    Check(!NeedsMotionTopUp(now, "", false), "no object-motion buffers: nothing can be added");
+    Check(!NeedsMotionTopUp("", "", true), "no stamp, no top-up");
+
+    // A top-up takes "the cache holds this shader" from the .spv file's size.
+    using Vulkan::Warmup::WholeBinary;
+    Check(!WholeBinary(0), "an empty .spv is no shader");
+    Check(!WholeBinary(16), "shorter than SPIR-V's header");
+    Check(WholeBinary(20), "the header's five words");
+    Check(!WholeBinary(1022), "a cut word");
+    Check(WholeBinary(1024), "whole words");
+
     // The top-up on a cache with its own numbering (run fin6: 892 of a played cache's 920 variants were
     // in the list's way, and 4,111 of 13,939 pipelines were left out): the cache's numbers win.
     {

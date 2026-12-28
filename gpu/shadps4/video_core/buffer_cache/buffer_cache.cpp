@@ -62,7 +62,7 @@ BufferCache::BufferCache(const Vulkan::Instance& instance_, Vulkan::Scheduler& s
                          TextureCache& texture_cache_, PageManager& tracker)
     : instance{instance_}, scheduler{scheduler_}, runtime{runtime_},
       staging_pool{runtime_.GetStagingPool()}, liverpool{liverpool_},
-      memory{Core::Memory::Instance()}, texture_cache{texture_cache_},
+      memory{Core::Memory::Instance()}, texture_cache{texture_cache_}, page_manager{tracker},
       memory_tracker{std::make_unique<MemoryTracker>(tracker)},
       stream_buffer{instance, scheduler, MemoryType::Stream, STREAM_BUFFER_SIZE},
       gds_buffer{instance, 0, GDS_BUFFER_SIZE, MemoryType::Stream, "GDS Buffer"},
@@ -186,9 +186,82 @@ void BufferCache::InvalidateMemory(VAddr device_addr, u64 size, bool assume_lock
 void BufferCache::RunGuestCopy(const Gow3Copy::Item& item) {
     auto* cache = static_cast<BufferCache*>(item.context);
     auto* dst = reinterpret_cast<u8*>(item.destination);
-    cache->memory->CopySparseMemory(item.source, dst, item.size);
+    if (Gow3Stats::enabled && item.size >= 64 * 1024) {
+        // GOW3_FRAME_STATS: how fast the copy threads move texture data (stall block).
+        u64 absent = 0;
+        u64 absent_source = 0;
+        std::vector<unsigned char> absent_map;
+        if (Gow3Copy::ProbeEnabled()) {
+            // GOW3_COPY_PROBE=1: the pages that will cost a page fault inside this copy.
+            const u64 source = absent_source = Gow3Copy::AbsentMap(item.source, item.size, absent_map);
+            const u64 destination = Gow3Copy::AbsentPages(item.destination, item.size);
+            Gow3Stats::copy_absent_src.fetch_add(source, std::memory_order_relaxed);
+            Gow3Stats::copy_absent_dst.fetch_add(destination, std::memory_order_relaxed);
+            absent = source + destination;
+        }
+        const auto start = std::chrono::steady_clock::now();
+        cache->memory->CopySparseMemory(item.source, dst, item.size);
+        const u64 ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
+                           std::chrono::steady_clock::now() - start)
+                           .count();
+        Gow3Stats::t_copy.fetch_add(ns, std::memory_order_relaxed);
+        Gow3Stats::copy_bytes.fetch_add(item.size, std::memory_order_relaxed);
+        if (absent) {
+            Gow3Stats::t_copy_absent.fetch_add(ns, std::memory_order_relaxed);
+            Gow3Stats::copy_absent_bytes.fetch_add(item.size, std::memory_order_relaxed);
+        }
+        if (absent_source) {
+            // Which upload it was, and whether those pages held anything (after the timing).
+            Gow3Copy::ProbeNote(item.source, item.size, absent_source,
+                                Gow3Copy::ZeroPages(item.source, item.size, absent_map));
+        }
+    } else {
+        cache->memory->CopySparseMemory(item.source, dst, item.size);
+    }
     auto* buffer = reinterpret_cast<Buffer*>(item.extra);
     buffer->Flush(dst - buffer->mapped_data.data(), item.size);
+}
+
+// A texture upload's copy. The texture cache may have put off write protecting the texture's
+// pages (TextureCache::CanDeferProtection): they are protected here, before the texels are read,
+// so a guest write is either in what this reads or faults afterwards, as it always did.
+void BufferCache::RunImageGuestCopy(const Gow3Copy::Item& item) {
+    const u64 pages =
+        static_cast<BufferCache*>(item.context)->page_manager.FlushDeferred(item.source, item.size);
+    if (pages) {
+        Gow3Stats::deferred_protect_pages.fetch_add(pages, std::memory_order_relaxed);
+    }
+    RunGuestCopy(item);
+}
+
+// The levels a reduced image does not upload (ProtectForImage): the protection alone.
+void BufferCache::RunImageProtect(const Gow3Copy::Item& item) {
+    const u64 pages =
+        static_cast<BufferCache*>(item.context)->page_manager.FlushDeferred(item.source, item.size);
+    if (pages) {
+        Gow3Stats::deferred_protect_pages.fetch_add(pages, std::memory_order_relaxed);
+    }
+}
+
+void BufferCache::ProtectForImage(VAddr device_addr, u64 size) {
+    // Not on this thread unless it is tiny: block b9 had the levels under 4 MiB protected here,
+    // 468 textures in the level-start frame, a large part of that frame's 67 ms of protection.
+    constexpr u64 Chunk = 4_MB;
+    if (Gow3Toggle::Disabled(Gow3Toggle::DeferredUploads) || size < 256_KB) {
+        page_manager.FlushDeferred(device_addr, size);
+        return;
+    }
+    for (u64 offset = 0; offset < size; offset += Chunk) {
+        const Gow3Copy::Item item{
+            .run = &RunImageProtect,
+            .context = this,
+            .source = device_addr + offset,
+            .destination = 0,
+            .size = std::min(Chunk, size - offset),
+            .extra = 0,
+        };
+        Gow3Copy::Async([item] { item.run(item); });
+    }
 }
 
 // Small guest copies run on the recording thread (it spins for work: no wakeup, and it is
@@ -483,6 +556,7 @@ std::pair<const Buffer*, u64> BufferCache::ObtainBufferForImage(VAddr device_add
     const ResidencyTag tag{"image-upload"};
     texture_cache.ResolveReadbacks(device_addr, size, true, ReadbackSource::BufferForImage);
     if (IsRegionGpuModified(device_addr, size)) {
+        page_manager.FlushDeferred(device_addr, size); // no guest copy below that would
         return ObtainBuffer(device_addr, size, false);
     }
     const auto staging = staging_pool.Request(size, VideoCore::MemoryType::HostUncached,
@@ -493,7 +567,7 @@ std::pair<const Buffer*, u64> BufferCache::ObtainBufferForImage(VAddr device_add
         constexpr u64 Chunk = 1_MB;
         for (u64 offset = 0; offset < staging.size; offset += Chunk) {
             const Gow3Copy::Item item{
-                .run = &RunGuestCopy,
+                .run = &RunImageGuestCopy,
                 .context = this,
                 .source = device_addr + offset,
                 .destination = reinterpret_cast<u64>(staging.mapped + offset),
@@ -508,6 +582,7 @@ std::pair<const Buffer*, u64> BufferCache::ObtainBufferForImage(VAddr device_add
         }
         return {staging.buffer, staging.offset};
     }
+    page_manager.FlushDeferred(device_addr, size);
     memory->CopySparseMemory(device_addr, staging.mapped, staging.size);
     staging.Flush();
     return {staging.buffer, staging.offset};

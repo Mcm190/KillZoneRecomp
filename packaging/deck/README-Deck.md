@@ -39,24 +39,58 @@ sharpness for frame rate; they are off by default.
 ## Deck profile
 
 On a Deck's first start `kzsf.sh` merges the Deck profile into `user/` (`apply-profile.py`, once; a
-marker file `user/deck-profile.applied` remembers it, `KZSF_DECK_PROFILE=0` skips it, `python3
-apply-profile.py user --force` applies it again). Your other settings stay; the two files are backed up
-as `*.before-deck`.
+marker file `user/deck-profile.applied` remembers it, `python3 apply-profile.py user --force` applies it
+again). Your other settings stay; the two files are backed up as `*.before-deck`.
+
+OWL takes a machine for a Steam Deck when its board is Valve's and is named `Jupiter` (the Deck LCD) or `Galileo`
+(the Deck OLED). Any other Valve machine is set up like a PC. `KZSF_DECK_PROFILE=0` switches the Deck set-up off
+(no profile at the first start, *Auto* as on a PC); `KZSF_DECK_PROFILE=1` switches it on for any machine, for a
+Deck this version does not know yet. The LCD name was read on a Deck LCD; the OLED name comes from the Linux
+kernel's own list and was not tried on an OLED.
 
 | Setting | Deck profile | Why |
 |---|---|---|
-| Upscaling | none (FSR 3.1 off), frame generation off | RDNA 2 loses the GPU with FSR 3.1 / FSR frame generation (Lesca #102 #107 #41 #68 #73 #80) |
+| Upscaling | none (FSR 3.1 off), frame generation off | FSR 3.1 loses the graphics card on Radeon RX 6000 cards under Windows (Lesca #102 #107 #41 #68 #73 #80, open); not seen in one run on a Deck, but too slow there (see below) |
 | Render resolution | 720p, FSR 1 to 1280x800 | 4 Zen 2 cores and 8 RDNA 2 CUs; FSR 1 is a single cheap pass |
 | Frame rate | 30 FPS, VSync, frame pacer | steady on the LCD's 60 Hz |
 | GPU memory budget | 4096 MB | 16 GB is shared: the game itself peaks near 3.7 GB in the shader warm-up |
-| Anisotropy / LOD / shadows | 4x / 75 / standard | lighter texture and geometry load |
+| Anisotropy / LOD / shadows | 4x / 75 / standard | the launcher's *Low* preset values: lighter texture and geometry load |
 
 The launcher's **Auto** preset also keeps a Deck (and any RDNA 1/2 card) on native rendering: on Linux it
 reads the card's Vulkan name (`RADV VANGOGH` on a Deck).
 
-**40 or 45 FPS:** in Game Mode open the Performance panel (... button), set the refresh rate to 40 Hz, and
-set Graphics -> FPS limit to *refresh* (`fps_limit=-1`). The OLED Deck at 90 Hz with *half*
-(`fps_limit=-2`) gives 45 FPS. Leave Steam's own frame limiter off: the game paces itself.
+**30 FPS is the Deck's frame rate for this game.** Measured on a Deck LCD (2026-12-27): with the limit off,
+the heaviest view found (the crowd scene that opens chapter 5) runs about 32 FPS (31.8 to 32.7 in 5 runs) with
+the chip at its 15 W limit, so there is no room above 30. At the profile's 30 FPS limit that scene held 30
+(3 runs), and so did a 15-minute stretch in that chapter, with the chip level at 85 C and the fan at about
+5,900 rpm (1 run). The first scene of chapter 1 dipped to 22 to 28 FPS for about 35 seconds (2 runs); with the
+limit off it ran 25 to 32 FPS for the same half minute (1 run), so that view is more than the chip can draw at
+30, and the limit is not the cause. The opening of the second chapter in the list held 30 with room to spare
+(53 FPS with the limit off, 1 run). Lower
+settings change this little: anisotropic filtering at *Game default*, LOD 50 and the post effects off gain about 1 FPS in
+the crowd scene and make the chapter 1 dip 26 to 29 FPS (2 runs).
+
+**40 FPS does not hold on the LCD.** With the Performance panel at 40 Hz, light scenes run 38 to 39 FPS and
+heavy ones 24 to 32 (2 runs each in chapters 1 and 5), which feels worse than a steady 30. If you still want
+to try it: set 40 Hz in the Performance panel (... button) and, in the launcher, Graphics -> Base frame rate
+to 40 (`base_fps` in `user/launcher.json`). That pair was run twice (2026-12-28): 38 to 39 FPS in a light
+stretch, and 24 in one run and 32 in the other in the crowd scene, so 24 to 32 and never 40; with the panel left
+at 60 Hz, 39 and 32 with uneven frames (2 runs). *Refresh* (`fps_limit=-1`) is
+not 40: the game never takes a screen as slower than 60 Hz. The OLED Deck at 90 Hz with *half*
+(`fps_limit=-2`, 45 FPS) is untested. Leave Steam's own frame limiter off: the game paces itself.
+
+**Field of view:** the profile sets 100, the original game's. Raising it above 100 costs frames on the Deck:
+a wider view draws more of the level (on a PC, 150 adds about 26 % draws), and the Deck has none to spare.
+
+**Auto gives this profile on a Deck.** The *Auto* graphics preset, *Use the automatic preset* in *Check my setup*
+and the 60-second test (*Tune my PC*) all set the picture above (720p with FSR 1, 30 FPS limit, no FSR 3.1, frame
+generation off). On a PC with the same chip family they pick the game's own 1080p, which ran 22 FPS in the heaviest view on the Deck.
+
+**Frame generation is off and stays off for now.** It only exists together with FSR 3.1, in a picture path
+whose smallest output is 1080p; the profile's 720p has no such path. In one test run on a Deck, FSR 3.1
+(540p to 1080p) did not lose the graphics card, but its upscale pass alone took 6.5 to 11.5 ms of each frame and
+the heavy view ran 28 FPS instead of 32. Frame generation shows extra frames between real ones; it does not
+make the game itself faster, and it needs a steady 30 to start from. It was never run on a Deck.
 
 **Steam Input:** use the *Gamepad* template. The game sees a gamepad (button prompts follow it); R3 + L2
 opens the in-game menu. Suggested extras: right trackpad *As Joystick* (fine aim, the game's own look

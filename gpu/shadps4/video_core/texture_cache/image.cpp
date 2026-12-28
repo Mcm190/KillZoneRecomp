@@ -18,6 +18,7 @@
 #include "video_core/texture_cache/blit_helper.h"
 #include "video_core/texture_cache/image.h"
 #include "video_core/texture_cache/image_alloc_retry.h"
+#include "video_core/texture_cache/upload_pace.h"
 
 #include <vk_mem_alloc.h>
 
@@ -202,16 +203,29 @@ void UniqueImage::Create(const vk::ImageCreateInfo& image_ci) {
     // only then (issue #18, 4K on an 8 GB card) give back idle staging blocks and idle images, wait
     // for the GPU and try both once more. Before, a second refusal was the end of the game.
     bool rescued = false;
-    const auto outcome = ImageAllocRetry::Allocate(
+    const auto outcome = [&] {
+      Gow3Stats::Timer alloc_timer{Gow3Stats::t_image_alloc};
+      return ImageAllocRetry::Allocate(
         [&](bool within_budget) {
             VmaAllocationCreateInfo try_ci = alloc_ci;
             if (!within_budget) {
                 try_ci.flags &= ~VMA_ALLOCATION_CREATE_WITHIN_BUDGET_BIT;
             }
+            const auto call_start = Gow3Stats::enabled ? std::chrono::steady_clock::now()
+                                                       : std::chrono::steady_clock::time_point{};
             result = ImageAllocRetry::ForcedFailure()
                          ? VK_ERROR_OUT_OF_DEVICE_MEMORY
                          : vmaCreateImage(allocator, &image_ci_unsafe, &try_ci, &unsafe_image,
                                           &allocation, &alloc_info);
+            if (Gow3Stats::enabled) {
+                const u64 ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
+                                   std::chrono::steady_clock::now() - call_start)
+                                   .count();
+                if (ns > 250'000) {
+                    Gow3Stats::image_alloc_slow.fetch_add(1, std::memory_order_relaxed);
+                    Gow3Stats::t_image_alloc_slow.fetch_add(ns, std::memory_order_relaxed);
+                }
+            }
             return ImageAllocRetry::Step{result == VK_SUCCESS, result == VK_ERROR_OUT_OF_DEVICE_MEMORY};
         },
         [&] {
@@ -227,6 +241,7 @@ void UniqueImage::Create(const vk::ImageCreateInfo& image_ci) {
             std::fflush(stdout);
             return true;
         });
+    }();
     if (outcome != ImageAllocRetry::Outcome::Within) {
         static std::atomic<u32> reports{0};
         if (reports.fetch_add(1, std::memory_order_relaxed) < 20) {
@@ -283,10 +298,32 @@ Image::Image(const Vulkan::Instance& instance, Vulkan::Runtime& runtime_,
     // the device image holds at most Instance::GetLowVramMaxDim() texels per side. Guest mip m
     // is device mip m - host_mip_base (uploads, views and barriers translate; anything that
     // needs the whole image makes it full again: Runtime::PromoteImage).
-    if (const u32 cap = instance.GetLowVramMaxDim();
-        cap != 0 && info.props.is_block && !info.props.is_depth && !info.props.is_volume &&
-        info.type == AmdGpu::ImageType::Color2D && info.resources.layers == 1 &&
-        info.num_samples == 1 && info.guest_samples == 1) {
+    const bool reducible = info.props.is_block && !info.props.is_depth && !info.props.is_volume &&
+                           info.type == AmdGpu::ImageType::Color2D && info.resources.layers == 1 &&
+                           info.num_samples == 1 && info.guest_samples == 1;
+    const u32 cap = instance.GetLowVramMaxDim();
+    if (cap == 0 && reducible) {
+        // gow3 (paced uploads, upload_pace.h): outside Low VRAM mode the same kind of image leaves
+        // its top levels out for a few frames when this frame has copied its budget already.
+        if (const u64 budget = UploadPace::Budget(); budget != 0) {
+            auto& pace = UploadPace::Shared();
+            if (pace.allowed.load(std::memory_order_relaxed)) {
+                const u64 copied = pace.frame_bytes.load(std::memory_order_relaxed) +
+                                   pace.tick_bytes.load(std::memory_order_relaxed);
+                const u32 base = UploadPace::PutOffLevels(
+                    budget, copied, info.guest_size, info.resources.levels, UploadPace::Levels(),
+                    [&](u32 m) { return info.mips_layout[m].size; });
+                if (base != 0) {
+                    host_mip_base = static_cast<u8>(base);
+                    paced_upload = true;
+                    pace.reduced.fetch_add(1, std::memory_order_relaxed);
+                    pace.put_off_bytes.fetch_add(info.mips_layout[base].offset,
+                                                 std::memory_order_relaxed);
+                }
+            }
+        }
+    }
+    if (cap != 0 && reducible) {
         u32 base = 0;
         while (base + 4 < info.resources.levels &&
                (std::max(info.size.width, info.size.height) >> base) > cap) {
@@ -313,8 +350,10 @@ Image::Image(const Vulkan::Instance& instance, Vulkan::Runtime& runtime_,
         .usage = usage_flags,
         .flags = flags,
     };
-    auto image_format_properties =
-        instance.GetPhysicalDevice().getImageFormatProperties2(format_info);
+    auto image_format_properties = [&] {
+        Gow3Stats::Timer query_timer{Gow3Stats::t_image_query};
+        return instance.GetPhysicalDevice().getImageFormatProperties2(format_info);
+    }();
     // gow3: storage usage is speculative (see ImageUsageFlags). Drivers that refuse it for a
     // format (AMD's Windows driver for BC6H) get the image without it: creating the unsupported
     // combination anyway loses the device a few frames later.
@@ -389,6 +428,7 @@ Image::Image(const Vulkan::Instance& instance, Vulkan::Runtime& runtime_,
     backing->image = UniqueImage{instance.GetDevice(), instance.GetAllocator()};
     backing->image.Create(image_ci);
 
+    Gow3Stats::Timer name_timer{Gow3Stats::t_object_name};
     Vulkan::SetObjectName(instance.GetDevice(), GetImage(),
                           "Image {}x{}x{} {} {} {:#x}:{:#x} L:{} M:{} S:{}", info.size.width,
                           info.size.height, info.size.depth, AmdGpu::NameOf(info.tile_mode),
@@ -412,6 +452,7 @@ ImageView& Image::FindView(const ImageViewInfo& view_info, bool ensure_guest_sam
         const auto view_id = backing->image_view_ids[backing->last_view];
         return (*slot_image_views)[view_id];
     }
+    Gow3Stats::Timer view_timer{Gow3Stats::t_image_view};
     const auto view_id = slot_image_views->insert(runtime->GetInstance(), view_info, *this);
     backing->image_view_infos.emplace_back(view_info);
     backing->image_view_ids.emplace_back(view_id);

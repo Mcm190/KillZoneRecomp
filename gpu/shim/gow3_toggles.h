@@ -109,6 +109,33 @@ inline std::atomic<std::uint64_t> gpu_frames{0};
 inline std::atomic<std::uint64_t> t_resident{0}, t_protect{0}, t_image_create{0}, t_refresh{0},
     t_staging{0}, t_host_wait{0}, t_copy{0}, copy_bytes{0}, t_read_faults{0}, read_faults{0},
     t_write_faults{0}, t_copy_cpu{0}, copy_sys_us{0}, copy_minflt{0}, t_gc{0}, t_readback_wait{0};
+/// More parts of a long frame (GOW3_FRAME_STATS, the "stages ms" line of a Stall block). The
+/// first four are whole stages of a draw on the recording side; the rest run inside them.
+inline std::atomic<std::uint64_t> t_bind_textures{0}, t_bind_buffers{0}, t_begin_rendering{0},
+    t_pipeline_lookup{0}, t_find_image{0}, t_register{0}, t_track{0}, t_image_view{0},
+    t_tiling_pipeline{0};
+/// Parts of t_image_create (and of t_image_view for the names): the driver's format query, the
+/// image and its memory (VMA), and the debug names of images and views.
+inline std::atomic<std::uint64_t> t_image_query{0}, t_image_alloc{0}, t_object_name{0};
+/// GOW3_COPY_PROBE=1: before each guest copy of 64 KiB or more, the source and destination pages
+/// that were not in the working set (a page fault each inside the copy), and the bytes and time
+/// of the copies that touched at least one such page (the rest of copy_bytes / t_copy had none).
+inline std::atomic<std::uint64_t> copy_absent_src{0}, copy_absent_dst{0}, copy_absent_bytes{0},
+    t_copy_absent{0};
+/// Texture uploads from guest memory that have a mip chain: images, their bytes, and the bytes of
+/// their top level alone (what an upload of the smaller levels first would put off).
+inline std::atomic<std::uint64_t> image_upload_mipped{0}, image_upload_mipped_bytes{0},
+    image_upload_top_bytes{0};
+/// Time threads spent in Scheduler::WaitHostCopies waiting for the copy threads (and copying with
+/// them). Like copy_threads_wait_ns, but never reset and only with GOW3_FRAME_STATS (stall block).
+inline std::atomic<std::uint64_t> t_copy_wait{0};
+/// Image allocations that took over 0.25 ms (a new block of device memory, as a rule) and their time.
+inline std::atomic<std::uint64_t> image_alloc_slow{0}, t_image_alloc_slow{0};
+/// Page protection of new textures that the copy threads applied instead of the recording thread
+/// (video_core/page_watch.h): pages marked, pages a copy protected, pages nobody had protected
+/// by the end of the next frame (the safety net did; expected 0), and the time of all of those.
+inline std::atomic<std::uint64_t> deferred_marked_pages{0}, deferred_protect_pages{0},
+    deferred_late_pages{0}, t_protect_deferred{0};
 /// Killzone's stream copies (vk_shader_hle.cpp) on the GPU command thread: count, bytes, ns in
 /// the cache invalidation and in the move, and the longest single copy since the last stall line.
 inline std::atomic<std::uint64_t> stream_copies{0}, stream_bytes{0}, t_stream_invalidate{0},

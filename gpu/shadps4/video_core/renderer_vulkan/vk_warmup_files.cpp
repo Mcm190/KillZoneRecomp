@@ -486,6 +486,10 @@ TopUpChoice TopUpPlaceFor(u32 list_perm, std::optional<u32> held, bool number_ta
                         : TopUpChoice{TopUpPlace::Same, list_perm};
 }
 
+bool NeedsMotionTopUp(std::string_view stamp, std::string_view motion_stamp, bool buffers) {
+    return buffers && !stamp.empty() && motion_stamp != stamp;
+}
+
 bool Gunzip(std::span<const u8> in, std::vector<u8>& out) {
     // 10 bytes of header (RFC 1952), optional fields, deflate data, CRC32 and size.
     if (in.size() < 18 || in[0] != 0x1f || in[1] != 0x8b || in[2] != 8) {

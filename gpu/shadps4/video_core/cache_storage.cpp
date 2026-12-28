@@ -334,6 +334,33 @@ void DataBase::ForEachBlobName(BlobType type,
     }
 }
 
+void DataBase::ForEachBlobSize(BlobType type,
+                               const std::function<void(std::string_view name, u64 bytes)>& func) {
+    const auto ext = "." + GetBlobFileExtension(type);
+    const auto visit = [&](std::string_view name, u64 bytes) {
+        if (name.ends_with(ext)) {
+            func(name.substr(0, name.size() - ext.size()), bytes);
+        }
+    };
+    if (EmulatorSettings.IsPipelineCacheArchived()) {
+        const auto num_files = mz_zip_reader_get_num_files(&zip_ar);
+        for (int index = 0; index < num_files; ++index) {
+            mz_zip_archive_file_stat stat{};
+            if (mz_zip_reader_file_stat(&zip_ar, index, &stat)) {
+                visit(stat.m_filename, stat.m_uncomp_size);
+            }
+        }
+        return;
+    }
+    std::error_code error;
+    for (const auto& entry : std::filesystem::directory_iterator{cache_path, error}) {
+        // (A size that cannot be read counts as 0: the caller then treats the blob as missing.)
+        std::error_code size_error;
+        const auto bytes = entry.file_size(size_error);
+        visit(entry.path().filename().string(), size_error ? 0 : u64(bytes));
+    }
+}
+
 void DataBase::StartPrefetch() {
     if (!opened || EmulatorSettings.IsPipelineCacheArchived() || !prefetch_threads.empty()) {
         return;

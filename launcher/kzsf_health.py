@@ -77,7 +77,7 @@ TEXTS = {
         'failed': 'No se pudo revisar: {error}',
         'choose_game': 'Elegir carpeta', 'choose_update': 'Elegir actualización', 'open_folder': 'Abrir carpeta',
         'apply_auto_preset': 'Usar el ajuste automático', 'texture_pack_off': 'Desactivar el pack',
-        'native_render': 'Usar render nativo',
+        'native_render': 'Usar render nativo', 'deck_render': 'Usar la imagen del perfil de la Deck',
         'gpu_driver': 'Descargar driver', 'webview2': 'Abrir la página de WebView2',
         'overlay_guide': 'Guía de overlays (inglés)',
 
@@ -219,6 +219,9 @@ TEXTS = {
         'names_bad': 'Tienen acentos u otros caracteres no ingleses: {what}. OWL está preparado para eso, pero '
                      'algunos programas y overlays no.',
         'names_fix': 'Si el juego no arranca, prueba con una carpeta sin acentos, por ejemplo C:\\Games\\KZ.',
+        'names_ok_linux': 'Las carpetas y tu nombre de usuario no tienen caracteres especiales.',
+        'names_fix_linux': 'Si el juego no arranca, prueba con una carpeta sin acentos, por ejemplo ~/Games/KZ.',
+        'names_user_linux': 'tu nombre de usuario',
         'onedrive_title': 'OneDrive',
         'onedrive_warn': 'La carpeta de datos de OWL está dentro de OneDrive: OneDrive sube la caché de shaders (varios GB) '
                          'y puede tener abiertos los archivos de opciones y partidas mientras sincroniza; entonces no se '
@@ -267,6 +270,13 @@ TEXTS = {
         'gpu_fix_old': 'Actualiza el driver. Si sigue igual, la tarjeta es demasiado antigua para este port.',
         'gpu_fix_integrated': 'En Windows: Configuración → Pantalla → Gráficos → añade OWL y el juego (bin) con '
                               '«Alto rendimiento».',
+        'gpu_integrated_linux': '{name} (gráfica integrada) · Vulkan {api} · driver {driver}. El juego irá lento; si '
+                                'este equipo tiene una tarjeta dedicada, Vulkan no la está mostrando.',
+        'gpu_fix_integrated_linux': 'Si el equipo tiene una tarjeta dedicada, instala su driver de Vulkan (Mesa para '
+                                    'AMD e Intel, el driver de NVIDIA para NVIDIA) y reinicia. Si no, elige el '
+                                    'preajuste Bajo en Gráficos.',
+        'gpu_deck': '{name} (Steam Deck) · Vulkan {api} · driver {driver}. OWL lo soporta con el perfil de la Deck '
+                    '(720p con FSR 1, 30 FPS), que se aplica en el primer arranque.',
         'gpu_fix_crash': 'Actualiza el driver y cierra programas con overlay (grabadores, medidores de FPS).',
 
         'vram_title': 'Memoria de video',
@@ -299,6 +309,25 @@ TEXTS = {
                     'pueden hacer que el juego pierda la tarjeta gráfica («device lost», error 23) y se cierre.',
         'fsr_fix': 'Juega con render nativo: sin escalado y con la generación de frames desactivada. El botón lo '
                    'cambia por ti (calidad de escalado y resolución en Nativa, generación de frames en Desactivada).',
+        # Linux con el driver de Mesa (RADV; el chip de la Steam Deck entre ellos): una precaución, no un fallo visto.
+        'fsr_title_radv': 'FSR 3.1 en este chip Radeon',
+        'fsr_ok_radv': '{gpu}: sin FSR 3.1 ni generación de frames. OWL los mantiene desactivados en esta familia '
+                       'de chips por precaución.',
+        'fsr_upscale_radv': '{gpu}: el escalado FSR 3.1 está activo. OWL lo mantiene desactivado en esta familia de '
+                            'chips por precaución: en Windows, las Radeon RX 6000 pueden perder la tarjeta gráfica con él '
+                            '(«device lost», error 23). En Linux no se ha visto: la única prueba, en una Steam Deck, '
+                            'llegó hasta el final, pero más lenta que con el perfil de la Deck.',
+        'fsr_framegen_radv': '{gpu}: la generación de frames está activa y usa FSR 3.1. OWL mantiene FSR 3.1 '
+                             'desactivado en esta familia de chips por precaución: en Windows, las Radeon RX 6000 '
+                             'pueden perder la tarjeta gráfica con él («device lost», error 23). En Linux, la generación '
+                             'de frames no se ha probado en esta familia de chips.',
+        'fsr_both_radv': '{gpu}: el escalado FSR 3.1 y la generación de frames están activos. OWL mantiene FSR 3.1 '
+                         'desactivado en esta familia de chips por precaución: en Windows, las Radeon RX 6000 pueden '
+                         'perder la tarjeta gráfica con él («device lost», error 23). En Linux el escalado funcionó sin ese '
+                         'fallo en la única prueba (una Steam Deck); la generación de frames no se ha probado.',
+        'fsr_fix_deck': 'En una Steam Deck el ajuste medido es la imagen del perfil de la Deck: resolución de render '
+                        '720p con escalado FSR 1, calidad de escalado en Nativa y generación de frames en '
+                        'Desactivada. El botón lo cambia por ti.',
 
         'disk_title': 'Espacio libre',
         'paths_title': 'Carpetas de caché y partidas',
@@ -329,6 +358,7 @@ TEXTS = {
         'cpu_counts': '{cores} núcleos / {threads} hilos',
         'cpu_threads': '{threads} hilos',
         'cpu_memory': '{ram} GB de RAM, {free} GB de memoria virtual libre',
+        'cpu_memory_linux': '{ram} GB de RAM, {free} GB disponibles',
         'warmup_title': 'Precompilación de shaders',
         'warmup_skip': 'Ahora hay poca memoria libre ({free} GB). La precompilación de shaders solo dejará listos los que '
                        'ya usaste (o se omitirá si hay menos de 5.5 GB), así que el juego puede '
@@ -478,7 +508,7 @@ TEXTS = {
         'failed': 'Could not check: {error}',
         'choose_game': 'Choose folder', 'choose_update': 'Choose the update', 'open_folder': 'Open folder',
         'apply_auto_preset': 'Use the automatic preset', 'texture_pack_off': 'Turn the pack off',
-        'native_render': 'Use native rendering',
+        'native_render': 'Use native rendering', 'deck_render': 'Use the Deck profile\'s picture',
         'gpu_driver': 'Get the driver', 'webview2': 'Open the WebView2 page',
         'overlay_guide': 'Read the overlays guide',
 
@@ -615,6 +645,9 @@ TEXTS = {
         'names_bad': 'These have accents or other non-English characters: {what}. OWL is built for that, but some '
                      'tools and overlays are not.',
         'names_fix': 'If the game will not start, try a folder without accents, for example C:\\Games\\KZ.',
+        'names_ok_linux': 'The folders and your user name have no special characters.',
+        'names_fix_linux': 'If the game will not start, try a folder without accents, for example ~/Games/KZ.',
+        'names_user_linux': 'your user name',
         'onedrive_title': 'OneDrive',
         'onedrive_warn': "OWL's data folder is inside OneDrive: OneDrive uploads the shader cache (several GB) and can "
                          'hold the options and save files open while it syncs, and then they are not saved.',
@@ -660,6 +693,13 @@ TEXTS = {
         'gpu_fix_old': 'Update the driver. If nothing changes, the card is too old for this port.',
         'gpu_fix_integrated': 'In Windows: Settings → System → Display → Graphics, add OWL and the game (bin) as '
                               '"High performance".',
+        'gpu_integrated_linux': '{name} (integrated graphics) · Vulkan {api} · driver {driver}. The game will be slow; '
+                                'if this computer has a dedicated card, Vulkan is not showing it.',
+        'gpu_fix_integrated_linux': 'If this computer has a dedicated card, install its Vulkan driver (Mesa for AMD and '
+                                    'Intel, NVIDIA\'s driver for NVIDIA) and restart. If not, choose the Low preset '
+                                    'under Graphics.',
+        'gpu_deck': '{name} (Steam Deck) · Vulkan {api} · driver {driver}. OWL supports it with the Deck profile '
+                    '(720p with FSR 1, 30 FPS), applied on the first start.',
         'gpu_fix_crash': 'Update the driver and close programs with an overlay (recorders, FPS meters).',
 
         'vram_title': 'Video memory',
@@ -692,6 +732,25 @@ TEXTS = {
                     'game lose the graphics card ("device lost", error 23) and close.',
         'fsr_fix': 'Play with native rendering: no upscaling, frame generation off. The button changes it for you '
                    '(upscaling quality and resolution on Native, frame generation on Off).',
+        # Linux with Mesa's driver (RADV; the Steam Deck's chip among them): a precaution, not a crash that was seen.
+        'fsr_title_radv': 'FSR 3.1 on this Radeon chip',
+        'fsr_ok_radv': '{gpu}: no FSR 3.1 or frame generation. OWL keeps this chip family off them as a '
+                       'precaution.',
+        'fsr_upscale_radv': '{gpu}: FSR 3.1 upscaling is on. OWL keeps this chip family off FSR 3.1 as a precaution: '
+                            'on Windows, Radeon RX 6000 cards can lose the graphics card with it ("device lost", error '
+                            '23). On Linux that has not been seen: the one test, on a Steam Deck, ran to its end, '
+                            'but slower than the Deck profile.',
+        'fsr_framegen_radv': '{gpu}: frame generation is on, and it uses FSR 3.1. OWL keeps this chip family off '
+                             'FSR 3.1 as a precaution: on Windows, Radeon RX 6000 cards can lose the graphics card with it '
+                             '("device lost", error 23). On Linux, frame generation has not been tested on this chip '
+                             'family.',
+        'fsr_both_radv': '{gpu}: FSR 3.1 upscaling and frame generation are on. OWL keeps this chip family off FSR 3.1 '
+                         'as a precaution: on Windows, Radeon RX 6000 cards can lose the graphics card with it ("device '
+                         'lost", error 23). On Linux the upscaling ran without that in the one test (a Steam Deck); '
+                         'frame generation has not been tested there.',
+        'fsr_fix_deck': 'On a Steam Deck the measured setting is the Deck profile\'s picture: render resolution 720p '
+                        'with FSR 1 upscaling, upscaling quality on Native, frame generation on Off. The button '
+                        'changes it for you.',
 
         'disk_title': 'Free disk space',
         'paths_title': 'Cache and saves folders',
@@ -721,6 +780,7 @@ TEXTS = {
         'cpu_counts': '{cores} cores / {threads} threads',
         'cpu_threads': '{threads} threads',
         'cpu_memory': '{ram} GB RAM, {free} GB free virtual memory',
+        'cpu_memory_linux': '{ram} GB RAM, {free} GB available',
         'warmup_title': 'Shader warm-up',
         'warmup_skip': 'Free memory is low right now ({free} GB). The shader warm-up will only keep the shaders you used '
                        'before ready (or be skipped under 5.5 GB), so the game may stutter '
@@ -876,14 +936,14 @@ class Context:
         self._game = self._files = None
         self._hooks = None  # hook_scan(): the scan of the eboot.bin, False when it cannot be read
 
-    def check(self, cid, status, detail, fix='', action='', action_label=''):
+    def check(self, cid, status, detail, fix='', action='', action_label='', title=''):
         if action and not action_label:
             action_label = tr(self.core, action)
         when = ''
         if status != OK:
             when = self.core and (TEXTS.get(self.core.LANG, TEXTS['en']).get('when_' + cid)
                                   or TEXTS['en'].get('when_' + cid) or tr(self.core, 'when_default'))
-        return Check(cid, status, tr(self.core, cid + '_title'), detail, fix, action, action_label, when)
+        return Check(cid, status, title or tr(self.core, cid + '_title'), detail, fix, action, action_label, when)
 
     def t(self, key, **values):
         return tr(self.core, key, **values)
@@ -1340,11 +1400,12 @@ def check_update_view(ctx):
 
 
 def check_names(ctx):
-    bad = [ctx.t(key) for key, text in (('names_user', Path.home().name), ('names_owl', str(ctx.core.PORT_DIR)),
+    own = '_linux' if kzsf_platform.native_linux() else ''  # no "Windows user name" and no C:\ on Linux
+    bad = [ctx.t(key) for key, text in (('names_user' + own, Path.home().name), ('names_owl', str(ctx.core.PORT_DIR)),
                                         ('names_game', ctx.game_dir)) if not text.isascii()]
     if bad:
-        return ctx.check('names', WARN, ctx.t('names_bad', what=', '.join(bad)), ctx.t('names_fix'))
-    return ctx.check('names', OK, ctx.t('names_ok'))
+        return ctx.check('names', WARN, ctx.t('names_bad', what=', '.join(bad)), ctx.t('names_fix' + own))
+    return ctx.check('names', OK, ctx.t('names_ok' + own))
 
 
 def writable(folder):
@@ -1871,6 +1932,10 @@ def check_gpu(ctx):
     if device['type'] == 1:
         if chosen and any(d['type'] == 2 for d in probe['devices']):
             return ctx.check('gpu', WARN, ctx.t('gpu_integrated_chosen', **values), ctx.t('gpu_fix_chosen'))
+        if kzsf_platform.steam_deck():  # the chip the Deck profile is made for: information, not a warning
+            return ctx.check('gpu', OK, ctx.t('gpu_deck', **values))
+        if kzsf_platform.native_linux():
+            return ctx.check('gpu', WARN, ctx.t('gpu_integrated_linux', **values), ctx.t('gpu_fix_integrated_linux'))
         return ctx.check('gpu', WARN, ctx.t('gpu_integrated', **values), ctx.t('gpu_fix_integrated'), action)
     if gone:
         return ctx.check('gpu', WARN, ctx.t('gpu_ok', **values) + ' ' + ctx.t('gpu_pick_gone'), ctx.t('gpu_fix_chosen'))
@@ -1997,16 +2062,28 @@ def check_vram(ctx):
 
 
 def check_fsr(ctx):
-    """Radeon RX 5000/6000 with FSR 3.1 upscaling or frame generation: the game loses the card there
-    (Lesca's v0.8.1, "device lost", code 23)."""
+    """Radeon RX 5000/6000 and their chip family (RDNA 1 and 2) with FSR 3.1 upscaling or frame generation.
+
+    Windows names (AMD's driver): the game loses the card there (Lesca's v0.8.1, "device lost", code 23; every one
+    of his reports is a Windows PC with an RX 6600, 6600 XT or 6700 XT). Linux names from Mesa's RADV driver, the
+    Steam Deck's chip among them: the same choice, but as a precaution and worded as one. No loss was seen there:
+    one FSR 3.1 upscaling run on a Steam Deck LCD (2026-12-27, about 5 minutes) ran to its end, slower than the
+    Deck profile; frame generation never ran on that family under Linux.
+
+    On a Steam Deck the button sets the Deck profile's picture (720p with FSR 1): "native" is a 1080p scene
+    there, which ran slower on the Deck than FSR 3.1 itself."""
     device = game_gpu(ctx.gpu().get('devices', []))
     if device is None or not ctx.core.is_radeon_rdna12(device['name']):
         return None
+    radv = ctx.core.is_mesa_radv(device['name'])
+    suffix, title = ('_radv', ctx.t('fsr_title_radv')) if radv else ('', '')
     upscaling, frame_gen = ctx.core.fsr3_in_use(ctx.settings, ctx.graphics)
     if upscaling or frame_gen:
         key = 'fsr_both' if upscaling and frame_gen else 'fsr_upscale' if upscaling else 'fsr_framegen'
-        return ctx.check('fsr', WARN, ctx.t(key, gpu=device['name']), ctx.t('fsr_fix'), 'native_render')
-    return ctx.check('fsr', OK, ctx.t('fsr_ok', gpu=device['name']))
+        fix, action = (('fsr_fix_deck', 'deck_render') if radv and kzsf_platform.steam_deck()
+                       else ('fsr_fix', 'native_render'))
+        return ctx.check('fsr', WARN, ctx.t(key + suffix, gpu=device['name']), ctx.t(fix), action, title=title)
+    return ctx.check('fsr', OK, ctx.t('fsr_ok' + suffix, gpu=device['name']), title=title)
 
 
 # ---------------------------------------------------------------------------------------------
@@ -2093,6 +2170,7 @@ def cpu_info():
     GetLogicalProcessorInformationEx); fields it cannot read are '' / 0. Never raises."""
     info = {'name': '', 'cores': 0, 'threads': os.cpu_count() or 0}
     if os.name != 'nt':
+        info.update({k: v for k, v in linux_cpu_info().items() if v})
         return info
     try:
         import winreg
@@ -2126,6 +2204,44 @@ def cpu_info():
     return info
 
 
+def linux_cpu_info(path='/proc/cpuinfo'):
+    """Linux: {'name', 'cores', 'threads'} from /proc/cpuinfo (cores: distinct physical id / core id pairs).
+    '' / 0 for what it does not say. Never raises."""
+    try:
+        text = Path(path).read_text(encoding='utf-8', errors='replace')
+    except OSError:
+        return {'name': '', 'cores': 0, 'threads': 0}
+    name, threads, pairs = '', 0, set()
+    for block in text.split('\n\n'):
+        fields = {}
+        for line in block.splitlines():
+            key, sep, value = line.partition(':')
+            if sep:
+                fields[key.strip()] = value.strip()
+        if 'processor' not in fields:
+            continue
+        threads += 1
+        name = name or ' '.join(fields.get('model name', '').split())
+        if 'core id' in fields:
+            pairs.add((fields.get('physical id', '0'), fields['core id']))
+    return {'name': name, 'cores': len(pairs), 'threads': threads}
+
+
+def linux_memory(path='/proc/meminfo'):
+    """Linux: {'ram', 'available'} in MiB from /proc/meminfo (MemTotal, MemAvailable), or None."""
+    try:
+        values = {}
+        for line in Path(path).read_text(encoding='utf-8', errors='replace').splitlines():
+            key, _, rest = line.partition(':')
+            if key in ('MemTotal', 'MemAvailable') and rest.split():
+                values[key] = int(rest.split()[0]) >> 10  # kB
+    except (OSError, ValueError):
+        return None
+    if 'MemTotal' not in values:
+        return None
+    return {'ram': values['MemTotal'], 'available': values.get('MemAvailable', 0)}
+
+
 def cpu_line(core, info=None, memory=None):
     """The one 'CPU' line of the report: model, cores / threads, RAM and free commit (what is unknown is left out)."""
     info = cpu_info() if info is None else info
@@ -2142,6 +2258,11 @@ def cpu_line(core, info=None, memory=None):
         parts.append(tr(core, 'cpu_threads', threads=info['threads']))
     if memory:
         parts.append(tr(core, 'cpu_memory', ram=round(memory['ram'] / 1024, 1), free=round(memory['commit_free'] / 1024, 1)))
+    elif kzsf_platform.native_linux():  # no commit limit on Linux: total and available RAM
+        linux = linux_memory()
+        if linux:
+            parts.append(tr(core, 'cpu_memory_linux', ram=round(linux['ram'] / 1024, 1),
+                            free=round(linux['available'] / 1024, 1)))
     return ', '.join(parts)
 
 
@@ -2320,6 +2441,13 @@ def perform(core, action, settings, graphics):
         core.save_launcher(settings)
         graphics['render_resolution'] = 'native'
         core.save_graphics({'render_resolution': 'native'})
+    elif action == 'deck_render':  # the Deck profile's picture (packaging/deck/deck-profile.ini, deck-launcher.json)
+        settings['upscale_quality'] = 'native'
+        settings['frame_gen'] = 'off'
+        core.save_launcher(settings)
+        picture = {'render_resolution': '720p', 'fsr1': '1'}
+        graphics.update(picture)
+        core.save_graphics(picture)
     elif action == 'texture_pack_off':
         core.save_graphics({'texture_pack': '0'})
     elif action == 'scene_fallback_clear':

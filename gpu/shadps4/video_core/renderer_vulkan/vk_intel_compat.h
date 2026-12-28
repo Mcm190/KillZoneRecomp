@@ -46,10 +46,12 @@ struct Flags {
     bool srgb_decode{};
     bool vertex_b10g11r11{};
     std::uint8_t float_guard{}; ///< 0 off, 1 on (NaN to 0, Inf to the largest value), 2 mark
+    bool nan_minmax{};      ///< min / max drop a NaN operand, as the console does
+    bool quad_derivative{}; ///< quad broadcasts from derivatives, not the subgroup operation
 
     bool Any() const {
         return vertex_input_static || rectlist_gs || srgb_decode || vertex_b10g11r11 ||
-               float_guard != 0;
+               float_guard != 0 || nan_minmax || quad_derivative;
     }
     bool operator==(const Flags&) const = default;
 };
@@ -64,6 +66,8 @@ struct Overrides {
     int srgb_decode = -1;
     int vertex_b10g11r11 = -1;
     int float_guard = -1;
+    int nan_minmax = -1;
+    int quad_derivative = -1;
 };
 
 inline std::string Lower(std::string_view text) {
@@ -121,6 +125,8 @@ inline Flags Resolve(Mode mode, std::uint32_t vendor_id, const Overrides& forced
         .vertex_b10g11r11 = pick(forced.vertex_b10g11r11),
         .float_guard = std::uint8_t(forced.float_guard < 0 ? (base ? FloatGuardOn : 0)
                                                            : forced.float_guard),
+        .nan_minmax = pick(forced.nan_minmax),
+        .quad_derivative = pick(forced.quad_derivative),
     };
 }
 
@@ -131,12 +137,23 @@ inline Overrides OverridesFromEnvironment() {
         .srgb_decode = ParseOverride(std::getenv("GOW3_INTEL_SRGB_DECODE")),
         .vertex_b10g11r11 = ParseOverride(std::getenv("GOW3_INTEL_VERTEX_B10G11R11")),
         .float_guard = ParseGuardOverride(std::getenv("GOW3_INTEL_FLOAT_GUARD")),
+        .nan_minmax = ParseOverride(std::getenv("GOW3_INTEL_NAN_MINMAX")),
+        .quad_derivative = ParseOverride(std::getenv("GOW3_INTEL_QUAD_DERIVATIVE")),
     };
 }
 
 /// GOW3_INTEL_FORCE_FALLBACKS=1: test only, see the top of this file.
 inline bool ForceFallbacksFromEnvironment() {
     return ParseOverride(std::getenv("GOW3_INTEL_FORCE_FALLBACKS")) == 1;
+}
+
+/// Tests on any GPU, never set for players (issue #29, round 3): what a driver may do that the
+/// two switches above work around, so the NaN mark can show the picture it gives on a GPU we have.
+inline bool TestQuadSelfFromEnvironment() {
+    return ParseOverride(std::getenv("GOW3_TEST_QUAD_SELF")) == 1;
+}
+inline bool TestMinMaxNanFromEnvironment() {
+    return ParseOverride(std::getenv("GOW3_TEST_MINMAX_NAN")) == 1;
 }
 
 inline const char* ModeName(Mode mode) {
@@ -168,6 +185,12 @@ inline std::string Marker(Mode mode, std::uint32_t vendor_id, const Flags& flags
         line += " float-guard-mark";
     } else if (flags.float_guard) {
         line += " float-guard";
+    }
+    if (flags.nan_minmax) {
+        line += " nan-minmax";
+    }
+    if (flags.quad_derivative) {
+        line += " quad-derivative";
     }
     return line;
 }

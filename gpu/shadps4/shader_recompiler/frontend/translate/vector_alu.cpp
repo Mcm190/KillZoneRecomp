@@ -3,9 +3,11 @@
 
 #include <limits>
 #include "common/backports.h"
+#include "shader_recompiler/device_fallbacks.h"
 #include "shader_recompiler/frontend/opcodes.h"
 #include "shader_recompiler/frontend/translate/translate.h"
 #include "shader_recompiler/ir/attribute.h"
+#include "shader_recompiler/ir/reinterpret.h"
 #include "shader_recompiler/profile.h"
 
 namespace Shader::Gcn {
@@ -654,11 +656,19 @@ void Translator::V_MIN_F32(const GcnInst& inst, bool is_legacy) {
     const IR::F32 src0{GetSrc<IR::F32>(inst.src[0])};
     const IR::F32 src1{GetSrc<IR::F32>(inst.src[1])};
 
+    // gow3 (issue #29, round 3): outside IEEE mode the console drops a NaN operand; FMin leaves
+    // that to the driver. With the Intel switch "nan-minmax" the shader does it itself.
+    const auto& fallbacks = ActiveDeviceFallbacks();
     const IR::F32 fpmin = ir.FPMin(src0, src1);
+    // The legacy form's NaN test from the bits with the switch: a driver may fold OpIsNan away.
+    const auto is_nan = [&](const IR::F32& value) {
+        return fallbacks.nan_minmax ? IR::IsNanBits(ir, value) : ir.FPIsNan(value);
+    };
     const IR::F32 result =
         is_legacy
-            ? IR::F32{ir.Select(ir.LogicalOr(ir.FPIsNan(src0), ir.FPIsNan(src1)), src1, fpmin)}
-            : fpmin;
+            ? IR::F32{ir.Select(ir.LogicalOr(is_nan(src0), is_nan(src1)), src1, fpmin)}
+            : IR::MinMaxWithNanRule(ir, src0, src1, fpmin, fallbacks.nan_minmax,
+                                    fallbacks.test_minmax_nan);
     SetDst(inst.dst[0], result);
 }
 
@@ -666,11 +676,16 @@ void Translator::V_MAX_F32(const GcnInst& inst, bool is_legacy) {
     const IR::F32 src0{GetSrc<IR::F32>(inst.src[0])};
     const IR::F32 src1{GetSrc<IR::F32>(inst.src[1])};
 
+    const auto& fallbacks = ActiveDeviceFallbacks();
     const IR::F32 fpmax = ir.FPMax(src0, src1);
+    const auto is_nan = [&](const IR::F32& value) {
+        return fallbacks.nan_minmax ? IR::IsNanBits(ir, value) : ir.FPIsNan(value);
+    };
     const IR::F32 result =
         is_legacy
-            ? IR::F32{ir.Select(ir.LogicalOr(ir.FPIsNan(src0), ir.FPIsNan(src1)), src1, fpmax)}
-            : fpmax;
+            ? IR::F32{ir.Select(ir.LogicalOr(is_nan(src0), is_nan(src1)), src1, fpmax)}
+            : IR::MinMaxWithNanRule(ir, src0, src1, fpmax, fallbacks.nan_minmax,
+                                    fallbacks.test_minmax_nan);
     SetDst(inst.dst[0], result);
 }
 
@@ -1539,6 +1554,15 @@ void Translator::V_MIN3_F32(const GcnInst& inst) {
     const IR::F32 src0{GetSrc<IR::F32>(inst.src[0])};
     const IR::F32 src1{GetSrc<IR::F32>(inst.src[1])};
     const IR::F32 src2{GetSrc<IR::F32>(inst.src[2])};
+    if (const auto& fallbacks = ActiveDeviceFallbacks();
+        fallbacks.nan_minmax || fallbacks.test_minmax_nan) {
+        const IR::F32 first{IR::MinMaxWithNanRule(ir, src0, src1, IR::F32{ir.FPMin(src0, src1)},
+                                                  fallbacks.nan_minmax, fallbacks.test_minmax_nan)};
+        SetDst(inst.dst[0],
+               IR::MinMaxWithNanRule(ir, first, src2, IR::F32{ir.FPMin(first, src2)},
+                                     fallbacks.nan_minmax, fallbacks.test_minmax_nan));
+        return;
+    }
     SetDst(inst.dst[0], ir.FPMinTri(src0, src1, src2));
 }
 
@@ -1553,6 +1577,15 @@ void Translator::V_MAX3_F32(const GcnInst& inst) {
     const IR::F32 src0{GetSrc<IR::F32>(inst.src[0])};
     const IR::F32 src1{GetSrc<IR::F32>(inst.src[1])};
     const IR::F32 src2{GetSrc<IR::F32>(inst.src[2])};
+    if (const auto& fallbacks = ActiveDeviceFallbacks();
+        fallbacks.nan_minmax || fallbacks.test_minmax_nan) {
+        const IR::F32 first{IR::MinMaxWithNanRule(ir, src0, src1, IR::F32{ir.FPMax(src0, src1)},
+                                                  fallbacks.nan_minmax, fallbacks.test_minmax_nan)};
+        SetDst(inst.dst[0],
+               IR::MinMaxWithNanRule(ir, first, src2, IR::F32{ir.FPMax(first, src2)},
+                                     fallbacks.nan_minmax, fallbacks.test_minmax_nan));
+        return;
+    }
     SetDst(inst.dst[0], ir.FPMaxTri(src0, src1, src2));
 }
 
@@ -1567,7 +1600,10 @@ void Translator::V_MED3_F32(const GcnInst& inst) {
     const IR::F32 src0{GetSrc<IR::F32>(inst.src[0])};
     const IR::F32 src1{GetSrc<IR::F32>(inst.src[1])};
     const IR::F32 src2{GetSrc<IR::F32>(inst.src[2])};
-    SetDst(inst.dst[0], ir.FPMedTri(src0, src1, src2));
+    // gow3 (issue #29, round 3): with a NaN operand the console gives the smallest of the three.
+    const auto& fallbacks = ActiveDeviceFallbacks();
+    SetDst(inst.dst[0], IR::MedianWithNanRule(ir, src0, src1, src2, fallbacks.nan_minmax,
+                                              fallbacks.test_minmax_nan));
 }
 
 void Translator::V_MED3_U32(bool is_signed, const GcnInst& inst) {

@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <set>
 #include <span>
 #include <unordered_map>
 #include "shader_recompiler/frontend/fetch_shader.h"
@@ -389,6 +390,7 @@ private:
                              const IR::F32& x_res, const IR::F32& y_res, const IR::F32& z_res);
 
     void ExportRenderTarget(const GcnInst& inst);
+    IR::U1 BadInputStripes();
     void ExportDepth(const GcnInst& inst);
     void LogMissingOpcode(const GcnInst& inst);
 
@@ -402,6 +404,9 @@ private:
     u32 next_vgpr_num;
     std::unordered_map<u32, IR::VectorReg> vgpr_map;
     std::array<IR::Attribute, MaxInterpVgpr> vgpr_to_interp{};
+    /// gow3 (issue #29): attribute x 4 + channel of every interpolated input read so far, for the
+    /// NaN mark's stripes (export.cpp BadInputStripes).
+    std::set<u32> interp_reads;
     std::optional<FetchShaderData> fetch_data{};
     bool opcode_missing = false;
     u32 pc{};

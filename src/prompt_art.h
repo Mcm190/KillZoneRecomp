@@ -101,6 +101,12 @@ static inline unsigned gow3_prompt_letter(Gow3PromptSegment *o,unsigned n,char c
               n=gow3_prompt_line(o,n,P(0,1),P(1,1)); break;
     case 'S': n=gow3_prompt_arc(o,n,x+0.5f*w,y+0.25f*h,0.48f*w,0.25f*h,-20,-270);
               n=gow3_prompt_arc(o,n,x+0.5f*w,y+0.75f*h,0.5f*w,0.25f*h,-90,160); break;
+    /* Digits for the Steam pads' L1 R1 L2 R2 L3 R3 L4 L5 R4 R5. */
+    case '1': n=gow3_prompt_line(o,n,P(0.5f,0),P(0.5f,1)); n=gow3_prompt_line(o,n,P(0.15f,0.25f),P(0.5f,0)); n=gow3_prompt_line(o,n,P(0.15f,1),P(0.85f,1)); break;
+    case '2': n=gow3_prompt_line(o,n,P(0,0.2f),P(0.3f,0)); n=gow3_prompt_line(o,n,P(0.3f,0),P(0.75f,0)); n=gow3_prompt_line(o,n,P(0.75f,0),P(1,0.22f)); n=gow3_prompt_line(o,n,P(1,0.22f),P(1,0.4f)); n=gow3_prompt_line(o,n,P(1,0.4f),P(0,1)); n=gow3_prompt_line(o,n,P(0,1),P(1,1)); break;
+    case '3': n=gow3_prompt_line(o,n,P(0,0),P(1,0)); n=gow3_prompt_line(o,n,P(1,0),P(1,1)); n=gow3_prompt_line(o,n,P(0.3f,0.5f),P(1,0.5f)); n=gow3_prompt_line(o,n,P(0,1),P(1,1)); break;
+    case '4': n=gow3_prompt_line(o,n,P(0.72f,1),P(0.72f,0)); n=gow3_prompt_line(o,n,P(0.72f,0),P(0,0.66f)); n=gow3_prompt_line(o,n,P(0,0.66f),P(1,0.66f)); break;
+    case '5': n=gow3_prompt_line(o,n,P(1,0),P(0,0)); n=gow3_prompt_line(o,n,P(0,0),P(0,0.45f)); n=gow3_prompt_line(o,n,P(0,0.45f),P(0.75f,0.45f)); n=gow3_prompt_line(o,n,P(0.75f,0.45f),P(1,0.65f)); n=gow3_prompt_line(o,n,P(1,0.65f),P(1,0.8f)); n=gow3_prompt_line(o,n,P(1,0.8f),P(0.75f,1)); n=gow3_prompt_line(o,n,P(0.75f,1),P(0,1)); break;
     default: break;
     }
 #undef P
@@ -125,7 +131,10 @@ static inline unsigned gow3_prompt_chevron(Gow3PromptSegment *o,unsigned n,float
 /* A button's art in rect: label A B X Y LB RB LT RT LS RS MENU VIEW UP DOWN LEFT RIGHT (Xbox), L R
  * ZL ZR PLUS MINUS (Nintendo), OPT5 TOUCH5 (the DualSense's Options button and touchpad); the
  * sticks moved, LSTICK RSTICK (any way), LSTICKX RSTICKX (sideways), LSTICKY RSTICKY (up/down); the
- * d-pad pairs UD LR and all four UDLR; the touchpad swiped, SWIPEU SWIPED SWIPEL SWIPER (DualSense). */
+ * d-pad pairs UD LR and all four UDLR; the touchpad swiped, SWIPEU SWIPED SWIPEL SWIPER (DualSense); the
+ * Steam Deck and Steam Controller: L1 R1 (bumpers), L2 R2 (triggers), L3 R3 (stick clicks), L4 L5 R4 R5
+ * (rear buttons: a tall grip), SVIEW SMENU (their View and Menu buttons: a small wide pill) and RPAD (the
+ * right trackpad: a rounded square). OWL's own drawings, not Valve's glyphs. */
 static inline int gow3_prompt_pad_art(uint32_t *pixels,unsigned width,const int32_t rect[4],const char *label) {
     const float x0=(float)rect[0],y0=(float)rect[1],w=(float)(rect[2]-rect[0]),h=(float)(rect[3]-rect[1]);
     const float cx=x0+w*0.5f,cy=y0+h*0.5f,size=(w<h ? w : h)-4.0f;
@@ -143,9 +152,10 @@ static inline int gow3_prompt_pad_art(uint32_t *pixels,unsigned width,const int3
 #endif
     if(!strcmp(label,"A") || !strcmp(label,"B") || !strcmp(label,"X") || !strcmp(label,"Y")) {
         n=gow3_prompt_text(seg,n,label,cx,cy,size*0.46f);
-    } else if(!strcmp(label,"LS") || !strcmp(label,"RS")) {
+    } else if(!strcmp(label,"LS") || !strcmp(label,"RS") || !strcmp(label,"L3") || !strcmp(label,"R3")) {
         n=gow3_prompt_text(seg,n,label,cx,cy,size*0.34f);
-    } else if(!strcmp(label,"LB") || !strcmp(label,"RB") || !strcmp(label,"L") || !strcmp(label,"R")) {
+    } else if(!strcmp(label,"LB") || !strcmp(label,"RB") || !strcmp(label,"L") || !strcmp(label,"R") ||
+              !strcmp(label,"L1") || !strcmp(label,"R1")) {
         shape=1;
         hx=(w-4.0f)*0.5f; if(hx>size*0.75f) hx=size*0.75f;
         hy=size*0.32f;
@@ -153,7 +163,8 @@ static inline int gow3_prompt_pad_art(uint32_t *pixels,unsigned width,const int3
         radius[0]=label[0]=='L' ? big : small; radius[1]=label[0]=='L' ? small : big;
         radius[2]=radius[3]=small;
         n=gow3_prompt_text(seg,n,label,cx,cy+hy*0.05f,hy*0.95f);
-    } else if(!strcmp(label,"LT") || !strcmp(label,"RT") || !strcmp(label,"ZL") || !strcmp(label,"ZR")) {
+    } else if(!strcmp(label,"LT") || !strcmp(label,"RT") || !strcmp(label,"ZL") || !strcmp(label,"ZR") ||
+              !strcmp(label,"L2") || !strcmp(label,"R2")) {
         shape=2;
         hx=size*0.4f; hy=size*0.48f;
         radius[0]=radius[1]=hx*0.9f; radius[2]=radius[3]=hx*0.25f;
@@ -167,6 +178,34 @@ static inline int gow3_prompt_pad_art(uint32_t *pixels,unsigned width,const int3
         n=gow3_prompt_line(seg,n,cx-s+d,cy-s-d,cx-s+d,cy-s+d);
         n=gow3_prompt_line(seg,n,cx-s-d,cy-s+d,cx+s-d,cy-s+d); n=gow3_prompt_line(seg,n,cx+s-d,cy-s+d,cx+s-d,cy+s+d);
         n=gow3_prompt_line(seg,n,cx+s-d,cy+s+d,cx-s-d,cy+s+d); n=gow3_prompt_line(seg,n,cx-s-d,cy+s+d,cx-s-d,cy-s+d);
+    } else if((label[0]=='L' || label[0]=='R') && (label[1]=='4' || label[1]=='5') && !label[2]) {
+        /* A Steam pad's rear button: a tall grip with its name. */
+        shape=1;
+        hx=size*0.38f; hy=size*0.48f;
+        radius[0]=radius[1]=radius[2]=radius[3]=hx*0.5f;
+        n=gow3_prompt_text(seg,n,label,cx,cy,size*0.24f);
+    } else if(!strcmp(label,"SVIEW") || !strcmp(label,"SMENU")) {
+        /* A Steam pad's View or Menu button: a small wide pill; View two overlapping squares, Menu three lines. */
+        shape=1;
+        hx=size*0.48f; hy=size*0.32f;
+        radius[0]=radius[1]=radius[2]=radius[3]=hy;
+        if(label[1]=='M') {
+            for(int i=-1;i<=1;++i)
+                n=gow3_prompt_line(seg,n,cx-size*0.17f,cy+i*size*0.1f,cx+size*0.17f,cy+i*size*0.1f);
+        } else {
+            const float s=size*0.11f,d=size*0.05f;
+            n=gow3_prompt_line(seg,n,cx-s+d,cy-s-d,cx+s+d,cy-s-d); n=gow3_prompt_line(seg,n,cx+s+d,cy-s-d,cx+s+d,cy+s-d);
+            n=gow3_prompt_line(seg,n,cx-s+d,cy-s-d,cx-s+d,cy-s+d);
+            n=gow3_prompt_line(seg,n,cx-s-d,cy-s+d,cx+s-d,cy-s+d); n=gow3_prompt_line(seg,n,cx+s-d,cy-s+d,cx+s-d,cy+s+d);
+            n=gow3_prompt_line(seg,n,cx+s-d,cy+s+d,cx-s-d,cy+s+d); n=gow3_prompt_line(seg,n,cx-s-d,cy+s+d,cx-s-d,cy-s+d);
+        }
+    } else if(!strcmp(label,"RPAD")) {
+        /* A Steam pad's right trackpad clicked: a rounded square with an R and a fingertip. */
+        shape=1;
+        hx=hy=size*0.44f;
+        radius[0]=radius[1]=radius[2]=radius[3]=size*0.14f;
+        n=gow3_prompt_text(seg,n,"R",cx,cy-size*0.1f,size*0.24f);
+        n=gow3_prompt_line(seg,n,cx-size*0.04f,cy+size*0.22f,cx+size*0.04f,cy+size*0.22f);
     } else if(!strcmp(label,"PLUS") || !strcmp(label,"MINUS")) {
         /* Nintendo's + and - buttons: a circle with the sign. */
         const float s=size*0.22f;

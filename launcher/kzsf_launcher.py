@@ -309,10 +309,11 @@ TEXTS = {
                           'por tus parlantes (0% = apagado).',
         'prompt_style': 'Íconos de botones en el juego',
         'prompt_styles': ['Automático (último dispositivo y tipo de mando)', 'Teclado y mouse', 'PS4', 'Xbox',
-                          'DualSense (PS5)', 'Nintendo (A/B y X/Y invertidos)'],
+                          'DualSense (PS5)', 'Nintendo (A/B y X/Y invertidos)', 'Steam (Deck / Steam Controller)'],
         'prompt_style_help': 'Los avisos del juego muestran la tecla asignada (o el mouse), o los botones de tu mando, '
                              'en vez del botón de PS4. En automático: DualShock 4, PS4; DualSense, PS5; mandos de '
-                             'Nintendo, sus letras (A a la derecha, B abajo); Xbox, Steam y los demás, Xbox. '
+                             'Nintendo, sus letras (A a la derecha, B abajo); Steam Deck y Steam Controller, sus propios botones; '
+                             'Xbox y los demás, Xbox. '
                              'Los sticks siguen con el ícono de PS4.',
         'mouse_look': 'Apuntar con el mouse',
         'mouse_look_help': 'El mouse mueve la cámara 1:1, sin la zona muerta ni el tope de un stick '
@@ -747,11 +748,11 @@ TEXTS = {
                           'play on your speakers (0% = off).',
         'prompt_style': 'In-game button icons',
         'prompt_styles': ['Automatic (last device and controller type)', 'Keyboard and mouse', 'PS4', 'Xbox',
-                          'DualSense (PS5)', 'Nintendo (A/B and X/Y swapped)'],
+                          'DualSense (PS5)', 'Nintendo (A/B and X/Y swapped)', 'Steam (Deck / Steam Controller)'],
         'prompt_style_help': 'Game prompts show the bound key (or the mouse), or your controller\'s buttons, '
                              'instead of the PS4 button. On automatic: DualShock 4 shows PS4, DualSense PS5, '
-                             'Nintendo controllers their letters (A on the right, B at the bottom), Xbox, Steam '
-                             'and any other one Xbox. Sticks keep their PS4 icons.',
+                             'Nintendo controllers their letters (A on the right, B at the bottom), Steam Deck and '
+                             'Steam Controller their own buttons, Xbox and any other one Xbox. Sticks keep their PS4 icons.',
         'mouse_look': 'Aim with the mouse',
         'mouse_look_help': "The mouse moves the camera 1:1, without a stick's dead zone or limit (recommended "
                            'sensitivity: about 1); left click fires (R2), right click aims (L2). Fast turns '
@@ -1706,8 +1707,9 @@ _LINUX_CARD = None
 
 def linux_graphics_card():
     """Linux and the Steam Deck: neither nvidia-smi (on a Radeon) nor the registry answers there, which left
-    Auto on FSR 3.1 for every card (the RDNA 2 device-loss path on a Deck). Vulkan names the card the game
-    picks, asked once per launcher in a process of its own as Check my setup does."""
+    Auto on FSR 3.1 for every card, the Deck's chip included (OWL keeps RDNA 1 and 2 off FSR 3.1, see
+    is_radeon_rdna12). Vulkan names the card the game picks, asked once per launcher in a process of its own as
+    Check my setup does."""
     global _LINUX_CARD
     if _LINUX_CARD is None:
         device = kzsf_health.game_gpu([d for d in kzsf_health.run_probe(sys.modules[__name__]).get('devices') or []
@@ -1720,11 +1722,22 @@ def is_radeon_rdna12(name):
     """Radeon RX 5000/6000 (RDNA 1 and 2). Lesca's v0.8.1 still loses the graphics card there
     ("device lost", code 23) with FSR 3.1 upscaling or FSR frame generation (his issues #102, #107, #41,
     #68, #73, #80), so Auto and Check my setup keep those cards on native rendering. On Linux the Vulkan
-    name is RADV's: the chip (NAVI1x/2x, VANGOGH = Steam Deck, REMBRANDT, MENDOCINO or GFX101x/103x)."""
+    name is RADV's: the chip (NAVI1x/2x, VANGOGH = Steam Deck, REMBRANDT, MENDOCINO or GFX101x/103x).
+
+    Every one of those reports is a Windows PC with AMD's driver (RX 6600, 6600 XT, 6700 XT). For the RADV
+    names the same choice is a precaution, not a crash that was seen: the one FSR 3.1 upscaling run on a Steam
+    Deck LCD (2026-12-27) did not lose the card, and frame generation never ran there. Texts say so
+    (is_mesa_radv, kzsf_health.check_fsr)."""
     import re
     upper = str(name).upper()
     return bool(re.search(r'\bRX\s*[56]\d{3}', upper) or
                 re.search(r'\bRADV (NAVI[12]\d|VANGOGH|REMBRANDT|RAPHAEL_MENDOCINO|MENDOCINO|GFX10[13]\d)\b', upper))
+
+
+def is_mesa_radv(name):
+    """True for a Vulkan card name from Mesa's RADV driver (Linux, the Steam Deck), which carries the driver's
+    name: 'AMD Custom GPU 0405 (RADV VANGOGH)'. AMD's own drivers (Windows, AMDVLK) name the card only."""
+    return bool(re.search(r'\bRADV\b', str(name).upper()))
 
 
 def fsr3_in_use(settings, graphics):
@@ -1741,12 +1754,30 @@ def fsr3_in_use(settings, graphics):
     return upscaling, frame_gen
 
 
+# The Steam Deck profile's picture: the part of packaging/deck/deck-profile.ini and deck-launcher.json that a preset
+# decides (tests/test_deck_auto.py keeps the three equal). Measured on a Deck LCD on 2026-12-27
+# (owl-tools/linux/DECK-SETTINGS-LADDER-1227.md): it holds 30 FPS; the game's own 1080p, which Auto gives the
+# same chip family on a PC, ran 22 FPS in the heaviest view there, and FSR 3.1 28.
+DECK_GRAPHICS = {'render_resolution': '720p', 'fsr1': '1', 'fps_limit': '30', 'anisotropy': '4',
+                 'mip_lod_bias': '0', 'lod_distance': '75', 'shadow_quality': 'standard'}
+DECK_SETTINGS = {'upscale_quality': 'native', 'frame_gen': 'off'}
+
+
+def on_steam_deck():
+    """True when Auto is the Deck profile: on a Steam Deck (kzsf_platform.steam_deck: its own board names, or
+    KZSF_DECK_PROFILE=1), whatever name its graphics chip reports. Another Valve machine is not one."""
+    return kzsf_platform.steam_deck()
+
+
 def auto_preset(card=None):
     """(preset, upscaling method) for a graphics card: DLSS on GeForce RTX, FSR 4 on Radeon RX 9000,
     'native' (no upscaler, no frame generation) on Radeon RX 5000/6000, FSR 3.1 elsewhere; the preset
-    from the video memory."""
+    from the video memory. A Steam Deck: ('low', 'native'), the Deck profile's values, whatever memory its
+    shared chip reports (apply_preset adds the profile's 720p, FSR 1 and 30 FPS limit)."""
     import re
     name, mb = card if card is not None else graphics_card()
+    if on_steam_deck():
+        return 'low', 'native'
     upper = name.upper()
     method = ('native' if is_radeon_rdna12(name) else 'dlss' if 'RTX' in upper else
               'fsr4' if re.search(r'RX\s*9\d{3}', upper) else 'upscale')
@@ -1760,9 +1791,11 @@ def auto_preset(card=None):
 def apply_preset(preset, settings, card=None):
     """The graphics.ini values and launcher settings of a preset; returns (graphics values, method or None)."""
     method = None
+    deck = False
     if preset == 'auto':
         card = card if card is not None else graphics_card()
         preset, method = auto_preset(card)
+        deck = on_steam_deck()
     values = dict(PRESET_VALUES.get(preset, {}))
     if values.get('shadow_quality', 'standard') != 'standard':
         values['shadow_quality'] = preset_shadow_quality(values['shadow_quality'],
@@ -1778,6 +1811,11 @@ def apply_preset(preset, settings, card=None):
         settings['res_method'] = method
     if quality:
         settings['upscale_quality'] = quality
+    if deck:
+        # A Steam Deck: Auto is the Deck profile's picture (720p with FSR 1, 30 FPS limit, no FSR 3.1, no frame
+        # generation), not the game's own 1080p at whatever limit was set.
+        values.update(DECK_GRAPHICS)
+        settings.update(DECK_SETTINGS)
     return values, method
 # FSR / DLSS quality modes: the game's render size per output (GOW3_RENDER_RES, drawn by
 # src/scene_res_hook.h). The usual 67 / 58 / 50 / 33 %

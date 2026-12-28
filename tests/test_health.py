@@ -836,6 +836,86 @@ class HealthTests(unittest.TestCase):
                          ('native', 'off', 'native'))
         self.assertEqual(core.fsr3_in_use(settings, graphics), (False, False))
 
+    # -- the same choice under Mesa's driver (Linux, the Steam Deck): a precaution, and worded as one --------
+
+    DECK_CHIP = 'AMD Custom GPU 0405 (RADV VANGOGH)'
+
+    def test_mesa_names_are_told_from_amd_s_own_driver(self):
+        for name, mesa in ((self.DECK_CHIP, True), ('AMD Radeon RX 6600 (RADV NAVI23)', True),
+                           ('AMD Radeon Graphics (RADV REMBRANDT)', True), ('AMD Radeon RX 6600', False),
+                           ('AMD Radeon(TM) RX 5700 XT', False), ('NVIDIA GeForce RTX 3070', False), ('', False)):
+            self.assertEqual(core.is_mesa_radv(name), mesa, name)
+
+    def test_fsr_check_under_mesa_is_worded_as_a_precaution(self):
+        # Every device-loss report is a Windows PC with AMD's driver. Under Mesa nothing was seen: one FSR 3.1
+        # upscaling run on a Steam Deck (2026-12-27) ran to its end; frame generation never ran there.
+        deck = gpu(name=self.DECK_CHIP, vendor=0x1002, type=1)
+        with mock.patch('kzsf_platform.steam_deck', return_value=False):
+            ok = self.run_one(health.check_fsr, probe=deck)
+            up = self.run_one(health.check_fsr, probe=deck, upscale_quality='quality')
+            fg = self.run_one(health.check_fsr, probe=deck, frame_gen='fsr3')
+            both = self.run_one(health.check_fsr, probe=deck, graphics={'render_resolution': '4K'}, frame_gen='fsr3')
+            desktop = self.run_one(health.check_fsr, probe=gpu(name='AMD Radeon RX 6600 (RADV NAVI23)', vendor=0x1002),
+                                   upscale_quality='quality')
+        self.assertEqual((ok.status, up.status, fg.status, both.status), ('ok', 'warn', 'warn', 'warn'))
+        for result in (ok, up, fg, both, desktop):
+            self.assertEqual(result.title, 'FSR 3.1 on this Radeon chip')
+            self.assertIn('precaution', result.detail)
+            self.assertIn('RADV', result.detail)                      # the card's own name
+            self.assertNotIn('can make the game lose', result.detail)  # the Windows warning: a crash that was seen
+            self.assertNotIn('RX 5000/6000', result.title + result.detail)
+        for result in (up, fg, both, desktop):
+            self.assertIn('on Windows, Radeon RX 6000 cards can lose the graphics card', result.detail)
+            self.assertEqual(result.action, 'native_render')
+        self.assertIn('On Linux that has not been seen', up.detail)
+        self.assertIn('frame generation has not been tested', fg.detail)
+        self.assertIn('frame generation has not been tested', both.detail)
+        # Windows names keep their warning word for word.
+        rx = self.run_one(health.check_fsr, probe=gpu(name='AMD Radeon RX 6600', vendor=0x1002), upscale_quality='quality')
+        self.assertEqual(rx.title, 'FSR on Radeon RX 5000/6000')
+        self.assertIn('it can make the game lose the graphics card ("device lost", error 23) and close', rx.detail)
+        self.assertNotIn('precaution', rx.detail)
+        # Spanish says the same.
+        with mock.patch.object(core, 'LANG', 'es'), mock.patch('kzsf_platform.steam_deck', return_value=False):
+            es = self.run_one(health.check_fsr, probe=deck, upscale_quality='quality')
+        self.assertEqual(es.title, 'FSR 3.1 en este chip Radeon')
+        self.assertIn('por precaución', es.detail)
+        self.assertNotIn('puede hacer que el juego', es.detail)
+
+    def test_fsr_texts_have_the_same_placeholders_in_both_languages(self):
+        import string
+        keys = [k for k in health.TEXTS['en'] if k.startswith('fsr_')]
+        self.assertGreaterEqual(len(keys), 12)
+        names = lambda s: sorted({f[1] for f in string.Formatter().parse(s) if f[1]})  # noqa: E731
+        for key in keys:
+            self.assertEqual(names(health.TEXTS['en'][key]), names(health.TEXTS['es'][key]), key)
+
+    def test_fsr_check_on_a_steam_deck_goes_back_to_the_profile_s_picture(self):
+        # 'native' is a 1080p scene on a Deck, slower there than FSR 3.1 itself (22 against 28 FPS in the heavy
+        # view, 2026-12-27), so the button sets the Deck profile's picture instead.
+        deck = gpu(name=self.DECK_CHIP, vendor=0x1002, type=1)
+        with mock.patch('kzsf_platform.steam_deck', return_value=True):
+            result = self.run_one(health.check_fsr, probe=deck, upscale_quality='performance')
+            self.assertEqual((result.status, result.action, result.action_label),
+                             ('warn', 'deck_render', "Use the Deck profile's picture"))
+            self.assertIn('720p', result.fix)
+            self.assertIn('precaution', result.detail)
+            as_shipped = self.run_one(health.check_fsr, probe=deck, upscale_quality='native', frame_gen='off',
+                                      res_method='upscale', graphics={'render_resolution': '720p', 'fsr1': '1'})
+            self.assertEqual((as_shipped.status, as_shipped.action), ('ok', ''))
+        settings = {'upscale_quality': 'performance', 'frame_gen': 'fsr3'}
+        graphics = {'render_resolution': 'native', 'fsr1': '0'}
+        health.perform(core, 'deck_render', settings, graphics)
+        self.assertEqual((settings['upscale_quality'], settings['frame_gen']), ('native', 'off'))
+        self.assertEqual((graphics['render_resolution'], graphics['fsr1']), ('720p', '1'))
+        self.assertEqual(core.fsr3_in_use(settings, graphics), (False, False))
+        # The same values the Deck profile ships.
+        profile = (ROOT / 'packaging' / 'deck' / 'deck-profile.ini').read_text(encoding='utf-8')
+        self.assertIn('\nrender_resolution=720p\n', profile)
+        self.assertIn('\nfsr1=1\n', profile)
+        shipped = json.loads((ROOT / 'packaging' / 'deck' / 'deck-launcher.json').read_text(encoding='utf-8'))
+        self.assertEqual((shipped['upscale_quality'], shipped['frame_gen']), ('native', 'off'))
+
     # -- the rest -----------------------------------------------------------------------------
 
     @unittest.skipUnless(sys.platform == 'win32', 'Windows only')
@@ -1190,6 +1270,53 @@ class DriveAndGpuPickTests(unittest.TestCase):
         with mock.patch.object(health.webbrowser, 'open') as opened:
             health.perform(core, 'overlay_guide', {}, {})
         opened.assert_called_once_with(health.OVERLAY_GUIDE_URL)
+
+class LinuxTextTests(unittest.TestCase):
+    """Check my setup on the native Linux build: no Windows words, the processor and memory from /proc
+    (Steam Deck test, 2026-12-27)."""
+
+    def test_cpuinfo(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'cpuinfo'
+            blocks = []
+            for n in range(8):
+                blocks.append(f'processor\t: {n}\nvendor_id\t: AuthenticAMD\nmodel name\t: AMD Custom APU  0405\n'
+                              f'physical id\t: 0\ncore id\t\t: {n // 2}\n')
+            path.write_text('\n'.join(blocks), encoding='utf-8')
+            self.assertEqual(health.linux_cpu_info(path), {'name': 'AMD Custom APU 0405', 'cores': 4, 'threads': 8})
+            self.assertEqual(health.linux_cpu_info(Path(tmp) / 'missing'), {'name': '', 'cores': 0, 'threads': 0})
+            meminfo = Path(tmp) / 'meminfo'
+            meminfo.write_text('MemTotal:       14540800 kB\nMemFree:  100 kB\nMemAvailable:   9227468 kB\n', encoding='utf-8')
+            self.assertEqual(health.linux_memory(meminfo), {'ram': 14200, 'available': 9011})
+            self.assertIsNone(health.linux_memory(Path(tmp) / 'missing'))
+
+    def test_steam_deck(self):
+        """A Deck is a Valve board named Jupiter or Galileo; every case is in tests/test_deck_detect.py."""
+        import kzsf_platform
+        with tempfile.TemporaryDirectory() as tmp:
+            dmi = Path(tmp)
+            (dmi / 'board_vendor').write_bytes(b'Valve\n')
+            (dmi / 'product_name').write_bytes(b'Jupiter\n')
+            with mock.patch.object(kzsf_platform, 'native_linux', return_value=True):
+                self.assertTrue(kzsf_platform.steam_deck(dmi, {}))
+                (dmi / 'product_name').write_bytes(b'Another machine\n')
+                self.assertFalse(kzsf_platform.steam_deck(dmi, {}))  # Valve's, but not a Deck
+                (dmi / 'product_name').write_bytes(b'Jupiter\n')
+                (dmi / 'board_vendor').write_bytes(b'ASUSTeK COMPUTER INC.\n')
+                self.assertFalse(kzsf_platform.steam_deck(dmi, {}))
+                self.assertFalse(kzsf_platform.steam_deck(dmi / 'missing', {}))
+            with mock.patch.object(kzsf_platform, 'native_linux', return_value=False):
+                (dmi / 'board_vendor').write_bytes(b'Valve\n')
+                self.assertFalse(kzsf_platform.steam_deck(dmi, {}))
+
+    def test_linux_texts_name_no_windows(self):
+        for lang in ('en', 'es'):
+            for key in ('names_ok_linux', 'names_fix_linux', 'names_user_linux', 'gpu_integrated_linux',
+                        'gpu_fix_integrated_linux', 'gpu_deck', 'cpu_memory_linux'):
+                text = health.TEXTS[lang][key]
+                self.assertNotIn('Windows', text, (lang, key))
+                self.assertNotIn('C:\\', text, (lang, key))
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -150,12 +150,31 @@ class ExportTests(Fixture):
         ok = self.cache.stage(0x60, 0)
         motion = self.cache.stage(0x61, 0, hw=1, motion=True)
         self.cache.key(gfx_key([ok]))
-        self.cache.key(gfx_key([ok, motion], 9))  # a motion-vector vertex shader: not built from a list
+        self.cache.key(gfx_key([ok, motion], 9))  # a motion-vector vertex shader: exported since 1.4
         self.cache.key(gfx_key([0xdeadbeef], 8))  # no .meta
         self.cache.key(bytes(3932))  # tessellation key
         self.cache.key(bytes(4516))
         export = self.export()
-        self.assertEqual((export.pipelines, export.skipped, export.dropped), (1, 2, 2))
+        self.assertEqual((export.pipelines, export.skipped, export.dropped), (2, 2, 1))
+
+    def test_motion_vector_shaders_are_exported(self):
+        """With an upscaler on, the G-buffer draws use motion-vector vertex shaders. Their pipelines go
+        into the list like any other, and a list importer takes them."""
+        pixel = self.cache.stage(0x70, 0)
+        plain = self.cache.stage(0x71, 0, hw=1)
+        motion = self.cache.stage(0x71, 1, hw=1, motion=True)
+        self.cache.key(gfx_key([pixel, plain], 1))
+        self.cache.key(gfx_key([pixel, motion], 2))
+        export = self.export()
+        self.assertEqual((export.pipelines, export.dropped), (2, 0))
+        specs = {(v.split()[1], v.split()[4]): bytes.fromhex(v.split()[6]) for v in export.v_lines.values()}
+        self.assertEqual(sorted(specs), [('70', '0'), ('71', '0'), ('71', '1')])
+        self.assertEqual([specs[k][ss.MOTION_FLAG] for k in sorted(specs)], [0, 0, 1])
+        self.assertEqual(specs[('71', '1')][:ss.MOTION_FLAG], specs[('71', '0')][:ss.MOTION_FLAG])
+        # The importer (scripts/shader_list_import.py) merges it into a list that has no such entry.
+        text, counts = imp.merge(export.header + '\n', [export.text()])
+        self.assertEqual((counts['new_p'], counts['new_v'], counts['rejected']), (2, 3, 0))
+        self.assertEqual(sum(line.startswith('V 71 1 0 1 ') for line in text.split('\n')), 1)
 
     def test_empty_or_missing_cache(self):
         shutil.rmtree(self.cache.folder)
