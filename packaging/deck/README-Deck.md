@@ -92,6 +92,12 @@ whose smallest output is 1080p; the profile's 720p has no such path. In one test
 the heavy view ran 28 FPS instead of 32. Frame generation shows extra frames between real ones; it does not
 make the game itself faster, and it needs a steady 30 to start from. It was never run on a Deck.
 
+**No AI texture pack on the Deck.** The launcher's AI texture packs hold 2048 and 4096 pixel textures for PCs
+with a large graphics card. On a Deck they add nothing to see (the screen is 1280x800 and the profile renders
+720p), there is no memory for them (with the game running about 13 of the Deck's 16 GB are in use, measured
+2026-12-28), and building one on the Deck's chip would take days (estimated from a desktop card, not measured).
+Leave *Texture pack* off.
+
 **Steam Input:** use the *Gamepad* template. The game sees a gamepad (button prompts follow it); R3 + L2
 opens the in-game menu. Suggested extras: right trackpad *As Joystick* (fine aim, the game's own look
 curve), gyro *As Joystick* while L2 is held, back grips L4/R4 for melee and the Tactical Echo.
