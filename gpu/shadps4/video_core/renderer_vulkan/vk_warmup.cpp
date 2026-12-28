@@ -32,6 +32,7 @@
 #include "shader_recompiler/frontend/fetch_shader.h"
 #include "shader_recompiler/info.h"
 #include "video_core/cache_storage.h"
+#include "video_core/renderer_vulkan/gow3_motion_preload.h"
 #include "video_core/renderer_vulkan/vk_instance.h"
 #include "video_core/renderer_vulkan/vk_pipeline_cache.h"
 #include "video_core/renderer_vulkan/vk_pipeline_serialization.h"
@@ -293,6 +294,7 @@ private:
 struct Counts {
     u32 identical{}, guessed{}, spec{}, differs{}, unchecked{}, faulted{}, no_code{}, motion{},
         tessellation{}, crashed{};
+    u32 motion_built{}; // of the unchecked ones: motion vertex shaders built for this session
 };
 
 struct Rebuilt {
@@ -334,8 +336,17 @@ void BuildAll(const std::vector<Warmup::Variant>& variants,
             continue;
         }
         const auto hw_stage = Shader::HwStage(v.hw_stage);
-        // Motion vertex shaders embed buffer addresses of the running process.
-        if (hw_stage == Shader::HwStage::Vertex && recorded.runtime_info.hw.vs.motion_vectors) {
+        // Motion vertex shaders embed buffer addresses of the running process. With the
+        // object-motion buffers there (an upscaler or frame generation is on) the variant is
+        // built for this session's addresses, as a compile in the game builds it; a later
+        // session moves the addresses (gow3_motion_preload.h). Without the buffers there is
+        // nothing to build it for. Left out in every case before: on a new cache the first
+        // level start with an upscaler compiled its 176 motion pipelines in the first frame
+        // (5.3 to 5.5 s on an RTX 4090, level-start block b18). GOW3_MOTION_PRELOAD=0 restores
+        // that.
+        const bool motion =
+            hw_stage == Shader::HwStage::Vertex && recorded.runtime_info.hw.vs.motion_vectors;
+        if (motion && !MotionPreload::Enabled()) {
             ++counts.motion;
             continue;
         }
@@ -359,7 +370,9 @@ void BuildAll(const std::vector<Warmup::Variant>& variants,
                                        .spec = v.spec};
         // A recipe from a player's list has no SPIR-V hash recorded (0): nothing to compare with.
         // "Softer shadow edges" changes the SPIR-V of two shaders on purpose: no hash to compare.
-        const bool compare = check && v.spv_hash != 0 && !SoftShadowVariant(v.pgm_hash);
+        // A motion variant's recorded hash belongs to the recorder's buffer addresses.
+        const bool compare =
+            check && v.spv_hash != 0 && !SoftShadowVariant(v.pgm_hash) && !motion;
         guard.Begin(name);
         Rebuilt rebuilt{v, {}};
         Warmup::BuildStatus status{};
@@ -397,6 +410,7 @@ void BuildAll(const std::vector<Warmup::Variant>& variants,
         }
         if (!compare) {
             ++counts.unchecked;
+            counts.motion_built += motion;
         } else if (!same) {
             ++counts.differs;
             say("SPIR-V differs");
@@ -781,6 +795,11 @@ bool PipelineCache::RunShaderWarmup(const Progress& progress) {
                 "%.1f s: %s\n",
                 written, kept, records.size(), shipped.list.pipeline_keys.size(), Seconds(built),
                 Describe(counts).c_str());
+    if (counts.motion_built) {
+        std::printf("Shader warm-up seed: %u motion-vector shaders built for this session's buffer "
+                    "addresses (a later session moves them to its own)\n",
+                    counts.motion_built);
+    }
     std::printf("Shader warm-up seed: pipelines left out: %u need a shader that could not be built "
                 "here, %u need this GPU's vertex layout (no dynamic vertex input), %u unreadable\n",
                 no_stage, no_layout, unreadable);
