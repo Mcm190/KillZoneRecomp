@@ -6,6 +6,9 @@
 //   unpack-srgb.spv     a fragment shader using the B10G11R11 unpack, the sRGB fallback decode
 //                       and the linear-to-sRGB encode (the IR helpers of ir/reinterpret.h)
 //   float-guard*.spv    the float output guard and its mark mode (issue #29)
+//   edge-*.spv          issue #29 round 3: the main menu's edge alpha (quad broadcasts, a division,
+//                       min and max) with each new switch and test switch; check_intel_spirv.sh
+//                       also looks for the operations each one must and must not hold
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -141,6 +144,101 @@ int main(int argc, char** argv) {
         }
         ++written;
     }
+
+    // Issue #29, round 3: the pattern of the main menu's UI shader (fs 436205b6): the derivative
+    // of a value from quad broadcasts, fw = |v(lane 1) - v(lane 0)| + |v(lane 2) - v(lane 0)|, then
+    // X = (1 / fw) * max(0, min(t, fw)) as alpha, once per switch.
+    struct EdgeCase {
+        const char* name;
+        DeviceFallbacks fallbacks;
+    };
+    for (const EdgeCase& edge_case :
+         {EdgeCase{"edge-subgroup.spv", {}},
+          EdgeCase{"edge-quad-derivative.spv", {.quad_derivative = true}},
+          EdgeCase{"edge-quad-self.spv", {.test_quad_self = true}},
+          EdgeCase{"edge-nan-minmax.spv", {.nan_minmax = true}},
+          EdgeCase{"edge-minmax-nan-test.spv", {.test_minmax_nan = true}},
+          // A fix and the test switch that stands for the driver's failure: the fix decides.
+          EdgeCase{"edge-quad-self-fixed.spv", {.quad_derivative = true, .test_quad_self = true}},
+          EdgeCase{"edge-minmax-nan-fixed.spv", {.nan_minmax = true, .test_minmax_nan = true}},
+          EdgeCase{"edge-all-guard.spv",
+                   {.float_guard = 1, .nan_minmax = true, .quad_derivative = true}},
+          EdgeCase{"edge-all-mark.spv",
+                   {.float_guard = 2, .nan_minmax = true, .quad_derivative = true}}}) {
+        const DeviceFallbacks& fallbacks = edge_case.fallbacks;
+        SetDeviceFallbacks(fallbacks);
+        Info info{};
+        info.hw_stage = HwStage::Fragment;
+        info.sw_stage = SwStage::Fragment;
+        info.pgm_hash = 0x436205b6ull;
+        RuntimeInfo runtime{};
+        runtime.Initialize(info.hw_stage, info.sw_stage);
+        runtime.hw.fs.color_buffers[0].num_format = AmdGpu::NumberFormat::Float;
+        runtime.hw.fs.color_buffers[0].data_format = AmdGpu::DataFormat::Format10_11_11;
+        Common::ObjectPool<IR::Inst> pool;
+        IR::Block block(pool);
+        IR::IREmitter ir(block);
+        // What the info pass sets (shader_info_collection_pass.cpp).
+        info.loads.Set(IR::Attribute::FragCoord, 0);
+        info.loads.Set(IR::Attribute::FragCoord, 1);
+        info.uses_group_quad = true;
+        const IR::F32 x{ir.GetAttribute(IR::Attribute::FragCoord, 0)};
+        const IR::F32 y{ir.GetAttribute(IR::Attribute::FragCoord, 1)};
+        const auto lane = [&](u32 index) {
+            return ir.BitCast<IR::F32>(ir.QuadBroadcast(ir.BitCast<IR::U32>(x), ir.Imm32(index)));
+        };
+        const IR::F32 lane0{lane(0)};
+        const IR::F32 fw{ir.FPAdd(IR::F32{ir.FPAbs(IR::F32{ir.FPSub(lane(1), lane0)})},
+                                  IR::F32{ir.FPAbs(IR::F32{ir.FPSub(lane(2), lane0)})})};
+        const IR::F32 smaller{IR::MinMaxWithNanRule(ir, y, fw, IR::F32{ir.FPMin(y, fw)},
+                                                    fallbacks.nan_minmax,
+                                                    fallbacks.test_minmax_nan)};
+        const IR::F32 zero{ir.Imm32(0.0f)};
+        const IR::F32 inside{IR::MinMaxWithNanRule(ir, zero, smaller,
+                                                   IR::F32{ir.FPMax(zero, smaller)},
+                                                   fallbacks.nan_minmax,
+                                                   fallbacks.test_minmax_nan)};
+        const IR::F32 alpha{ir.FPMul(IR::F32{ir.FPDiv(ir.Imm32(1.0f), fw)}, inside)};
+        // V_MED3_F32 as a clamp, under the same two switches.
+        const IR::F32 clamped{IR::MedianWithNanRule(ir, fw, zero, ir.Imm32(1.0f),
+                                                    fallbacks.nan_minmax,
+                                                    fallbacks.test_minmax_nan)};
+        std::array<IR::F32, 4> components{x, y, clamped, alpha};
+        if (fallbacks.float_guard) {
+            // The stripes of the mark: "an input was NaN or Inf" stands in for the translator's
+            // BadInputStripes (export.cpp), which needs a game shader.
+            const IR::U1 striped{ir.LogicalAnd(
+                IR::IsNanOrInfBits(ir, x),
+                ir.INotEqual(ir.BitwiseAnd(IR::U32{ir.ConvertFToU(32, y)}, ir.Imm32(32u)),
+                             ir.Imm32(0u)))};
+            const MarkColor mark = MarkColorOf(info.pgm_hash);
+            IR::ApplyFloatExportGuard(
+                ir, components, fallbacks.float_guard,
+                FloatGuardLimit(AmdGpu::DataFormat::Format10_11_11, AmdGpu::NumberFormat::Float),
+                {mark.r, mark.g, mark.b}, striped,
+                FloatTargetStoresAlpha(AmdGpu::DataFormat::Format10_11_11) ? 4u : 3u);
+        }
+        for (u32 component = 0; component < 4; ++component) {
+            info.stores.Set(IR::Attribute::RenderTarget0, component);
+            ir.SetAttribute(IR::Attribute::RenderTarget0, components[component], component);
+        }
+        ir.Epilogue();
+        IR::Program program(info);
+        program.blocks.push_back(&block);
+        program.syntax_list.push_back(
+            {.data = {.block = &block}, .type = IR::AbstractSyntaxNode::Type::Block});
+        program.syntax_list.push_back({.type = IR::AbstractSyntaxNode::Type::Return});
+        Profile profile{};
+        profile.supported_spirv = 0x00010600;
+        profile.support_int64 = true;
+        Backend::Bindings bindings{};
+        if (!Write(dir / edge_case.name,
+                   Backend::SPIRV::EmitSPIRV(profile, runtime, program, bindings))) {
+            return 1;
+        }
+        ++written;
+    }
+    SetDeviceFallbacks({});
 
     // The channel counts the patching pass and the export use.
     using AmdGpu::DataFormat;

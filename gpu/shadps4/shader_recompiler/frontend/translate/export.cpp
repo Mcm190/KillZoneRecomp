@@ -3,6 +3,8 @@
 
 #include <atomic>
 #include <cstdio>
+#include <mutex>
+#include <unordered_set>
 
 #include "shader_recompiler/device_fallbacks.h"
 #include "shader_recompiler/frontend/translate/translate.h"
@@ -49,6 +51,27 @@ static u32 MaskFromExportFormat(u8 mask, AmdGpu::ShaderExportFormat export_forma
         UNREACHABLE_MSG("Unimplemented uncompressed export format {}",
                         static_cast<u32>(export_format));
     }
+}
+
+/// gow3 (issue #29, the NaN mark): true on the pixels of a 32-pixel diagonal stripe pattern when
+/// an interpolated input this shader read is NaN or Inf. The mark is then striped with black: the
+/// NaN came into the fragment shader with its inputs (vertex data, the vertex shader, the
+/// interpolation), and was not made by its own arithmetic or its textures.
+IR::U1 Translator::BadInputStripes() {
+    IR::U1 bad{ir.Imm1(false)};
+    for (const u32 key : interp_reads) {
+        const IR::Attribute attrib = IR::Attribute::Param0 + key / 4;
+        // With manual interpolation the attribute is read per vertex (V_INTERP_P2_F32).
+        const u32 vertices = profile.needs_manual_interpolation ? 3 : 1;
+        for (u32 vertex = 0; vertex < vertices; ++vertex) {
+            bad = ir.LogicalOr(bad, IR::IsNanOrInfBits(ir, ir.GetAttribute(attrib, key % 4, vertex)));
+        }
+    }
+    const IR::U32 x{ir.ConvertFToU(32, ir.GetAttribute(IR::Attribute::FragCoord, 0))};
+    const IR::U32 y{ir.ConvertFToU(32, ir.GetAttribute(IR::Attribute::FragCoord, 1))};
+    const IR::U1 stripe{
+        ir.INotEqual(ir.BitwiseAnd(IR::U32{ir.IAdd(x, y)}, ir.Imm32(32u)), ir.Imm32(0u))};
+    return ir.LogicalAnd(bad, stripe);
 }
 
 void Translator::ExportRenderTarget(const GcnInst& inst) {
@@ -117,8 +140,8 @@ void Translator::ExportRenderTarget(const GcnInst& inst) {
     // gow3 (issue #29, Intel compatibility): NaN or Inf exported to a float target. The likely
     // cause of white dots in the main menu on an Arc A750: a NaN or Inf kept in a B10G11R11 target
     // stays white through the blur and bloom passes. The guard writes 0 for NaN and the format's
-    // largest value for +-Inf. Mark mode (a test on any GPU) turns the whole pixel magenta when any
-    // channel is NaN or Inf.
+    // largest value for +-Inf (alpha: 0 or 1). Mark mode (a test on any GPU) paints the pixel in
+    // the shader's own colour when any channel is NaN or Inf, striped when an input was already.
     const float guard_limit =
         fallbacks.float_guard ? FloatGuardLimit(color_buffer.data_format, color_buffer.num_format)
                               : 0.0f;
@@ -127,12 +150,35 @@ void Translator::ExportRenderTarget(const GcnInst& inst) {
         if (!logged.exchange(true, std::memory_order_relaxed)) {
             std::printf("Intel compatibility: float output guard%s in fragment shaders (first: fs "
                         "%016llx, target %u, data format %u)\n",
-                        fallbacks.float_guard == 2 ? " (mark: NaN/Inf pixels magenta)" : "",
+                        fallbacks.float_guard == 2 ? " (mark: NaN/Inf pixels in the shader's colour)"
+                                                   : "",
                         static_cast<unsigned long long>(info.pgm_hash), color_buffer_idx,
                         static_cast<unsigned>(color_buffer.data_format));
             std::fflush(stdout);
         }
-        IR::ApplyFloatExportGuard(ir, components, fallbacks.float_guard, guard_limit);
+        const MarkColor mark = MarkColorOf(info.pgm_hash);
+        IR::U1 striped{};
+        if (fallbacks.float_guard == 2) {
+            {
+                static std::mutex mutex;
+                static std::unordered_set<u64> listed;
+                std::scoped_lock lock{mutex};
+                if (listed.insert(info.pgm_hash).second) {
+                    std::printf("Intel compatibility: NaN mark of fs %016llx is %s (target %u, data "
+                                "format %u)\n",
+                                static_cast<unsigned long long>(info.pgm_hash), mark.name,
+                                color_buffer_idx, static_cast<unsigned>(color_buffer.data_format));
+                    std::fflush(stdout);
+                }
+            }
+            striped = BadInputStripes();
+        }
+        // The target's alpha comes from export channel swizzle.Map(3). A target that stores no
+        // alpha only blends with it.
+        const u32 blend_alpha =
+            FloatTargetStoresAlpha(color_buffer.data_format) ? 4u : color_buffer.swizzle.Map(3);
+        IR::ApplyFloatExportGuard(ir, components, fallbacks.float_guard, guard_limit,
+                                  {mark.r, mark.g, mark.b}, striped, blend_alpha);
     }
 
     // Swizzle components and export
