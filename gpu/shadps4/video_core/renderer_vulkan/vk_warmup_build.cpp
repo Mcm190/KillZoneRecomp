@@ -338,6 +338,15 @@ bool ReadSpec(std::span<const u8> bytes, Shader::StageSpecialization& spec) {
     }
 }
 
+std::vector<u8> SpecBytes(const Shader::StageSpecialization& spec) {
+    Serialization::Archive ar;
+    spec.Serialize(ar);
+    const size_t written = ar.Written();
+    std::vector<u8> bytes = ar.TakeOff();
+    bytes.resize(written);
+    return bytes;
+}
+
 BuildStatus Build(const BuildInput& input, std::span<const u32> code,
                   std::span<const u32> copy_code, const Shader::Profile& profile,
                   Shader::Pools& pools, const Guess& guess, BuildOutput& out) {

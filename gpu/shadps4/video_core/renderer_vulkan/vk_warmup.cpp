@@ -174,8 +174,6 @@ std::vector<Warmup::Variant> HeldVariants() {
                 if (spv.empty()) {
                     return;
                 }
-                Serialization::Archive spec_ar;
-                spec.Serialize(spec_ar);
                 // A soft shadow binary (the setting on) records no hash: the list's recipe is the
                 // same for both variants, its SPIR-V is not (nothing to compare with when off).
                 out.push_back({.pgm_hash = info.pgm_hash,
@@ -185,7 +183,7 @@ std::vector<Warmup::Variant> HeldVariants() {
                                .spv_hash = SoftShadowVariant(info.pgm_hash)
                                                ? 0
                                                : XXH3_64bits(spv.data(), spv.size() * sizeof(u32)),
-                               .spec = spec_ar.TakeOff()});
+                               .spec = Warmup::SpecBytes(spec)});
             } catch (const std::exception&) {
                 // damaged: the normal warm-up reports and removes it
             }
@@ -228,9 +226,9 @@ CacheHoldings CachedSpecs() {
                 if (!read) {
                     return;
                 }
-                Serialization::Archive spec_ar;
-                spec.Serialize(spec_ar);
-                auto bytes = spec_ar.TakeOff();
+                // Exactly the list's bytes: a spare byte at the end (SpecBytes) made every
+                // shader with fetch-shader attributes look like another variant than the list's.
+                auto bytes = Warmup::SpecBytes(spec);
                 out.pairs.insert(CacheHoldings::Pair(info.pgm_hash, bytes));
                 out.specs[HashCombine(info.pgm_hash, u64(perm_idx))] = std::move(bytes);
             } catch (const std::exception&) {

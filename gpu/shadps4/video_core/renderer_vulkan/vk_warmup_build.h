@@ -48,6 +48,12 @@ struct BuildOutput {
 /// Reads the specialization of a variant; false when the bytes are not one.
 bool ReadSpec(std::span<const u8> bytes, Shader::StageSpecialization& spec);
 
+/// The bytes of a specialization exactly as a list holds them (and as a .meta holds them before
+/// its other parts). An archive taken off as it is would be one byte longer for a shader with
+/// fetch-shader attributes: their writer reserves 8 bytes too few, the last attribute grows the
+/// archive by its whole size, and one spare byte stays behind the data from then on.
+std::vector<u8> SpecBytes(const Shader::StageSpecialization& spec);
+
 /// `code` (and `copy_code`, a geometry shader's copy shader) must stay alive while the output's
 /// info is used. A memory fault inside the recompiler is caught; an ASSERT there ends the
 /// process, which the caller has to guard against (a marker file).
