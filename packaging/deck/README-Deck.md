@@ -45,11 +45,11 @@ as `*.before-deck`.
 
 | Setting | Deck profile | Why |
 |---|---|---|
-| Upscaling | none (FSR 3.1 off), frame generation off | RDNA 2 loses the GPU with FSR 3.1 / FSR frame generation (Lesca #102 #107 #41 #68 #73 #80) |
+| Upscaling | none (FSR 3.1 off), frame generation off | FSR 3.1 loses the graphics card on Radeon RX 6000 cards under Windows (Lesca #102 #107 #41 #68 #73 #80, open); not seen in one run on a Deck, but too slow there (see below) |
 | Render resolution | 720p, FSR 1 to 1280x800 | 4 Zen 2 cores and 8 RDNA 2 CUs; FSR 1 is a single cheap pass |
 | Frame rate | 30 FPS, VSync, frame pacer | steady on the LCD's 60 Hz |
 | GPU memory budget | 4096 MB | 16 GB is shared: the game itself peaks near 3.7 GB in the shader warm-up |
-| Anisotropy / LOD / shadows | 4x / 75 / standard | lighter texture and geometry load |
+| Anisotropy / LOD / shadows | 4x / 75 / standard | the launcher's *Low* preset values: lighter texture and geometry load |
 
 The launcher's **Auto** preset also keeps a Deck (and any RDNA 1/2 card) on native rendering: on Linux it
 reads the card's Vulkan name (`RADV VANGOGH` on a Deck).
@@ -59,7 +59,7 @@ the heaviest view found (the crowd scene that opens chapter 5) runs about 32 FPS
 the chip at its 15 W limit, so there is no room above 30. At the profile's 30 FPS limit that scene held 30
 (3 runs), and so did a 15-minute stretch in that chapter, with the chip level at 85 C and the fan at about
 5,900 rpm (1 run). The first scene of chapter 1 dipped to 22 to 28 FPS for about 35 seconds (2 runs). Lower
-settings change this little: anisotropic filtering off, LOD 50 and the post effects off gain about 1 FPS in
+settings change this little: anisotropic filtering at *Game default*, LOD 50 and the post effects off gain about 1 FPS in
 the crowd scene and make the chapter 1 dip 26 to 29 FPS (2 runs).
 
 **40 FPS does not hold on the LCD.** With the Performance panel at 40 Hz, light scenes run 38 to 39 FPS and
@@ -71,6 +71,12 @@ not 40: the game never takes a screen as slower than 60 Hz. The OLED Deck at 90 
 
 **Field of view:** the profile sets 100, the original game's. Raising it above 100 costs frames on the Deck:
 a wider view draws more of the level (on a PC, 150 adds about 26 % draws), and the Deck has none to spare.
+
+**Frame generation is off and stays off for now.** It only exists together with FSR 3.1, in a picture path
+whose smallest output is 1080p; the profile's 720p has no such path. In one test run on a Deck, FSR 3.1
+(540p to 1080p) did not lose the graphics card, but its upscale pass alone took 6.5 to 11.5 ms of each frame and
+the heavy view ran 28 FPS instead of 32. Frame generation shows extra frames between real ones; it does not
+make the game itself faster, and it needs a steady 30 to start from. It was never run on a Deck.
 
 **Steam Input:** use the *Gamepad* template. The game sees a gamepad (button prompts follow it); R3 + L2
 opens the in-game menu. Suggested extras: right trackpad *As Joystick* (fine aim, the game's own look
