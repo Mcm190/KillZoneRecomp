@@ -12,7 +12,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+from paths import ROOT  # the repo's root; also installs the no-window guard for the bash it starts
+
 SCRIPT = ROOT / 'packaging' / 'linux' / 'build-kzsf-folder.sh'
 LAUNCHER = ROOT / 'launcher' / 'kzsf_launcher.py'
 VERSION_LINE = re.compile(r"^OWL_VERSION = '([^']*)'.*$", re.M)
