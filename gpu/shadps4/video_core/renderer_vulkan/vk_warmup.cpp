@@ -668,8 +668,16 @@ bool PipelineCache::RunShaderWarmup(const Progress& progress) {
     std::vector<Warmup::Variant> to_build;
     u32 kept = 0, clashes = 0;
     CacheHoldings cached;
+    // Top-up: the names of the SPIR-V files the cache holds. (Block b21: a top-up of 10423 variants
+    // took 70 s, nearly all of it opening each .meta twice and each .spv once, 4 ms a file on a
+    // busy PC. Each .meta is read once now, on the prefetch threads as well, and no .spv at all:
+    // a blob is written beside and renamed into place, so a name is a whole file.)
+    std::unordered_set<std::string> binaries;
     if (topup && !interrupted) {
+        db.StartPrefetch();
         cached = CachedSpecs();
+        db.ForEachBlobName(Storage::BlobType::ShaderBinary,
+                           [&](std::string_view name) { binaries.emplace(name); });
         std::printf("Shader warm-up seed: %s: adding what the cache lacks (%zu variants in it)\n",
                     motion_topup ? "this cache was seeded without the motion-vector shaders (no "
                                    "upscaler or frame generation then)"
@@ -677,15 +685,24 @@ bool PipelineCache::RunShaderWarmup(const Progress& progress) {
                     cached.specs.size());
         std::fflush(stdout);
     }
-    const bool resume = interrupted || topup;
     for (const Warmup::Variant& v : variants) {
         const u64 perm_hash = HashCombine(v.pgm_hash, u64(v.perm));
-        std::vector<u8> meta;
-        std::vector<u32> spv;
-        // (A top-up knows what the cache holds: no read of a meta that is not there, which the
-        // file layer would log as an error.)
-        if (resume && (interrupted || cached.specs.contains(perm_hash))) {
-            db.Load(Storage::BlobType::ShaderMeta, fmt::format("{:#018x}", perm_hash), meta);
+        // Whether the cache holds this variant with its SPIR-V. After an interruption both files
+        // are read; a top-up knows it from what it has read already.
+        bool held = false;
+        if (interrupted || topup) {
+            const std::string binary = ShaderBinaryName(v.pgm_hash, v.perm);
+            if (interrupted) {
+                std::vector<u8> meta;
+                std::vector<u32> spv;
+                db.Load(Storage::BlobType::ShaderMeta, fmt::format("{:#018x}", perm_hash), meta);
+                if (!meta.empty()) {
+                    db.Load(Storage::BlobType::ShaderBinary, binary, spv);
+                }
+                held = !spv.empty();
+            } else {
+                held = cached.specs.contains(perm_hash) && binaries.contains(binary);
+            }
         }
         if (topup && !interrupted) {
             // The player's cache may have this permutation number for another variant, or this
@@ -700,12 +717,8 @@ bool PipelineCache::RunShaderWarmup(const Progress& progress) {
                 continue;
             }
         }
-        if (!meta.empty()) {
-            db.Load(Storage::BlobType::ShaderBinary,
-                    ShaderBinaryName(v.pgm_hash, v.perm), spv);
-        }
         Shader::StageSpecialization recorded{};
-        if (spv.empty() || !Warmup::ReadSpec(v.spec, recorded)) {
+        if (!held || !Warmup::ReadSpec(v.spec, recorded)) {
             to_build.push_back(v);
             continue;
         }
