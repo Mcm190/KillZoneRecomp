@@ -521,6 +521,19 @@ class WarmupTests(unittest.TestCase):
                 self.assertNotIn('\n', note)
         self.assertIsNone(health.last_run_tight_ram(Path(tmp) / 'missing'))
 
+    def test_low_memory_note_names_the_prepare_pass(self):
+        from types import SimpleNamespace
+        # RAM5: with the small or the smallest warm-up the game may first prepare the shaders in a start of
+        # its own and start again; the note near Play says so, so the second window is no surprise.
+        for commit_free, said in ((9331, True), (11500, True), (16500, False)):
+            status = {'ram': 32000, 'commit_limit': 60000, 'commit_free': commit_free, 'ram_free': 20000}
+            for lang, words in (('en', 'the window closes and opens once'), ('es', 'la ventana se cierra y se abre una vez')):
+                c = SimpleNamespace(LANG=lang, LOGS_DIR=None)
+                with mock.patch('guest_memory.memory_status', return_value=status):
+                    note = health.warmup_note(c)
+                self.assertEqual(words in note, said, (commit_free, lang, note))
+                self.assertNotIn('\n', note)
+
     def test_last_run_small_warmup_note(self):
         import tempfile
         from pathlib import Path

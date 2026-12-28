@@ -340,6 +340,9 @@ TEXTS = {
                         'detiene si falta memoria (el siguiente inicio continúa desde ahí), así que el juego puede dar '
                         'tirones la primera vez que pases por algunas zonas. No impide que el juego funcione. Cerrar otros programas ayuda. (Es una instantánea: '
                         'el juego vuelve a comprobarlo al iniciar, después de usar unos 3 GB para arrancar.)',
+        'warmup_prepare': 'Salvo con menos de 5.5 GB libres, si muchos shaders aún no están en el disco (un primer '
+                          'inicio, o tras actualizar el controlador gráfico) el juego primero los prepara en un inicio '
+                          'aparte y después vuelve a iniciarse solo: la ventana se cierra y se abre una vez.',
         'warmup_light': 'Ahora hay algo poca memoria libre ({free} GB). La precompilación de shaders será más ligera, así que el '
                         'juego puede dar más tirones la primera vez que pases por algunas zonas. No impide que el juego '
                         'funcione. Cerrar otros programas ayuda. (Es una instantánea: el juego vuelve a comprobarlo al iniciar, '
@@ -729,6 +732,9 @@ TEXTS = {
                         'stops if memory runs short (the next start goes on from there), so the game may stutter the '
                         'first time through some areas. It will not stop the game from running. Closing other programs helps. (A snapshot: the game checks again when '
                         'it starts, after it has used about 3 GB to start up.)',
+        'warmup_prepare': 'Unless less than 5.5 GB is free, a start with many shaders not on disk yet (a first '
+                          'start, or after a graphics driver update) first prepares them in a start of its own, then '
+                          'the game starts again by itself: the window closes and opens once.',
         'warmup_light': 'Free memory is a little low right now ({free} GB). The shader warm-up will run lighter, so the game '
                         'may stutter more the first time through some areas. It will not stop the game from running. '
                         'Closing other programs helps. (A snapshot: the game checks again when it starts, after it has used '
@@ -1588,7 +1594,9 @@ def warmup_note(core):
     comes first; else the last run's "RAM is tight" line, if it had one; else its small warm-up, if it ran one."""
     state = warmup_state(core)
     if state and state[0] != 'keep':
-        return ' '.join(filter(None, (tr(core, 'warmup_' + state[0], free=state[1]), pagefile_advice(core))))
+        # The small and the smallest warm-up may start with a prepare pass (the game's Warmup::PrepareWanted).
+        prepare = tr(core, 'warmup_prepare') if state[0] in ('skip', 'small') else ''
+        return ' '.join(filter(None, (tr(core, 'warmup_' + state[0], free=state[1]), prepare, pagefile_advice(core))))
     logs = getattr(core, 'LOGS_DIR', None)
     free = last_run_tight_ram(logs) if logs else None
     if free is not None:
