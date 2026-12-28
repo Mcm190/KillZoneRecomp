@@ -238,7 +238,7 @@ feel on a DualSense; "Softer shadow edges" compared on screen.
 - **PENDING** `claude/14-ram5b` (28 commits): the texture pack takes only the memory the game leaves free, no
   crash when an allocation is refused in play, a refused buffer uses the reserve, a tiny warm-up keeps the
   pipelines the game used before, a launcher hint for memory refused in play.
-- **PENDING** the late seed (RAM branch, named `claude/14-ram5c` by the coordinator; commits 2e82ba0, c307643): a
+- **PENDING** the late seed (the RAM branch, `claude/14-ram5b`; commits 2e82ba0, c307643): a
   1.3 cache that was filled by play and never from the shipped list is topped up from the list at the first
   start of 1.4. One long first start, once; `GOW3_WARMUP_LATE_SEED=0` turns it off. The release notes and the
   README carry a PENDING "First start after updating from 1.3" item for it.
@@ -301,7 +301,7 @@ feel on a DualSense; "Softer shadow edges" compared on screen.
 
 - Game and launcher: **crash replay** (optional recording of your controller input). The game writes the buttons and sticks of each session (numbers only) next to its log, the last 5 are kept, and *Create support file* has a button to add the newest one (never in by itself); a helper can replay it with `GOW3_PAD_REPLAY`. On by default, local only, off in Controller > *Record my buttons and sticks*. `docs/crash-replay.md`, tests `tests/test_pad_record.c`, `tests/test_crash_replay.py`.
 
-- Launcher: **Add to Steam** and **Steam Input templates** (Settings). *Add to Steam* puts the game in your Steam library as a non-Steam shortcut with pictures made from your own game folder; *Install* copies three Steam Input layouts, among them one for the Steam Deck that puts the OWL drone's four commands on the rear buttons (idea: Hiliston's Steam Deck edition, GPL-2.0). Not yet tried inside Steam. `docs/steam-input/`, `launcher/kzsf_steam.py`, `tests/test_steam.py`.
+- Launcher: **Add to Steam** and **Steam Input templates** (Settings). *Add to Steam* puts the game in your Steam library as a non-Steam shortcut with pictures made from your own game folder; *Install* copies seven Steam Input layouts (Deck, Steam Controller, Xbox, DualSense, DualShock 4, Switch Pro and generic pads; eight template files, the Xbox layout comes for two pad types), among them one for the Steam Deck that puts the OWL drone's four commands on the rear buttons (idea: Hiliston's Steam Deck edition, GPL-2.0). Not yet tried inside Steam. `docs/steam-input/`, `launcher/kzsf_steam.py`, `tests/test_steam.py`.
 
 - **Steam Deck: Auto gives the Deck profile, and Check my setup says what is known.** On a Steam Deck the *Auto* graphics preset, *Use the automatic preset* in Check my setup and the 60-second test now set the Deck profile (720p with FSR 1, a 30 FPS limit, frame generation off) instead of the game's 1080p at 60, which ran about 22 FPS in heavy scenes there. Check my setup no longer tells Deck owners that FSR 3.1 can make the game lose the graphics card: that crash is reported on Windows PCs with Radeon RX 6000 cards, and on a Deck FSR 3.1 stays off as a precaution and because it ran slower. Its button on a Deck goes back to the Deck profile's picture; measured on one Deck LCD, covered by tests, not pressed by hand on a Deck. Only a Steam Deck itself (LCD or OLED, told by its board name) is set up this way: another Valve machine is treated like any PC, and `KZSF_DECK_PROFILE=1` or `=0` switches the Deck set-up on or off by hand.
 

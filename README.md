@@ -208,8 +208,8 @@ work, 51–52 FPS instead of 28–30. Not tested on Intel P/E-core CPUs or on CP
 
 Your saves and settings live in `user\` next to the launcher, and updates never touch them.
 
-**PENDING** **First start after updating from 1.3.** This is on a branch that is not merged yet, and the numbers
-are first measurements, not final. If it is not in the final build, this paragraph goes.
+**PENDING** **First start after updating from 1.3.** This is written but not in the build yet, and the numbers are
+first measurements, not final. If it is not in the final build, this paragraph goes.
 - **What you will see:** the shader step before the menu takes much longer than usual, one time.
   **[PLACEHOLDER: what the screen shows during this step, word for word, and whether it shows progress; from
   owl-14-botzone.]**

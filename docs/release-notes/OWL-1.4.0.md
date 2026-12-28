@@ -228,7 +228,7 @@ Each of these is written and not in this build yet. **PENDING**: at the freeze, 
 
 - **Upgrading from 1.3.0 on Windows:** use the launcher's update button, or download the zip below and **extract it over your OWL folder**. Your settings, saves and texture packs (the `user` folder) are kept.
 - **The first start after updating** adds the new shaders to your cache once. **[PLACEHOLDER: how long, on a 1.3.0 cache.]**
-- **PENDING** **The first start after updating from 1.3 can be one long start.** This is on a branch that is not merged yet, and the numbers are first measurements, not final. If it is not in the final build, this whole item goes.
+- **PENDING** **The first start after updating from 1.3 can be one long start.** This is written but not in the build yet, and the numbers are first measurements, not final. If it is not in the final build, this whole item goes.
   - **What you will see:** the shader step before the menu takes much longer than usual, one time. **[PLACEHOLDER: what the screen shows during this step, word for word, and whether it shows progress; from owl-14-botzone.]**
   - **Why:** 1.4 checks whether your shader cache was ever filled from the list that ships with OWL. A cache that was only filled by playing (for example after a start in low-memory mode) gets the list now, so those shaders no longer have to be built in the middle of a level. Nothing in your cache is removed.
   - **How long:** **[PLACEHOLDER: measured time of this first start on a 1.3 cache; from owl-14-botzone. First measurement, not final: about 55 s for a full fill on my PC.]**
@@ -361,9 +361,11 @@ LINUX AND DECK
   ("60-texture runs scaled to the whole pack").
 - Deck table: README-Deck.md (2026-12-27 and 12-28). 22 FPS at 1080p: commit 51ff384. FSR 3.1 28 instead of 32:
   README-Deck.md, one run. "On the charger": commit 039ddaa.
-- OPEN: README-Linux.md still says the first-visit shader freeze on Linux is "Known, not fixed in this build";
-  commit 8248da0 fixed the key layout after that text. The visible notes say "the shader warm-up" is the same as on Windows, as the On Linux card does. Confirm with
-  the Linux session whether a first-visit freeze remains.
+- First-visit shader freeze on Linux: fixed by commit 8248da0 and measured by the Linux session (shared note
+  linux-native-14-handover.md, 2026-12-27 14:15: chapter 5 first visit, 3 runs per arm, 3432-3471 ms of slow start
+  frames before, 203-245 ms after; 2026-12-28: with frame generation on, 107 compile waits, 0.82 s, 2 runs).
+  README-Linux.md says so since the release-prep2 branch. These numbers are NOT in the visible notes: add them
+  to the Linux section if wanted.
 - OPEN: commits 039ddaa / 7414582 report 12-28 runs "on Jan's Deck LCD"; the READMEs say "nobody held it".
 
 CONTROLLER, LAUNCHER, PICTURE
@@ -376,8 +378,8 @@ CONTROLLER, LAUNCHER, PICTURE
 - Texture pack update lumps: 158d9e7, 3f334ab.
 
 UPGRADING: THE PENDING FIRST-START ITEM (added 2026-12-28 on the coordinator's request)
-- Not merged at d3c7e07. Late seed: commits 2e82ba0 and c307643 (RAM branch; the coordinator names it
-  claude/14-ram5c; switch GOW3_WARMUP_LATE_SEED=0). Stored pipeline binaries: commit 7925926 (claude/14-binstore:
+- Not merged at d3c7e07. Late seed: commits 2e82ba0 and c307643 (switch GOW3_WARMUP_LATE_SEED=0). Stored
+  pipeline binaries: commit 7925926 (
   "11180 files and 22.5 GB", "a pipeline preload of 58-65 s where the session that compiles takes 25 s", "Not
   measured in the game yet"). The figures inside the placeholders (about 55 s, 22.5 GB -> 173 MiB, 9 s) are the
   coordinator's first numbers from its message of 2026-12-28; owl-14-botzone is asked for the measured ones.

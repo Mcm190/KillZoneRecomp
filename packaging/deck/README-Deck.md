@@ -4,8 +4,10 @@ A native SteamOS/Linux build of the Killzone Shadow Fall PC port: the game runs 
 on the Deck's own Vulkan driver (RADV). It is built for the Deck's Zen 2 CPU and does not start on
 CPUs without AVX2.
 
-**Status:** the build starts, passes its CPU check and the Vulkan test on a Steam Deck. It has
-**not been played through on the Deck yet**: expect problems and report them with the log.
+**Status:** experimental. On a Steam Deck LCD the build starts, passes its CPU check and the Vulkan test, and
+ran the chapters measured below with the Deck profile (2026-12-27 and 12-28, driven over the network).
+**Nobody has held the Deck or played the game through on it yet**, and a Deck OLED was never run: expect
+problems and report them with the log.
 
 No game files are included. You need your own dump of the game, **version 01.81** (CUSA00190
 tested; CUSA00191, CUSA00002 and CUSA00085 accepted untested), the folder holding `eboot.bin`.
