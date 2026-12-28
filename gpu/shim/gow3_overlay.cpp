@@ -3204,30 +3204,50 @@ void ChoiceBox() {
     ImGui::End();
 }
 
+/// 14130 -> "14,130".
+static std::string Grouped(u32 value) {
+    std::string digits = std::to_string(value);
+    for (int at = int(digits.size()) - 3; at > 0; at -= 3) {
+        digits.insert(size_t(at), ",");
+    }
+    return digits;
+}
+
+// The screen of the shader seed and of the pipeline preload that blocks the start (a black frame:
+// Presenter::PresentLoadingFrame). The same text in every build; the lines wrap, so it fits a
+// 1280x800 screen and 4K alike.
 void LoadingScreen() {
     const ImGuiViewport* viewport = ImGui::GetMainViewport();
     ImGui::SetNextWindowPos(ImVec2(viewport->WorkPos.x + viewport->WorkSize.x * 0.5f,
                                    viewport->WorkPos.y + viewport->WorkSize.y * 0.5f),
                             ImGuiCond_Always, ImVec2(0.5f, 0.5f));
-    ImGui::SetNextWindowSize(ImVec2(viewport->WorkSize.x * 0.4f, 0.0f), ImGuiCond_Always);
+    ImGui::SetNextWindowSize(ImVec2(viewport->WorkSize.x * 0.5f, 0.0f), ImGuiCond_Always);
     ImGui::SetNextWindowBgAlpha(0.0f);
     ImGui::Begin("##loading", nullptr,
                  ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoInputs |
                      ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoFocusOnAppearing);
     const u32 done = loading_done, total = loading_total;
+    const char* stage = loading_stage;
+    ImGui::PushTextWrapPos(0.0f);
     ImGui::SetWindowFontScale(1.6f);
-    ImGui::TextUnformatted(total ? "Loading shader cache..." : "Preparing graphics...");
+    ImGui::TextUnformatted("Shader preloading");
     ImGui::SetWindowFontScale(1.0f);
-    if (const char* stage = loading_stage) {
-        ImGui::TextUnformatted(stage);
-    }
+    ImGui::TextUnformatted("Please wait, the game starts when this is finished.");
+    // The bar is always there (empty before the first count), so the screen never looks unfinished.
+    char percent[16] = "";
     if (total) {
-        char count[64];
-        std::snprintf(count, sizeof(count), "%u / %u (%u%%)", done, total,
-                      u32(u64(done) * 100 / total));
-        ImGui::ProgressBar(float(done) / float(total), ImVec2(-1.0f, 0.0f), count);
+        std::snprintf(percent, sizeof(percent), "%u%%", u32(u64(done) * 100 / total));
     }
-    ImGui::TextDisabled("The first start after an update takes longer.");
+    ImGui::ProgressBar(total ? float(std::min(done, total)) / float(total) : 0.0f,
+                       ImVec2(-1.0f, 0.0f), percent);
+    if (total) {
+        ImGui::Text("%s: %s of %s", stage ? stage : "Shaders", Grouped(done).c_str(),
+                    Grouped(total).c_str());
+    } else {
+        ImGui::TextUnformatted(stage ? stage : "Starting");
+    }
+    ImGui::TextDisabled("The first start after an update takes longer (once).");
+    ImGui::PopTextWrapPos();
     ImGui::End();
 }
 

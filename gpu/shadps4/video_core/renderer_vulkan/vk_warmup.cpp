@@ -112,8 +112,10 @@ bool WholeFiles() {
 }
 
 /// Reads the wanted shaders out of the game files (each file once, on two threads).
+/// `progress`: called on the calling thread, with the game files read so far.
 std::map<CodeKey, std::vector<u32>> LoadCode(const Warmup::ShaderIndex& index,
-                                             const std::set<CodeKey>& wanted, u32& files_read) {
+                                             const std::set<CodeKey>& wanted, u32& files_read,
+                                             const Progress& progress = {}) {
     struct Item {
         CodeKey key;
         Warmup::Location location;
@@ -133,8 +135,13 @@ std::map<CodeKey, std::vector<u32>> LoadCode(const Warmup::ShaderIndex& index,
     std::atomic<u64> file_bytes{0}, blocks{0};
     std::atomic<u32> chained{0};
     const bool whole = WholeFiles();
+    const auto caller = std::this_thread::get_id();
     const auto read = [&] {
         for (size_t i; (i = next++) < files.size();) {
+            // (The loading screen: a seed reads about 290 files, half a minute on a slow disk.)
+            if (progress && std::this_thread::get_id() == caller) {
+                progress(u32(i), u32(files.size()), "Reading the game files");
+            }
             const std::string& name = index.Files()[files[i].first];
             std::vector<u8> data;
             const auto patch = GameFile(name + ".patch");
@@ -243,11 +250,16 @@ struct CacheHoldings {
     }
 };
 
-CacheHoldings CachedSpecs() {
+CacheHoldings CachedSpecs(const Progress& progress = {}) {
     auto& db = Storage::DataBase::Instance();
     CacheHoldings out;
+    const u32 total = progress ? u32(db.CountBlobs(Storage::BlobType::ShaderMeta)) : 0;
+    u32 visited = 0;
     db.ForEachNamedBlob(
         Storage::BlobType::ShaderMeta, [&](std::string_view, std::vector<u8>&& data) {
+            if (progress) {
+                progress(std::min(++visited, total), total, "Reading the shader cache");
+            }
             try {
                 Serialization::Archive ar{std::move(data)};
                 Shader::Info info;
@@ -748,7 +760,7 @@ bool PipelineCache::RunShaderWarmup(const Progress& progress) {
     if (topup && !interrupted) {
         const auto reading = Clock::now();
         db.StartPrefetch();
-        cached = CachedSpecs();
+        cached = CachedSpecs(progress);
         numbers.emplace(variants);
         db.ForEachBlobSize(Storage::BlobType::ShaderBinary,
                            [&](std::string_view name, u64 bytes) {
@@ -836,7 +848,7 @@ bool PipelineCache::RunShaderWarmup(const Progress& progress) {
     }
 
     // Only the shaders still to be built are read from the game files (a top-up needs few).
-    const auto code = LoadCode(shipped.index, WantedCode(to_build), files);
+    const auto code = LoadCode(shipped.index, WantedCode(to_build), files, progress);
     std::printf("Shader warm-up seed: list %zu variants, %zu pipelines; %zu variants to build, %zu "
                 "shaders from %u game files in %.1f s%s%s\n",
                 variants.size(), shipped.list.pipeline_keys.size(), to_build.size(), code.size(),
@@ -882,7 +894,11 @@ bool PipelineCache::RunShaderWarmup(const Progress& progress) {
     }
     std::vector<std::string> records;
     std::vector<std::vector<u8>> blobs;
+    u32 keys_seen = 0;
     for (const auto& blob : shipped.list.pipeline_keys) {
+        if (progress) {
+            progress(keys_seen++, u32(shipped.list.pipeline_keys.size()), "Writing pipelines");
+        }
         try {
             Serialization::Archive ar{std::vector<u8>{blob}};
             Serialization::Reader reader{ar};
