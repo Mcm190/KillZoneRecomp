@@ -52,6 +52,17 @@ int main() {
     static_assert(AfterFailure(false, 3000) == OnFailure::GiveUp, "and the game ends after the patience");
     static_assert(OnTick(true, 5000) == 0 && OnTick(true, 191) == -1, "given back when commit is nearly gone");
     static_assert(OnTick(false, 2047) == 0 && OnTick(false, 2048) == 1, "taken again when the room is back");
+    // How far the page file can grow (the texture pack counts it as commit it may take).
+    static_assert(PageFileMaxMiB(true, 0, 16384, 512000) == 49152, "system-managed: three times the RAM");
+    static_assert(PageFileMaxMiB(true, 0, 16384, 240000) == 30000, "no more than an eighth of the volume");
+    static_assert(PageFileMaxMiB(true, 0, 1024, 512000) == 4096, "or 4 GB on a PC with little RAM");
+    static_assert(PageFileMaxMiB(false, 8192, 16384, 512000) == 8192, "a set size: its maximum");
+    static_assert(PageFileGrowMiB(49152, 2432, 200000) == 46720, "what the file may still add");
+    static_assert(PageFileGrowMiB(49152, 2432, 20000) == 15904, "the drive's free space less 4 GB");
+    static_assert(PageFileGrowMiB(8192, 8192, 200000) == 0, "a fixed page file at its size");
+    static_assert(PageFileGrowMiB(0, 0, 200000) == 0, "no page file");
+    static_assert(PageFileGrowMiB(49152, 2432, 3000) == 0, "a full drive");
+    (void)CommitGrowMiB();               // reads this PC's settings: must not fail
     assert(!Reserve::TakeEmergency());   // nothing happened yet
     assert(!Reserve::Give("test"));      // never armed here: nothing to give
     const uint64_t free_now = FreeCommitBytes();

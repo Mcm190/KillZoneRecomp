@@ -21,6 +21,27 @@ inline constexpr uint64_t UNKNOWN = UINT64_MAX;
 /// (vk_job_memory.h: JobCommitRoomBytes).
 uint64_t FreeCommitBytes();
 
+/// How far Windows can still raise the commit limit by growing the page file, in MiB.
+/// Microsoft's rule for a system-managed page file: it grows up to three times the RAM or 4 GB,
+/// whichever is larger, and no further than one eighth of its volume ("Introduction to the page
+/// file", learn.microsoft.com); a page file of a set size grows to its set maximum.
+constexpr uint64_t PageFileMaxMiB(bool system_managed, uint64_t set_max_mib, uint64_t ram_mib,
+                                  uint64_t volume_mib) {
+    return system_managed ? std::min(std::max<uint64_t>(3 * ram_mib, 4096), volume_mib / 8)
+                          : set_max_mib;
+}
+/// Disk space the estimate leaves alone on the page file's drive.
+inline constexpr uint64_t PageFileDiskKeepMiB = 4096;
+constexpr uint64_t PageFileGrowMiB(uint64_t max_mib, uint64_t current_mib, uint64_t disk_free_mib) {
+    const uint64_t by_file = max_mib > current_mib ? max_mib - current_mib : 0;
+    const uint64_t by_disk = disk_free_mib > PageFileDiskKeepMiB ? disk_free_mib - PageFileDiskKeepMiB : 0;
+    return std::min(by_file, by_disk);
+}
+/// The same for this PC, read from Windows' page file settings and the drives' free space. 0 when
+/// the limit cannot move: no page file, one at its maximum, a full drive, or a job's limit on the
+/// process (and where it is not known: Linux).
+uint64_t CommitGrowMiB();
+
 /// gow3 (RAM5): what the game does when Windows refuses it memory. Under a commit limit that
 /// cannot move (a fixed page file, a full disk; tools\job_limit.py) the game ended with an uncaught
 /// std::bad_alloc when a level started at 4K with the Best pack (crash matrix cell H01). Now:

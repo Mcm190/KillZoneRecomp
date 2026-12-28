@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstring>
 #include <new>
+#include <string>
 
 #ifdef _WIN32
 #include <windows.h>
@@ -14,6 +15,52 @@
 #include "video_core/renderer_vulkan/vk_job_memory.h"
 
 namespace Vulkan::HostMemory {
+
+uint64_t CommitGrowMiB() {
+#ifdef _WIN32
+    if (JobCommitLimitBytes() != 0) {
+        return 0; // a job's limit does not move
+    }
+    MEMORYSTATUSEX status{};
+    status.dwLength = sizeof(status);
+    if (!GlobalMemoryStatusEx(&status)) {
+        return 0;
+    }
+    const uint64_t ram_mib = status.ullTotalPhys / MiB;
+    const uint64_t current_mib =
+        status.ullTotalPageFile > status.ullTotalPhys
+            ? (status.ullTotalPageFile - status.ullTotalPhys) / MiB : 0;
+    // PagingFiles: one string a page file, "<path> [<min MB> <max MB>]". "?:\pagefile.sys" and
+    // "<path> 0 0" are system-managed; no string at all is a PC without a page file.
+    wchar_t list[2048]{};
+    DWORD size = sizeof(list) - 2 * sizeof(wchar_t);
+    if (RegGetValueW(HKEY_LOCAL_MACHINE,
+                     L"SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Memory Management",
+                     L"PagingFiles", RRF_RT_REG_MULTI_SZ, nullptr, list, &size) != ERROR_SUCCESS) {
+        return 0;
+    }
+    wchar_t windows[MAX_PATH]{};
+    GetSystemWindowsDirectoryW(windows, MAX_PATH);
+    uint64_t max_mib = 0, disk_mib = 0;
+    for (const wchar_t* entry = list; *entry; entry += std::wcslen(entry) + 1) {
+        const std::wstring text{entry};
+        unsigned long long set_min = 0, set_max = 0;
+        if (const size_t space = text.find(L' '); space != std::wstring::npos) {
+            std::swscanf(text.c_str() + space, L"%llu %llu", &set_min, &set_max);
+        }
+        const wchar_t root[] = {text[0] == L'?' ? windows[0] : text[0], L':', L'\\', 0};
+        ULARGE_INTEGER free_bytes{}, total_bytes{};
+        if (!GetDiskFreeSpaceExW(root, &free_bytes, &total_bytes, nullptr)) {
+            continue;
+        }
+        max_mib += PageFileMaxMiB(set_max == 0, set_max, ram_mib, total_bytes.QuadPart / MiB);
+        disk_mib += free_bytes.QuadPart / MiB;
+    }
+    return PageFileGrowMiB(max_mib, current_mib, disk_mib);
+#else
+    return 0;
+#endif
+}
 
 uint64_t FreeCommitBytes() {
 #ifdef _WIN32

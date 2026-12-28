@@ -309,14 +309,26 @@ void TexturePack::UpdateCommitRoom() {
         }
         commit_free_mib = bytes >> 20;
     }
+    // What the pack may count on is the free commit and what Windows can still add to it by
+    // growing the page file (Windows does that by itself as commit fills up, and the pack takes
+    // its memory in small pieces): on a PC with a system-managed page file and disk space the
+    // rule does not bind, as before it existed. It binds where the limit cannot move: no page
+    // file or one of a set size, a full drive, a job's limit. GOW3_TEXPACK_COMMIT_GROW=0: growth
+    // is not counted (tests).
+    static const bool count_growth = [] {
+        const char* env = std::getenv("GOW3_TEXPACK_COMMIT_GROW");
+        return !(env && *env == '0');
+    }();
+    commit_grow_mib = count_growth && !(forced && *forced) ? HostMemory::CommitGrowMiB() : 0;
+    const u64 countable_mib = commit_free_mib + commit_grow_mib;
     // (After a give-back the pack waits: loading again at once would take the same commit back.)
     const u64 commit_room =
-        now < commit_hold_until ? 0 : Warmup::PackCommitRoomMiB(commit_free_mib, keep) << 20;
+        now < commit_hold_until ? 0 : Warmup::PackCommitRoomMiB(countable_mib, keep) << 20;
     commit_limits = commit_room < room;
     room = std::min(room, commit_room);
     const u64 shed_line = std::min(Warmup::PackCommitShedMiB, keep);
     const u64 give =
-        Warmup::PackCommitGiveBackMiB(commit_free_mib, resident_bytes >> 20, keep, shed_line) << 20;
+        Warmup::PackCommitGiveBackMiB(countable_mib, resident_bytes >> 20, keep, shed_line) << 20;
     u64 freed = 0;
     if (give) {
         const u64 before = shed;
@@ -327,11 +339,12 @@ void TexturePack::UpdateCommitRoom() {
     if ((commit_room == 0 || freed) && !commit_noted) {
         commit_noted = true;
         std::printf("OWL note: the PC's free memory (RAM plus page file) is tight: only %llu MB can "
-                    "still be committed, so the texture pack loads no new textures until more than "
-                    "%llu MB is free%s (the game's own textures are used meanwhile). Closing other "
-                    "programs or a larger page file helps.\n",
-                    (unsigned long long)commit_free_mib, (unsigned long long)keep,
-                    freed ? ", and it gave some back" : "");
+                    "still be committed and Windows can add %llu MB by growing the page file, so the "
+                    "texture pack loads no new textures until more than %llu MB is free%s (the "
+                    "game's own textures are used meanwhile). Closing other programs or letting "
+                    "Windows manage the page file helps.\n",
+                    (unsigned long long)commit_free_mib, (unsigned long long)commit_grow_mib,
+                    (unsigned long long)keep, freed ? ", and it gave some back" : "");
         std::fflush(stdout);
     }
     if (freed) {
@@ -349,11 +362,13 @@ u64 TexturePack::GiveBackAll(const char* why) {
     commit_shed += shed - before;
     commit_hold_until = now + EmergencyHoldSeconds;
     room = 0;
-    std::printf("Texture pack: %s: %llu MB given back to the game (%llu images), %llu MB resident "
-                "now; no new pack textures for %u s\n",
-                why, (unsigned long long)(freed >> 20), (unsigned long long)(shed - before),
-                (unsigned long long)(resident_bytes >> 20), EmergencyHoldSeconds);
-    std::fflush(stdout);
+    if (shed != before) { // with nothing to give, the caller's line says all there is to say
+        std::printf("Texture pack: %s: %llu MB given back to the game (%llu images), %llu MB "
+                    "resident now; no new pack textures for %u s\n",
+                    why, (unsigned long long)(freed >> 20), (unsigned long long)(shed - before),
+                    (unsigned long long)(resident_bytes >> 20), EmergencyHoldSeconds);
+        std::fflush(stdout);
+    }
     return freed;
 }
 
@@ -489,8 +504,16 @@ void TexturePack::Tick() {
         if (image_rescue) {
             freed += image_rescue() << 20; // idle staging blocks and idle images
         }
-        std::printf("Memory: %llu MB freed after the refusal\n", (unsigned long long)(freed >> 20));
-        std::fflush(stdout);
+        // One line a refusal that freed something; the ones that freed nothing are counted, and
+        // said every five seconds (a game at its limit is refused many times a second).
+        ++refusals_quiet;
+        if (freed >= (64ull << 20) || now >= refusal_said + 5) {
+            std::printf("Memory: %llu MB freed after a refusal (%llu refusals since the last line)\n",
+                        (unsigned long long)(freed >> 20), (unsigned long long)refusals_quiet);
+            std::fflush(stdout);
+            refusals_quiet = 0;
+            refusal_said = now;
+        }
     }
     std::deque<std::shared_ptr<Entry>> ready;
     {
@@ -518,12 +541,13 @@ void TexturePack::Tick() {
         last_report = now;
         std::printf("Texture pack: %llu sampled from the pack, %llu without entry, %llu refused, "
                     "%llu MB resident, %llu MB room, %llu put off for room, %llu freed for the "
-                    "game (%llu of them for commit); %llu MB of commit free%s\n",
+                    "game (%llu of them for commit); %llu MB of commit free and %llu MB the page "
+                    "file can grow by%s\n",
                     (unsigned long long)hits, (unsigned long long)misses,
                     (unsigned long long)refused, (unsigned long long)(resident_bytes >> 20),
                     (unsigned long long)(room >> 20), (unsigned long long)no_room,
                     (unsigned long long)shed, (unsigned long long)commit_shed,
-                    (unsigned long long)commit_free_mib,
+                    (unsigned long long)commit_free_mib, (unsigned long long)commit_grow_mib,
                     commit_limits ? ": commit is what limits the pack now" : "");
     }
 }
