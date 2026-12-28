@@ -54,9 +54,23 @@ as `*.before-deck`.
 The launcher's **Auto** preset also keeps a Deck (and any RDNA 1/2 card) on native rendering: on Linux it
 reads the card's Vulkan name (`RADV VANGOGH` on a Deck).
 
-**40 or 45 FPS:** in Game Mode open the Performance panel (... button), set the refresh rate to 40 Hz, and
-set Graphics -> FPS limit to *refresh* (`fps_limit=-1`). The OLED Deck at 90 Hz with *half*
-(`fps_limit=-2`) gives 45 FPS. Leave Steam's own frame limiter off: the game paces itself.
+**30 FPS is the Deck's frame rate for this game.** Measured on a Deck LCD (2026-12-27): with the limit off,
+the heaviest view found (the crowd scene that opens chapter 5) runs about 32 FPS (31.8 to 32.7 in 5 runs) with
+the chip at its 15 W limit, so there is no room above 30. At the profile's 30 FPS limit that scene held 30
+(3 runs), and so did a 15-minute stretch in that chapter, with the chip level at 85 C and the fan near its top
+speed (1 run). The first scene of chapter 1 dipped to 22 to 28 FPS for about 35 seconds (2 runs). Lower
+settings change this little: anisotropic filtering off, LOD 50 and the post effects off gain about 1 FPS in
+the crowd scene and make the chapter 1 dip 26 to 29 FPS (2 runs).
+
+**40 FPS does not hold on the LCD.** With the Performance panel at 40 Hz, light scenes run 38 to 39 FPS and
+heavy ones 24 to 32 (2 runs each in chapters 1 and 5), which feels worse than a steady 30. If you still want
+to try it: set 40 Hz in the Performance panel (... button) and, in the launcher, Graphics -> Base frame rate
+to 40 (`base_fps` in `user/launcher.json`; that pair was not run on the Deck). *Refresh* (`fps_limit=-1`) is
+not 40: the game never takes a screen as slower than 60 Hz. The OLED Deck at 90 Hz with *half*
+(`fps_limit=-2`, 45 FPS) is untested. Leave Steam's own frame limiter off: the game paces itself.
+
+**Field of view:** the profile sets 100, the original game's. Raising it above 100 costs frames on the Deck:
+a wider view draws more of the level (on a PC, 150 adds about 26 % draws), and the Deck has none to spare.
 
 **Steam Input:** use the *Gamepad* template. The game sees a gamepad (button prompts follow it); R3 + L2
 opens the in-game menu. Suggested extras: right trackpad *As Joystick* (fine aim, the game's own look
