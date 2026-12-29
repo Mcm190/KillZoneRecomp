@@ -4,6 +4,7 @@
 #include "gow3_toggles.h"
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <map>
@@ -167,6 +168,49 @@ void UniqueImage::Destroy() {
     }
 }
 
+namespace {
+// gow3 (vk_vram_budget.h): how often idle memory is given back before an image goes over the
+// driver's budget.
+std::mutex g_rescue_gate_mutex;
+Vulkan::VramBudget::RescueGate g_rescue_gate;
+
+u64 SteadyMs() {
+    return static_cast<u64>(std::chrono::duration_cast<std::chrono::milliseconds>(
+                                std::chrono::steady_clock::now().time_since_epoch())
+                                .count());
+}
+
+bool EarlyRescueAllowed() {
+    if (!Vulkan::VramBudget::g_driver_budget.load(std::memory_order_relaxed)) {
+        return false;
+    }
+    std::scoped_lock lock{g_rescue_gate_mutex};
+    return g_rescue_gate.Open(SteadyMs());
+}
+
+void NoteEarlyRescue(u64 freed_mb) {
+    Vulkan::VramBudget::g_counters.give_backs.fetch_add(1, std::memory_order_relaxed);
+    std::scoped_lock lock{g_rescue_gate_mutex};
+    g_rescue_gate.Ran(SteadyMs(), freed_mb);
+}
+
+// The device memory an image will take, before it is made (Vulkan 1.3); without that call, a
+// rough size: 4 bytes a texel, a third more for the mips.
+u64 ImageBytes(vk::Device device, const VkImageCreateInfo& ci) {
+    if (const auto fn = VULKAN_HPP_DEFAULT_DISPATCHER.vkGetDeviceImageMemoryRequirements) {
+        const VkDeviceImageMemoryRequirements info = {
+            .sType = VK_STRUCTURE_TYPE_DEVICE_IMAGE_MEMORY_REQUIREMENTS,
+            .pCreateInfo = &ci,
+        };
+        VkMemoryRequirements2 requirements = {.sType = VK_STRUCTURE_TYPE_MEMORY_REQUIREMENTS_2};
+        fn(static_cast<VkDevice>(device), &info, &requirements);
+        return requirements.memoryRequirements.size;
+    }
+    const u64 texels = u64(ci.extent.width) * ci.extent.height * ci.extent.depth * ci.arrayLayers;
+    return ci.mipLevels > 1 ? texels * 4 * 4 / 3 : texels * 4;
+}
+} // namespace
+
 void UniqueImage::Create(const vk::ImageCreateInfo& image_ci) {
     this->image_ci = image_ci;
     ASSERT(!image);
@@ -202,11 +246,54 @@ void UniqueImage::Create(const vk::ImageCreateInfo& image_ci) {
     // other programs open: let the driver page to system memory instead of closing the game); and
     // only then (issue #18, 4K on an 8 GB card) give back idle staging blocks and idle images, wait
     // for the GPU and try both once more. Before, a second refusal was the end of the game.
+    // gow3 (vk_vram_budget.h): where the budget is the driver's own, the give-back comes first,
+    // now and then: going over the budget is what makes the driver move memory out and stall.
     bool rescued = false;
+    bool over_tried = false;
+    bool early_rescue = false;
+    // gow3 (vk_vram_budget.h): the game's own check (the allocator is not told the budget, so it
+    // keeps pooling). Only near the limit is the image's size asked at all.
+    namespace Budget = Vulkan::VramBudget;
+    const bool own_check = Budget::OwnCheck();
+    bool own_over = false;
+    if (own_check) {
+        // Counted in the stall diagnostics' image allocation time like the timed call below: near
+        // the limit this asks the driver for the image's size and may give idle memory back first
+        // (that give-back was inside the timed call before the game had its own check).
+        Gow3Stats::Timer check_timer{Gow3Stats::t_image_alloc};
+        auto reading = Budget::CurrentReading();
+        if (reading.known && Budget::Room(reading) < Budget::ReadingCache::NearRoom) {
+            const u64 size = ImageBytes(device, image_ci_unsafe);
+            auto step = Budget::BeforeTaking(reading, size, EarlyRescueAllowed());
+            if (step == Budget::Before::GiveBackFirst) {
+                step = Budget::Before::TakeOver;
+                if (const auto& rescue = ImageAllocRetry::Rescue()) {
+                    rescued = true;
+                    early_rescue = true;
+                    const u64 freed = rescue();
+                    NoteEarlyRescue(freed);
+                    static std::atomic<u32> own_reports{0};
+                    if (own_reports.fetch_add(1, std::memory_order_relaxed) < 20) {
+                        std::printf("VRAM: image %ux%u (%llu MiB) does not fit the driver's "
+                                    "budget: gave back %llu MiB of idle staging and images first\n",
+                                    image_ci.extent.width, image_ci.extent.height,
+                                    (unsigned long long)(size >> 20), (unsigned long long)freed);
+                        std::fflush(stdout);
+                    }
+                    reading = Budget::CurrentReading(true);
+                    if (Budget::Fits(reading, size)) {
+                        step = Budget::Before::Take;
+                    }
+                }
+            }
+            own_over = step == Budget::Before::TakeOver;
+        }
+    }
     const auto outcome = [&] {
       Gow3Stats::Timer alloc_timer{Gow3Stats::t_image_alloc};
       return ImageAllocRetry::Allocate(
         [&](bool within_budget) {
+            over_tried = over_tried || !within_budget;
             VmaAllocationCreateInfo try_ci = alloc_ci;
             if (!within_budget) {
                 try_ci.flags &= ~VMA_ALLOCATION_CREATE_WITHIN_BUDGET_BIT;
@@ -235,13 +322,44 @@ void UniqueImage::Create(const vk::ImageCreateInfo& image_ci) {
             }
             rescued = true;
             const u64 freed = rescue();
-            std::printf("VRAM: image %ux%u refused twice: gave back %llu MiB of idle staging and images, "
-                        "trying again\n",
-                        image_ci.extent.width, image_ci.extent.height, (unsigned long long)freed);
+            if (!over_tried) {
+                early_rescue = true;
+                NoteEarlyRescue(freed);
+                static std::atomic<u32> early_reports{0};
+                if (early_reports.fetch_add(1, std::memory_order_relaxed) < 20) {
+                    std::printf("VRAM: image %ux%u does not fit the driver's budget: gave back %llu "
+                                "MiB of idle staging and images first\n",
+                                image_ci.extent.width, image_ci.extent.height,
+                                (unsigned long long)freed);
+                }
+            } else {
+                std::printf("VRAM: image %ux%u refused twice: gave back %llu MiB of idle staging and "
+                            "images, trying again\n",
+                            image_ci.extent.width, image_ci.extent.height,
+                            (unsigned long long)freed);
+            }
             std::fflush(stdout);
             return true;
-        });
+        },
+        [own_check] { return !own_check && EarlyRescueAllowed(); });
     }();
+    if (result == VK_SUCCESS) {
+        auto& counters = Vulkan::VramBudget::g_counters;
+        if (own_check) {
+            if (own_over) {
+                counters.images_over.fetch_add(1, std::memory_order_relaxed);
+                counters.images_over_bytes.fetch_add(alloc_info.size, std::memory_order_relaxed);
+            } else if (early_rescue) {
+                counters.images_made_room.fetch_add(1, std::memory_order_relaxed);
+            }
+        } else if (outcome == ImageAllocRetry::Outcome::OverBudget ||
+            outcome == ImageAllocRetry::Outcome::RecoveredOver) {
+            counters.images_over.fetch_add(1, std::memory_order_relaxed);
+            counters.images_over_bytes.fetch_add(alloc_info.size, std::memory_order_relaxed);
+        } else if (outcome == ImageAllocRetry::Outcome::RecoveredWithin && early_rescue) {
+            counters.images_made_room.fetch_add(1, std::memory_order_relaxed);
+        }
+    }
     if (outcome != ImageAllocRetry::Outcome::Within) {
         static std::atomic<u32> reports{0};
         if (reports.fetch_add(1, std::memory_order_relaxed) < 20) {

@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Copyright 2024 shadPS4 Emulator Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <boost/container/static_vector.hpp>
@@ -209,6 +210,9 @@ Instance::Instance(const Frontend::WindowSystemInfo& window_info, s32 physical_d
 }
 
 Instance::~Instance() {
+    // gow3 (vk_vram_budget.h): no more budget queries through this instance.
+    VramBudget::g_read_driver.store(nullptr, std::memory_order_relaxed);
+    VramBudget::g_driver_budget.store(false, std::memory_order_relaxed);
     for (const auto block : vram_ballast_blocks) {
         GetDevice().freeMemory(block);
     }
@@ -1062,8 +1066,49 @@ bool Instance::CreateDevice() {
     return true;
 }
 
+// gow3 (vk_vram_budget.h): the allocator's budget queries, counted and timed for the "VRAM:" report.
+static VKAPI_ATTR void VKAPI_CALL CountedMemoryProperties2(
+    VkPhysicalDevice physical_device, VkPhysicalDeviceMemoryProperties2* properties) {
+    const auto start = std::chrono::steady_clock::now();
+    VULKAN_HPP_DEFAULT_DISPATCHER.vkGetPhysicalDeviceMemoryProperties2(physical_device, properties);
+    const auto ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
+                        std::chrono::steady_clock::now() - start)
+                        .count();
+    VramBudget::g_counters.allocator_queries.fetch_add(1, std::memory_order_relaxed);
+    VramBudget::g_counters.allocator_query_ns.fetch_add(u64(ns), std::memory_order_relaxed);
+}
+
+// gow3 (vk_vram_budget.h): every driver allocation the allocator makes or frees, counted, and the
+// device-local bytes it holds (the game's own check adds them between two driver queries).
+static std::atomic<u32> g_device_local_types{0};
+
+static void VKAPI_CALL CountDriverAllocation(VmaAllocator, uint32_t memory_type, VkDeviceMemory,
+                                             VkDeviceSize size, void*) {
+    auto& c = VramBudget::g_counters;
+    c.driver_allocs.fetch_add(1, std::memory_order_relaxed);
+    c.driver_alloc_bytes.fetch_add(size, std::memory_order_relaxed);
+    if (g_device_local_types.load(std::memory_order_relaxed) & (1u << memory_type)) {
+        c.device_bytes_net.fetch_add(int64_t(size), std::memory_order_relaxed);
+    }
+}
+
+static void VKAPI_CALL CountDriverFree(VmaAllocator, uint32_t memory_type, VkDeviceMemory,
+                                       VkDeviceSize size, void*) {
+    auto& c = VramBudget::g_counters;
+    c.driver_frees.fetch_add(1, std::memory_order_relaxed);
+    if (g_device_local_types.load(std::memory_order_relaxed) & (1u << memory_type)) {
+        c.device_bytes_net.fetch_sub(int64_t(size), std::memory_order_relaxed);
+    }
+}
+
+static const Instance* g_budget_instance = nullptr;
+
+static VramBudget::Reading ReadDriverBudget() {
+    return g_budget_instance ? g_budget_instance->GetDeviceMemoryNow() : VramBudget::Reading{};
+}
+
 void Instance::CreateAllocator() {
-    const VmaVulkanFunctions functions = {
+    VmaVulkanFunctions functions = {
         .vkGetInstanceProcAddr = VULKAN_HPP_DEFAULT_DISPATCHER.vkGetInstanceProcAddr,
         .vkGetDeviceProcAddr = VULKAN_HPP_DEFAULT_DISPATCHER.vkGetDeviceProcAddr,
     };
@@ -1083,11 +1128,46 @@ void Instance::CreateAllocator() {
         std::printf("GPU: VMA blocks of %llu MiB (device memory %llu MiB)\n",
                     (unsigned long long)block_mb, (unsigned long long)local_heap_mb);
     }
+    // gow3 (vk_vram_budget.h): the game asks the driver's own budget and usage
+    // (VK_EXT_memory_budget) before images, device buffers and arena blocks. Before, only the
+    // allocator's own estimate was checked: 80 % of the heap against its own blocks, which missed
+    // the buffer arena, the upscalers' memory and every other program. The allocator itself keeps
+    // that estimate (told the driver's budget, it stops pooling near it: vk_vram_budget.h), except
+    // with GOW3_VRAM_BUDGET_VMA=1. Discrete GPUs only (an integrated GPU shares system memory).
+    const bool driver_budget = supports_memory_budget && !IsIntegrated() && VramBudget::Enabled();
+    const bool allocator_budget = driver_budget && VramBudget::AllocatorBudgetAsked();
+    VramBudget::g_driver_budget.store(driver_budget, std::memory_order_relaxed);
+    VramBudget::g_allocator_budget.store(allocator_budget, std::memory_order_relaxed);
+    g_budget_instance = this;
+    VramBudget::g_read_driver.store(&ReadDriverBudget, std::memory_order_relaxed);
+    std::printf("GPU: video memory budget check %s\n",
+                allocator_budget ? "on, in the allocator (GOW3_VRAM_BUDGET_VMA=1)"
+                : driver_budget  ? "on (the driver's own numbers before video memory is taken)"
+                : !VramBudget::Enabled() ? "off (GOW3_VRAM_BUDGET_CHECK)"
+                : IsIntegrated() ? "off (integrated GPU)"
+                                 : "off (the driver does not report its budget)");
+    if (allocator_budget && VULKAN_HPP_DEFAULT_DISPATCHER.vkGetPhysicalDeviceMemoryProperties2) {
+        functions.vkGetPhysicalDeviceMemoryProperties2KHR = &CountedMemoryProperties2;
+    }
+    u32 device_local_types = 0;
+    for (u32 i = 0; i < memory_properties.memoryTypeCount; ++i) {
+        if (memory_properties.memoryTypes[i].propertyFlags & vk::MemoryPropertyFlagBits::eDeviceLocal) {
+            device_local_types |= 1u << i;
+        }
+    }
+    g_device_local_types.store(device_local_types, std::memory_order_relaxed);
+    static const VmaDeviceMemoryCallbacks memory_callbacks = {
+        .pfnAllocate = &CountDriverAllocation,
+        .pfnFree = &CountDriverFree,
+        .pUserData = nullptr,
+    };
     const VmaAllocatorCreateInfo allocator_info = {
-        .flags = VMA_ALLOCATOR_CREATE_BUFFER_DEVICE_ADDRESS_BIT,
+        .flags = VMA_ALLOCATOR_CREATE_BUFFER_DEVICE_ADDRESS_BIT |
+                 (allocator_budget ? VMA_ALLOCATOR_CREATE_EXT_MEMORY_BUDGET_BIT : 0u),
         .physicalDevice = physical_device,
         .device = *device,
         .preferredLargeHeapBlockSize = block_mb << 20,
+        .pDeviceMemoryCallbacks = &memory_callbacks,
         .pVulkanFunctions = &functions,
         .instance = *instance,
         .vulkanApiVersion = TargetVulkanApiVersion,
@@ -1380,6 +1460,27 @@ u64 Instance::GetDeviceMemoryBudgetNow() const {
         total_budget += memory_budget_props.heapBudget[heap];
     }
     return total_budget - std::min(total_budget, vram_ballast);
+}
+
+VramBudget::Reading Instance::GetDeviceMemoryNow() const {
+    VramBudget::Reading reading{};
+    if (!supports_memory_budget) {
+        return reading;
+    }
+    vk::PhysicalDeviceMemoryBudgetPropertiesEXT memory_budget_props{};
+    vk::PhysicalDeviceMemoryProperties2 props = {
+        .pNext = &memory_budget_props,
+    };
+    physical_device.getMemoryProperties2(&props);
+    for (const size_t heap : valid_heaps) {
+        reading.budget += memory_budget_props.heapBudget[heap];
+        reading.usage += memory_budget_props.heapUsage[heap];
+    }
+    // The memory the GOW3_VRAM_LIMIT_MB test aid holds back is this process's: off both numbers.
+    reading.budget -= std::min(reading.budget, vram_ballast);
+    reading.usage -= std::min(reading.usage, vram_ballast);
+    reading.known = reading.budget != 0;
+    return reading;
 }
 
 vk::FormatFeatureFlags2 Instance::GetFormatFeatureFlags(vk::Format format) const {

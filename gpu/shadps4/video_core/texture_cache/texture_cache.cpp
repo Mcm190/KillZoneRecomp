@@ -2098,6 +2098,52 @@ void TextureCache::GarbageCollectImages(bool reclaim) {
                             (unsigned long long)(st.allocationBytes >> 20));
             }
         }
+        // gow3 (vk_vram_budget.h): the driver allocations the game holds (a driver allows a fixed
+        // number at a time; the upscalers' own are not in this count), and what the budget check
+        // did so far.
+        const u64 arena_allocations = buffer_cache.ArenaAllocations();
+        const u32 allocator_blocks = stats.total.statistics.blockCount;
+        const size_t test_blocks = instance.GetVramBallastBlocks();
+        std::printf("VRAM:   driver allocations held: %llu (buffer arena %llu, allocator %u, test "
+                    "aid %zu); the driver allows %u\n",
+                    (unsigned long long)(arena_allocations + allocator_blocks + test_blocks),
+                    (unsigned long long)arena_allocations, allocator_blocks, test_blocks,
+                    instance.GetMaxMemoryAllocationCount());
+        if (const auto reading = instance.GetDeviceMemoryNow();
+            reading.known && Vulkan::VramBudget::g_driver_budget.load(std::memory_order_relaxed)) {
+            const auto& c = Vulkan::VramBudget::g_counters;
+            const auto n = [](const std::atomic<uint64_t>& value) {
+                return (unsigned long long)value.load(std::memory_order_relaxed);
+            };
+            std::printf("VRAM:   budget check: %llu of the %llu MiB the driver allows, room %llu "
+                        "MiB above the %llu MiB kept free; so far %llu images over the budget "
+                        "(%llu MiB), %llu fitted after a give-back, %llu give-backs, %llu buffers "
+                        "to system memory, %llu buffers over, %llu arena allocations to system "
+                        "memory (%llu MiB)\n",
+                        (unsigned long long)(reading.usage >> 20),
+                        (unsigned long long)(reading.budget >> 20),
+                        (unsigned long long)(Vulkan::VramBudget::Room(reading) >> 20),
+                        (unsigned long long)(Vulkan::VramBudget::Reserve(reading.budget) >> 20),
+                        n(c.images_over), n(c.images_over_bytes) >> 20, n(c.images_made_room),
+                        n(c.give_backs), n(c.buffers_to_system), n(c.buffers_over),
+                        n(c.arena_to_system), n(c.arena_to_system_bytes) >> 20);
+            std::printf("VRAM:   budget check cost: the game asked the driver %llu times so far, "
+                        "%llu us in all; the allocator %llu times, %llu us (%s)\n",
+                        n(c.own_queries), n(c.own_query_ns) / 1000, n(c.allocator_queries),
+                        n(c.allocator_query_ns) / 1000,
+                        Vulkan::VramBudget::g_allocator_budget.load(std::memory_order_relaxed)
+                            ? "the allocator checks the budget"
+                            : "the game checks the budget");
+        }
+        {
+            const auto& c = Vulkan::VramBudget::g_counters;
+            std::printf("VRAM:   allocator driver calls in all: %llu allocations (%llu MiB), %llu "
+                        "frees; device memory held through them %lld MiB\n",
+                        (unsigned long long)c.driver_allocs.load(std::memory_order_relaxed),
+                        (unsigned long long)(c.driver_alloc_bytes.load(std::memory_order_relaxed) >> 20),
+                        (unsigned long long)c.driver_frees.load(std::memory_order_relaxed),
+                        (long long)(c.device_bytes_net.load(std::memory_order_relaxed) >> 20));
+        }
     }
     if (!reclaim && total_used_memory < trigger_gc_memory) {
         return;

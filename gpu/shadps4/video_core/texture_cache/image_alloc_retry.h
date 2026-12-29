@@ -29,8 +29,11 @@ enum class Outcome : uint8_t {
 
 /// attempt(within_budget) tries one allocation; rescue() frees what it can and returns true when it
 /// did something worth another try.
-template <typename Attempt, typename Rescue>
-Outcome Allocate(Attempt&& attempt, Rescue&& rescue) {
+/// early() (vk_vram_budget.h): asked once, when the budget refused the image: true = give memory
+/// back BEFORE the image is taken over the budget (the budget is the driver's own and a give-back
+/// is due). The rescue runs once per image at most.
+template <typename Attempt, typename Rescue, typename Early>
+Outcome Allocate(Attempt&& attempt, Rescue&& rescue, Early&& early) {
     Step step = attempt(true);
     if (step.ok) {
         return Outcome::Within;
@@ -38,11 +41,22 @@ Outcome Allocate(Attempt&& attempt, Rescue&& rescue) {
     if (!step.oom) {
         return Outcome::Failed;
     }
+    bool rescued = false;
+    if (early() && rescue()) {
+        rescued = true;
+        step = attempt(true);
+        if (step.ok) {
+            return Outcome::RecoveredWithin;
+        }
+        if (!step.oom) {
+            return Outcome::Failed;
+        }
+    }
     step = attempt(false);
     if (step.ok) {
-        return Outcome::OverBudget;
+        return rescued ? Outcome::RecoveredOver : Outcome::OverBudget;
     }
-    if (!step.oom || !rescue()) {
+    if (!step.oom || rescued || !rescue()) {
         return Outcome::Failed;
     }
     step = attempt(true);
@@ -54,6 +68,12 @@ Outcome Allocate(Attempt&& attempt, Rescue&& rescue) {
     }
     step = attempt(false);
     return step.ok ? Outcome::RecoveredOver : Outcome::Failed;
+}
+
+/// The order without the early give-back (the allocator's budget is its own estimate).
+template <typename Attempt, typename Rescue>
+Outcome Allocate(Attempt&& attempt, Rescue&& rescue) {
+    return Allocate(attempt, rescue, [] { return false; });
 }
 
 /// Test hook: GOW3_TEST_IMAGE_FAIL=N fails N attempts (as out of memory) after

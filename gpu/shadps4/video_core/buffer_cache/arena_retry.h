@@ -22,12 +22,42 @@ enum class Outcome : uint8_t {
     RecoveredDevice,   ///< device memory after reclaiming
     RecoveredFallback, ///< system memory after reclaiming
     Failed,            ///< all four tries failed
+    BudgetFallback,    ///< system memory first: the driver's budget had no room for the block
 };
 
 /// device() / fallback() try one allocation; has_fallback is false when the card has no system
 /// type to use; reclaim() frees what it can and returns true if it freed anything or waited.
+/// system_first (vk_vram_budget.h): the driver's budget says the block no longer fits in device
+/// memory, so system memory is asked first and device memory only when that is refused.
 template <typename Device, typename Fallback, typename Reclaim>
-Outcome Allocate(Device&& device, Fallback&& fallback, bool has_fallback, Reclaim&& reclaim) {
+Outcome Allocate(Device&& device, Fallback&& fallback, bool has_fallback, Reclaim&& reclaim,
+                 bool system_first = false) {
+    if (system_first && has_fallback) {
+        Step first = fallback();
+        if (first.ok) {
+            return Outcome::BudgetFallback;
+        }
+        if (!first.oom) {
+            return Outcome::Failed;
+        }
+        first = device();
+        if (first.ok) {
+            return Outcome::Device;
+        }
+        if (!first.oom) {
+            return Outcome::Failed;
+        }
+        reclaim();
+        first = fallback();
+        if (first.ok) {
+            return Outcome::RecoveredFallback;
+        }
+        if (!first.oom) {
+            return Outcome::Failed;
+        }
+        first = device();
+        return first.ok ? Outcome::RecoveredDevice : Outcome::Failed;
+    }
     Step step = device();
     if (step.ok) {
         return Outcome::Device;
