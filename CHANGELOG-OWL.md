@@ -19,11 +19,13 @@ Not tested (nobody has run these on real hardware): any AMD or Intel graphics ca
 Anti-Lag 2 and FSR 4.1.2 under Windows, the AMD FreeSync question and every Intel compatibility switch are
 unproven); a real 8 GB or 16 GB graphics card and a real 16 GB RAM PC (the video memory and low-RAM changes rest
 on players' logs, emulated budgets and unit tests); Intel processors with P and E cores for the new pinning;
-NVIDIA and Intel cards on Linux; any Linux system other than Bazzite; a Steam Deck OLED; a Steam Deck held in
-the hands (the Deck LCD was driven over the network); battery life and frame generation on the Deck; an EU copy
-of the game (CUSA00002); a dlcldr.prx build of eboot.bin; a real exFAT drive; how the per-weapon-model triggers
-feel on a DualSense; HDR output together with frame generation
-looked at on an HDR screen; "Softer shadow edges" compared on screen.
+NVIDIA and Intel cards on Linux; any Linux system other than Bazzite; a Steam Deck OLED; a Steam Deck held in the
+hands (the Deck LCD was driven over the network); battery life and frame generation on the Deck; on the Deck also
+the game on its own screen or from a Steam tile, the launcher's folder button, Add to Steam with 1.4.0, an update
+or undo-update over an older install, and play past the first minute (the 1.4.0 install check ran in a gamescope
+with no screen); an EU copy of the game (CUSA00002); a dlcldr.prx build of eboot.bin; a real exFAT drive; how the
+per-weapon-model triggers feel on a DualSense; HDR output together with frame generation looked at on an HDR
+screen; "Softer shadow edges" compared on screen.
 
 ### Shaders: fewer compile stutters
 
@@ -235,8 +237,13 @@ looked at on an HDR screen; "Softer shadow edges" compared on screen.
   32.7 in 5 runs) at the chip's 15 W limit; at the 30 limit that scene held 30 (3 runs) and so did a 15-minute
   stretch (1 run, chip at 85 C, fan about 5,900 rpm); the first scene of chapter 1 dipped to 22 to 28 FPS for
   about 35 seconds (2 runs). The PC-style 1080p picture ran 22 FPS in the heaviest view (2 runs). A 40 Hz panel
-  setting never reached 40 in heavy scenes (24 to 32, 2 runs). Detection is by board name ("Jupiter" read on a
-  Deck LCD; "Galileo" for the OLED is from the Linux kernel's list, not seen here).
+  setting never reached 40 in heavy scenes (24 to 32, 2 runs). Detection is by board name ("Jupiter" read on a Deck
+  LCD; "Galileo" for the OLED is from the Linux kernel's list, not seen here). Installed and started from the final
+  Linux package (2026-12-29, 1 run, 13 of 13 checks, driven over the network in a gamescope with no screen): a fresh
+  install (273 MB), the profile applied by itself; the very first start seeded 11,029 shaders and 16,199 of 17,593
+  pipelines in 19.7 s and warmed up 16,038 pipelines in 49.8 s, menu after about 3 minutes; the second start's
+  warm-up 2.6 s; chapter 1 85 s after Start (Normal), first scene mean 29.7 FPS (lowest 25.8), 1 compile wait of
+  54 ms, APU peak 74 C; uninstall.sh --keep removed the program and kept user/.
 - **Add to Steam** on Windows and Linux, named "Killzone Shadow Fall" so cover-art tools find it, with seven
   Steam Input templates (Deck, Steam Controller, Xbox, DualSense, DualShock 4, Switch Pro, generic) and a new
   button-prompt style "Steam (Deck / Steam Controller)" drawn in OWL's own glyphs.

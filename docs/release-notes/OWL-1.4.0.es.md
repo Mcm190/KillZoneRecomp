@@ -179,6 +179,8 @@ Esto se apoya en el empaquetado para Linux de Lesca y en los forks de locossauro
 
 **Qué descargar:** en una Deck, usa el paquete de Linux (`KillzoneShadowFall-OWL-1.4.0-linux-x86_64.tar.gz`) e instálalo en el Modo Escritorio como dice su `README-Linux.md`. Lleva el perfil de Deck; no hay una descarga aparte para Deck.
 
+**Instalado e iniciado en la Steam Deck (Deck LCD, 1 ejecución, con este paquete):** una instalación nueva (*Installed: OWL 1.4.0*, 273 MB), el perfil de Deck aplicado solo (720p con FSR 1, 30 FPS, sin FSR 3.1 ni generación de fotogramas, un presupuesto de memoria de vídeo de 4 GB), la primera escena del capítulo 1 a 30 FPS, y `uninstall.sh --keep`, que quitó el programa y conservó la carpeta `user`. **El primer inicio de todos tarda unos 3 minutos mientras se preparan los shaders:** 19.7 s para añadir a la caché nueva 11,029 shaders y 16,199 de los 17,593 pipelines incluidos, 49.8 s para construir 16,038 de esos pipelines y después el menú. La preparación del segundo inicio tardó 2.6 s.
+
 En una Deck, OWL elige su propio perfil: 720p escalado a la pantalla de la Deck con FSR 1, un límite de 30 FPS, VSync y el regulador de ritmo de fotogramas activados. **Medido (Deck LCD)**, enchufada al cargador:
 
 | Dónde | Resultado | Ejecuciones |
@@ -190,6 +192,8 @@ En una Deck, OWL elige su propio perfil: 720p escalado a la pantalla de la Deck 
 | El segundo capítulo de la lista, sin límite | 53 FPS (53.5 y 54.0) | 2 |
 | Pantalla ajustada a 40 Hz, escenas pesadas | 24 a 32 FPS, nunca 40 | 2 |
 | La imagen a 1080p como en PC, la vista más pesada | 22 FPS (22.4 y 22.5) | 2 |
+| Primera escena del capítulo 1 tras una instalación nueva de este paquete, con el límite de 30 (2026-12-29) | 30 FPS (media 29.7, mínimo 25.8), 1 espera por compilación de shaders de 54 ms, chip a 74 °C como máximo | 1 |
+| De pulsar Start (Normal) al capítulo 1, la misma instalación | 85 s | 1 |
 
 | Opción | El perfil del Deck | En su lugar | Ejecuciones |
 |---|---|---|---|
@@ -197,7 +201,7 @@ En una Deck, OWL elige su propio perfil: 720p escalado a la pantalla de la Deck 
 
 - Bajar los ajustes gráficos gana aproximadamente 1 FPS en la escena con multitud. Ahí la Deck está en su límite de energía.
 - **Agregar a Steam** en el launcher pone el juego en tu biblioteca, con configuraciones de controles para la Deck e iconos de botones al estilo de Steam.
-- **No demostrado en la Deck:** una Deck OLED (nunca se ejecutó); la Deck en las manos (botones, sonido, el launcher en el Modo Escritorio); la duración de la batería (ningún número); la generación de fotogramas; una partida completa.
+- **No demostrado en la Deck:** una Deck OLED (nunca se ejecutó); la Deck en las manos (botones, sonido, el launcher en el Modo Escritorio); la duración de la batería (ningún número); la generación de fotogramas; una partida completa. La comprobación de instalación de arriba se ejecutó en un gamescope sin pantalla: nadie miró la pantalla de la propia Deck ni escuchó, y el juego no se inició desde un acceso directo de Steam. Tampoco se probaron allí: el botón de carpeta del launcher, los botones de la propia Deck, *Agregar a Steam* con la 1.4.0, una actualización o `undo-update.sh` sobre una instalación anterior en la Deck, jugar con batería y jugar más allá del primer minuto.
 
 ## 🎮 Mando
 
@@ -259,7 +263,7 @@ Nadie ha probado esto. Si lo haces tú, cuéntame cómo te fue.
 
 - **Windows:** cualquier tarjeta gráfica AMD o Intel, así que también AMD Anti-Lag 2 y FSR 4.1.2 en Windows, y el modo de Compatibilidad Intel; una tarjeta gráfica real de 8 GB o 16 GB; un PC con 16 GB de RAM; procesadores Intel con núcleos P y E y procesadores de 6 núcleos o menos, para el nuevo reparto de núcleos; una unidad exFAT real; Windows 10.
 - **Linux:** tarjetas gráficas NVIDIA e Intel; cualquier sistema que no sea Bazzite; DLSS y XeSS con Proton; HDR; un DualSense por Bluetooth; el launcher usado por una persona con clics.
-- **Steam Deck:** una Deck OLED; la Deck en las manos; la duración de la batería; la generación de fotogramas; una partida completa.
+- **Steam Deck:** una Deck OLED; la Deck en las manos; la duración de la batería o cualquier partida con batería; la generación de fotogramas; una partida completa; el juego en la pantalla de la propia Deck o iniciado desde un acceso directo de Steam; el botón de carpeta del launcher; los botones de la propia Deck; *Agregar a Steam* con la 1.4.0; una actualización o `undo-update.sh` sobre una instalación anterior en la Deck; jugar más allá del primer minuto.
 - **Copias del juego:** una copia europea; una copia que necesite `dlcldr.prx`.
 - **Mandos:** la sensación de los gatillos por modelo de arma; los deslizamientos con L3 + cruceta en un mando de verdad; la configuración del Steam Controller en un Steam Controller.
 - **Imagen:** la salida HDR junto con la generación de fotogramas, vista en una pantalla HDR; Bordes de sombra más suaves; Calidad de sombras comparada en pantalla.
@@ -298,6 +302,7 @@ Todo esto está escrito pero todavía no está en esta versión. **PENDING**: en
   - **Qué verás:** antes del menú, una pantalla de carga titulada **Shader preloading**, con una barra y contadores.
   - **Por qué:** la 1.4 comprueba si tu caché de shaders se llenó alguna vez con la lista que viene con OWL. Una caché que solo se llenó jugando (por ejemplo, después de un inicio en modo de poca memoria) recibe la lista ahora, para que esos shaders ya no haya que construirlos en mitad de un nivel. No se quita nada de tu caché.
   - **Cuánto tarda:** unos 40 s, una sola vez (la lista de shaders más grande de esta versión le añade unos 4 s). Los inicios siguientes tardan unos 7–10 s, según el capítulo (9.1 s en el capítulo 5 a 4K). Medido en un PC con un SSD rápido, 1 ejecución de cada; con un disco o una CPU más lentos tarda más.
+  - **En una Steam Deck** (una instalación nueva, 1 ejecución): el primer inicio de todos tarda unos 3 minutos mientras se preparan los shaders; la preparación del segundo inicio tardó 2.6 s.
   - **Memoria:** este inicio llega como máximo a unos 3 GB de memoria; los inicios siguientes, a unos 3.0–3.1 GB.
   - **Pasa una sola vez.** Los inicios siguientes se lo saltan.
   - **Si parece que se ha quedado colgado:** espera. Está leyendo los archivos de tu juego y escribiendo shaders. Cerrar el juego en mitad de este paso es seguro: el siguiente inicio termina el trabajo. El shader que se estaba construyendo en ese momento se deja fuera y se construye más tarde, cuando el juego lo necesite.

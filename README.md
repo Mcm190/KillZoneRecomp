@@ -247,7 +247,8 @@ Your saves and settings live in `user\` next to the launcher, and updates never 
   no longer have to be built in the middle of a level. Nothing in your cache is removed.
 - **How long:** about 40 s, once (the bigger shader list in 1.4 adds about 4 s to it); later starts take about
   7-10 s, depending on the chapter. Measured on one PC with a fast SSD, 1 run each; a slower disk or CPU takes
-  longer. This start peaks at about 3 GB of memory.
+  longer. This start peaks at about 3 GB of memory. On a Steam Deck the very first start takes about 3 minutes
+  while shaders are prepared (a fresh install, 1 run).
 - **If it looks stuck:** wait. Closing the game during this step is safe: the next start finishes the job, and the one
   shader being built at that moment is built later, when the game needs it.
 - **To turn it off:** set the environment variable `GOW3_WARMUP_LATE_SEED=0`. The game then starts as before and
@@ -297,8 +298,9 @@ Bazzite, the Steam Deck lines on a Steam Deck LCD; the launcher shows the same n
 
 **Not tested yet**
 - A DualSense over Bluetooth, and how its adaptive triggers and rumble feel.
-- A Steam Deck by hand: a Deck LCD ran a level at 30 FPS with the Deck profile (2026-12-27, driven over the
-  network); nobody held it.
+- A Steam Deck by hand: a Deck LCD ran a level at 30 FPS with the Deck profile (2026-12-27), and the 1.4.0 package
+  was installed and started on it (1 run), both driven over the network; nobody held it, looked at its screen or
+  listened.
 - NVIDIA cards (the Linux build, and the Windows build under Proton).
 - Long sessions.
 
@@ -327,6 +329,11 @@ Desktop Mode as for Linux, above. It carries the Deck profile; there is no separ
 On a Deck's first start the Deck profile is applied once. Your other settings stay, and the two settings files are
 backed up as `*.before-deck`.
 
+**Installed and started on the Steam Deck** (Deck LCD, the 1.4.0 package, 1 run): a fresh install (273 MB), the
+Deck profile applied by itself, chapter 1's first scene at 30 FPS, and `uninstall.sh --keep`, which removed the
+program and kept `user/`. **The very first start takes about 3 minutes while shaders are prepared** (19.7 s to
+fill the new cache, 49.8 s of warm-up, then the menu); the second start's warm-up took 2.6 s.
+
 | Setting | Deck profile |
 |---|---|
 | Render resolution | 720p, FSR 1 to 1280x800 |
@@ -351,6 +358,9 @@ as on a PC); `KZSF_DECK_PROFILE=1` switches it on for any machine.
 | Opening of the second chapter in the list | held 30 with room to spare (53.5 and 54.0 FPS with the limit off) | 2 |
 | Panel at 40 Hz | light scenes 38 to 39 FPS, heavy ones 24 to 32: 40 does not hold | 2 each, chapters 1 and 5 |
 | The game's own 1080p, heaviest view | 22 FPS (22.4 and 22.5) | 2 |
+| First scene of chapter 1 after a fresh install of the 1.4.0 package (2026-12-29) | 30 FPS (mean 29.7, lowest 25.8), 1 compile wait of 54 ms, chip at most 74 C | 1 |
+| Very first start of that install, to the menu | about 3 minutes (19.7 s filling the cache, 49.8 s warm-up) | 1 |
+| From pressing Start (Normal) to chapter 1, the same install | 85 s | 1 |
 | Shader warm-up | the game peaks near 3.7 GB of GPU memory | not recorded |
 
 | Choice | The Deck profile | Instead | Runs |
@@ -362,9 +372,13 @@ as on a PC); `KZSF_DECK_PROFILE=1` switches it on for any machine.
 - A Deck OLED was never run.
 - Nobody held the Deck: it was driven over the network, so its buttons, the sound and the launcher page in
   Desktop Mode were not tried.
-- No battery numbers.
+- No battery numbers, and no play on battery.
 - Frame generation was never run on a Deck.
 - The game has not been played through on the Deck.
+- The 1.4.0 install check ran in a gamescope with no screen: nobody looked at the Deck's screen or listened, and
+  the game was not started from a Steam tile.
+- Not tried on the Deck: the launcher's folder button, *Add to Steam* with 1.4.0, an update or `undo-update.sh`
+  over an older install, and play past the first minute.
 
 The Deck measurements and settings are in [packaging/deck/README-Deck.md](packaging/deck/README-Deck.md); the
 separate Deck build that guide describes is not a download of 1.4.0.

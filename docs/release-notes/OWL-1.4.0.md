@@ -179,6 +179,8 @@ This stands on Lesca's Linux packaging and on the forks of locossaurorex, TheRhy
 
 **Which download:** on a Deck, take the Linux package (`KillzoneShadowFall-OWL-1.4.0-linux-x86_64.tar.gz`) and install it in Desktop Mode as its `README-Linux.md` says. It carries the Deck profile; there is no separate Deck download.
 
+**Installed and started on the Steam Deck (Deck LCD, 1 run, with this package):** a fresh install (*Installed: OWL 1.4.0*, 273 MB), the Deck profile applied by itself (720p with FSR 1, 30 FPS, no FSR 3.1 or frame generation, a 4 GB video memory budget), chapter 1's first scene at 30 FPS, and `uninstall.sh --keep`, which removed the program and kept the `user` folder. **The very first start takes about 3 minutes while shaders are prepared:** 19.7 s to add 11,029 shaders and 16,199 of the 17,593 shipped pipelines to the new cache, 49.8 s to build 16,038 of those pipelines, then the menu. The second start's warm-up took 2.6 s.
+
 On a Deck, OWL picks its own profile: 720p scaled to the Deck's screen with FSR 1, a 30 FPS limit, VSync and the frame pacer on. **Measured (Deck LCD)**, on the charger:
 
 | Where | Result | Runs |
@@ -190,6 +192,8 @@ On a Deck, OWL picks its own profile: 720p scaled to the Deck's screen with FSR 
 | The second chapter in the list, limit off | 53 FPS (53.5 and 54.0) | 2 |
 | 40 Hz screen setting, heavy scenes | 24 to 32 FPS, never 40 | 2 |
 | The PC-style 1080p picture, heaviest view | 22 FPS (22.4 and 22.5) | 2 |
+| First scene of chapter 1 after a fresh install of this package, at the 30 limit (2026-12-29) | 30 FPS (mean 29.7, lowest 25.8), 1 shader compile wait of 54 ms, chip at most 74 °C | 1 |
+| From pressing Start (Normal) to chapter 1, the same install | 85 s | 1 |
 
 | Choice | The Deck profile | Instead | Runs |
 |---|---|---|---|
@@ -197,7 +201,7 @@ On a Deck, OWL picks its own profile: 720p scaled to the Deck's screen with FSR 
 
 - Lower graphics settings gain about 1 FPS in the crowd scene. The Deck is at its power limit there.
 - **Add to Steam** in the launcher puts the game in your library, with controller layouts for the Deck and button prompts in a Steam style.
-- **Not proven on the Deck:** a Deck OLED (never run); the Deck held in the hands (buttons, sound, the launcher in Desktop Mode); battery life (no numbers at all); frame generation; a full playthrough.
+- **Not proven on the Deck:** a Deck OLED (never run); the Deck held in the hands (buttons, sound, the launcher in Desktop Mode); battery life (no numbers at all); frame generation; a full playthrough. The install check above ran in a gamescope with no screen: nobody looked at the Deck's own screen or listened, and the game was not started from a Steam tile. Also not tried there: the launcher's folder button, the Deck's own buttons, *Add to Steam* with 1.4.0, an update or `undo-update.sh` over an older install on the Deck, play on battery, and play past the first minute.
 
 ## 🎮 Controller
 
@@ -259,7 +263,7 @@ Nobody has run these. If you do, tell me how it went.
 
 - **Windows:** any AMD or Intel graphics card, so also AMD Anti-Lag 2 and FSR 4.1.2 under Windows, and the Intel compatibility mode; a real 8 GB or 16 GB graphics card; a PC with 16 GB of RAM; Intel processors with P- and E-cores and processors with 6 cores or fewer, for the new core sharing; a real exFAT drive; Windows 10.
 - **Linux:** NVIDIA and Intel graphics cards; any system other than Bazzite; DLSS and XeSS under Proton; HDR; a DualSense over Bluetooth; the launcher clicked by a person.
-- **Steam Deck:** a Deck OLED; the Deck held in the hands; battery life; frame generation; a full playthrough.
+- **Steam Deck:** a Deck OLED; the Deck held in the hands; battery life or any play on battery; frame generation; a full playthrough; the game on the Deck's own screen or started from a Steam tile; the launcher's folder button; the Deck's own buttons; *Add to Steam* with 1.4.0; an update or `undo-update.sh` over an older install on the Deck; play past the first minute.
 - **Game copies:** a European copy; a copy that needs `dlcldr.prx`.
 - **Controllers:** the per-weapon-model trigger feel; L3 + D-pad swipes on a real pad; the Steam Controller layout on a Steam Controller.
 - **Picture:** HDR output together with frame generation, looked at on an HDR screen; Softer shadow edges; Shadow quality compared on screen.
@@ -298,6 +302,7 @@ Each of these is written and not in this build yet. **PENDING**: at the freeze, 
   - **What you will see:** before the menu, a loading screen titled **Shader preloading**, with a bar and counts.
   - **Why:** 1.4 checks whether your shader cache was ever filled from the list that ships with OWL. A cache that was only filled by playing (for example after a start in low-memory mode) gets the list now, so those shaders no longer have to be built in the middle of a level. Nothing in your cache is removed.
   - **How long:** about 40 s, once (the bigger shader list in this release adds about 4 s to it). Later starts take about 7–10 s, depending on the chapter (9.1 s in chapter 5 at 4K). Measured on one PC with a fast SSD, 1 run each; a slower disk or CPU takes longer.
+  - **On a Steam Deck** (a fresh install, 1 run): the very first start takes about 3 minutes while shaders are prepared; the second start's warm-up took 2.6 s.
   - **Memory:** this start peaks at about 3 GB of memory; later starts at about 3.0–3.1 GB.
   - **It happens once.** Later starts skip it.
   - **If it looks stuck:** wait. It is reading your game files and writing shaders. Closing the game during this step is safe: the next start finishes the job. The one shader being built at that moment is left out and built later, when the game needs it.
