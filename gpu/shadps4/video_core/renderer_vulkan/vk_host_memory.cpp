@@ -115,6 +115,9 @@ bool Take() {
 #endif
 }
 
+#ifdef _WIN32
+// Only the Windows paths give up (elsewhere a refused allocation throws std::bad_alloc), so on
+// Linux this is not built: -Werror=unused-function stopped host-memory-test there.
 [[noreturn]] void GiveUp() {
     // (No allocation here: fixed buffers, and _exit so that no teardown runs while threads draw.)
     char line[512];
@@ -132,6 +135,7 @@ bool Take() {
     std::fflush(stderr);
     std::_Exit(21);
 }
+#endif
 
 void NewFailed() {
 #ifdef _WIN32
