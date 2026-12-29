@@ -246,8 +246,9 @@ looked at on an HDR screen; "Softer shadow edges" compared on screen.
   1.3 cache that was filled by play and never from the shipped list is topped up from the list at the first
   start of 1.4. One long first start, once; `GOW3_WARMUP_LATE_SEED=0` turns it off. The release notes and the
   README carry a PENDING "First start after updating from 1.3" item for it.
-  **[PLACEHOLDER: measured time of that first start; from owl-14-botzone. First measurement, not final: about
-  55 s for a full seed on the RTX 4090.]**
+  Measured (owl-14-botzone, one run each, RTX 4090, NVMe, chapter 1): about 35 s once on a 1.3.0 cache (6.1 s cache
+  read, 6.5 s variants, 2.1 s writing, 18.1 s converting the old store; peak 2.9 GB), later starts about 7 s. A start
+  killed during the seed recovers on the next start; the one shader being built then is built later, when needed.
 - **PENDING** `claude/14-vram-budget-on-144` (4 commits): the game asks the driver's video memory budget before
   it takes more (issue #18).
 - **PENDING** `claude/14-coverage3` list gate: a deeper shipped shader list (a trial merge found 164 new
@@ -258,8 +259,9 @@ looked at on an HDR screen; "Softer shadow edges" compared on screen.
   store): a start on a cache seeded earlier spends 58-65 s in the pipeline preload against 24-27 s in the
   session that seeded it (Windows PC, 4K, blocks b19 to b22), because every pipeline's file held the same 2 MiB
   block (11180 files, 22.5 GB for the shipped list). The block is now stored once and an old store is converted.
-  **[PLACEHOLDER: measured disk use and preload time after the conversion; from owl-14-botzone. First
-  measurements, not final: 22.5 GB -> 173 MiB on disk, later preloads 9 s.]**
+  Preload on the start after the conversion: about 6.6 s, peak about 2.8 GB (owl-14-botzone, one run, RTX 4090).
+  **[PLACEHOLDER: measured disk use after the conversion; from owl-14-botzone. First measurement, not final:
+  22.5 GB -> 173 MiB on disk.]**
 
 ## OWL 1.4 (in progress)
 
