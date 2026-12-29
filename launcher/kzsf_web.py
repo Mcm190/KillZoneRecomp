@@ -131,6 +131,7 @@ WEB_TEXTS = {
         'more': 'Ver más', 'less': 'Ver menos', 'cancel': 'Cancelar', 'ok': 'Aceptar', 'yes': 'Sí',
         'open_logs_q': 'Abrir logs', 'close': 'Cerrar', 'game_status': 'Estado',
         'home_sub': 'Port nativo para Windows', 'quick_links': 'Accesos rápidos',
+        'home_sub_linux': 'Port nativo para Linux', 'footer_hint_linux': 'Port nativo para Linux · usa tu propio dump',
         'reserved_key': 'Esa tecla la usa el juego o el port.',
         'home_hint': 'Durante el juego, Insert abre el menú del port (con el mando: R3 + L2).',
         'free_camera_keys': 'Teclas',
@@ -390,6 +391,7 @@ WEB_TEXTS = {
         'more': 'More', 'less': 'Less', 'cancel': 'Cancel', 'ok': 'OK', 'yes': 'Yes',
         'open_logs_q': 'Open logs', 'close': 'Close', 'game_status': 'Status',
         'home_sub': 'Native Windows port', 'quick_links': 'Shortcuts',
+        'home_sub_linux': 'Native Linux port', 'footer_hint_linux': 'Native Linux port · uses your own dump',
         'reserved_key': 'The game or the port uses that key.',
         'home_hint': 'In game, Insert opens the port menu (on a controller: R3 + L2).',
         'free_camera_keys': 'Keys',
@@ -1057,6 +1059,8 @@ class Api(kzsf_wave2_api.Wave2Api):
         texts.update(kzsf_genpad.texts(self._core))
         texts.update(kzsf_rollback.texts(self._core))
         texts.update(WEB_TEXTS.get(self._core.LANG, WEB_TEXTS['en']))
+        if kzsf_platform.native_linux():   # the Linux build: not "Native Windows port"
+            texts['home_sub'], texts['footer_hint'] = texts['home_sub_linux'], texts['footer_hint_linux']
         return texts
 
     def _values(self):
