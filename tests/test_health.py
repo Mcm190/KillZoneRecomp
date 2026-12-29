@@ -170,18 +170,26 @@ class HealthTests(unittest.TestCase):
         self.assertEqual(health.texts(core)['health_when_label'], 'When to open an issue:')
 
     def test_the_16_gb_texture_pack_case(self):
-        for ram, preset, expected in ((16000, 'best', 'warn'), (32000, 'best', None), (16000, 'balanced', None),
-                                      (8000, 'balanced', 'warn'), (16000, '', None)):
+        import kzsf_packram
+        for ram, preset, expected in ((16000, 'best', 'warn'), (23961, 'best', None), (32000, 'best', None),
+                                      (16000, 'balanced', None), (8000, 'balanced', 'warn'), (16000, '', None)):
             with mock.patch.object(guest_memory, 'physical_memory_mb', return_value=ram), \
+                    mock.patch.object(kzsf_packram, 'total_ram_mb', return_value=ram), \
                     mock.patch.object(health, 'active_texture_pack', return_value=('pack' if preset else '', preset)):
                 result = self.run_one(health.check_texpack_ram)
             self.assertEqual(result.status if result else None, expected, (ram, preset))
-        with mock.patch.object(guest_memory, 'physical_memory_mb', return_value=16000), \
+        with mock.patch.object(kzsf_packram, 'total_ram_mb', return_value=16077), \
                 mock.patch.object(health, 'active_texture_pack', return_value=('pack', 'best')):
             result = self.run_one(health.check_texpack_ram)
-        self.assertIn('16 GB of RAM', result.detail)
+        # The launcher's own warning, word for word: one message in two places.
+        self.assertEqual(result.detail, kzsf_packram.note('en', 'best', 16077))
+        self.assertIn('This PC has 16 GB.', result.detail)
+        self.assertIn('Balanced is recommended.', result.detail)
         self.assertEqual(result.action, 'texture_pack_off')
         self.assertIn('Balanced', result.fix)
+        with mock.patch.object(kzsf_packram, 'total_ram_mb', return_value=None), \
+                mock.patch.object(health, 'active_texture_pack', return_value=('pack', 'best')):
+            self.assertIsNone(self.run_one(health.check_texpack_ram))
 
     def test_the_summary_has_what_a_helper_needs_and_no_file_contents(self):
         import kzsf_selfhelp

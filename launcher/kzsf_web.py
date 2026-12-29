@@ -2195,7 +2195,10 @@ class Api(kzsf_wave2_api.Wave2Api):
         except (OSError, ValueError):
             index = 0
         active = names[index - 1] if 0 < index <= len(names) else None
-        return {'type': 'texpack', 'active': active, 'label': t('texpack_build'), 'help': t('texpack_help'), 'options': options,
+        ram_mb = c.kzsf_packram.total_ram_mb()   # Best on a PC with little RAM: a note and a confirm (kzsf_packram)
+        help_text = t('texpack_help') + c.kzsf_packram.tr(c.LANG, 'help', min=c.kzsf_packram.BEST_MIN_RAM_GB)
+        return {'type': 'texpack', 'active': active, 'label': t('texpack_build'), 'help': help_text, 'options': options,
+                'ram_note': c.kzsf_packram.note(c.LANG, 'best', ram_mb),
                 'suggested': suggested, 'start': t('texpack_start'), 'stop': t('texpack_stop'),
                 'have': t('texpack_have', packs=', '.join(have)) if have else t('texpack_none')}
 
@@ -2211,12 +2214,22 @@ class Api(kzsf_wave2_api.Wave2Api):
         text = f'{hours:g}'.replace('.', ',') if c.LANG == 'es' else f'{hours:g}'   # 3,5 h in Spanish
         return c.tr('texpack_about_h', preset=label, hours=text)
 
-    def texpack_build(self, preset):
+    def texpack_build(self, preset, confirmed=False):
         c = self._core
         if self._texpack_stop is not None or preset not in c.kzsf_texpack.PRESETS:
             return
         if self._process is not None:
             return {'error': c.tr('texpack_close_game')}
+        # Best on a PC with little RAM: ask once more; the answer is kept (launcher.json) for game.log and reports.
+        packram = c.kzsf_packram
+        ram_mb = packram.total_ram_mb()
+        gb = packram.low_ram(preset, ram_mb)
+        if gb and not confirmed:
+            return {'confirm': {'text': packram.note(c.LANG, preset, ram_mb), 'yes': packram.tr(c.LANG, 'confirm'),
+                                'cancel': packram.tr(c.LANG, 'cancel')}}
+        if gb and self._settings.get(packram.SETTING) != gb:
+            self._settings[packram.SETTING] = gb
+            c.save_launcher(self._settings)
         stop = self._texpack_stop = threading.Event()
 
         def show(state, text):

@@ -226,8 +226,13 @@ def gpu_list():
 
 def system_text(core):
     gpus = gpu_list() or ['unknown']
-    return '\n'.join([f'OWL {core.OWL_VERSION} (port {core.VERSION})', f'Windows: {windows_version()}',
-                      f'CPU: {cpu_name()}'] + [f'GPU: {g}' for g in gpus]) + '\n'
+    lines = [f'OWL {core.OWL_VERSION} (port {core.VERSION})', f'Windows: {windows_version()}',
+             f'CPU: {cpu_name()}'] + [f'GPU: {g}' for g in gpus]
+    try:   # Best on a PC with little RAM (kzsf_packram): the same line game.log gets
+        pack_line = core.texture_pack_ram_line(core.load_launcher())
+    except Exception:  # noqa: BLE001  (the report must still be written)
+        pack_line = ''
+    return '\n'.join(lines + ([pack_line] if pack_line else [])) + '\n'
 
 
 # -- bug report -----------------------------------------------------------------------------------

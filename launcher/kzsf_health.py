@@ -1987,16 +1987,23 @@ def chosen_vram_options(ctx):
 
 
 def check_texpack_ram(ctx):
-    """A texture pack kept in memory on a PC with little RAM (16 GB with the Best pack is the case that stutters or
-    closes when a browser is open)."""
+    """A texture pack kept in memory on a PC with little RAM. Best: the launcher's own warning, the same threshold
+    (kzsf_packram.BEST_MIN_RAM_GB) and the same words, so a 16 GB PC reads one message in both places."""
     import guest_memory
-    ram_mb = guest_memory.physical_memory_mb()
-    if not ram_mb:
-        return None
+    import kzsf_packram
     pack, preset = active_texture_pack(ctx.core)
     if not pack:
         return None
-    limit = {'best': 17000, 'balanced': 9000}.get(preset, 0)
+    if preset == 'best':
+        ram_mb = kzsf_packram.total_ram_mb()
+        if not kzsf_packram.low_ram(preset, ram_mb):
+            return None
+        return ctx.check('texpack', WARN, kzsf_packram.note(getattr(ctx.core, 'LANG', 'en'), preset, ram_mb),
+                         ctx.t('texpack_fix'), 'texture_pack_off')
+    ram_mb = guest_memory.physical_memory_mb()
+    if not ram_mb:
+        return None
+    limit = {'balanced': 9000}.get(preset, 0)
     if not limit or ram_mb > limit:
         return None
     return ctx.check('texpack', WARN, ctx.t('texpack_warn', preset=preset or pack, ram=round(ram_mb / 1024)),

@@ -213,6 +213,8 @@ def main():
         print(f"OWL {env['KZSF_OWL_VERSION']}", flush=True)   # first line of game.log: which release this is
     if env.get('KZSF_SETTINGS_LINE'):
         print(env['KZSF_SETTINGS_LINE'], flush=True)   # upscaler, frame generation, AA, HDR (kzsf_launcher)
+    if env.get('KZSF_PACK_RAM_LINE'):
+        print(env['KZSF_PACK_RAM_LINE'], flush=True)   # the Best pack with little RAM (kzsf_packram)
     data = Path(env.get('GOW3_DATA_DIR', PORT))
     out = data / 'out'
     out.mkdir(parents=True, exist_ok=True)
