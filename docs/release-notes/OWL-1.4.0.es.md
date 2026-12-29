@@ -164,7 +164,7 @@ Si quieres el comportamiento anterior, pon la variable de entorno `GOW3_PIN=hold
 
 OWL ahora tiene una **versión nativa para Linux**: sin Wine, sin Proton. **Medido (PC con Linux)** significa un solo PC, y nadie se sentó delante con un ratón: el launcher se manejó con un script.
 
-- **Descarga:** `KillzoneShadowFall-OWL-1.4.0-linux-x86_64.tar.gz`, 111,097,513 bytes, SHA-256 `4db60c3dfcdcb8d6317ed67bd19054456af6ca508ae35d22b89f136ad5c1ebb8`.
+- **Descarga:** `KillzoneShadowFall-OWL-1.4.0-linux-x86_64.tar.gz`, 111,099,349 bytes, SHA-256 `76494530814f9d14c967980af60eeca94e467cbd9d59a1b9754d25a87925676f`.
 - **Instalación:** descomprime el paquete y ejecuta `install.sh`. Se instala en `~/Games/KillzoneShadowFall-OWL` sin root. `undo-update.sh` deshace una actualización, `uninstall.sh` lo desinstala. **En Linux no hay actualización automática.**
 - **El launcher se abre como una página en tu navegador.**
 - **Igual que en Windows:** los menús del juego y la pestaña OWL de sus Opciones; trucos, cámara libre, modo foto y tercera persona; el campo de visión, los límites de FPS y los topes de 60 FPS para menús y vídeos; la preparación previa de shaders; el sonido; el escalado con FSR 4 y FSR 3.1 hasta 4K; AMD Anti-Lag 2; Botzone; la generación de fotogramas de FSR 3.1 (2.00 fotogramas mostrados por cada fotograma del juego, mira arriba); un DualSense con cable USB.

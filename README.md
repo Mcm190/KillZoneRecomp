@@ -259,7 +259,8 @@ Bazzite, the Steam Deck lines on a Steam Deck LCD; the launcher shows the same n
 **Get the Linux build**
 - Download `KillzoneShadowFall-OWL-1.4.0-linux-x86_64.tar.gz` and the `.sha256` file beside it from
   [Releases](../../releases/latest). `sha256sum -c KillzoneShadowFall-OWL-1.4.0-linux-x86_64.tar.gz.sha256` says
-  `OK` when the download is complete and unchanged.
+  `OK` when the download is complete and unchanged. The 1.4.0 package is 111,099,349 bytes, SHA-256
+  `76494530814f9d14c967980af60eeca94e467cbd9d59a1b9754d25a87925676f`.
 - Unpack it and run `install.sh`. It installs to `~/Games/KillzoneShadowFall-OWL`, asks for no administrator
   password (no root), and adds a menu entry and a Desktop icon. Your saves and settings live in `user/` there.
 - There is no automatic update on Linux. To update, run the new package's `install.sh`; the version you had is

@@ -164,7 +164,7 @@ If you want the old behaviour, set the environment variable `GOW3_PIN=hold` (the
 
 OWL now has a **native Linux build**: no Wine, no Proton. **Measured (Linux PC)** means one PC only, and nobody sat in front of it with a mouse: the launcher was driven by a script.
 
-- **Download:** `KillzoneShadowFall-OWL-1.4.0-linux-x86_64.tar.gz`, 111,097,513 bytes, SHA-256 `4db60c3dfcdcb8d6317ed67bd19054456af6ca508ae35d22b89f136ad5c1ebb8`.
+- **Download:** `KillzoneShadowFall-OWL-1.4.0-linux-x86_64.tar.gz`, 111,099,349 bytes, SHA-256 `76494530814f9d14c967980af60eeca94e467cbd9d59a1b9754d25a87925676f`.
 - **Install:** unpack the package and run `install.sh`. It installs to `~/Games/KillzoneShadowFall-OWL` without root. `undo-update.sh` takes one update back, `uninstall.sh` removes it. **There is no automatic update on Linux.**
 - **The launcher opens as a page in your browser.**
 - **The same as Windows:** the game's menus and the OWL tab in its Options; cheats, free camera, photo mode and third person; field of view, the frame limits and the 60 FPS caps for menus and movies; the shader warm-up; sound; FSR 4 and FSR 3.1 upscaling up to 4K; AMD Anti-Lag 2; Botzone; FSR 3.1 frame generation (2.00 frames shown per game frame, see above); a DualSense on a USB cable.
