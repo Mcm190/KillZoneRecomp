@@ -145,11 +145,16 @@ BufferCache::BufferCache(const Vulkan::Instance& instance_, Vulkan::Scheduler& s
     }
     {
         // gow3 (arena_slab.h): arena blocks from slabs of GOW3_ARENA_SLAB_MB (16; 0 = one
-        // allocation per request as before). Off in low-VRAM mode (GOW3_VRAM_BUDGET_MB), where
-        // a slab's unused tail is memory the budget does not have.
+        // allocation per request as before). Until 1.4 slabs were off with a video memory budget
+        // set (GOW3_VRAM_BUDGET_MB), to save a slab's unused tail. That brought back one driver
+        // allocation per request, none of them ever given back: the many small allocations a
+        // driver gets slow with (issue #18). The tail is 16 MiB at most.
+        // GOW3_VRAM_BUDGET_CHECK=0 keeps the old rule.
         const char* env = std::getenv("GOW3_ARENA_SLAB_MB");
         const u64 slab_mb = env ? std::strtoull(env, nullptr, 10) : 16;
-        slab_blocks = instance.GetUserVramBudget() != 0 ? 0 : (std::min<u64>(slab_mb, 256) << 20) >> block_shift;
+        const bool no_slabs =
+            instance.GetUserVramBudget() != 0 && !Vulkan::VramBudget::Enabled();
+        slab_blocks = no_slabs ? 0 : (std::min<u64>(slab_mb, 256) << 20) >> block_shift;
         if (slab_blocks != 0) {
             std::printf("GPU: buffer arena blocks allocated in slabs of %llu MiB\n",
                         (unsigned long long)((slab_blocks << block_shift) >> 20));
@@ -731,13 +736,31 @@ void BufferCache::EnsureResident(const Buffer* arena, u64 first_block, u64 last_
         bool reclaimed = false;
         u64 reclaimed_staging = 0;
         u64 reclaimed_images = 0;
+        // gow3 (vk_vram_budget.h): ask the driver before taking device memory. A block that no
+        // longer fits under its budget (less the reserve) goes to system memory at once: past
+        // the budget the driver moves other memory out first, and that is what stalls.
+        Vulkan::VramBudget::Reading reading{};
+        bool system_first = false;
+        if (arena_fallback_type_index &&
+            Vulkan::VramBudget::g_driver_budget.load(std::memory_order_relaxed)) {
+            reading = instance.GetDeviceMemoryNow();
+            system_first = !Vulkan::VramBudget::Fits(reading, alloc_info.allocationSize);
+        }
         const auto outcome = ArenaRetry::Allocate(
             [&] {
                 fallback = false;
                 return try_allocate(arena_memory_type_index);
             },
             [&] {
-                if (resident_fallback_bytes == 0 && !fallback_logged) {
+                if (system_first && !budget_fallback_logged) {
+                    budget_fallback_logged = true;
+                    std::printf("GPU: video memory nearly full (%llu of the %llu MiB the driver "
+                                "allows, %llu MiB kept free): new buffer arena blocks use system "
+                                "memory while it stays so\n",
+                                (unsigned long long)(reading.usage >> 20),
+                                (unsigned long long)(reading.budget >> 20),
+                                (unsigned long long)(Vulkan::VramBudget::Reserve(reading.budget) >> 20));
+                } else if (!system_first && resident_fallback_bytes == 0 && !fallback_logged) {
                     fallback_logged = true;
                     std::printf("GPU: device memory exhausted (%llu MiB of buffer arena blocks): new "
                                 "blocks use system memory\n",
@@ -762,7 +785,14 @@ void BufferCache::EnsureResident(const Buffer* arena, u64 first_block, u64 last_
                             (unsigned long long)(reclaimed_images >> 20));
                 std::fflush(stdout);
                 return true;
-            });
+            },
+            system_first);
+        if (outcome == ArenaRetry::Outcome::BudgetFallback) {
+            auto& counters = Vulkan::VramBudget::g_counters;
+            counters.arena_to_system.fetch_add(1, std::memory_order_relaxed);
+            counters.arena_to_system_bytes.fetch_add(alloc_info.allocationSize,
+                                                     std::memory_order_relaxed);
+        }
         if (outcome == ArenaRetry::Outcome::RecoveredDevice ||
             outcome == ArenaRetry::Outcome::RecoveredFallback) {
             std::printf("GPU: buffer arena allocation recovered after giving memory back (%s)\n",

@@ -73,6 +73,8 @@ public:
     /// gow3: arena block memory allocated in device / system memory (VRAM report).
     [[nodiscard]] u64 ResidentDeviceBytes() const { return resident_device_bytes; }
     [[nodiscard]] u64 ResidentFallbackBytes() const { return resident_fallback_bytes; }
+    /// gow3: driver allocations made for arena blocks so far (none is ever given back).
+    [[nodiscard]] u64 ArenaAllocations() const { return arena_allocations; }
     /// gow3: prints the arena blocks by 256 MiB guest region (VRAM report).
     void ReportResidency() const;
 
@@ -240,6 +242,7 @@ private:
     u64 resident_device_bytes{};
     u64 resident_fallback_bytes{};
     bool fallback_logged{}; ///< the "device memory exhausted" line is printed once
+    bool budget_fallback_logged{}; ///< the "video memory nearly full" line is printed once
     u64 resident_report_mark{};
     /// gow3 (arena_slab.h): the slab new arena blocks are carved from, its next free block and
     /// free blocks, the slab size in blocks (0 = one allocation per EnsureResident, as before).

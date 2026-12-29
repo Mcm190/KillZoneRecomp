@@ -184,17 +184,68 @@ void UniqueBuffer::Create(vk::BufferCreateInfo& buffer_ci, MemoryType mem_type,
 
         const VkBufferCreateInfo buffer_ci_unsafe = static_cast<VkBufferCreateInfo>(buffer_ci);
         VkBuffer unsafe_buffer{};
-        VkResult result = vmaCreateBuffer(allocator, &buffer_ci_unsafe, &alloc_ci, &unsafe_buffer,
-                                          &allocation, out_alloc_info);
+        VkResult result = VK_ERROR_UNKNOWN;
+        // gow3 (vk_vram_budget.h): the game's own check. A device buffer that does not fit the
+        // driver's budget is placed in system memory first (the allocator may do so for this kind
+        // of buffer anyway), and taken over the budget only when that fails.
+        bool own_over = false;
+        if (alloc_ci.usage == VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE && Vulkan::VramBudget::OwnCheck()) {
+            const auto reading = Vulkan::VramBudget::CurrentReading();
+            if (reading.known && !Vulkan::VramBudget::Fits(reading, buffer_ci.size)) {
+                VmaAllocationCreateInfo system_ci = alloc_ci;
+                system_ci.usage = VMA_MEMORY_USAGE_AUTO_PREFER_HOST;
+                system_ci.preferredFlags = 0;
+                result = vmaCreateBuffer(allocator, &buffer_ci_unsafe, &system_ci, &unsafe_buffer,
+                                         &allocation, out_alloc_info);
+                if (result == VK_SUCCESS) {
+                    Vulkan::VramBudget::g_counters.buffers_to_system.fetch_add(
+                        1, std::memory_order_relaxed);
+                } else {
+                    own_over = true;
+                }
+            }
+        }
+        if (result != VK_SUCCESS) {
+            result = vmaCreateBuffer(allocator, &buffer_ci_unsafe, &alloc_ci, &unsafe_buffer,
+                                     &allocation, out_alloc_info);
+            if (result == VK_SUCCESS && own_over) {
+                Vulkan::VramBudget::g_counters.buffers_over.fetch_add(1, std::memory_order_relaxed);
+            }
+        }
         // Windows' VRAM budget moves with the other programs open: a buffer over it closed the
         // game ("ErrorOutOfDeviceMemory" with half the card free). Over the budget (the driver
         // pages to system memory), then in system memory, before giving up.
         if (result == VK_ERROR_OUT_OF_DEVICE_MEMORY) {
             VmaAllocationCreateInfo retry_ci = alloc_ci;
-            retry_ci.flags &= ~VMA_ALLOCATION_CREATE_WITHIN_BUDGET_BIT;
-            result = vmaCreateBuffer(allocator, &buffer_ci_unsafe, &retry_ci, &unsafe_buffer,
-                                     &allocation, out_alloc_info);
             const char* where = "over the VRAM budget";
+            // gow3 (vk_vram_budget.h): where the allocator's budget is the driver's own
+            // (GOW3_VRAM_BUDGET_VMA=1), a device buffer that does not fit is placed in system
+            // memory (inside that memory's budget) before it is taken over the card's budget.
+            const bool system_first =
+                Vulkan::VramBudget::g_allocator_budget.load(std::memory_order_relaxed) &&
+                alloc_ci.usage == VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE;
+            if (system_first) {
+                retry_ci.usage = VMA_MEMORY_USAGE_AUTO_PREFER_HOST;
+                retry_ci.preferredFlags = 0;
+                result = vmaCreateBuffer(allocator, &buffer_ci_unsafe, &retry_ci, &unsafe_buffer,
+                                         &allocation, out_alloc_info);
+                where = "in system memory";
+                if (result == VK_SUCCESS) {
+                    Vulkan::VramBudget::g_counters.buffers_to_system.fetch_add(
+                        1, std::memory_order_relaxed);
+                }
+                retry_ci = alloc_ci;
+            }
+            if (result != VK_SUCCESS) {
+                retry_ci.flags &= ~VMA_ALLOCATION_CREATE_WITHIN_BUDGET_BIT;
+                result = vmaCreateBuffer(allocator, &buffer_ci_unsafe, &retry_ci, &unsafe_buffer,
+                                         &allocation, out_alloc_info);
+                where = "over the VRAM budget";
+                if (result == VK_SUCCESS && system_first) {
+                    Vulkan::VramBudget::g_counters.buffers_over.fetch_add(
+                        1, std::memory_order_relaxed);
+                }
+            }
             if (result != VK_SUCCESS) {
                 retry_ci.usage = VMA_MEMORY_USAGE_AUTO_PREFER_HOST;
                 retry_ci.preferredFlags = 0;

@@ -8,6 +8,7 @@
 
 #include "video_core/renderer_vulkan/vk_intel_compat.h"
 #include "video_core/renderer_vulkan/vk_platform.h"
+#include "video_core/renderer_vulkan/vk_vram_budget.h"
 
 #define TRACY_VK_USE_SYMBOL_TABLE
 #include <tracy/TracyVulkan.hpp>
@@ -545,6 +546,20 @@ public:
     /// gow3: the driver's current budget of the heaps GetDeviceMemoryUsage counts
     /// (VK_EXT_memory_budget: what this process can use now, other processes included).
     [[nodiscard]] u64 GetDeviceMemoryBudgetNow() const;
+
+    /// gow3 (vk_vram_budget.h): the driver's budget and usage of the heaps GetDeviceMemoryUsage
+    /// counts, in one query. `known` is false when the driver does not report them.
+    [[nodiscard]] VramBudget::Reading GetDeviceMemoryNow() const;
+
+    /// gow3: how many memory allocations the driver allows at a time.
+    [[nodiscard]] u32 GetMaxMemoryAllocationCount() const {
+        return properties.limits.maxMemoryAllocationCount;
+    }
+
+    /// gow3: allocations held back by the GOW3_VRAM_LIMIT_MB test aid.
+    [[nodiscard]] size_t GetVramBallastBlocks() const {
+        return vram_ballast_blocks.size();
+    }
 
     /// Returns the total memory budget available to the device.
     [[nodiscard]] u64 GetTotalMemoryBudget() const {
