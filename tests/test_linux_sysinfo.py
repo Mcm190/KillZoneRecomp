@@ -30,6 +30,9 @@ DECK = {'name': 'AMD Custom GPU 0405 (RADV VANGOGH)', 'type': 1, 'api': (1 << 22
         'vendor': 0x1002, 'driver': (25 << 22) | (2 << 12) | 3, 'vram_mb': 4096}
 RX = {'name': 'AMD Radeon RX 9070 XT (RADV GFX1201)', 'type': 2, 'api': (1 << 22) | (4 << 12) | 318,
       'vendor': 0x1002, 'driver': (25 << 22) | (2 << 12) | 3, 'vram_mb': 16304}
+# Mesa's software renderer, which the probe also lists next to a real card (type 4 = CPU).
+LLVMPIPE = {'name': 'llvmpipe (LLVM 23.1.8, 256 bits)', 'type': 4, 'api': (1 << 22) | (4 << 12) | 318,
+            'vendor': 0x10005, 'driver': (25 << 22) | (2 << 12) | 3, 'vram_mb': 0}
 
 
 class Folder(unittest.TestCase):
@@ -72,6 +75,38 @@ class OsName(Folder):
         self.assertEqual(kzsf_report.scrub(text, users={'deck', 'alice'}, machines=set()),
                          'Linux: SteamOS 3.9.10, Steam Deck\nDeck profile applied\n<user> was here')
 
+    def test_an_account_named_like_the_system(self):
+        # Bazzite: an account named "bazzite" made system.txt read "Linux: <user> 45". The system's own name
+        # stays; the account's folders still go, by their path.
+        path = self.write('os-release', 'NAME="Nobara Linux"\nID=nobara\nID_LIKE="rhel centos fedora"\n')
+        real = kzsf_report.system_words
+        text = ('Linux: Nobara Linux 42, kernel 7.3\n/var/home/nobara/owl/a.log, /home/nobara/b.txt, '
+                '/run/media/nobara/Games/c, /media/alice/d\nalice was here')
+        with mock.patch.object(kzsf_report, 'LINUX', True), \
+                mock.patch.object(kzsf_report, 'system_words', lambda: real(path)):
+            self.assertEqual(kzsf_report.system_words(), {'nobara', 'linux', 'rhel', 'centos', 'fedora'})
+            self.assertEqual(kzsf_report.scrub(text, users={'nobara', 'alice'}, machines={'nobara'}),
+                             'Linux: Nobara Linux 42, kernel 7.3\n/var/home/<user>/owl/a.log, /home/<user>/b.txt, '
+                             '/run/media/<user>/Games/c, /media/<user>/d\n<user> was here')
+        with mock.patch.object(kzsf_report, 'LINUX', False):  # Windows: no system words, the name goes
+            self.assertEqual(kzsf_report.system_words(), set())
+            self.assertEqual(kzsf_report.scrub('nobara was here', users={'nobara'}, machines=set()),
+                             '<user> was here')
+
+    def test_var_home_reads_like_home(self):
+        # Bazzite: HOME is /home/alice, a link to /var/home/alice, and the game logs the /var form
+        text = 'Output: /var/home/alice/owl/user/out\nSettings: /home/alice/owl/user/settings.ini\n/var/home/alice/x'
+        with mock.patch.object(kzsf_report.Path, 'home', return_value=Path('/home/alice')):
+            self.assertEqual(kzsf_report.home_outside_users(text).replace('\\', '/'),
+                             'Output: %USERPROFILE%/owl/user/out\nSettings: %USERPROFILE%/owl/user/settings.ini\n'
+                             '%USERPROFILE%/x')
+        self.assertEqual(kzsf_report.replace_roots(text, [('/home/alice/owl', '<OWL_DIR>')]),
+                         'Output: <OWL_DIR>/user/out\nSettings: <OWL_DIR>/user/settings.ini\n/var/home/alice/x')
+
+    def test_a_web_address_is_not_a_home_folder(self):
+        text = 'see https://example.com/media/x and http://host/home/page'
+        self.assertEqual(kzsf_report.scrub(text, users=set(), machines=set()), text)
+
     def test_no_file(self):
         with mock.patch.object(kzsf_platform, 'steam_deck', return_value=False):
             self.assertTrue(kzsf_report.linux_version(self.root / 'none').startswith('unknown distribution, kernel '))
@@ -113,6 +148,14 @@ class Gpu(Folder):
             self.assertEqual(kzsf_report.linux_gpu_list(None, self.root),
                              ['AMD Radeon RX 9070 XT (RADV GFX1201), driver 25.2.3, Vulkan 1.4.318'])
             asked.assert_not_called()
+
+    def test_the_software_renderer_only_when_it_is_all_there_is(self):
+        with mock.patch.object(kzsf_health, 'gpu_info', return_value={'error': '', 'devices': [RX, LLVMPIPE]}):
+            self.assertEqual(kzsf_report.linux_gpu_list(SimpleNamespace(), self.root),
+                             ['AMD Radeon RX 9070 XT (RADV GFX1201), driver 25.2.3, Vulkan 1.4.318'])
+        with mock.patch.object(kzsf_health, 'gpu_info', return_value={'error': '', 'devices': [LLVMPIPE]}):
+            self.assertEqual(kzsf_report.linux_gpu_list(SimpleNamespace(), self.root),
+                             ['llvmpipe (LLVM 23.1.8, 256 bits), driver 25.2.3, Vulkan 1.4.318'])
 
     def test_kernel_ids_when_the_probe_has_nothing(self):
         self.write('card1/device/vendor', '0x1002\n')

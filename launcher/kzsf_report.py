@@ -41,6 +41,10 @@ SECRET = re.compile(
 # The folder under Users\, whoever's it is (also C:\\Users\\name in JSON, and forward slashes). A name with
 # accents written by json.dumps keeps its \u00e9 escapes inside the name.
 USER_PATH = re.compile(r'''(?i)(\bUsers[\\/]+)(?!<user>|Public\b|Default\b|All Users\b)(?:\\u[0-9a-f]{4}|[^\\/\r\n"'<>|:*?])+''')
+# Linux: the folder under /home (/var/home on Fedora Atomic and Bazzite) and the drives mounted for one account
+# (/run/media/name), whoever's they are. By the path, so an account named like the system ("bazzite") still goes
+# there when its name is kept as the system's name (system_words).
+HOME_PATH = re.compile(r'''(?<![\w.~-])((?:/var)?/home/|/run/media/|/media/)(?!<user>)[^/\s"'<>|:*?]+''')
 # OneDrive for work or school: the folder is named after the employer ("OneDrive - Contoso").
 ONEDRIVE_ORG = re.compile(r'''(?i)(OneDrive - )[^\\/\r\n"'<>|:*?]+''')
 # Network addresses: a home router, Radmin VPN (26.x) or Tailscale (100.x) address says who the player is.
@@ -60,6 +64,23 @@ def user_names():
     found = {os.environ.get('USERNAME', ''), os.environ.get('USER', ''),
              re.split(r'[\\/]', os.environ.get('USERPROFILE', '').rstrip('\\/'))[-1]}
     return {n for n in found if n}
+
+
+def system_words(os_release='/etc/os-release'):
+    """Linux: the system's own names from os-release (ID, NAME, ID_LIKE, VARIANT_ID: "bazzite", "steamos",
+    "fedora"). An account or PC named like the system keeps the system's name readable ("Linux: Bazzite 45",
+    not "Linux: <user> 45"); the account's home folder still goes by its path (HOME_PATH). Windows: none."""
+    if not LINUX:
+        return set()
+    words = set()
+    try:
+        for line in Path(os_release).read_text(encoding='utf-8', errors='replace').splitlines():
+            key, sep, value = line.partition('=')
+            if sep and key.strip() in ('ID', 'NAME', 'PRETTY_NAME', 'ID_LIKE', 'VARIANT_ID'):
+                words.update(w.lower() for w in re.split(r'[^\w]+', value.strip().strip('"\'')) if len(w) >= 3)
+    except OSError:
+        pass
+    return words
 
 
 def machine_names():
@@ -84,7 +105,7 @@ def home_outside_users(text):
     %USERPROFILE%; under Users\\ USER_PATH writes <user>."""
     home = str(Path.home())
     if len(home) > 3 and not re.search(r'(?i)[\\/]Users[\\/]', home):
-        for form in (home, home.replace('\\', '/'), home.replace('\\', '\\\\')):
+        for form in (*_var_home(home.replace('\\', '/')), home, home.replace('\\', '/'), home.replace('\\', '\\\\')):
             text = re.sub(re.escape(form), lambda m: '%USERPROFILE%', text, flags=re.IGNORECASE)
     return text
 
@@ -103,12 +124,14 @@ def scrub(text, users=None, machines=None):
     text = BEARER.sub('<redacted>', text)
     text = SECRET.sub(lambda m: m[1] + ('"<redacted>"' if m[2][:1] in '"\'' else '<redacted>'), text)
     text = USER_PATH.sub(lambda m: m[1] + '<user>', text)
+    text = HOME_PATH.sub(lambda m: m[1] + '<user>', text)
     text = ONEDRIVE_ORG.sub(lambda m: m[1] + '<org>', text)
+    system = system_words()
     for names, mark in ((users, '<user>'), (machines, '<pc>')):
         # also as json.dumps writes a name with accents (Jos\u00e9)
         forms = {form for name in names for form in (name, json.dumps(name)[1:-1])}
         for name in sorted(forms, key=len, reverse=True):
-            if len(name) < 3 or name.lower() in PLAIN_WORDS:
+            if len(name) < 3 or name.lower() in PLAIN_WORDS or name.lower() in system:
                 continue
             text = re.sub(rf'(?i)(?<![^\W_]){re.escape(name)}(?![^\W_])', mark, text)
     return text
@@ -124,6 +147,12 @@ ABSOLUTE_DIRS = re.compile(rf'(?<![\w<%])([A-Za-z]:)((?:[\\/]+{PATH_CHAR}+)+)(?=
 UNC_SHARE = re.compile(rf'(?<![\w\\])\\\\(?![?.]\\){PATH_CHAR}+\\{PATH_CHAR}+')
 # Folders that name no one: kept, so a helper sees a system DLL or an overlay's layer file.
 SYSTEM_DIRS = {'windows', 'program files', 'program files (x86)', 'programdata'}
+
+
+def _var_home(path):
+    """Fedora Atomic and Bazzite: /home is a link to /var/home, and logs name a folder both ways. The /var form
+    goes first, so it reads <OWL_DIR>/x and not /var<OWL_DIR>/x."""
+    return ('/var' + path,) if path.startswith('/home/') else ()
 
 
 def folder_roots(core, settings=None):
@@ -144,7 +173,7 @@ def folder_roots(core, settings=None):
 
 def replace_roots(text, roots):
     for root, label in roots:
-        for form in {root, root.replace('\\', '/'), root.replace('\\', '\\\\')}:
+        for form in (*_var_home(root), *dict.fromkeys((root, root.replace('\\', '/'), root.replace('\\', '\\\\')))):
             text = re.sub(re.escape(form) + rf'(?!{PATH_CHAR})', lambda m: label, text, flags=re.IGNORECASE)
     return text
 
@@ -247,7 +276,9 @@ def linux_gpu_list(core=None, drm='/sys/class/drm'):
     if kzsf_health is not None:
         try:
             probe = kzsf_health.gpu_info(core) if core is not None else kzsf_health.probe_result()
-            for d in (probe or {}).get('devices', []):
+            devices = (probe or {}).get('devices', [])
+            # The software renderer (llvmpipe, type 4 = CPU) is listed only when it is all there is.
+            for d in [d for d in devices if d.get('type') != 4] or devices:
                 line = (f"{d['name']}, driver {kzsf_health.driver_text(d['vendor'], d['driver'])}, "
                         f"Vulkan {kzsf_health.api_text(d['api'])}")
                 if line not in found:
