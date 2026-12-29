@@ -27,18 +27,24 @@ looked at on an HDR screen; "Softer shadow edges" compared on screen.
 
 ### Shaders: fewer compile stutters
 
-- **Bigger shipped shader list**: 11,322 variants and 15,056 pipelines (1.3.0: 9,433 and 12,156). The new ones
-  come from our own capture flights (chapter recordings with DLSS and other settings, and exports recorded on
-  Linux; most of them are the motion-vector pipelines DLSS / FSR use at level start), from players' lists,
-  @Admiralbison (issues #21 and #23) and @MonoPhantom (issue #25), and from a Botzone sweep of the 10 base maps.
-  Thank you. Measured (4K, one run each on one PC with an RTX 4090, new cache, against a build from the 1.3.0
-  time): chapter 5 (across_the_wall) shader compile waits at level start 84 -> 0, start frame 475 -> 146 ms,
-  worst frame of the start 1299 -> 193 ms; chapter 8 (pyrrhus_deep) waits 21 -> 0, start frame 582 -> 146 ms.
-  The other chapters were not part of this measurement.
+- **Bigger shipped shader list**: 11,556 variants and 17,593 pipelines (1.3.0: 9,433 and 12,156). The new ones come
+  from our own capture flights (chapter recordings with DLSS and other settings, and exports recorded on Linux; most
+  of them are the motion-vector pipelines DLSS / FSR use at level start), from players' lists, and from a Botzone
+  sweep of the 10 base maps. Every list players sent since 1.3.0 is in (11 lists, 4 players): @Admiralbison (issues
+  #21 and #23), @MonoPhantom (issue #25), @akashraj1988 (issues #30, #33, #34 and #37) and @alinaji97 (issues #32,
+  #35, #36 and #38). Thank you. Measured (4K, one run each on one PC with an RTX 4090, new cache, against a build
+  from the 1.3.0 time): chapter 5 (across_the_wall) shader compile waits at level start 84 -> 0, start frame
+  475 -> 146 ms, worst frame of the start 1299 -> 193 ms; chapter 8 (pyrrhus_deep) waits 21 -> 0, start frame
+  582 -> 146 ms. The other chapters were not part of this measurement. The final list (with issues #30 to #38) was
+  checked again the same way: start frame 191 ms in chapter 5 and 143 ms in chapter 8, 0 waits in the start region
+  of either (chapter 8 has the same 3 waits later in the run as before; those 3 pipelines are in neither list; one
+  PC, one run each; two runs of the same list differ by 30-45 ms in the start frame), shader preload before chapter
+  5 at 4K 9.1 s with a 3.1 GB peak. The seed on a new cache takes about 4 s longer than with the list before issues
+  #30 to #38 (chapter 8: 19.6 s against 15.5 s).
 
   | What | Before | After | How it was measured |
   |---|---|---|---|
-  | Shipped shader list | 9,433 variants, 12,156 pipelines (1.3.0) | 11,322 variants, 15,056 pipelines | counted in the list; how we got it: our own capture flights, plus players' lists |
+  | Shipped shader list | 9,433 variants, 12,156 pipelines (1.3.0) | 11,556 variants, 17,593 pipelines | counted in the list; how we got it: our own capture flights, plus players' lists |
   | Level start, chapter 5: compile waits / start frame / worst frame of the start | 84 / 475 ms / 1,299 ms | 0 / 146 ms / 193 ms | 4K, new cache, 1 run each |
   | Level start, chapter 8: compile waits / start frame | 21 / 582 ms | 0 / 146 ms | the same |
 
@@ -83,7 +89,8 @@ looked at on an HDR screen; "Softer shadow edges" compared on screen.
   chapter 2 187 ms, chapter 5 96 + 97 ms or 214 ms. No gain is claimed until the A/B is run.]**
 - **A 1.3 cache that was only filled by play gets the shipped list at the first start of 1.4** (the late seed). A
   cache that was never filled from the shipped list is topped up from it once; `GOW3_WARMUP_LATE_SEED=0` turns it
-  off. Measured (one run each, RTX 4090, NVMe, chapter 1): about 35 s once on a 1.3.0 cache (6.1 s cache read,
+  off. Measured (one run each, RTX 4090, NVMe, chapter 1, with the list before issues #30 to #38, which adds
+  about 4 s): about 35 s once on a 1.3.0 cache (6.1 s cache read,
   6.5 s variants, 2.1 s writing, 18.1 s converting the old store; peak 2.9 GB), later starts about 7 s. A start
   killed during the seed recovers on the next start; the one shader being built then is built later, when needed.
 - **A pipeline binary that every pipeline holds is kept once**: one handle in memory and one file on disk,
@@ -322,8 +329,6 @@ looked at on an HDR screen; "Softer shadow edges" compared on screen.
   pipelines the game used before, a launcher hint for memory refused in play.
 - **PENDING** `claude/14-vram-budget-on-144` (4 commits): the game asks the driver's video memory budget before
   it takes more (issue #18).
-- **PENDING** list5: the players' lists of issues #30 to #38, all together, a separate decision after an
-  acceptance pair (the coverage3 recordings are in at 018a223).
 - **PENDING** pacing default flip: the decision whether a pacing default changes for 1.4. No branch holds it at
   d3c7e07. **[PLACEHOLDER: which default, and its measurement.]**
 

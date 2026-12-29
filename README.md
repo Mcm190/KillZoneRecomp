@@ -29,10 +29,10 @@ work of Buser; the port underneath is Lesca's and the open-source projects it bu
 
 **New in OWL 1.4.0**
 - **Measured improvements:** see the table below this list.
-- **More shaders built ahead of time:** the shipped list is now 11,322 shader variants and 15,056 pipelines (see
-  the table below), from my own capture flights through the chapters, the lists players sent (issues #21, #23,
-  #25) and Botzone runs on the 10 base multiplayer maps. Fewer compile stutters at level start and in
-  multiplayer and Botzone.
+- **More shaders built ahead of time:** the shipped list is now 11,556 shader variants and 17,593 pipelines (see
+  the table below), from my own capture flights through the chapters, every list players sent since 1.3.0
+  (11 lists from 4 players, named below) and Botzone runs on the 10 base multiplayer maps. Fewer compile
+  stutters at level start and in multiplayer and Botzone.
 - **No compile stutter on the first camera turn of a level** with DLSS, FSR or frame generation (issue #22): the
   pipelines that write motion vectors are now preloaded too.
 - **Fewer frame drops when turning at a wide field of view** (issue #22).
@@ -67,9 +67,9 @@ will differ; the full table is in the release notes):
 | Best texture pack at 4K: the game's peak memory | 28.4–29.3 GB | **19.8–20.8 GB** | 4K |
 | The same: lowest free commit | 0.3–0.5 GB | **6.0–6.9 GB** | 4K |
 | The same: page file growth | 2–3 GB | **0** | 4K |
-| First start after updating from 1.3: shader preparation | a new step in 1.4 | **about 35 s, once** | fast SSD |
+| First start after updating from 1.3: shader preparation | a new step in 1.4 | **about 40 s, once** | fast SSD; the bigger shader list added about 4 s |
 | Shader preload on later starts | 58–65 s | **about 7 s** | before: 4K, every run of four test blocks |
-| Shaders that ship with OWL | 9,433 variants, 12,156 pipelines | **11,322 variants, 15,056 pipelines** | counted in the list; how we got it: our own capture flights, plus players' lists |
+| Shaders that ship with OWL | 9,433 variants, 12,156 pipelines | **11,556 variants, 17,593 pipelines** | counted in the list; how we got it: our own capture flights, plus players' lists |
 | Every core full of other programs | 28–30 FPS | **51–52 FPS** | chapter 2, FOV 150, 1080p, 60 limit |
 
 
@@ -101,7 +101,7 @@ is in [CHANGELOG-OWL.md](CHANGELOG-OWL.md).
   light flicker several times a second).
 
 **Smoothness**
-- **Shaders built ahead of time:** OWL ships a list of 11,322 shader variants and 15,056 pipelines (made from players'
+- **Shaders built ahead of time:** OWL ships a list of 11,556 shader variants and 17,593 pipelines (made from players'
   lists, Botzone runs and a sweep of every chapter) and builds them from your own game files before the first frame: about a
   minute once, then about 20 seconds more at each start (it can be switched off). That means fewer compile pauses
   when a level shows something new; it does not remove every stutter.
@@ -237,13 +237,13 @@ work, see the table under *What OWL adds*. Not tested on Intel P/E-core CPUs or 
 
 Your saves and settings live in `user\` next to the launcher, and updates never touch them.
 
-**First start after updating from 1.3: about 35 s of shader preparation, once.**
+**First start after updating from 1.3: about 40 s of shader preparation, once.**
 - **What you will see:** before the menu, a loading screen titled **Shader preloading**, with a bar and counts.
 - **Why:** 1.4 checks whether your shader cache was ever filled from the list that ships with OWL. A cache that
   was only filled by playing (for example after a start in low-memory mode) gets the list now, so those shaders
   no longer have to be built in the middle of a level. Nothing in your cache is removed.
-- **How long:** about 35 s, once; later starts take about 7 s. Measured on one PC with a fast SSD; a slower disk or
-  CPU takes longer. This start peaks at about 2.9 GB of memory.
+- **How long:** about 40 s, once (the bigger shader list in 1.4 adds about 4 s to it); later starts take about 7 s.
+  Measured on one PC with a fast SSD; a slower disk or CPU takes longer. This start peaks at about 2.9 GB of memory.
 - **If it looks stuck:** wait. Closing the game during this step is safe: the next start finishes the job, and the one
   shader being built at that moment is built later, when the game needs it.
 - **To turn it off:** set the environment variable `GOW3_WARMUP_LATE_SEED=0`. The game then starts as before and
@@ -391,10 +391,12 @@ settings in hex, no personal data or game files). Each release then builds more 
 time, so everyone gets fewer stutters.
 
 The level-start numbers above come from my own automated capture flights through the chapters. Players' lists show
-combinations those flights never see, on other hardware and settings; 1.4 adds the lists of @Admiralbison (issues #21
-and #23) and @MonoPhantom (issue #25). **[PLACEHOLDER: credit, for the coordinator to flip once their lists are
-merged: "It also adds the lists of @alinaji97 and @akashraj1988."]** Please keep sending yours: turn on
-**Prepare my shader list** in the launcher, then send it from Home.
+combinations those flights never see, on other hardware and settings. Every list players sent since 1.3.0 is in
+1.4: 11 lists from 4 players, @Admiralbison (issues #21 and #23), @MonoPhantom (issue #25), @akashraj1988
+(issues #30, #33, #34 and #37) and @alinaji97 (issues #32, #35, #36 and #38). With all of them in, the final list
+was checked again at 4K (one PC, one run each): start frame 191 ms in chapter 5 and 143 ms in chapter 8, no shader
+compile waits at the start of either level, shader preload before chapter 5 9.1 s with a 3.1 GB memory peak.
+Please keep sending yours: turn on **Prepare my shader list** in the launcher, then send it from Home.
 
 ## What's next
 
