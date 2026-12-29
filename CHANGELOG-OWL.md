@@ -127,12 +127,17 @@ screen; "Softer shadow edges" compared on screen.
   free. game.log says "OWL note: RAM is tight" when the rule cut the preload. Windows PC, 4K, pack Best, at the
   title screen after the preload: 7.3-8.5 GB of RAM free. The player's stutter itself was not reproduced here.
 - **Not fixed: a rare start that runs short of RAM.** When the driver's own pipeline cache has lost part of the
-  pipelines, the preload's first window of pipelines made from their shaders goes over the 15 ms rule
+  pipelines, a window of 64 pipelines the preload makes from their shaders goes over the 15 ms rule
   (`FromShadersSlowNs`) and the rest is restored from OWL's stored binaries (2 MiB each): preload peak about 11.7 GB
   instead of about 3.1 GB, "RAM is tight", part of the list left to the game, more start waits. Seen in 4 of 172
   logged test starts with a preload (b28 with an older list, al5 with list5, bz5 with list8, bz6 with list9;
   ACCEPT-LIST7-1.4.0.md); pre-existing, and these runs do not show that the bigger list makes it more likely. The
-  game did not crash in bz5 or bz6.
+  game did not crash in bz5 or bz6. Guard in 1.4.0 (B only): the pipeline preload now switches to restoring from the
+  binaries only after two slow windows of 64 in a row, not one (`FromShadersSlowWindows` = 2): on the test PC a
+  single slow window had made it restore thousands of pipelines at about 2 MiB each, for no gain in speed.
+  Unit-tested only (test_pipeline_binary_cache): it never had a game run, because a driver cache that has lost
+  pipelines could not be forced. It does not fix this start. For 1.5: a memory cap for the restored pipelines
+  (4096 MiB), and why the NVIDIA driver cache loses pipelines.
 - **The low-memory note names the page file** when the page file, not the RAM, is the limit (issue #5: 16 GB of
   RAM, a 2.9 GB page file, 9.3 GB of free commit).
 - **Video memory on 8 GB cards** (issue #18: native 4K crashed a player's RX 9060 XT 8 GB in a level load while

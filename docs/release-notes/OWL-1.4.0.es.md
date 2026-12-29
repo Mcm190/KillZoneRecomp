@@ -264,7 +264,7 @@ Hay dos reportes abiertos: imagen negra en un portátil con Core Ultra (issue #1
 
 - **Todavía puede haber pausas por shaders la primera vez que te encuentras con algo nuevo**, sobre todo en Botzone y en multijugador. **Medido (mi PC)** con la caché vacía y el paquete de texturas desactivado: 26 construcciones de shaders en 19.5 minutos a lo largo de 10 capítulos, y 201 en 21.4 minutos a lo largo de los 10 mapas base de Botzone. Eso fue con una lista algo más pequeña que la que viene incluida.
 - **El inicio de un nivel todavía tiene una congelación corta**, más corta que antes: mira la tabla del inicio de nivel.
-- **Rara vez, un inicio de nivel se queda corto de RAM.** Cuando la caché propia del controlador gráfico perdió parte de los shaders de OWL, OWL los carga de sus propias copias guardadas, y ese inicio necesita mucha más memoria: en mi PC de 32 GB hasta 11.7 GB en lugar de unos 3 GB. OWL deja entonces algunos shaders para construirlos en el juego, así que ese inicio tiene más esperas por shaders, y puede aparecer el aviso de poca memoria. Pasó en 4 de 172 inicios de prueba, también con listas de shaders anteriores; en los dos más recientes el juego siguió funcionando. No está arreglado en la 1.4.0.
+- **Rara vez, un inicio de nivel se queda corto de RAM.** Cuando la caché propia del controlador gráfico perdió parte de los shaders de OWL, OWL los carga de sus propias copias guardadas, y ese inicio necesita mucha más memoria: en mi PC de 32 GB hasta 11.7 GB en lugar de unos 3 GB. OWL deja entonces algunos shaders para construirlos en el juego, así que ese inicio tiene más esperas por shaders, y puede aparecer el aviso de poca memoria. Pasó en 4 de 172 inicios de prueba, también con listas de shaders anteriores; en los dos más recientes el juego siguió funcionando. No está arreglado en la 1.4.0, que trae una pequeña protección en este camino: la precarga de shaders ahora pasa a sus copias guardadas solo después de dos grupos lentos de 64 shaders seguidos, no de uno (en mi PC un solo grupo lento la había hecho cargar miles de copias guardadas de unos 2 MiB cada una, sin ganar velocidad). Solo está probada con pruebas unitarias y nunca se probó en el juego, porque no se pudo provocar a propósito una caché del controlador que haya perdido shaders; no arregla este inicio.
 - **Con mucha carga en segundo plano, el juego va más lento que en un PC libre**: 51–52 FPS en lugar de 60 con todos los núcleos llenos, en mi PC.
 - **Steam Deck:** el objetivo son 30 FPS, y la primera escena del capítulo 1 baja de ahí.
 - **Gráficos Intel:** puede seguir habiendo imagen negra o puntos blancos.
@@ -292,6 +292,7 @@ Todo esto está escrito pero todavía no está en esta versión. **PENDING**: en
 - **PENDING** Memoria de vídeo: preguntar al driver cuánta queda libre antes de usar más (issue #18).
 - **PENDING** **[PLACEHOLDER: el valor por defecto del ritmo de fotogramas, si cambia para la 1.4, con su medición.]**
 - Un camino más rápido en el hilo de comandos gráficos está demostrado en 60 ejecuciones y sigue desactivado en la 1.4. Es candidato para la 1.5.
+- Para la 1.5: un límite de memoria (4096 MiB) para los shaders cargados de las copias guardadas de OWL, y averiguar por qué la caché propia del controlador de NVIDIA pierde shaders (la causa del raro inicio corto de RAM).
 
 ## 🙋 Se busca ayuda
 

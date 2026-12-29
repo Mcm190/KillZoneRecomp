@@ -455,7 +455,11 @@ Please keep sending yours: turn on **Prepare my shader list** in the launcher, t
 - Rarely, a level start runs short of RAM: when the graphics driver's own cache has lost part of OWL's shaders,
   OWL loads them from its own stored copies and that start needs far more memory (up to 11.7 GB instead of about
   3 GB on a 32 GB PC), leaves some shaders to the game and has more shader waits. Seen in 4 of 172 test starts,
-  with older shader lists too; in the two newest of them the game kept running. Not fixed in 1.4.0.
+  with older shader lists too; in the two newest of them the game kept running. Not fixed in 1.4.0, which has one
+  small guard in this path: the shader preload now switches to its stored copies only after two slow groups of
+  64 shaders in a row, not one (on my PC a single slow group had made it load thousands of stored copies of about
+  2 MiB each, for no gain in speed). It is unit-tested only and never had a game run, because a driver cache that
+  has lost shaders could not be made to happen on purpose; it does not fix this start.
 - 8 GB graphics cards (issue #18): the 1.4 video memory changes are not yet confirmed on a real 8 GB card.
 - Intel graphics: issues #14 and #29 are still open (see [What you need](#what-you-need)).
 - AMD cards under Windows: none was run here, so Anti-Lag 2 and FSR 4.1.2 are not tested on a Radeon under Windows.
