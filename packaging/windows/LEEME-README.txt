@@ -160,8 +160,8 @@ Credits
 Novedades de la 1.1
   - Precalentado de shaders: el primer inicio con la caché de shaders vacía arma unos 3.300
     pipelines de shaders a partir de tus propios archivos del juego (unos 45 s por única vez, con
-    una placa RTX), así no se compilan mientras jugás.
-  - DLC: agregá en "Carpetas de DLC", en el launcher, las carpetas con tus propios DLC extraídos.
+    una tarjeta RTX), así no se compilan mientras juegas.
+  - DLC: agrega en "Carpetas de DLC", en el launcher, las carpetas con tus propios DLC extraídos.
     No abras la pestaña Co-op (Intercept).
   - Mando: puntería OWL con el stick (activada por defecto) y la barra de luz del DualSense /
     DualShock 4 (colores del juego, color propio o apagada).
@@ -179,7 +179,7 @@ Novedades de la 1.1
 Qué es
   Un port no oficial que ejecuta Killzone Shadow Fall (PS4) en Windows. El código del juego
   corre directamente en tu CPU; la parte gráfica se traduce a Vulkan en tiempo real.
-  NO incluye ningún archivo del juego: necesitás tu propia copia dumpeada del juego,
+  NO incluye ningún archivo del juego: necesitas tu propia copia dumpeada del juego,
   versión 01.81. Si tu dump base es 01.00, también la actualización 01.81.
 
 Versiones del juego
@@ -190,9 +190,9 @@ Versiones del juego
   comparten las mismas partidas.
 
 Linux y Steam Deck (Proton, no probado por nosotros)
-  Todavía no hay versión para Linux. Agregá "Killzone Shadow Fall OWL.exe" a Steam como juego que no
-  es de Steam, forzá una versión de Proton en Propiedades > Compatibilidad (Proton Experimental
-  o GE-Proton) y abrilo desde Steam. Cuando el juego esté 100% estable va a salir una versión
+  Todavía no hay versión para Linux. Agrega "Killzone Shadow Fall OWL.exe" a Steam como juego que no
+  es de Steam, fuerza una versión de Proton en Propiedades > Compatibilidad (Proton Experimental
+  o GE-Proton) y ábrelo desde Steam. Cuando el juego esté 100% estable va a salir una versión
   nativa para Linux.
 
 Requisitos
@@ -207,7 +207,7 @@ Equipo probado
   cargan rápido. Todavía no fue probado en gráficas AMD ni en procesadores Intel.
 
 Ajuste de gráficos (Gráficos, arriba de todo)
-  Auto elige Bajo / Medio / Alto / Ultra y FSR o DLSS según tu placa de video. Si cambiás una
+  Auto elige Bajo / Medio / Alto / Ultra y FSR o DLSS según tu tarjeta gráfica. Si cambias una
   opción después, pasa a Personalizado. El menú del juego (Insert) tiene los mismos ajustes.
 
 Resolución mayor a 1080p (Gráficos > Resolución de render y Escalado)
@@ -224,26 +224,26 @@ Pack de texturas IA (Gráficos > Imagen > Pack de texturas IA)
   No se descarga nada.
 
 Generación de frames (Gráficos > Generación de frames, experimental)
-  - AMD FSR 3.1 (cualquier GPU) o NVIDIA DLSS (GeForce RTX 40/50; en otras placas usa FSR 3.1):
+  - AMD FSR 3.1 (cualquier GPU) o NVIDIA DLSS (GeForce RTX 40/50; en otras tarjetas usa FSR 3.1):
     se genera un cuadro entre cada par de cuadros del juego, casi el doble de FPS en pantalla,
     con un poco más de latencia. El HUD y los textos quedan nítidos. A 1080p usa FSR / DLSS
-    como antialiasing. Va mejor arriba de 40 FPS; con un monitor de 60 Hz desactivá VSync.
+    como antialiasing. Va mejor arriba de 40 FPS; con un monitor de 60 Hz desactiva VSync.
 
 Cómo jugar
-  1. Descomprimí esta carpeta donde quieras (fuera de "Archivos de programa").
-  2. Abrí "Killzone Shadow Fall OWL.exe".
-  3. En la pestaña Juego, Examinar... y elegí la carpeta de tu dump (la que tiene eboot.bin).
+  1. Descomprime esta carpeta donde quieras (fuera de "Archivos de programa").
+  2. Abre "Killzone Shadow Fall OWL.exe".
+  3. En la pestaña Juego, Examinar... y elige la carpeta de tu dump (la que tiene eboot.bin).
   4. JUGAR.
 
 Rendimiento (nuevo en 0.2.5)
   Avanzado > Rendimiento tiene dos opciones, activadas por defecto: "Dibujo en paralelo" y
   "Copias del juego sin esperar a la GPU". Juntas, cerca de +40-50% de FPS en escenas pesadas en
-  nuestras pruebas. Si el juego se cierra o algo se ve mal, desactivalas (de a una) y jugás como
-  antes; contanos en un issue si eso lo solucionó.
+  nuestras pruebas. Si el juego se cierra o algo se ve mal, desactívalas (de a una) y juegas como
+  antes; cuéntanos en un issue si eso lo solucionó.
 
 Controles
-  - DRON OWL CON TECLADO Y MOUSE: mantené Suprimir y mové el mouse (tu dedo sobre el
-    touchpad: deslizá para elegir la orden del OWL).
+  - DRON OWL CON TECLADO Y MOUSE: mantén Suprimir y mueve el mouse (tu dedo sobre el
+    touchpad: desliza para elegir la orden del OWL).
   - Teclado y mouse (estilo shooter, cualquier tecla se cambia en la pestaña Controles):
       WASD moverse, mouse cámara, click izquierdo disparar, click derecho apuntar,
       Espacio saltar (X), C agacharse (Círculo), R recargar/usar (Cuadrado), Q arma
@@ -252,11 +252,11 @@ Controles
       Alt izquierdo libera el cursor.
   - Mouse directo (1:1): el mouse gira la cámara directamente, sin stick emulado. Se recomienda
     sensibilidad cerca de 1; "Giros rápidos" (x6) sube el límite de giro del juego mientras
-    movés el mouse. Por diseño del juego, caminando gira más lento que corriendo.
+    mueves el mouse. Por diseño del juego, caminando gira más lento que corriendo.
   - Mando: Xbox, DualShock 4, DualSense y otros compatibles con SDL (botones remapeables, zona
     muerta de sticks, vibración, volumen del altavoz del mando).
   - Insert (R3 + L2 en el mando): el menú dentro del juego. Casi todas las opciones del launcher
-    se cambian ahí mientras jugás (mouse, FOV, mando, pantalla, VSync, nitidez, FSR / DLSS,
+    se cambian ahí mientras juegas (mouse, FOV, mando, pantalla, VSync, nitidez, FSR / DLSS,
     generación de frames, nitidez de texturas, límite de FPS, overlay de rendimiento); las pocas
     que necesitan reinicio tienen un botón "Apply and restart". "Exit game" cierra el juego.
   - Mantener Share / View / Select un segundo: menú rápido (Continuar / Ajustes / Salir).
@@ -266,7 +266,7 @@ Controles
 Dónde quedan tus cosas (carpeta user\)
   user\ps4\savedata    partidas guardadas
   user\ps4\screenshots capturas
-  user\logs            un registro por cada vez que jugás (adjuntalos si reportás un error)
+  user\logs            un registro por cada vez que juegas (adjúntalos si reportas un error)
   user\settings.ini    opciones
   "Borrar caché" en el launcher elimina shaders e imagen preparada; tus partidas no se tocan.
 
@@ -284,7 +284,7 @@ Problemas conocidos
     de sombra que sigue a la cámara, y las pocas cinemáticas que son video se ven con zoom
     (no pasa con FSR / DLSS).
   - Primera partida: algunos efectos pueden aparecer unos cuadros tarde mientras se compila su shader.
-  - Más de 60 FPS (Gráficos, experimental): con un monitor de 60 Hz desactivá VSync, si no se
+  - Más de 60 FPS (Gráficos, experimental): con un monitor de 60 Hz desactiva VSync, si no se
     queda en 60.
   - Mouse: caminando sin correr, la cámara gira a la velocidad (más lenta) del propio juego.
   - Por ahora el menú dentro del juego está en inglés.
@@ -297,12 +297,12 @@ Próximamente
   para Linux.
 
 Apoyar el proyecto
-  El port es y seguirá siendo gratuito. Si querés apoyarlo (opcional): el botón "Apoyar con
+  El port es y seguirá siendo gratuito. Si quieres apoyarlo (opcional): el botón "Apoyar con
   PayPal" del launcher o https://paypal.me/buser2
 
 Reportar errores
   https://github.com/buser2/killzone-shadowfall-owl/issues
-  Contá qué pasó y en qué capítulo o lugar, y adjuntá el zip que crea "Crear reporte de
+  Cuenta qué pasó y en qué capítulo o lugar, y adjunta el zip que crea "Crear reporte de
   error" en el launcher justo después del problema (registros, opciones y componentes de tu PC,
   sin tu nombre de usuario de Windows ni el de la PC).
 
