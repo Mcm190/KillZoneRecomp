@@ -27,6 +27,7 @@ except ImportError:
 ISSUES_URL = 'https://github.com/buser2/killzone-shadowfall-owl/issues/new/choose'
 MAX_LOG = 10 * 1024 * 1024  # of a longer log: its start and its end
 NO_WINDOW = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
+LINUX = os.name != 'nt'  # the native Linux build (and the Steam Deck): no registry, no nvidia-smi rows
 
 # -- personal data --------------------------------------------------------------------------------
 
@@ -50,7 +51,8 @@ MAC = re.compile(r'(?<![\w:-])[0-9A-Fa-f]{2}([:-])(?:[0-9A-Fa-f]{2}\1){4}[0-9A-F
 GPU_UUID = re.compile(r'(?i)\bGPU-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b')
 # Account and PC names that are also ordinary words: replaced in Users\ paths only.
 PLAIN_WORDS = {'admin', 'administrator', 'owner', 'user', 'users', 'game', 'games', 'gamer', 'gaming',
-               'home', 'pc', 'windows', 'player', 'guest', 'public', 'default'}
+               'home', 'pc', 'windows', 'player', 'guest', 'public', 'default',
+               'deck'}  # deck: the Steam Deck's own account, the same on every Deck (else "Steam <user>")
 
 
 def user_names():
@@ -187,7 +189,40 @@ def _registry(path, *names):
         return [''] * len(names)
 
 
+def os_label():
+    """The name system.txt and the benchmark put before the system's version: Windows, or Linux (the native
+    build, the Steam Deck too)."""
+    return 'Linux' if LINUX else 'Windows'
+
+
+def linux_version(os_release='/etc/os-release'):
+    """Linux: the distribution's own name (os-release PRETTY_NAME, else NAME VERSION_ID), the kernel, and
+    "Steam Deck" on one. Never raises."""
+    fields = {}
+    try:
+        for line in Path(os_release).read_text(encoding='utf-8', errors='replace').splitlines():
+            key, sep, value = line.partition('=')
+            if sep:
+                fields[key.strip()] = value.strip().strip('"\'')
+    except OSError:
+        pass
+    name = fields.get('PRETTY_NAME') or fields.get('NAME', '')
+    version = fields.get('VERSION_ID', '')
+    if version and version not in name:  # SteamOS: PRETTY_NAME is only "SteamOS"
+        name = f'{name} {version}'.strip()
+    parts = [name or 'unknown distribution', f'kernel {platform.release()}']
+    try:
+        import kzsf_platform
+        if kzsf_platform.steam_deck():
+            parts.append('Steam Deck')
+    except Exception:  # noqa: BLE001  (the report must still be written)
+        pass
+    return ', '.join(parts)
+
+
 def windows_version():
+    if LINUX:
+        return linux_version()
     build, release, patch, edition = _registry(
         r'SOFTWARE\Microsoft\Windows NT\CurrentVersion', 'CurrentBuild', 'DisplayVersion', 'UBR', 'EditionID')
     if not build.isdigit():
@@ -197,12 +232,49 @@ def windows_version():
 
 
 def cpu_name():
+    if LINUX:  # Linux: /proc/cpuinfo's model name (the registry below is Windows only)
+        name = kzsf_health.linux_cpu_info().get('name', '') if kzsf_health is not None else ''
+        return name or platform.processor() or 'unknown'
     name, = _registry(r'HARDWARE\DESCRIPTION\System\CentralProcessor\0', 'ProcessorNameString')
     return name or platform.processor()
 
 
-def gpu_list():
-    """One "name, driver ..." line per graphics adapter Windows knows."""
+def linux_gpu_list(core=None, drm='/sys/class/drm'):
+    """Linux: one "name, driver ..., Vulkan ..." line per graphics card the launcher's Vulkan probe found
+    (kzsf_health: with core it asks once per launcher run, the same answer Check my setup shows; without, only an
+    answer already there). With no answer: the kernel's PCI ids and driver of each card (/sys/class/drm)."""
+    found = []
+    if kzsf_health is not None:
+        try:
+            probe = kzsf_health.gpu_info(core) if core is not None else kzsf_health.probe_result()
+            for d in (probe or {}).get('devices', []):
+                line = (f"{d['name']}, driver {kzsf_health.driver_text(d['vendor'], d['driver'])}, "
+                        f"Vulkan {kzsf_health.api_text(d['api'])}")
+                if line not in found:
+                    found.append(line)
+        except Exception:  # noqa: BLE001  (the report must still be written)
+            found = []
+    if found:
+        return found
+    for card in sorted(Path(drm).glob('card[0-9]*')):
+        if '-' in card.name:
+            continue  # a connector (card0-DP-1), not a card
+        try:
+            vendor = (card / 'device' / 'vendor').read_text().strip().removeprefix('0x')
+            device = (card / 'device' / 'device').read_text().strip().removeprefix('0x')
+            driver = (card / 'device' / 'driver').resolve().name
+        except OSError:
+            continue
+        line = f'PCI {vendor}:{device}, kernel driver {driver}'
+        if line not in found:
+            found.append(line)
+    return found
+
+
+def gpu_list(core=None):
+    """One "name, driver ..." line per graphics adapter Windows knows (Linux: linux_gpu_list)."""
+    if LINUX:
+        return linux_gpu_list(core)
     nvidia = {}
     try:
         out = subprocess.run(['nvidia-smi', '--query-gpu=name,driver_version', '--format=csv,noheader'],
@@ -225,8 +297,8 @@ def gpu_list():
 
 
 def system_text(core):
-    gpus = gpu_list() or ['unknown']
-    lines = [f'OWL {core.OWL_VERSION} (port {core.VERSION})', f'Windows: {windows_version()}',
+    gpus = gpu_list(core) or ['unknown']
+    lines = [f'OWL {core.OWL_VERSION} (port {core.VERSION})', f'{os_label()}: {windows_version()}',
              f'CPU: {cpu_name()}'] + [f'GPU: {g}' for g in gpus]
     try:   # Best on a PC with little RAM (kzsf_packram): the same line game.log gets
         pack_line = core.texture_pack_ram_line(core.load_launcher())
@@ -377,6 +449,6 @@ def benchmark(core):
              f'Measured: {length} min, {result["frames"]} frames; menus, loading and generated frames included',
              f'CPU: {cpu_name()}']
     lines += [f'GPU: {g}' for g in gpu_list()]
-    lines += [f'Windows: {windows_version()}'] + run_lines(text)
+    lines += [f'{os_label()}: {windows_version()}'] + run_lines(text)
     return {'title': core.tr('bench_session', date=when), 'rows': rows, 'notes': notes,
             'text': scrub('\n'.join(lines) + '\n')}
