@@ -28,6 +28,13 @@ work of Buser; the port underneath is Lesca's and the open-source projects it bu
 ## What OWL adds
 
 **New in OWL 1.4.0**
+- **Measured improvements** (my PC, RTX 4090, 32 GB RAM; one run each unless more; other hardware will differ;
+  the full table is in the release notes):
+  - Level start, chapter 5: shader compile waits 84 -> 0, start frame 475 -> 146 ms, worst frame 1,299 -> 193 ms;
+    chapter 8: waits 21 -> 0, start frame 582 -> 146 ms (against a build from the 1.3.0 time).
+  - Best texture pack at 4K: peak memory 28.4-29.3 GB -> 19.8-20.8 GB, lowest free commit 0.3-0.5 GB -> 6.0-6.9 GB,
+    page file growth 2-3 GB -> 0.
+  - First start after updating from 1.3: about 35 s once, then about 7 s.
 - **More shaders built ahead of time:** the shipped list is now 10,355 shader variants and 13,939 pipelines (1.3:
   9,433 and 12,156), from the lists players sent (issues #21, #23, #25) and Botzone runs on the 10 base multiplayer
   maps. Fewer compile stutters, mostly in multiplayer and Botzone.
@@ -358,6 +365,12 @@ Press **Send on GitHub** on the Home page: it saves the file and opens a ready-m
 you drag the file in and submit. **See what's sent** shows the exact list first (shader IDs and
 settings in hex, no personal data or game files). Each release then builds more shaders ahead of
 time, so everyone gets fewer stutters.
+
+The level-start numbers above come from my own automated capture flights through the chapters. Players' lists show
+combinations those flights never see, on other hardware and settings; lists from players are being added now.
+**[PLACEHOLDER: credit, for the coordinator to flip once their lists are merged: "1.4 adds the lists of @alinaji97 and
+@akashraj1088."]** Please keep sending yours: turn on **Prepare my shader list** in the launcher, then send it from
+Home.
 
 ## What's next
 

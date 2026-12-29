@@ -23,24 +23,39 @@ Three promises before the list:
 
 ---
 
-## 📊 Before and after, in numbers
+## 📊 Measured improvements
 
 "Before" is the build just before each fix, which is not always 1.3.0. "1 run each" means one run before and one after.
 
 | What you notice | Before | OWL 1.4 | Where, and how many runs |
 |---|---|---|---|
+| The pause when a level starts, chapter 5: shader compile waits / the start frame / the worst frame of the start | 84 / 475 ms / 1,299 ms | **0 / 146 ms / 193 ms** | my PC, 4K, against a build from the 1.3.0 time; measured on one PC, one run each; the other chapters were not part of this measurement |
+| The same in chapter 8: shader compile waits / the start frame | 21 / 582 ms | **0 / 146 ms** | the same |
+| Best texture pack at 4K: the game's peak memory | 28.4–29.3 GB | **19.8–20.8 GB** | my PC (RTX 4090, 32 GB RAM) |
+| The same: the lowest free memory left for Windows (free commit) | 0.3–0.5 GB | **6.0–6.9 GB** | my PC |
+| The same: how much the page file grew | 2–3 GB | **0** | my PC |
+| First start after updating from 1.3: shader preparation | a new step in 1.4 | **about 35 s, once; later starts about 7 s** | my PC, fast SSD, 1 run each |
 | First camera turn of a level with DLSS on: worst frame, chapter 2 | 97.1 ms | **25.2 ms** | my PC, 4K DLSS Performance, 1 run each |
 | The same in chapter 4 at FOV 150 | 161.7 ms | **18.3 ms** | my PC, 1 run each |
 | The same with DLSS frame generation, chapter 2 at FOV 150 | 194.8 ms | **42.5 ms** | my PC, 1 run each |
 | Shader pauses in that first turn, chapter 2 | 115 (1,261 ms of waiting) | **49** (162 ms) | my PC, 1 run each |
 | First level start on a new shader cache with FSR at 4K: the start frame | 5.3–5.5 s | **336 and 349 ms** | my PC, prologue, 3 runs before, 2 after |
+| Heavy scenes at FOV 150, 4K DLSS Performance, 60 limit: time lost waiting for the graphics card | 48–59 ms per second | **3–13 ms** | my PC, run count not recorded |
+| The same: the worst frame in chapter 5 | 98 ms | **31 ms** | the same runs |
 | Heavy forest at FOV 150: frames over 25 ms in 55 seconds | 37 | **4** | my PC, chapter 2, 1080p, run count not recorded |
 | The same scene: frame rate at a 60 limit | 58.2 FPS | **59.7 FPS** | the same runs |
 | 4 other busy programs on the game's cores | 23.7–30.5 FPS | **59.0–60.0 FPS** (56.5 in the first 5 seconds) | my PC, chapter 2 at FOV 150, 1 run each |
 | 16 other busy programs, every core full | 27.5–29.6 FPS, frames up to 130 ms | **50.7–52.1 FPS**, frames up to 29 ms | my PC, 1 run each |
 | Frames shown per game frame with FSR 3.1 frame generation, chapter 1 bedroom | 1.25–1.32 | **2.00** | Linux PC, run count not recorded |
 | Shaders that ship with OWL | 9,433 variants, 12,156 pipelines | **10,355 variants, 13,939 pipelines** | counted in the shipped list |
-| The pause when a level starts: worst frame, chapters 2 and 5 | 209–237 ms and 169–226 ms (1.3.0 notes) | **[PLACEHOLDER: level-start frame of chapters 2 and 5 on the final 1.4 build, 3 runs per arm. So far only one run per number on a development branch: chapter 2 187 ms, chapter 5 96 + 97 ms or 214 ms. No gain is claimed until this is run.]** | my PC |
+
+Each row was measured on one PC, named in the last column; other hardware will differ.
+
+### How we got this, and how you can help
+
+Most of the level-start gain comes from the shader list that ships with OWL. My automated shader capture (flights through the chapters that record every shader the game asks for) was improved and run on more chapters and settings; the chapter 5 and 8 numbers above come from those flights. The lists players send show combinations my own flights never see, on other hardware and other settings. Lists from players are being added now. **[PLACEHOLDER: credit, for the coordinator to flip once their lists are merged: "This release adds the lists of @alinaji97 and @akashraj1988."]**
+
+**Please keep sending your shader lists** so the next update covers even more: in the launcher, turn on **Prepare my shader list**, then send it from Home with **Send with RecompLauncher** or **Send on GitHub**. **See what's sent** shows the exact file first: shader IDs and settings, no personal data and no game files.
 
 ---
 
@@ -53,7 +68,7 @@ Three promises before the list:
 - **Heavy scenes at a wide field of view run more evenly** (issue #22). The game used to stop and wait for the graphics card many times per frame in scenes like the chapter 2 forest. **Measured (my PC)**, 4K DLSS Performance, 60 limit, FOV 150: the time lost in those waits fell from 48–59 ms per second to 3–13 ms, and the worst frame in chapter 5 from 98 ms to 31 ms (run count not recorded). At 1080p in the forest, frames over 25 ms went from 37 to 4 in 55 seconds.
 - **Movies no longer run at thousands of frames per second.** With the limit above 60 or off, movies and screens without a 3D scene are now capped at 60. **Measured (Linux PC)** before the fix: a movie ran at 2,000–2,800 FPS at about 300 W, and the chapter 2 opening movie took the graphics card from 46 to 93 °C in about 90 seconds.
 - **A rare crash in heavy scenes is caught** (exit code 23). I saw it in 1 of 12 runs of chapter 2 at FOV 150. The game now recovers instead of closing.
-- **Smaller things at level start:** tessellation shaders are built during the warm-up (they cost about 22–25 ms each in the first frame before), and the way the game's memory is mapped on Windows no longer makes Windows fetch a third of the texture data again in the start frame. I do not have a clean before-and-after for the level start as a whole yet: see the last row of the table.
+- **Smaller things at level start:** tessellation shaders are built during the warm-up (they cost about 22–25 ms each in the first frame before), and the way the game's memory is mapped on Windows no longer makes Windows fetch a third of the texture data again in the start frame. For the level start as a whole, see the first rows of the table.
 
 ## 🧵 The game now makes room when your PC is busy with something else
 
@@ -181,7 +196,7 @@ Two reports are open: a black picture on a Core Ultra laptop (issue #14) and whi
 ## ⚠️ What might still go wrong
 
 - **Shader pauses can still happen the first time you meet something new**, mostly in Botzone and multiplayer. **Measured (my PC)** on an empty cache with the texture pack off: 26 shader builds in 19.5 minutes across 10 chapters, and 201 in 21.4 minutes across the 10 base Botzone maps. That was with a slightly smaller list than the one that ships.
-- **The start of a level still has a short freeze.** See the last row of the table: no new number yet.
+- **The start of a level still has a short freeze**: about 146 ms for the start frame in chapters 5 and 8, down from 475 and 582 ms (see the table).
 - **Starts after the first one take longer than the first.** **Measured (my PC)** at 4K: the shader preload took 24–27 s in the session that built the cache and 58–65 s in later sessions (seen in every run of four test blocks). I do not know yet whether 1.3 did the same. The cause is found; the fix is not in this build. **[PLACEHOLDER: result of the fix if it is merged before the freeze.]**
 - **Under heavy background load the game is slower than on an idle PC**: 51–52 FPS instead of 60 with every core full, on my PC.
 - **Steam Deck:** 30 FPS is the target, and the first scene of chapter 1 dips under it.

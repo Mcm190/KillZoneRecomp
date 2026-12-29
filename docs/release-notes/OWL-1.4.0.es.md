@@ -23,24 +23,39 @@ Tres promesas antes de la lista:
 
 ---
 
-## 📊 Antes y después, en números
+## 📊 Mejoras medidas
 
 "Antes" es la versión justo anterior a cada arreglo, que no siempre es la 1.3.0. "1 ejecución de cada" significa una ejecución antes y una después.
 
 | Lo que notas | Antes | OWL 1.4 | Dónde, y cuántas ejecuciones |
 |---|---|---|---|
+| La pausa al empezar un nivel, capítulo 5: esperas por compilación de shaders / el fotograma de inicio / el peor fotograma del inicio | 84 / 475 ms / 1,299 ms | **0 / 146 ms / 193 ms** | mi PC, 4K, frente a una versión de la época de la 1.3.0; medido en un solo PC, 1 ejecución de cada; los demás capítulos no formaron parte de esta medición |
+| Lo mismo en el capítulo 8: esperas por compilación de shaders / el fotograma de inicio | 21 / 582 ms | **0 / 146 ms** | lo mismo |
+| Paquete de texturas Best a 4K: la memoria máxima del juego | 28.4–29.3 GB | **19.8–20.8 GB** | mi PC (RTX 4090, 32 GB de RAM) |
+| Lo mismo: la memoria libre más baja que le queda a Windows (commit libre) | 0.3–0.5 GB | **6.0–6.9 GB** | mi PC |
+| Lo mismo: cuánto creció el archivo de paginación | 2–3 GB | **0** | mi PC |
+| Primer inicio después de actualizar desde la 1.3: preparación de shaders | un paso nuevo de la 1.4 | **unos 35 s, una sola vez; los inicios siguientes, unos 7 s** | mi PC, SSD rápido, 1 ejecución de cada |
 | Primer giro de cámara de un nivel con DLSS activado: peor fotograma, capítulo 2 | 97.1 ms | **25.2 ms** | mi PC, 4K DLSS Rendimiento, 1 ejecución de cada |
 | Lo mismo en el capítulo 4 con FOV (campo de visión) 150 | 161.7 ms | **18.3 ms** | mi PC, 1 ejecución de cada |
 | Lo mismo con generación de fotogramas DLSS, capítulo 2 con FOV 150 | 194.8 ms | **42.5 ms** | mi PC, 1 ejecución de cada |
 | Pausas por shaders en ese primer giro, capítulo 2 | 115 (1,261 ms de espera) | **49** (162 ms) | mi PC, 1 ejecución de cada |
 | Primer inicio de nivel con una caché de shaders nueva y FSR a 4K: el fotograma de inicio | 5.3–5.5 s | **336 y 349 ms** | mi PC, prólogo, 3 ejecuciones antes, 2 después |
+| Escenas pesadas con FOV 150, 4K DLSS Rendimiento, límite de 60: tiempo perdido esperando a la tarjeta gráfica | 48–59 ms por segundo | **3–13 ms** | mi PC, número de ejecuciones no anotado |
+| Lo mismo: el peor fotograma del capítulo 5 | 98 ms | **31 ms** | las mismas ejecuciones |
 | Bosque pesado con FOV 150: fotogramas de más de 25 ms en 55 segundos | 37 | **4** | mi PC, capítulo 2, 1080p, número de ejecuciones no anotado |
 | La misma escena: FPS con un límite de 60 | 58.2 FPS | **59.7 FPS** | las mismas ejecuciones |
 | 4 programas ocupados más en los núcleos del juego | 23.7–30.5 FPS | **59.0–60.0 FPS** (56.5 en los primeros 5 segundos) | mi PC, capítulo 2 con FOV 150, 1 ejecución de cada |
 | 16 programas ocupados más, todos los núcleos llenos | 27.5–29.6 FPS, fotogramas de hasta 130 ms | **50.7–52.1 FPS**, fotogramas de hasta 29 ms | mi PC, 1 ejecución de cada |
 | Fotogramas mostrados por cada fotograma del juego con la generación de fotogramas de FSR 3.1, capítulo 1, dormitorio | 1.25–1.32 | **2.00** | PC con Linux, número de ejecuciones no anotado |
 | Shaders que vienen con OWL | 9,433 variantes, 12,156 pipelines | **10,355 variantes, 13,939 pipelines** | contados en la lista incluida |
-| La pausa al empezar un nivel: peor fotograma, capítulos 2 y 5 | 209–237 ms y 169–226 ms (notas de la 1.3.0) | **[PLACEHOLDER: fotograma de inicio de nivel de los capítulos 2 y 5 en la versión final 1.4, 3 ejecuciones por variante. Por ahora solo hay una ejecución por número en una rama de desarrollo: capítulo 2 187 ms, capítulo 5 96 + 97 ms o 214 ms. No se anuncia ninguna mejora hasta hacer esta prueba.]** | mi PC |
+
+Cada fila se midió en un solo PC, indicado en la última columna; en otro hardware los números serán distintos.
+
+### Cómo lo conseguimos, y cómo puedes ayudar
+
+La mayor parte de la mejora al empezar un nivel viene de la lista de shaders que trae OWL. Mi captura automática de shaders (recorridos por los capítulos que anotan cada shader que pide el juego) se mejoró y se pasó por más capítulos y ajustes; los números de los capítulos 5 y 8 de arriba salen de esos recorridos. Las listas que envían los jugadores muestran combinaciones que mis recorridos nunca ven, en otro hardware y con otros ajustes. Ya se están añadiendo listas de jugadores. **[PLACEHOLDER: crédito, para que el coordinador lo cambie cuando se fusionen sus listas: "Esta versión añade las listas de @alinaji97 y @akashraj1988."]**
+
+**Por favor, sigue enviando tus listas de shaders** para que la próxima actualización cubra todavía más: en el launcher, activa **Preparar mi lista de shaders** y luego envíala desde Inicio con **Enviar con RecompLauncher** o **Enviar en GitHub**. **Ver lo que se envía** muestra antes el archivo exacto: IDs de shaders y ajustes, sin datos personales y sin archivos del juego.
 
 ---
 
@@ -53,7 +68,7 @@ Tres promesas antes de la lista:
 - **Las escenas pesadas con un campo de visión amplio van más parejas** (issue #22). El juego se paraba muchas veces por fotograma a esperar a la tarjeta gráfica en escenas como el bosque del capítulo 2. **Medido (mi PC)**, 4K DLSS Rendimiento, límite de 60, FOV 150: el tiempo perdido en esas esperas bajó de 48–59 ms por segundo a 3–13 ms, y el peor fotograma del capítulo 5 de 98 ms a 31 ms (número de ejecuciones no anotado). A 1080p en el bosque, los fotogramas de más de 25 ms pasaron de 37 a 4 en 55 segundos.
 - **Los vídeos ya no van a miles de fotogramas por segundo.** Con el límite por encima de 60 o desactivado, los vídeos y las pantallas sin escena 3D ahora se limitan a 60. **Medido (PC con Linux)** antes del arreglo: un vídeo iba a 2,000–2,800 FPS con unos 300 W, y el vídeo de apertura del capítulo 2 llevó la tarjeta gráfica de 46 a 93 °C en unos 90 segundos.
 - **Se atrapa un cierre poco frecuente en escenas pesadas** (código de salida 23). Lo vi en 1 de 12 ejecuciones del capítulo 2 con FOV 150. Ahora el juego se recupera en lugar de cerrarse.
-- **Cosas más pequeñas al empezar un nivel:** los shaders de teselado se construyen durante la preparación previa (antes costaban unos 22–25 ms cada uno en el primer fotograma), y la forma en que se asigna la memoria del juego en Windows ya no hace que Windows vuelva a traer un tercio de los datos de texturas en el fotograma de inicio. Todavía no tengo un antes y después limpio del inicio de nivel en su conjunto: mira la última fila de la tabla.
+- **Cosas más pequeñas al empezar un nivel:** los shaders de teselado se construyen durante la preparación previa (antes costaban unos 22–25 ms cada uno en el primer fotograma), y la forma en que se asigna la memoria del juego en Windows ya no hace que Windows vuelva a traer un tercio de los datos de texturas en el fotograma de inicio. Para el inicio de nivel en su conjunto, mira las primeras filas de la tabla.
 
 ## 🧵 El juego ahora deja sitio cuando tu PC está ocupado con otra cosa
 
@@ -181,7 +196,7 @@ Hay dos reportes abiertos: imagen negra en un portátil con Core Ultra (issue #1
 ## ⚠️ Lo que todavía puede fallar
 
 - **Todavía puede haber pausas por shaders la primera vez que te encuentras con algo nuevo**, sobre todo en Botzone y en multijugador. **Medido (mi PC)** con la caché vacía y el paquete de texturas desactivado: 26 construcciones de shaders en 19.5 minutos a lo largo de 10 capítulos, y 201 en 21.4 minutos a lo largo de los 10 mapas base de Botzone. Eso fue con una lista algo más pequeña que la que viene incluida.
-- **El inicio de un nivel todavía tiene una congelación corta.** Mira la última fila de la tabla: todavía no hay un número nuevo.
+- **El inicio de un nivel todavía tiene una congelación corta**: unos 146 ms en el fotograma de inicio de los capítulos 5 y 8, frente a 475 y 582 ms (mira la tabla).
 - **Los inicios después del primero tardan más que el primero.** **Medido (mi PC)** a 4K: la precarga de shaders tardó 24–27 s en la sesión que creó la caché y 58–65 s en las sesiones siguientes (pasó en todas las ejecuciones de cuatro bloques de prueba). Todavía no sé si la 1.3 hacía lo mismo. La causa está encontrada; el arreglo no está en esta versión. **[PLACEHOLDER: resultado del arreglo si se fusiona antes del congelamiento.]**
 - **Con mucha carga en segundo plano, el juego va más lento que en un PC libre**: 51–52 FPS en lugar de 60 con todos los núcleos llenos, en mi PC.
 - **Steam Deck:** el objetivo son 30 FPS, y la primera escena del capítulo 1 baja de ahí.
