@@ -11,10 +11,11 @@ New in 1.4
   number was measured: https://github.com/buser2/killzone-shadowfall-owl/releases
   - Linux and Steam Deck: OWL now also runs natively on Linux, with a Steam Deck profile
     (experimental). It is a separate package: see "Linux and Steam Deck" below.
-  - Fewer pauses when a level starts and on the first camera turn: OWL ships 11,556 shader
-    variants and 17,593 pipelines (1.3: 9,433 and 12,156), with 11 lists sent by 4 players.
-    The first start after updating from 1.3 prepares shaders for about 40 s, once (one PC with
-    a fast SSD).
+  - Fewer pauses when a level starts and on the first camera turn: OWL ships 12,099 shader
+    variants and 19,057 pipelines (1.3: 9,433 and 12,156), with 14 lists sent by 4 players
+    (Admiralbison, MonoPhantom, akashraj1988, alinaji97); lists sent after 13:15 (US Eastern
+    time) on 29 December 2026 go into 1.5. The first start after updating from 1.3 prepares
+    shaders for about 40 s, once (one PC with a fast SSD, measured with an earlier 1.4 list).
   - The game makes room when your PC is busy: with 4 busy test programs on its cores it ran
     59.0-60.0 FPS instead of 23.7-30.5 (one PC, chapter 2, 1 run each).
   - Frame generation shows 2 frames for each game frame (measured on the Linux PC), and HDR can
@@ -199,10 +200,12 @@ Novedades de la 1.4
   y cuántas veces se midió cada número: https://github.com/buser2/killzone-shadowfall-owl/releases
   - Linux y Steam Deck: OWL ahora también funciona de forma nativa en Linux, con un perfil para
     la Steam Deck (experimental). Es un paquete aparte: mira "Linux y Steam Deck" más abajo.
-  - Menos pausas al empezar un nivel y en el primer giro de cámara: OWL incluye 11,556 variantes
-    de shaders y 17,593 pipelines (1.3: 9,433 y 12,156), con 11 listas enviadas por 4 jugadores.
-    El primer inicio después de actualizar desde la 1.3 prepara los shaders durante unos 40 s,
-    una sola vez (un PC con un SSD rápido).
+  - Menos pausas al empezar un nivel y en el primer giro de cámara: OWL incluye 12,099 variantes
+    de shaders y 19,057 pipelines (1.3: 9,433 y 12,156), con 14 listas enviadas por 4 jugadores
+    (Admiralbison, MonoPhantom, akashraj1988, alinaji97); las listas enviadas después de las
+    13:15 (hora del este de EE. UU.) del 29 de diciembre de 2026 entran en la 1.5. El primer
+    inicio después de actualizar desde la 1.3 prepara los shaders durante unos 40 s, una sola
+    vez (un PC con un SSD rápido, medido con una lista anterior de la 1.4).
   - El juego deja sitio cuando tu PC está ocupado: con 4 programas de prueba ocupando sus
     núcleos fue a 59.0-60.0 FPS en lugar de 23.7-30.5 (un PC, capítulo 2, 1 ejecución de cada).
   - La generación de frames muestra 2 frames por cada frame del juego (medido en el PC con

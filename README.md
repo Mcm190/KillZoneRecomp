@@ -29,10 +29,10 @@ work of Buser; the port underneath is Lesca's and the open-source projects it bu
 
 **New in OWL 1.4.0**
 - **Measured improvements:** see the table below this list.
-- **More shaders built ahead of time:** the shipped list is now 11,556 shader variants and 17,593 pipelines (see
-  the table below), from my own capture flights through the chapters, every list players sent since 1.3.0
-  (11 lists from 4 players, named below) and Botzone runs on the 10 base multiplayer maps. Fewer compile
-  stutters at level start and in multiplayer and Botzone.
+- **More shaders built ahead of time:** the shipped list is now 12,099 shader variants and 19,057 pipelines (see
+  the table below), from my own capture flights through the chapters, the lists players sent since 1.3.0 (14 lists
+  from 4 players, named below) and Botzone runs on the 10 base multiplayer maps. Fewer compile stutters at level
+  start and in multiplayer and Botzone.
 - **No compile stutter on the first camera turn of a level** with DLSS, FSR or frame generation (issue #22): the
   pipelines that write motion vectors are now preloaded too.
 - **Fewer frame drops when turning at a wide field of view** (issue #22).
@@ -62,14 +62,16 @@ will differ; the full table is in the release notes):
 
 | What you notice | Before | OWL 1.4 | How it was measured |
 |---|---|---|---|
-| Level start, chapter 5: shader compile waits / start frame / worst frame of the start | 84 / 475 ms / 1,299 ms | **0 / 146 ms / 193 ms** | 4K, against a build from the 1.3.0 time |
-| Level start, chapter 8: shader compile waits / start frame | 21 / 582 ms | **0 / 146 ms** | the same |
+| Level start, chapter 5, first 4K start: shader compile waits / start frame / worst frame of the start | 84 / 475 ms / 1,299 ms | **0 / 191 ms / 191 ms** | before: a build from the 1.3.0 time; after: the earlier 1.4 list (17,593 pipelines) |
+| Level start, chapter 8, first 4K start: shader compile waits / start frame | 21 / 582 ms | **0 / 143 ms** (earlier 1.4 list); **17 / 262 ms** (final list, a start short of RAM, see Known issues) | the same |
+| Level start, chapter 6, first 4K start: shader compile waits / start frame | 49 / 1,309 ms (earlier 1.4 list) | **0 / 281 ms** | final list |
+| Level start, chapter 5, second 4K start of the cache: shader compile waits / start frame | 0 / 170 ms (earlier 1.4 list) | **5 / 420 ms** | final list, another program busy beside it |
 | Best texture pack at 4K: the game's peak memory | 28.4–29.3 GB | **19.8–20.8 GB** | 4K |
 | The same: lowest free commit | 0.3–0.5 GB | **6.0–6.9 GB** | 4K |
 | The same: page file growth | 2–3 GB | **0** | 4K |
-| First start after updating from 1.3: shader preparation | a new step in 1.4 | **about 40 s, once** | fast SSD; the bigger shader list added about 4 s |
+| First start after updating from 1.3: shader preparation | a new step in 1.4 | **about 40 s, once** | fast SSD, with the earlier 1.4 list; the final list has about 8% more pipelines and was not timed for this step |
 | Shader preload on later starts | 58–65 s | **about 7–10 s, depending on the chapter** | before: 4K, every run of four test blocks; after: 1 run each |
-| Shaders that ship with OWL | 9,433 variants, 12,156 pipelines | **11,556 variants, 17,593 pipelines** | counted in the list; how we got it: our own capture flights, plus players' lists |
+| Shaders that ship with OWL | 9,433 variants, 12,156 pipelines | **12,099 variants, 19,057 pipelines** | counted in the list; how we got it: our own capture flights, plus 14 lists from players |
 | Every core full of other programs | 28–30 FPS | **51–52 FPS** | chapter 2, FOV 150, 1080p, 60 limit |
 
 
@@ -101,7 +103,7 @@ is in [CHANGELOG-OWL.md](CHANGELOG-OWL.md).
   light flicker several times a second).
 
 **Smoothness**
-- **Shaders built ahead of time:** OWL ships a list of 11,556 shader variants and 17,593 pipelines (made from players'
+- **Shaders built ahead of time:** OWL ships a list of 12,099 shader variants and 19,057 pipelines (made from players'
   lists, Botzone runs and a sweep of every chapter) and builds them from your own game files before the first frame: about a
   minute once, then about 20 seconds more at each start (it can be switched off). That means fewer compile pauses
   when a level shows something new; it does not remove every stutter.
@@ -245,10 +247,10 @@ Your saves and settings live in `user\` next to the launcher, and updates never 
 - **Why:** 1.4 checks whether your shader cache was ever filled from the list that ships with OWL. A cache that
   was only filled by playing (for example after a start in low-memory mode) gets the list now, so those shaders
   no longer have to be built in the middle of a level. Nothing in your cache is removed.
-- **How long:** about 40 s, once (the bigger shader list in 1.4 adds about 4 s to it); later starts take about
-  7-10 s, depending on the chapter. Measured on one PC with a fast SSD, 1 run each; a slower disk or CPU takes
-  longer. This start peaks at about 3 GB of memory. On a Steam Deck the very first start takes about 3 minutes
-  while shaders are prepared (a fresh install, 1 run).
+- **How long:** about 40 s, once, measured with an earlier 1.4 list (17,593 pipelines; the final list has about 8%
+  more and was not timed for this step); later starts take about 7-10 s, depending on the chapter. Measured on one
+  PC with a fast SSD, 1 run each; a slower disk or CPU takes longer. This start peaks at about 3 GB of memory. On
+  a Steam Deck the very first start takes about 3 minutes while shaders are prepared (a fresh install, 1 run).
 - **If it looks stuck:** wait. Closing the game during this step is safe: the next start finishes the job, and the one
   shader being built at that moment is built later, when the game needs it.
 - **To turn it off:** set the environment variable `GOW3_WARMUP_LATE_SEED=0`. The game then starts as before and
@@ -413,11 +415,20 @@ settings in hex, no personal data or game files). Each release then builds more 
 time, so everyone gets fewer stutters.
 
 The level-start numbers above come from my own automated capture flights through the chapters. Players' lists show
-combinations those flights never see, on other hardware and settings. Every list players sent since 1.3.0 is in
-1.4: 11 lists from 4 players, @Admiralbison (issues #21 and #23), @MonoPhantom (issue #25), @akashraj1988
-(issues #30, #33, #34 and #37) and @alinaji97 (issues #32, #35, #36 and #38). With all of them in, the final list
-was checked again at 4K (one PC, one run each): start frame 191 ms in chapter 5 and 143 ms in chapter 8, no shader
-compile waits at the start of either level, shader preload before chapter 5 9.1 s with a 3.1 GB memory peak.
+combinations those flights never see, on other hardware and settings. Every list players sent by
+13:15 (US Eastern time) on 29 December 2026 is in 1.4.0: 14 lists from 4 players, @Admiralbison (issues #21
+and #23), @MonoPhantom (issue #25), @akashraj1988 (issues #30, #33, #34, #37, #41 and #42) and @alinaji97
+(issues #32, #35, #36, #38 and #40). Lists sent after that go into 1.5. With the final list, the first 4K start of
+chapter 6 had no shader compile waits (281 ms start frame; 49 waits with the earlier 1.4 list); one PC, one run
+each.
+
+| The shipped shader list | 1.3.0 | 1.4.0 |
+|---|---|---|
+| Shader variants | 9,433 | **12,099** |
+| Pipelines (lines in the list) | 12,156 | **19,057** |
+| Different pipelines in it | not counted | **18,894** |
+| Shader lists from players, sent since 1.3.0 | none | **14 lists from 4 players** |
+
 Please keep sending yours: turn on **Prepare my shader list** in the launcher, then send it from Home.
 
 ## What's next
@@ -441,6 +452,10 @@ Please keep sending yours: turn on **Prepare my shader list** in the launcher, t
 
 - Not fixed: the visual problems above, and issue #19 (the game closing right after the shader step on one
   PC; since OWL 1.3 a log line helps find it).
+- Rarely, a level start runs short of RAM: when the graphics driver's own cache has lost part of OWL's shaders,
+  OWL loads them from its own stored copies and that start needs far more memory (up to 11.7 GB instead of about
+  3 GB on a 32 GB PC), leaves some shaders to the game and has more shader waits. Seen in 4 of 172 test starts,
+  with older shader lists too; in the two newest of them the game kept running. Not fixed in 1.4.0.
 - 8 GB graphics cards (issue #18): the 1.4 video memory changes are not yet confirmed on a real 8 GB card.
 - Intel graphics: issues #14 and #29 are still open (see [What you need](#what-you-need)).
 - AMD cards under Windows: none was run here, so Anti-Lag 2 and FSR 4.1.2 are not tested on a Radeon under Windows.

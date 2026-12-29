@@ -27,20 +27,25 @@ Tres promesas antes de la lista:
 
 "Antes" es la versión justo anterior a cada arreglo, que no siempre es la 1.3.0. "1 ejecución de cada" significa una ejecución antes y una después.
 
-**El inicio de nivel con la nueva lista de shaders.**
+**El inicio de nivel con la lista de shaders que viene en la 1.4.0.** Mi PC (RTX 4090), 4K: cada caché se usó primero a 1080p y después a 4K. 1 ejecución de cada; dos ejecuciones con la misma lista varían 30–45 ms en el fotograma de inicio. "La lista anterior de la 1.4" es la de 17,593 pipelines, antes de que entraran las últimas listas de los jugadores.
 
 | Lo que notas | Antes | OWL 1.4 | Dónde, y cuántas ejecuciones |
 |---|---|---|---|
-| La pausa al empezar un nivel, capítulo 5: esperas por compilación de shaders / el fotograma de inicio / el peor fotograma del inicio | 84 / 475 ms / 1,299 ms | **0 / 146 ms / 193 ms** | mi PC, 4K, frente a una versión de la época de la 1.3.0; medido en un solo PC, 1 ejecución de cada; los demás capítulos no formaron parte de esta medición |
-| Lo mismo en el capítulo 8: esperas por compilación de shaders / el fotograma de inicio | 21 / 582 ms | **0 / 146 ms** | lo mismo |
+| Capítulo 5, el primer inicio a 4K: esperas por compilación de shaders / el fotograma de inicio / el peor fotograma del inicio | 84 / 475 ms / 1,299 ms | **0 / 191 ms / 191 ms** | antes: una versión de la época de la 1.3.0; después: la lista anterior de la 1.4 (la lista final no se ejecutó en este inicio) |
+| Capítulo 8, el primer inicio a 4K: esperas por compilación de shaders / el fotograma de inicio | 21 / 582 ms | **0 / 143 ms** con la lista anterior de la 1.4; **17 (34 ms en total) / 262 ms** con la lista final | antes: una versión de la época de la 1.3.0; el inicio con la lista final fue uno de los raros inicios que se quedan cortos de RAM (mira *Lo que todavía puede fallar*) |
+| Capítulo 6, el primer inicio a 4K: esperas por compilación de shaders / el fotograma de inicio | 49 (2,183 ms) / 1,309 ms | **0 / 281 ms** | antes: la lista anterior de la 1.4 (las 49 esperas son shaders que le faltan a esa lista; el mantenimiento de Windows ralentizó la precarga de esa ejecución); después: la lista final |
+| Capítulo 5, el segundo inicio a 4K con la misma caché: esperas por compilación de shaders / el fotograma de inicio | 0 / 170 ms | **5 (109 ms) / 420 ms** | antes: la lista anterior de la 1.4; después: la lista final, con otro programa ocupado al lado |
+| Capítulo 5 a 1080p con una caché nueva: el fotograma de inicio | 84 ms | **94 y 97 ms** | antes: la lista anterior de la 1.4, 1 ejecución; después: la lista final, 2 ejecuciones |
+
+Lo que aportan las últimas listas de los jugadores se ve en el capítulo 6: su primer inicio a 4K ya no espera por shaders. En los capítulos 5 y 8 la lista final no fue más rápida que la anterior en estas ejecuciones sueltas.
 
 | Lo que notas | Antes | OWL 1.4 | Dónde, y cuántas ejecuciones |
 |---|---|---|---|
 | Paquete de texturas Best a 4K: la memoria máxima del juego | 28.4–29.3 GB | **19.8–20.8 GB** | mi PC (RTX 4090, 32 GB de RAM) |
 | Lo mismo: la memoria libre más baja que le queda a Windows (commit libre) | 0.3–0.5 GB | **6.0–6.9 GB** | mi PC |
 | Lo mismo: cuánto creció el archivo de paginación | 2–3 GB | **0** | mi PC |
-| Primer inicio después de actualizar desde la 1.3: preparación de shaders | un paso nuevo de la 1.4 | **unos 40 s, una sola vez; los inicios siguientes, unos 7–10 s, según el capítulo** | mi PC, SSD rápido, 1 ejecución de cada; el zip final: 39 s, los inicios siguientes unos 8 s |
-| Precarga de shaders en los inicios siguientes, con una caché creada en una sesión anterior | 58–65 s | **unos 7–10 s, según el capítulo** (9.1 s en el capítulo 5 a 4K con la lista final, pico de 3.1 GB) | mi PC; antes: 4K, todas las ejecuciones de cuatro bloques de prueba; después: 1 ejecución de cada |
+| Primer inicio después de actualizar desde la 1.3: preparación de shaders | un paso nuevo de la 1.4 | **unos 40 s, una sola vez; los inicios siguientes, unos 7–10 s, según el capítulo** | mi PC, SSD rápido, 1 ejecución de cada, con la lista anterior de la 1.4 (la lista final tiene un 8% más de pipelines y no se cronometró en este paso); un zip candidato con esa lista: 39 s, los inicios siguientes unos 8 s |
+| Precarga de shaders en los inicios siguientes, con una caché creada en una sesión anterior | 58–65 s | **unos 7–10 s, según el capítulo** (9.1 s en el capítulo 5 a 4K con la lista anterior de la 1.4, pico de 3.1 GB) | mi PC; antes: 4K, todas las ejecuciones de cuatro bloques de prueba; después: 1 ejecución de cada |
 | Primer giro de cámara de un nivel con DLSS activado: peor fotograma, capítulo 2 | 97.1 ms | **25.2 ms** | mi PC, 4K DLSS Rendimiento, 1 ejecución de cada |
 | Lo mismo en el capítulo 4 con FOV (campo de visión) 150 | 161.7 ms | **18.3 ms** | mi PC, 1 ejecución de cada |
 | Lo mismo con generación de fotogramas DLSS, capítulo 2 con FOV 150 | 194.8 ms | **42.5 ms** | mi PC, 1 ejecución de cada |
@@ -53,13 +58,20 @@ Tres promesas antes de la lista:
 | 4 programas ocupados más en los núcleos del juego | 23.7–30.5 FPS | **59.0–60.0 FPS** (56.5 en los primeros 5 segundos) | mi PC, capítulo 2 con FOV 150, 1 ejecución de cada |
 | 16 programas ocupados más, todos los núcleos llenos | 27.5–29.6 FPS, fotogramas de hasta 130 ms | **50.7–52.1 FPS**, fotogramas de hasta 29 ms | mi PC, 1 ejecución de cada |
 | Fotogramas mostrados por cada fotograma del juego con la generación de fotogramas de FSR 3.1, capítulo 1, dormitorio | 1.25–1.32 | **2.00** | PC con Linux, número de ejecuciones no anotado |
-| Shaders que vienen con OWL | 9,433 variantes, 12,156 pipelines | **11,556 variantes, 17,593 pipelines** | contados en la lista incluida; cómo los conseguimos: nuestros propios recorridos de captura, más las listas de los jugadores |
+| Shaders que vienen con OWL | 9,433 variantes, 12,156 pipelines | **12,099 variantes, 19,057 pipelines** | contados en la lista incluida; cómo los conseguimos: nuestros propios recorridos de captura, más 14 listas de jugadores |
 
 Cada fila se midió en un solo PC, indicado en la última columna; en otro hardware los números serán distintos.
 
 ### Cómo lo conseguimos, y cómo puedes ayudar
 
-La mayor parte de la mejora al empezar un nivel viene de la lista de shaders que trae OWL. Mi captura automática de shaders (recorridos por los capítulos que anotan cada shader que pide el juego) se mejoró y se pasó por más capítulos y ajustes; los números de los capítulos 5 y 8 de arriba salen de esos recorridos. Las listas que envían los jugadores muestran combinaciones que mis recorridos nunca ven, en otro hardware y con otros ajustes. Todas las listas de shaders que enviaron los jugadores desde la 1.3.0 están en esta versión: 11 listas de 4 jugadores, @Admiralbison (issues #21 y #23), @MonoPhantom (issue #25), @akashraj1988 (issues #30, #33, #34 y #37) y @alinaji97 (issues #32, #35, #36 y #38). Con todas dentro, volví a comprobar la lista final a 4K en los capítulos 5 y 8 (un solo PC, 1 ejecución de cada): el fotograma de inicio tardó 191 ms en el capítulo 5 y 143 ms en el capítulo 8, sin esperas por compilación de shaders al empezar ninguno de los dos niveles, y la precarga de shaders antes del capítulo 5 tardó 9.1 s con un pico de 3.1 GB de memoria. El fotograma de inicio varía 30–45 ms entre dos ejecuciones con la misma lista, así que esto coincide con la tabla de arriba.
+La mayor parte de la mejora al empezar un nivel viene de la lista de shaders que trae OWL. Mi captura automática de shaders (recorridos por los capítulos que anotan cada shader que pide el juego) se mejoró y se pasó por más capítulos y ajustes; los números del inicio de nivel de arriba salen de esos recorridos. Las listas que envían los jugadores muestran combinaciones que mis recorridos nunca ven, en otro hardware y con otros ajustes. Todas las listas de shaders que enviaron los jugadores hasta las 13:15 (hora del este de EE. UU.) del 29 de diciembre de 2026 están en esta versión: 14 listas de 4 jugadores, @Admiralbison (issues #21 y #23), @MonoPhantom (issue #25), @akashraj1988 (issues #30, #33, #34, #37, #41 y #42) y @alinaji97 (issues #32, #35, #36, #38 y #40). Las listas enviadas después entran en la 1.5.
+
+| La lista de shaders incluida | 1.3.0 | 1.4.0 |
+|---|---|---|
+| Variantes de shaders | 9,433 | **12,099** |
+| Pipelines (líneas en la lista) | 12,156 | **19,057** |
+| Pipelines distintos en ella | sin contar | **18,894** |
+| Listas de shaders de jugadores, enviadas desde la 1.3.0 | ninguna | **14 listas de 4 jugadores** |
 
 **Por favor, sigue enviando tus listas de shaders** para que la próxima actualización cubra todavía más: en el launcher, activa **Preparar mi lista de shaders** y luego envíala desde Inicio con **Enviar con RecompLauncher** o **Enviar en GitHub**. **Ver lo que se envía** muestra antes el archivo exacto: IDs de shaders y ajustes, sin datos personales y sin archivos del juego.
 
@@ -69,7 +81,7 @@ La mayor parte de la mejora al empezar un nivel viene de la lista de shaders que
 
 - **El primer giro de cámara de un nivel ya no da tirones** (issue #22). (Un *sombreador (shader)* es un pequeño programa que la tarjeta gráfica tiene que construir antes de poder dibujar algo nuevo; construirlo es lo que causa el pequeño tirón.) Con DLSS, FSR o la generación de fotogramas activados, unos 250 shaders que escriben información de movimiento nunca se preparaban por adelantado, así que el juego los construía la primera vez que girabas la cámara: 110–150 pausas de golpe. Ahora OWL los carga durante la preparación previa. Mira la tabla. Cuesta 0.6–1.0 GiB más de memoria durante la preparación. **Medido (mi PC)**, 1 ejecución de cada.
 - **Una caché de shaders nueva también recibe esos shaders**, así que tu primerísimo inicio de nivel con un reescalador ya no se congela durante segundos. **Medido (mi PC)**, prólogo, 4K con FSR: el fotograma de inicio está en la tabla. Si activas un reescalador más tarde, OWL añade lo que falta una sola vez en el siguiente inicio: 19.9 s (1 ejecución). El inicio de nivel justo después de ese paso único todavía tuvo 143 pausas por shaders en su primer fotograma (713 ms, 1 ejecución), porque esos shaders son nuevos para tu caché. A partir de ahí ya están.
-- **Vienen más shaders con OWL**: 11,556 variantes y 17,593 pipelines, frente a 9,433 y 12,156. Salen de mis propios recorridos de captura por los capítulos (la mayoría de los nuevos son los shaders que usan DLSS y FSR al empezar un nivel), de las listas que enviaron los jugadores (mira *Gracias*) y de mi propia partida por los 10 mapas base de Botzone. Tu caché recoge los nuevos por sí sola en el primer inicio después de actualizar. Tarda unos 40 s, una sola vez: la lista más grande alarga este paso unos 4 s. Los inicios siguientes tardan unos 7–10 s, según el capítulo.
+- **Vienen más shaders con OWL**: 12,099 variantes y 19,057 pipelines, frente a 9,433 y 12,156. Salen de mis propios recorridos de captura por los capítulos (la mayoría de los nuevos son los shaders que usan DLSS y FSR al empezar un nivel), de las listas que enviaron los jugadores (mira *Gracias*) y de mi propia partida por los 10 mapas base de Botzone. Tu caché recoge los nuevos por sí sola en el primer inicio después de actualizar. Tardó unos 40 s, una sola vez, con la lista anterior de la 1.4; la lista final tiene un 8% más de pipelines y no se cronometró en este paso. Los inicios siguientes tardan unos 7–10 s, según el capítulo.
 - **"Share my shader list" ahora conserva los shaders que necesitan los reescaladores.** Antes, cada lista enviada desde una partida a 4K perdía en silencio parte de ellos (tabla de abajo).
 - **Las escenas pesadas con un campo de visión amplio van más parejas** (issue #22). El juego se paraba muchas veces por fotograma a esperar a la tarjeta gráfica en escenas como el bosque del capítulo 2. **Medido (mi PC)**: el tiempo perdido en esas esperas, el peor fotograma del capítulo 5 y los fotogramas de más de 25 ms en el bosque están en la tabla.
 - **Los vídeos ya no van a miles de fotogramas por segundo.** Con el límite por encima de 60 o desactivado, los vídeos y las pantallas sin escena 3D ahora se limitan a 60. **Medido (PC con Linux)** antes del arreglo: el vídeo de apertura del capítulo 2 llevó la tarjeta gráfica de 46 a 93 °C en unos 90 segundos; los FPS están en la tabla de abajo.
@@ -179,7 +191,7 @@ Esto se apoya en el empaquetado para Linux de Lesca y en los forks de locossauro
 
 **Qué descargar:** en una Deck, usa el paquete de Linux (`KillzoneShadowFall-OWL-1.4.0-linux-x86_64.tar.gz`) e instálalo en el Modo Escritorio como dice su `README-Linux.md`. Lleva el perfil de Deck; no hay una descarga aparte para Deck.
 
-**Instalado e iniciado en la Steam Deck (Deck LCD, 1 ejecución, con este paquete):** una instalación nueva (*Installed: OWL 1.4.0*, 273 MB), el perfil de Deck aplicado solo (720p con FSR 1, 30 FPS, sin FSR 3.1 ni generación de fotogramas, un presupuesto de memoria de vídeo de 4 GB), la primera escena del capítulo 1 a 30 FPS, y `uninstall.sh --keep`, que quitó el programa y conservó la carpeta `user`. **El primer inicio de todos tarda unos 3 minutos mientras se preparan los shaders:** 19.7 s para añadir a la caché nueva 11,029 shaders y 16,199 de los 17,593 pipelines incluidos, 49.8 s para construir 16,038 de esos pipelines y después el menú. La preparación del segundo inicio tardó 2.6 s.
+**Instalado e iniciado en la Steam Deck (Deck LCD, 1 ejecución, con un paquete candidato que tenía la lista de shaders anterior de la 1.4):** una instalación nueva (*Installed: OWL 1.4.0*, 273 MB), el perfil de Deck aplicado solo (720p con FSR 1, 30 FPS, sin FSR 3.1 ni generación de fotogramas, un presupuesto de memoria de vídeo de 4 GB), la primera escena del capítulo 1 a 30 FPS, y `uninstall.sh --keep`, que quitó el programa y conservó la carpeta `user`. **El primer inicio de todos tarda unos 3 minutos mientras se preparan los shaders:** 19.7 s para añadir a la caché nueva 11,029 shaders y 16,199 de sus 17,593 pipelines, 49.8 s para construir 16,038 de esos pipelines y después el menú. La preparación del segundo inicio tardó 2.6 s.
 
 En una Deck, OWL elige su propio perfil: 720p escalado a la pantalla de la Deck con FSR 1, un límite de 30 FPS, VSync y el regulador de ritmo de fotogramas activados. **Medido (Deck LCD)**, enchufada al cargador:
 
@@ -192,7 +204,7 @@ En una Deck, OWL elige su propio perfil: 720p escalado a la pantalla de la Deck 
 | El segundo capítulo de la lista, sin límite | 53 FPS (53.5 y 54.0) | 2 |
 | Pantalla ajustada a 40 Hz, escenas pesadas | 24 a 32 FPS, nunca 40 | 2 |
 | La imagen a 1080p como en PC, la vista más pesada | 22 FPS (22.4 y 22.5) | 2 |
-| Primera escena del capítulo 1 tras una instalación nueva de este paquete, con el límite de 30 (2026-12-29) | 30 FPS (media 29.7, mínimo 25.8), 1 espera por compilación de shaders de 54 ms, chip a 74 °C como máximo | 1 |
+| Primera escena del capítulo 1 tras una instalación nueva de ese paquete, con el límite de 30 (2026-12-29) | 30 FPS (media 29.7, mínimo 25.8), 1 espera por compilación de shaders de 54 ms, chip a 74 °C como máximo | 1 |
 | De pulsar Start (Normal) al capítulo 1, la misma instalación | 85 s | 1 |
 
 | Opción | El perfil del Deck | En su lugar | Ejecuciones |
@@ -252,6 +264,7 @@ Hay dos reportes abiertos: imagen negra en un portátil con Core Ultra (issue #1
 
 - **Todavía puede haber pausas por shaders la primera vez que te encuentras con algo nuevo**, sobre todo en Botzone y en multijugador. **Medido (mi PC)** con la caché vacía y el paquete de texturas desactivado: 26 construcciones de shaders en 19.5 minutos a lo largo de 10 capítulos, y 201 en 21.4 minutos a lo largo de los 10 mapas base de Botzone. Eso fue con una lista algo más pequeña que la que viene incluida.
 - **El inicio de un nivel todavía tiene una congelación corta**, más corta que antes: mira la tabla del inicio de nivel.
+- **Rara vez, un inicio de nivel se queda corto de RAM.** Cuando la caché propia del controlador gráfico perdió parte de los shaders de OWL, OWL los carga de sus propias copias guardadas, y ese inicio necesita mucha más memoria: en mi PC de 32 GB hasta 11.7 GB en lugar de unos 3 GB. OWL deja entonces algunos shaders para construirlos en el juego, así que ese inicio tiene más esperas por shaders, y puede aparecer el aviso de poca memoria. Pasó en 4 de 172 inicios de prueba, también con listas de shaders anteriores; en los dos más recientes el juego siguió funcionando. No está arreglado en la 1.4.0.
 - **Con mucha carga en segundo plano, el juego va más lento que en un PC libre**: 51–52 FPS en lugar de 60 con todos los núcleos llenos, en mi PC.
 - **Steam Deck:** el objetivo son 30 FPS, y la primera escena del capítulo 1 baja de ahí.
 - **Gráficos Intel:** puede seguir habiendo imagen negra o puntos blancos.
@@ -301,9 +314,9 @@ Todo esto está escrito pero todavía no está en esta versión. **PENDING**: en
 - **El primer inicio después de actualizar desde la 1.3 prepara los shaders durante unos 40 s, una sola vez.**
   - **Qué verás:** antes del menú, una pantalla de carga titulada **Shader preloading**, con una barra y contadores.
   - **Por qué:** la 1.4 comprueba si tu caché de shaders se llenó alguna vez con la lista que viene con OWL. Una caché que solo se llenó jugando (por ejemplo, después de un inicio en modo de poca memoria) recibe la lista ahora, para que esos shaders ya no haya que construirlos en mitad de un nivel. No se quita nada de tu caché.
-  - **Cuánto tarda:** unos 40 s, una sola vez (la lista de shaders más grande de esta versión le añade unos 4 s). Los inicios siguientes tardan unos 7–10 s, según el capítulo (9.1 s en el capítulo 5 a 4K). Medido en un PC con un SSD rápido, 1 ejecución de cada; con un disco o una CPU más lentos tarda más.
+  - **Cuánto tarda:** unos 40 s, una sola vez, medido con la lista anterior de la 1.4 (17,593 pipelines); la lista final tiene un 8% más de pipelines y no se cronometró en este paso. Los inicios siguientes tardan unos 7–10 s, según el capítulo (9.1 s en el capítulo 5 a 4K). Medido en un PC con un SSD rápido, 1 ejecución de cada; con un disco o una CPU más lentos tarda más.
   - **En una Steam Deck** (una instalación nueva, 1 ejecución): el primer inicio de todos tarda unos 3 minutos mientras se preparan los shaders; la preparación del segundo inicio tardó 2.6 s.
-  - **Memoria:** este inicio llega como máximo a unos 3 GB de memoria; los inicios siguientes, a unos 3.0–3.1 GB.
+  - **Memoria:** este inicio llega como máximo a unos 3 GB de memoria; los inicios siguientes, a unos 3.0–3.2 GB con la lista final (1 ejecución de cada). Un tipo raro de inicio necesita mucho más: mira *Lo que todavía puede fallar*.
   - **Pasa una sola vez.** Los inicios siguientes se lo saltan.
   - **Si parece que se ha quedado colgado:** espera. Está leyendo los archivos de tu juego y escribiendo shaders. Cerrar el juego en mitad de este paso es seguro: el siguiente inicio termina el trabajo. El shader que se estaba construyendo en ese momento se deja fuera y se construye más tarde, cuando el juego lo necesite.
   - **Para desactivarlo:** define la variable de entorno `GOW3_WARMUP_LATE_SEED=0`. El juego arranca entonces como antes y construye esos shaders mientras juegas, lo que significa más pausas cortas en un nivel.

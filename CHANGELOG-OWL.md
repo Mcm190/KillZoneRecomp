@@ -29,26 +29,31 @@ screen; "Softer shadow edges" compared on screen.
 
 ### Shaders: fewer compile stutters
 
-- **Bigger shipped shader list**: 11,556 variants and 17,593 pipelines (1.3.0: 9,433 and 12,156). The new ones come
-  from our own capture flights (chapter recordings with DLSS and other settings, and exports recorded on Linux; most
-  of them are the motion-vector pipelines DLSS / FSR use at level start), from players' lists, and from a Botzone
-  sweep of the 10 base maps. Every list players sent since 1.3.0 is in (11 lists, 4 players): @Admiralbison (issues
-  #21 and #23), @MonoPhantom (issue #25), @akashraj1988 (issues #30, #33, #34 and #37) and @alinaji97 (issues #32,
-  #35, #36 and #38). Thank you. Measured (4K, one run each on one PC with an RTX 4090, new cache, against a build
-  from the 1.3.0 time): chapter 5 (across_the_wall) shader compile waits at level start 84 -> 0, start frame
-  475 -> 146 ms, worst frame of the start 1299 -> 193 ms; chapter 8 (pyrrhus_deep) waits 21 -> 0, start frame
-  582 -> 146 ms. The other chapters were not part of this measurement. The final list (with issues #30 to #38) was
-  checked again the same way: start frame 191 ms in chapter 5 and 143 ms in chapter 8, 0 waits in the start region
-  of either (chapter 8 has the same 3 waits later in the run as before; those 3 pipelines are in neither list; one
-  PC, one run each; two runs of the same list differ by 30-45 ms in the start frame), shader preload before chapter
-  5 at 4K 9.1 s with a 3.1 GB peak. The seed on a new cache takes about 4 s longer than with the list before issues
-  #30 to #38 (chapter 8: 19.6 s against 15.5 s).
+- **Bigger shipped shader list**: 12,099 variants and 19,057 pipelines (18,894 distinct; 1.3.0: 9,433 and 12,156).
+  The new ones come from our own capture flights (chapter recordings with DLSS and other settings, and exports
+  recorded on Linux; most of them are the motion-vector pipelines DLSS / FSR use at level start), from players'
+  lists, from a Botzone sweep of the 10 base maps and from the 1.4.0 acceptance runs. Every list players sent by
+  13:15 (US Eastern) on 2026-12-29 is in (14 lists, 4 players): @Admiralbison (issues #21 and #23), @MonoPhantom
+  (issue #25), @akashraj1988 (issues #30, #33, #34, #37, #41 and #42) and @alinaji97 (issues #32, #35, #36, #38
+  and #40). Thank you. Lists sent after that go into 1.5. Measured (4K on a cache first used at 1080p, one run each
+  on one PC with an RTX 4090; two runs of the same list differ by 30-45 ms in the start frame): against a build from
+  the 1.3.0 time, chapter 5 (across_the_wall) waits 84 -> 0 and start frame 475 -> 191 ms, chapter 8 (pyrrhus_deep)
+  waits 21 -> 0 and start frame 582 -> 143 ms, both with list5 (11,556 / 17,593; the final list was not run in those
+  starts). With the final list (list9, ACCEPT-LIST7-1.4.0.md blocks bz6 and bz8): chapter 6 first 4K start 0 waits /
+  281 ms (list5: 49 waits, 2,183 ms / 1,309 ms, a run whose preload Windows maintenance slowed); chapter 5 second 4K
+  start 5 waits (109 ms) / 420 ms with another program busy (list5 al6: 0 / 170 ms); chapter 8 first 4K start
+  17 waits (34 ms) / 262 ms in a start that hit the binary restore (below); chapter 5 1080p on a new cache
+  94 and 97 ms (list5: 84 ms). The 1080p seed on a new cache took 24.0 s and its preload 24.0 s with a 3,223 MiB
+  peak (list5: 22.6 s, 18.4 s, 3,021 MiB); 4K preload peaks 3,118-3,270 MiB.
 
   | What | Before | After | How it was measured |
   |---|---|---|---|
-  | Shipped shader list | 9,433 variants, 12,156 pipelines (1.3.0) | 11,556 variants, 17,593 pipelines | counted in the list; how we got it: our own capture flights, plus players' lists |
-  | Level start, chapter 5: compile waits / start frame / worst frame of the start | 84 / 475 ms / 1,299 ms | 0 / 146 ms / 193 ms | 4K, new cache, 1 run each |
-  | Level start, chapter 8: compile waits / start frame | 21 / 582 ms | 0 / 146 ms | the same |
+  | Shipped shader list | 9,433 variants, 12,156 pipelines (1.3.0) | 12,099 variants, 19,057 pipelines (18,894 distinct) | counted in the list |
+  | Player shader lists in it, sent since 1.3.0 | none | 14 lists from 4 players | the issues above |
+  | Level start, chapter 5, first 4K start: compile waits / start frame / worst frame of the start | 84 / 475 ms / 1,299 ms | 0 / 191 ms / 191 ms | list5, 1 run each |
+  | Level start, chapter 8, first 4K start: compile waits / start frame | 21 / 582 ms | 0 / 143 ms (list5); 17 / 262 ms (list9, binary restore) | 1 run each |
+  | Level start, chapter 6, first 4K start: compile waits / start frame | 49 / 1,309 ms (list5) | 0 / 281 ms (list9) | 1 run each |
+  | Level start, chapter 5, second 4K start: compile waits / start frame | 0 / 170 ms (list5) | 5 / 420 ms (list9) | 1 run each |
 
 - **No more compile stutter on the first camera turn of a level** with DLSS, FSR or frame generation (issue #22).
   About 250 pipelines that write motion vectors were never preloaded; the warm-up now loads them. Windows PC, 4K
@@ -95,10 +100,11 @@ screen; "Softer shadow edges" compared on screen.
   about 4 s): about 35 s once on a 1.3.0 cache (6.1 s cache read,
   6.5 s variants, 2.1 s writing, 18.1 s converting the old store; peak 2.9 GB), later starts about 7 s. A start
   killed during the seed recovers on the next start; the one shader being built then is built later, when needed.
-  With the final list (one run each, RTX 4090, 4K, LEVELSTART-14.md al6 and al7): a seed on a new cache 18-20 s
-  with a 3.0 GB peak (chapter 5 18.4 s, chapter 8 19.6 s); the preload on a later start with the cache kept
-  9.1 s in chapter 5 and 9.2 s in chapter 8, peak 3.1 GB. Later starts take about 7-10 s, depending on the
-  chapter.
+  With list5 (one run each, RTX 4090, 4K, LEVELSTART-14.md al6 and al7): a seed on a new cache 18-20 s with a 3.0 GB
+  peak (chapter 5 18.4 s, chapter 8 19.6 s); the preload on a later start with the cache kept 9.1 s in chapter 5 and
+  9.2 s in chapter 8, peak 3.1 GB. Later starts take about 7-10 s, depending on the chapter. The final list (list9,
+  about 8% more pipelines) was not timed in the late seed; its numbers on a new cache are in the shipped-list entry
+  above.
 - **A pipeline binary that every pipeline holds is kept once**: one handle in memory and one file on disk,
   instead of a copy in every pipeline's file. On NVIDIA every pipeline with a packed shader held the same 2 MiB
   binary, so a start on a cache seeded earlier spent 58-65 s in the pipeline preload against 24-27 s in the
@@ -120,6 +126,13 @@ screen; "Softer shadow edges" compared on screen.
   most 64 MB per frame (was 256), reads 128 MB ahead, and takes no new textures while under 2.5 GB of RAM is
   free. game.log says "OWL note: RAM is tight" when the rule cut the preload. Windows PC, 4K, pack Best, at the
   title screen after the preload: 7.3-8.5 GB of RAM free. The player's stutter itself was not reproduced here.
+- **Not fixed: a rare start that runs short of RAM.** When the driver's own pipeline cache has lost part of the
+  pipelines, the preload's first window of pipelines made from their shaders goes over the 15 ms rule
+  (`FromShadersSlowNs`) and the rest is restored from OWL's stored binaries (2 MiB each): preload peak about 11.7 GB
+  instead of about 3.1 GB, "RAM is tight", part of the list left to the game, more start waits. Seen in 4 of 172
+  logged test starts with a preload (b28 with an older list, al5 with list5, bz5 with list8, bz6 with list9;
+  ACCEPT-LIST7-1.4.0.md); pre-existing, and these runs do not show that the bigger list makes it more likely. The
+  game did not crash in bz5 or bz6.
 - **The low-memory note names the page file** when the page file, not the RAM, is the limit (issue #5: 16 GB of
   RAM, a 2.9 GB page file, 9.3 GB of free commit).
 - **Video memory on 8 GB cards** (issue #18: native 4K crashed a player's RX 9060 XT 8 GB in a level load while
@@ -231,19 +244,19 @@ screen; "Softer shadow edges" compared on screen.
   very close to the Windows ones (36 textures: 45 to 51 dB on average, lowest 37.7 dB; not compared side by
   side). Built on the work of Lesca, locossaurorex, TheRhysWyrill, HilistonGit, darokk
   and deadcoalminer (all GPL-2.0).
-- **Steam Deck**: Auto, "Use the automatic preset" and the 60-second test give the Deck profile: 720p with FSR 1
-  to 1280x800, 30 FPS limit, VSync, frame pacer, 4096 MB video memory budget (`KZSF_DECK_PROFILE=1/0`). Deck
-  LCD, measured 2026-12-27 and 12-28: with the limit off the chapter 5 crowd scene runs about 32 FPS (31.8 to
-  32.7 in 5 runs) at the chip's 15 W limit; at the 30 limit that scene held 30 (3 runs) and so did a 15-minute
-  stretch (1 run, chip at 85 C, fan about 5,900 rpm); the first scene of chapter 1 dipped to 22 to 28 FPS for
-  about 35 seconds (2 runs). The PC-style 1080p picture ran 22 FPS in the heaviest view (2 runs). A 40 Hz panel
-  setting never reached 40 in heavy scenes (24 to 32, 2 runs). Detection is by board name ("Jupiter" read on a Deck
-  LCD; "Galileo" for the OLED is from the Linux kernel's list, not seen here). Installed and started from the final
-  Linux package (2026-12-29, 1 run, 13 of 13 checks, driven over the network in a gamescope with no screen): a fresh
-  install (273 MB), the profile applied by itself; the very first start seeded 11,029 shaders and 16,199 of 17,593
-  pipelines in 19.7 s and warmed up 16,038 pipelines in 49.8 s, menu after about 3 minutes; the second start's
-  warm-up 2.6 s; chapter 1 85 s after Start (Normal), first scene mean 29.7 FPS (lowest 25.8), 1 compile wait of
-  54 ms, APU peak 74 C; uninstall.sh --keep removed the program and kept user/.
+- **Steam Deck**: Auto, "Use the automatic preset" and the 60-second test give the Deck profile: 720p with FSR 1 to
+  1280x800, 30 FPS limit, VSync, frame pacer, 4096 MB video memory budget (`KZSF_DECK_PROFILE=1/0`). Deck LCD,
+  measured 2026-12-27 and 12-28: with the limit off the chapter 5 crowd scene runs about 32 FPS (31.8 to 32.7 in
+  5 runs) at the chip's 15 W limit; at the 30 limit that scene held 30 (3 runs) and so did a 15-minute stretch
+  (1 run, chip at 85 C, fan about 5,900 rpm); the first scene of chapter 1 dipped to 22 to 28 FPS for about
+  35 seconds (2 runs). The PC-style 1080p picture ran 22 FPS in the heaviest view (2 runs). A 40 Hz panel setting
+  never reached 40 in heavy scenes (24 to 32, 2 runs). Detection is by board name ("Jupiter" read on a Deck LCD;
+  "Galileo" for the OLED is from the Linux kernel's list, not seen here). Installed and started from a
+  release-candidate Linux package (2026-12-29, 1 run, 13 of 13 checks, driven over the network in a gamescope with
+  no screen): a fresh install (273 MB), the profile applied by itself; the very first start seeded 11,029 shaders
+  and 16,199 of 17,593 pipelines (list5) in 19.7 s and warmed up 16,038 pipelines in 49.8 s, menu after about
+  3 minutes; the second start's warm-up 2.6 s; chapter 1 85 s after Start (Normal), first scene mean 29.7 FPS
+  (lowest 25.8), 1 compile wait of 54 ms, APU peak 74 C; uninstall.sh --keep removed the program and kept user/.
 - **Add to Steam** on Windows and Linux, named "Killzone Shadow Fall" so cover-art tools find it, with seven
   Steam Input templates (Deck, Steam Controller, Xbox, DualSense, DualShock 4, Switch Pro, generic) and a new
   button-prompt style "Steam (Deck / Steam Controller)" drawn in OWL's own glyphs.
