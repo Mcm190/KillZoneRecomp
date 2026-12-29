@@ -243,9 +243,11 @@ function texpackControl(item) {
         let r = await api().texpack_build(ui.texpackPreset);
         // Best on a PC with little RAM (kzsf_packram): the note once more, then the player decides.
         if (r && r.confirm) {
+          ui.texpack = null; renderPage();   // nothing builds yet: no Stop behind the question
           const yes = await modal(h('div', h('div.ask-line.warning-text', { role: 'alert' }, r.confirm.text)),
             [{ label: r.confirm.cancel, value: false, primary: true }, { label: r.confirm.yes, value: true }], true);
-          if (yes !== true) { ui.texpack = null; renderPage(); return; }
+          if (yes !== true) return;
+          ui.texpack = { state: 'busy', text: '…' }; renderPage();
           r = await api().texpack_build(ui.texpackPreset, true);
         }
         if (r && r.error) { ui.texpack = null; message(r.error); renderPage(); }
@@ -336,11 +338,13 @@ function row(item) {
   }
   if (item.type === 'toggle') wide = true;
   const reason = item.type === 'select' ? chosenReason(item) : '';
-  return h(`div.row${wide ? '.wide' : ''}`, { 'data-key': item.key || null }, h('div', h('div.row-label', item.label), helpText(item.help),
+  // The Best pack's RAM warning: its own line across the whole row, so a long status text on the right
+  // (a failed build names a folder) cannot squeeze it into a narrow column.
+  const ramWarning = item.type === 'texpack' && item.ram_note && (ui.texpackPreset || item.suggested) === 'best'
+    ? h('div.warning-text.row-span', { role: 'alert' }, item.ram_note) : null;
+  return h(`div.row${wide ? '.wide' : ''}${item.type === 'texpack' ? '.texpack-row' : ''}`, { 'data-key': item.key || null }, h('div', h('div.row-label', item.label), helpText(item.help),
     item.vram_note ? h('div.vram-note', item.vram_note) : null,
-    item.type === 'texpack' && item.ram_note && (ui.texpackPreset || item.suggested) === 'best'
-      ? h('div.warning-text', { role: 'alert' }, item.ram_note) : null,
-    reason ? h('div.vram-why', { id: `why-${item.key}`, role: 'note' }, reason) : null), h('div.control', control));
+    reason ? h('div.vram-why', { id: `why-${item.key}`, role: 'note' }, reason) : null), h('div.control', control), ramWarning);
 }
 
 // What the frame rate options add up to, and the screen's refresh rate (kzsf_fps.view).

@@ -22,8 +22,8 @@ TEXTS = {
     'en': {
         'label': 'Warning:',
         'note': 'Best needs about 21 GB of memory at 4K (measured peak 20-21 GB). This PC has {gb} GB. The game may '
-                'stutter, slow down or stop with an out-of-memory message. Balanced is recommended. (Not tested '
-                'with Best at 16 GB.)',
+                'stutter, slow down or stop with an out-of-memory message. Balanced is recommended. (Best has not '
+                'been tested with 16 GB of RAM or less.)',
         'confirm': 'Use Best anyway',
         'cancel': 'Cancel',
         'help': ' The launcher warns when Best is chosen on a PC with less than {min} GB of RAM.',
@@ -32,7 +32,7 @@ TEXTS = {
         'label': 'Aviso:',
         'note': 'Máximo necesita unos 21 GB de memoria a 4K (pico medido de 20-21 GB). Este PC tiene {gb} GB. El '
                 'juego puede dar tirones, ir más lento o cerrarse con un mensaje de falta de memoria. Se recomienda '
-                'Equilibrado. (No se ha probado Máximo con 16 GB.)',
+                'Equilibrado. (Máximo no se ha probado con 16 GB de RAM o menos.)',
         'confirm': 'Usar Máximo de todos modos',
         'cancel': 'Cancelar',
         'help': ' El launcher avisa cuando se elige Máximo en un PC con menos de {min} GB de RAM.',
@@ -42,6 +42,20 @@ TEXTS = {
 
 def tr(lang, key, **values):
     return (TEXTS.get(lang) or TEXTS['en'])[key].format(**values)
+
+
+def _linux_online_blocks_mb(root='/sys/devices/system/memory'):
+    """The installed RAM from the memory blocks that are online (block_size_bytes x memory*/state 'online'), in
+    MiB, or None. Readable without root. MemTotal leaves out what the firmware and the kernel keep (768 MiB on a
+    32 GB desktop, the Steam Deck's 1 GB video carve-out), so a 24 GB PC would read 23.4 GB there."""
+    base = Path(root)
+    try:
+        size = int((base / 'block_size_bytes').read_text(encoding='ascii').strip(), 16)
+        online = sum(1 for state in base.glob('memory*/state')
+                     if state.read_text(encoding='ascii', errors='replace').strip() == 'online')
+    except (OSError, ValueError):
+        return None
+    return (size * online) >> 20 if size > 0 and online else None
 
 
 def _linux_total_mb(path='/proc/meminfo'):
@@ -56,8 +70,9 @@ def _linux_total_mb(path='/proc/meminfo'):
     return None
 
 
-def total_ram_mb(platform=None, meminfo='/proc/meminfo'):
-    """The installed RAM in MiB (Windows: GlobalMemoryStatusEx ullTotalPhys; Linux: MemTotal), or None."""
+def total_ram_mb(platform=None, meminfo='/proc/meminfo', sysfs='/sys/devices/system/memory'):
+    """The installed RAM in MiB (Windows: GlobalMemoryStatusEx ullTotalPhys; Linux: the online memory blocks,
+    else MemTotal), or None."""
     platform = platform or sys.platform
     if platform == 'win32':
         try:
@@ -66,7 +81,7 @@ def total_ram_mb(platform=None, meminfo='/proc/meminfo'):
         except Exception:  # noqa: BLE001  (no number: no note, the choice works as always)
             return None
     if platform.startswith('linux'):
-        return _linux_total_mb(meminfo)
+        return _linux_online_blocks_mb(sysfs) or _linux_total_mb(meminfo)
     return None
 
 

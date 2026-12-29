@@ -58,7 +58,7 @@ class Texts(unittest.TestCase):
         self.assertIn('This PC has 16 GB.', text)
         self.assertIn('out-of-memory', text)
         self.assertIn('Balanced is recommended.', text)
-        self.assertIn('(Not tested with Best at 16 GB.)', text)
+        self.assertIn('(Best has not been tested with 16 GB of RAM or less.)', text)
 
     def test_spanish_note_uses_the_launcher_names(self):
         text = kzsf_packram.note('es', 'best', GB8)
@@ -81,10 +81,49 @@ class RamSource(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / 'meminfo'
             path.write_text('MemTotal:       16337456 kB\nMemFree:  1000 kB\nMemAvailable: 2000 kB\n', encoding='utf-8')
-            self.assertEqual(kzsf_packram.total_ram_mb('linux', str(path)), 16337456 >> 10)
+            nosys = str(Path(tmp) / 'no-sysfs')
+            self.assertEqual(kzsf_packram.total_ram_mb('linux', str(path), nosys), 16337456 >> 10)
             path.write_text('MemFree: 1 kB\n', encoding='utf-8')
-            self.assertIsNone(kzsf_packram.total_ram_mb('linux', str(path)))
-            self.assertIsNone(kzsf_packram.total_ram_mb('linux', str(Path(tmp) / 'missing')))
+            self.assertIsNone(kzsf_packram.total_ram_mb('linux', str(path), nosys))
+            self.assertIsNone(kzsf_packram.total_ram_mb('linux', str(Path(tmp) / 'missing'), nosys))
+
+    @staticmethod
+    def sysfs(root, block_mb, states):
+        root.mkdir(parents=True, exist_ok=True)
+        (root / 'block_size_bytes').write_text(f'{block_mb << 20:x}\n', encoding='ascii')
+        for i, state in enumerate(states):
+            (root / f'memory{i}').mkdir()
+            (root / f'memory{i}' / 'state').write_text(state + '\n', encoding='ascii')
+        return root
+
+    def test_linux_counts_the_online_memory_blocks_first(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            meminfo = Path(tmp) / 'meminfo'
+            meminfo.write_text(f'MemTotal: {int(23.4 * 1024 * 1024)} kB\n', encoding='utf-8')   # 24 GB PC, MemTotal 23.4
+            pc = self.sysfs(Path(tmp) / 'pc', 128, ['online'] * 192)                            # 192 x 128 MiB = 24 GB
+            ram = kzsf_packram.total_ram_mb('linux', str(meminfo), str(pc))
+            self.assertEqual(ram, 24576)
+            self.assertEqual(kzsf_packram.low_ram('best', ram), 0)
+            deck = self.sysfs(Path(tmp) / 'deck', 128, ['online'] * 120 + ['offline'] * 8)      # Deck: 15360 MiB
+            ram = kzsf_packram.total_ram_mb('linux', str(meminfo), str(deck))
+            self.assertEqual(ram, 15360)
+            self.assertEqual(kzsf_packram.low_ram('best', ram), 15)
+            self.assertIn('This PC has 15 GB.', kzsf_packram.note('en', 'best', ram))
+            desktop = self.sysfs(Path(tmp) / 'desk', 128, ['online'] * 256)                     # BuserMachine
+            self.assertEqual(kzsf_packram.total_ram_mb('linux', str(meminfo), str(desktop)), 32768)
+
+    def test_linux_falls_back_to_memtotal(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            meminfo = Path(tmp) / 'meminfo'
+            meminfo.write_text('MemTotal: 16337456 kB\n', encoding='utf-8')
+            for broken in ('missing', 'bad', 'none_online'):
+                root = Path(tmp) / broken
+                if broken == 'bad':
+                    root.mkdir()
+                    (root / 'block_size_bytes').write_text('zz\n', encoding='ascii')
+                elif broken == 'none_online':
+                    self.sysfs(root, 128, ['offline'] * 4)
+                self.assertEqual(kzsf_packram.total_ram_mb('linux', str(meminfo), str(root)), 16337456 >> 10, broken)
 
     def test_windows_asks_global_memory_status(self):
         fake = SimpleNamespace(physical_memory_mb=lambda: GB16)
@@ -231,7 +270,7 @@ class Page(unittest.TestCase):
 
     def test_one_bold_red_warning_style_in_both_looks(self):
         app = (ROOT / 'launcher' / 'web' / 'app.js').read_text(encoding='utf-8')
-        self.assertIn("h('div.warning-text', { role: 'alert' }, item.ram_note)", app)
+        self.assertIn("h('div.warning-text.row-span', { role: 'alert' }, item.ram_note)", app)
         self.assertIn("h('div.ask-line.warning-text', { role: 'alert' }, r.confirm.text)", app)
         for sheet in ('style.css', 'style2.css'):
             css = (ROOT / 'launcher' / 'web' / sheet).read_text(encoding='utf-8')

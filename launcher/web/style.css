@@ -132,6 +132,10 @@ button, select, input { font: inherit; color: inherit; }
    notes stay in the normal text colour. Contrast of --error on the card: #e46060 on #121a20 5.1:1, on the Helghast #110e0c 5.6:1. */
 .warning-text, .ask-line.warning-text { color: var(--error); font-weight: 700; }
 .row .warning-text { margin-top: 6px; font-size: 13px; line-height: 1.4; }
+.row > .row-span { grid-column: 1 / -1; margin-top: 0; }
+/* The texture pack row: the status text (it can name a whole folder) wraps instead of widening the right column. */
+.row.texpack-row { grid-template-columns: minmax(0, 1fr) minmax(0, 460px); }
+.texpack-row .status-chip { min-width: 0; overflow-wrap: anywhere; }
 .card-head { padding: 16px 20px 6px; }
 .card-title { font: 700 12px/1 var(--font); letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent); }
 .card-sub { color: var(--muted); font-size: 12.5px; margin-top: 6px; }
