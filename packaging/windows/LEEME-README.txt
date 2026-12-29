@@ -166,6 +166,10 @@ Known issues
   - Mouse: walking without sprinting turns at the game's own (slower) speed.
   - Intel graphics: a black picture (issue #14) or white dots (issue #29) may remain.
   - Multiplayer is a beta, tested between copies on one PC; do not open the Co-op (Intercept) tab.
+  - At 720p on a 16:10 screen, which includes the Steam Deck (1280x800), the menu footer and the
+    loading tip can sit high or be cut off (the Select button shifted left). Not seen on
+    16:9 screens. A Deck-only fix was tried: it costs about 8 FPS at the 30 FPS preset, so it
+    was not shipped; a better fix is planned for 1.5.
 
 What's next
   Tests on real hardware (4, 6 and 8 GB cards, AMD and Intel, Windows 10, RTX 50 frame
@@ -368,6 +372,11 @@ Problemas conocidos
   - Gráficas Intel: puede seguir la imagen negra (issue #14) o los puntos blancos (issue #29).
   - El multijugador es una beta, probada entre copias en un solo PC; no abras la pestaña Co-op
     (Intercept).
+  - A 720p en una pantalla 16:10, como la de la Steam Deck (1280x800), el pie del menú y el
+    consejo de la pantalla de carga pueden quedar demasiado arriba o cortados (el
+    botón Seleccionar, desplazado a la izquierda). No se ha visto en pantallas 16:9. Se probó un
+    arreglo solo para la Deck: cuesta unos 8 FPS con el preajuste de 30 FPS, así que no se
+    incluyó; para la 1.5 está previsto un arreglo mejor.
 
 Lo que viene
   Pruebas en hardware real (tarjetas de 4, 6 y 8 GB, AMD e Intel, Windows 10, generación de

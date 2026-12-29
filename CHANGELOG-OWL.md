@@ -349,6 +349,11 @@ screen; "Softer shadow edges" compared on screen.
 
 ### Tried and removed, or left off
 
+- Deck-only text fix at 720p: left out. At 720p on a 16:10 screen (the Steam Deck's 1280x800) the menu footer and
+  the loading tip can sit high or be cut off (the Select button shifted left); not seen on 16:9 screens. The
+  Deck-only fix cost about 8 FPS at the 30 FPS preset (chapter 1 opening on a Deck LCD: 21.6 FPS against a locked 30
+  without it), so it was reverted and 1.4.0 ships with the known issue. For 1.5: text that fits 720p on 16:10 (Deck)
+  without costing frame rate.
 - Adaptive base frame rate with frame generation: removed, it lost frames (Windows PC, 4K, chapter 2: 50.9 game
   FPS against 57.3-58.7 with a plain 120 lock).
 - Paced texture uploads at level start (`GOW3_UPLOAD_PACE_MB`): in the build, off by default.
