@@ -32,6 +32,8 @@ void UpdateTextInput(SDL_Window* window);
 void SetLoading(bool active, u32 done, u32 total);
 /// What the loading screen is doing now (a string literal); null: the default title.
 void SetLoadingStage(const char* stage);
+/// Whether it says that the first start after an update takes longer (gow3_loading_hint.h).
+void SetLoadingHint(bool show);
 /// Background cache warm-up: a small corner note while the game runs; `total` 0 hides it.
 void SetBackgroundLoading(u32 done, u32 total);
 

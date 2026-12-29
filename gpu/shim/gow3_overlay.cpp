@@ -122,6 +122,7 @@ std::atomic<bool> hint_done{false};
 std::atomic<bool> loading{false};
 std::atomic<u32> loading_done{0}, loading_total{0};
 std::atomic<const char*> loading_stage{nullptr};
+std::atomic<bool> loading_hint{false}; // gow3_loading_hint.h
 std::atomic<u32> background_done{0}, background_total{0};
 // A short message in a corner (saved screenshot), shown until notice_until.
 std::mutex notice_mutex;
@@ -3246,7 +3247,9 @@ void LoadingScreen() {
     } else {
         ImGui::TextUnformatted(stage ? stage : "Starting");
     }
-    ImGui::TextDisabled("The first start after an update takes longer (once).");
+    if (loading_hint) {
+        ImGui::TextDisabled("The first start after an update takes longer (once).");
+    }
     ImGui::PopTextWrapPos();
     ImGui::End();
 }
@@ -3924,6 +3927,10 @@ void SetLoading(bool active, u32 done, u32 total) {
 
 void SetLoadingStage(const char* stage) {
     loading_stage = stage;
+}
+
+void SetLoadingHint(bool show) {
+    loading_hint = show;
 }
 
 bool Visible() {
