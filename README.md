@@ -28,15 +28,9 @@ work of Buser; the port underneath is Lesca's and the open-source projects it bu
 ## What OWL adds
 
 **New in OWL 1.4.0**
-- **Measured improvements** (my PC, RTX 4090, 32 GB RAM; one run each unless more; other hardware will differ;
-  the full table is in the release notes):
-  - Level start, chapter 5: shader compile waits 84 -> 0, start frame 475 -> 146 ms, worst frame 1,299 -> 193 ms;
-    chapter 8: waits 21 -> 0, start frame 582 -> 146 ms (against a build from the 1.3.0 time).
-  - Best texture pack at 4K: peak memory 28.4-29.3 GB -> 19.8-20.8 GB, lowest free commit 0.3-0.5 GB -> 6.0-6.9 GB,
-    page file growth 2-3 GB -> 0.
-  - First start after updating from 1.3: about 35 s once, then about 7 s.
-- **More shaders built ahead of time:** the shipped list is now 10,355 shader variants and 13,939 pipelines (1.3:
-  9,433 and 12,156), from the lists players sent (issues #21, #23, #25) and Botzone runs on the 10 base multiplayer
+- **Measured improvements:** see the table below this list.
+- **More shaders built ahead of time:** the shipped list is now 10,355 shader variants and 13,939 pipelines (see
+  the table below), from the lists players sent (issues #21, #23, #25) and Botzone runs on the 10 base multiplayer
   maps. Fewer compile stutters, mostly in multiplayer and Botzone.
 - **No compile stutter on the first camera turn of a level** with DLSS, FSR or frame generation (issue #22): the
   pipelines that write motion vectors are now preloaded too.
@@ -61,6 +55,23 @@ work of Buser; the port underneath is Lesca's and the open-source projects it bu
   weapon you hold.
 - **Linux and the Steam Deck:** a native Linux build (no Wine, no Proton) and a Steam Deck profile, both
   experimental. See [On Linux](#on-linux) and [On the Steam Deck](#on-the-steam-deck).
+
+**Measured improvements** (my PC: RTX 4090, Ryzen 7 5800X3D, 32 GB RAM; one run each unless said; other hardware
+will differ; the full table is in the release notes):
+
+| What you notice | Before | OWL 1.4 | How it was measured |
+|---|---|---|---|
+| Level start, chapter 5: shader compile waits / start frame / worst frame of the start | 84 / 475 ms / 1,299 ms | **0 / 146 ms / 193 ms** | 4K, against a build from the 1.3.0 time |
+| Level start, chapter 8: shader compile waits / start frame | 21 / 582 ms | **0 / 146 ms** | the same |
+| Best texture pack at 4K: the game's peak memory | 28.4–29.3 GB | **19.8–20.8 GB** | 4K |
+| The same: lowest free commit | 0.3–0.5 GB | **6.0–6.9 GB** | 4K |
+| The same: page file growth | 2–3 GB | **0** | 4K |
+| First start after updating from 1.3: shader preparation | a new step in 1.4 | **about 35 s, once** | fast SSD |
+| Shader preload on later starts | 58–65 s | **about 7 s** | before: 4K, every run of four test blocks |
+| Shaders that ship with OWL | 9,433 variants, 12,156 pipelines | **10,355 variants, 13,939 pipelines** | counted in the list |
+| Every core full of other programs | 28–30 FPS | **51–52 FPS** | chapter 2, FOV 150, 1080p, 60 limit |
+
+**PENDING** The two level-start rows need the new shader list; if it is not in the final build, they go.
 
 The 1.4.0 release notes are in [docs/release-notes/OWL-1.4.0.md](docs/release-notes/OWL-1.4.0.md); every change
 is in [CHANGELOG-OWL.md](CHANGELOG-OWL.md).
@@ -194,7 +205,7 @@ OWL runs on Windows PCs with a Vulkan 1.3 graphics card (for Linux and the Steam
 on a CPU core each. If another program fills one of those cores, the game now lets Windows run the threads
 wherever there is room, and takes the cores back by itself when they are free again (it checks every 5 to 30
 seconds). On an idle PC nothing changes. Measured on one PC (Ryzen 7 5800X3D): with every core full of other
-work, 51–52 FPS instead of 28–30. Not tested on Intel P/E-core CPUs or on CPUs with 6 cores or fewer.
+work, see the table under *What OWL adds*. Not tested on Intel P/E-core CPUs or on CPUs with 6 cores or fewer.
 
 | Environment variable | What it does |
 |---|---|
@@ -316,18 +327,23 @@ a Deck. OWL knows a Deck by its board name. `KZSF_DECK_PROFILE=0` switches the D
 as on a PC); `KZSF_DECK_PROFILE=1` switches it on for any machine.
 
 **Measured on a Deck LCD**, with the profile (2026-12-27 unless said):
-- The chapter 5 crowd scene, with the limit off: about 32 FPS (31.8 to 32.7 in 5 runs) with the chip at its 15 W
-  limit. At the profile's 30 FPS limit that scene held 30 (3 runs), and so did a 15-minute stretch in that
-  chapter, with the chip at 85 C and the fan at about 5,900 rpm (1 run).
-- The first scene of chapter 1 dipped to 22 to 28 FPS for about 35 seconds (2 runs); with the limit off it ran 25
-  to 32 FPS for the same half minute (1 run).
-- The opening of the second chapter in the list held 30 with room to spare (53 FPS with the limit off, 1 run).
-- Lower settings gain about 1 FPS in the crowd scene and make the chapter 1 dip 26 to 29 FPS (2 runs).
-- 40 FPS does not hold: with the panel at 40 Hz, light scenes run 38 to 39 FPS and heavy ones 24 to 32 (2 runs
-  each in chapters 1 and 5).
-- FSR 3.1 (540p to 1080p, one test run): its upscale pass alone took 6.5 to 11.5 ms of each frame, and the heavy
-  view ran 28 FPS instead of 32. The game's own 1080p ran 22 FPS in the heaviest view.
-- The game itself peaks near 3.7 GB of GPU memory in the shader warm-up.
+
+| Where | Result | Runs |
+|---|---|---|
+| Chapter 5 crowd scene, limit off | about 32 FPS (31.8 to 32.7), chip at its 15 W limit | 5 |
+| The same scene at the profile's 30 limit | held 30 | 3 |
+| 15 minutes in that chapter at the 30 limit | held 30, chip at 85 C, fan at about 5,900 rpm | 1 |
+| First scene of chapter 1 | dipped to 22 to 28 FPS for about 35 seconds | 2 |
+| The same, limit off | 25 to 32 FPS for the same half minute | 1 |
+| Opening of the second chapter in the list | held 30 with room to spare (53 FPS with the limit off) | 1 |
+| Panel at 40 Hz | light scenes 38 to 39 FPS, heavy ones 24 to 32: 40 does not hold | 2 each, chapters 1 and 5 |
+| The game's own 1080p, heaviest view | 22 FPS | not recorded |
+| Shader warm-up | the game peaks near 3.7 GB of GPU memory | not recorded |
+
+| Choice | The Deck profile | Instead | Runs |
+|---|---|---|---|
+| Lower graphics settings: crowd scene / chapter 1 dip | about 32 FPS / 22 to 28 FPS | **about 1 FPS more / 26 to 29 FPS** | 2 |
+| FSR 3.1 (540p to 1080p) instead of FSR 1, the heavy view | 32 FPS | **28 FPS** (its upscale pass alone took 6.5 to 11.5 ms of each frame) | 1 |
 
 **Not proven on the Deck**
 - A Deck OLED was never run.

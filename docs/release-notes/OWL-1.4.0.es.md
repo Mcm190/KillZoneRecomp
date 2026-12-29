@@ -27,14 +27,20 @@ Tres promesas antes de la lista:
 
 "Antes" es la versión justo anterior a cada arreglo, que no siempre es la 1.3.0. "1 ejecución de cada" significa una ejecución antes y una después.
 
+**PENDING** **El inicio de nivel con la nueva lista de shaders.** Si esa lista no entra en la versión final, esta tabla se quita.
+
 | Lo que notas | Antes | OWL 1.4 | Dónde, y cuántas ejecuciones |
 |---|---|---|---|
 | La pausa al empezar un nivel, capítulo 5: esperas por compilación de shaders / el fotograma de inicio / el peor fotograma del inicio | 84 / 475 ms / 1,299 ms | **0 / 146 ms / 193 ms** | mi PC, 4K, frente a una versión de la época de la 1.3.0; medido en un solo PC, 1 ejecución de cada; los demás capítulos no formaron parte de esta medición |
 | Lo mismo en el capítulo 8: esperas por compilación de shaders / el fotograma de inicio | 21 / 582 ms | **0 / 146 ms** | lo mismo |
+
+| Lo que notas | Antes | OWL 1.4 | Dónde, y cuántas ejecuciones |
+|---|---|---|---|
 | Paquete de texturas Best a 4K: la memoria máxima del juego | 28.4–29.3 GB | **19.8–20.8 GB** | mi PC (RTX 4090, 32 GB de RAM) |
 | Lo mismo: la memoria libre más baja que le queda a Windows (commit libre) | 0.3–0.5 GB | **6.0–6.9 GB** | mi PC |
 | Lo mismo: cuánto creció el archivo de paginación | 2–3 GB | **0** | mi PC |
 | Primer inicio después de actualizar desde la 1.3: preparación de shaders | un paso nuevo de la 1.4 | **unos 35 s, una sola vez; los inicios siguientes, unos 7 s** | mi PC, SSD rápido, 1 ejecución de cada |
+| Precarga de shaders en los inicios siguientes, con una caché creada en una sesión anterior | 58–65 s | **unos 7 s** (6.6 s) | mi PC; antes: 4K, todas las ejecuciones de cuatro bloques de prueba; después: 1 ejecución |
 | Primer giro de cámara de un nivel con DLSS activado: peor fotograma, capítulo 2 | 97.1 ms | **25.2 ms** | mi PC, 4K DLSS Rendimiento, 1 ejecución de cada |
 | Lo mismo en el capítulo 4 con FOV (campo de visión) 150 | 161.7 ms | **18.3 ms** | mi PC, 1 ejecución de cada |
 | Lo mismo con generación de fotogramas DLSS, capítulo 2 con FOV 150 | 194.8 ms | **42.5 ms** | mi PC, 1 ejecución de cada |
@@ -62,13 +68,18 @@ La mayor parte de la mejora al empezar un nivel viene de la lista de shaders que
 ## 🚀 Más fluido
 
 - **El primer giro de cámara de un nivel ya no da tirones** (issue #22). (Un *sombreador (shader)* es un pequeño programa que la tarjeta gráfica tiene que construir antes de poder dibujar algo nuevo; construirlo es lo que causa el pequeño tirón.) Con DLSS, FSR o la generación de fotogramas activados, unos 250 shaders que escriben información de movimiento nunca se preparaban por adelantado, así que el juego los construía la primera vez que girabas la cámara: 110–150 pausas de golpe. Ahora OWL los carga durante la preparación previa. Mira la tabla. Cuesta 0.6–1.0 GiB más de memoria durante la preparación. **Medido (mi PC)**, 1 ejecución de cada.
-- **Una caché de shaders nueva también recibe esos shaders**, así que tu primerísimo inicio de nivel con un reescalador ya no se congela durante segundos. **Medido (mi PC)**, prólogo, 4K con FSR: el fotograma de inicio pasó de 5.3–5.5 s (3 ejecuciones) a 336 y 349 ms (2 ejecuciones). Si activas un reescalador más tarde, OWL añade lo que falta una sola vez en el siguiente inicio: 19.9 s (1 ejecución). El inicio de nivel justo después de ese paso único todavía tuvo 143 pausas por shaders en su primer fotograma (713 ms, 1 ejecución), porque esos shaders son nuevos para tu caché. A partir de ahí ya están.
+- **Una caché de shaders nueva también recibe esos shaders**, así que tu primerísimo inicio de nivel con un reescalador ya no se congela durante segundos. **Medido (mi PC)**, prólogo, 4K con FSR: el fotograma de inicio está en la tabla. Si activas un reescalador más tarde, OWL añade lo que falta una sola vez en el siguiente inicio: 19.9 s (1 ejecución). El inicio de nivel justo después de ese paso único todavía tuvo 143 pausas por shaders en su primer fotograma (713 ms, 1 ejecución), porque esos shaders son nuevos para tu caché. A partir de ahí ya están.
 - **Vienen más shaders con OWL**: 10,355 variantes y 13,939 pipelines, frente a 9,433 y 12,156. Salen de las listas que enviaron los jugadores (mira *Gracias*) y de mi propia partida por los 10 mapas base de Botzone. Tu caché recoge los nuevos por sí sola en el primer inicio después de actualizar. Tarda unos 35 s, una sola vez; los inicios siguientes tardan unos 7 s.
-- **"Share my shader list" ahora conserva los shaders que necesitan los reescaladores.** Antes, cada lista enviada desde una partida a 4K perdía en silencio 308–322 de ellos.
-- **Las escenas pesadas con un campo de visión amplio van más parejas** (issue #22). El juego se paraba muchas veces por fotograma a esperar a la tarjeta gráfica en escenas como el bosque del capítulo 2. **Medido (mi PC)**, 4K DLSS Rendimiento, límite de 60, FOV 150: el tiempo perdido en esas esperas bajó de 48–59 ms por segundo a 3–13 ms, y el peor fotograma del capítulo 5 de 98 ms a 31 ms (número de ejecuciones no anotado). A 1080p en el bosque, los fotogramas de más de 25 ms pasaron de 37 a 4 en 55 segundos.
-- **Los vídeos ya no van a miles de fotogramas por segundo.** Con el límite por encima de 60 o desactivado, los vídeos y las pantallas sin escena 3D ahora se limitan a 60. **Medido (PC con Linux)** antes del arreglo: un vídeo iba a 2,000–2,800 FPS con unos 300 W, y el vídeo de apertura del capítulo 2 llevó la tarjeta gráfica de 46 a 93 °C en unos 90 segundos.
+- **"Share my shader list" ahora conserva los shaders que necesitan los reescaladores.** Antes, cada lista enviada desde una partida a 4K perdía en silencio parte de ellos (tabla de abajo).
+- **Las escenas pesadas con un campo de visión amplio van más parejas** (issue #22). El juego se paraba muchas veces por fotograma a esperar a la tarjeta gráfica en escenas como el bosque del capítulo 2. **Medido (mi PC)**: el tiempo perdido en esas esperas, el peor fotograma del capítulo 5 y los fotogramas de más de 25 ms en el bosque están en la tabla.
+- **Los vídeos ya no van a miles de fotogramas por segundo.** Con el límite por encima de 60 o desactivado, los vídeos y las pantallas sin escena 3D ahora se limitan a 60. **Medido (PC con Linux)** antes del arreglo: el vídeo de apertura del capítulo 2 llevó la tarjeta gráfica de 46 a 93 °C en unos 90 segundos; los FPS están en la tabla de abajo.
 - **Se atrapa un cierre poco frecuente en escenas pesadas** (código de salida 23). Lo vi en 1 de 12 ejecuciones del capítulo 2 con FOV 150. Ahora el juego se recupera en lugar de cerrarse.
-- **Cosas más pequeñas al empezar un nivel:** los shaders de teselado se construyen durante la preparación previa (antes costaban unos 22–25 ms cada uno en el primer fotograma), y la forma en que se asigna la memoria del juego en Windows ya no hace que Windows vuelva a traer un tercio de los datos de texturas en el fotograma de inicio. Para el inicio de nivel en su conjunto, mira las primeras filas de la tabla.
+- **Cosas más pequeñas al empezar un nivel:** los shaders de teselado se construyen durante la preparación previa (antes costaban unos 22–25 ms cada uno en el primer fotograma), y la forma en que se asigna la memoria del juego en Windows ya no hace que Windows vuelva a traer un tercio de los datos de texturas en el fotograma de inicio. Para el inicio de nivel en su conjunto, mira la tabla del inicio de nivel.
+
+| Lo que notas | Antes | OWL 1.4 | Dónde, y cuántas ejecuciones |
+|---|---|---|---|
+| Shaders que perdía una lista enviada desde una partida a 4K | 308–322 | **ninguno** | número de ejecuciones no anotado |
+| Vídeos con el límite de FPS por encima de 60 o desactivado | 2,000–2,800 FPS con unos 300 W | **limitados a 60** | PC con Linux; después: limitado por diseño, no medido |
 
 ## 🧵 El juego ahora deja sitio cuando tu PC está ocupado con otra cosa
 
@@ -98,13 +109,18 @@ Si quieres el comportamiento anterior, pon la variable de entorno `GOW3_PIN=hold
 ## 🖼️ Generación de fotogramas, HDR y límites de FPS
 
 - **La salida HDR ya no se apaga con la generación de fotogramas.** En la 1.3, el HDR se apagaba mientras la generación de fotogramas estaba activada. En la 1.4 las dos cosas pueden estar activadas: está implementado, y **Sin probar** todavía en una pantalla HDR, así que no puedo decirte cómo se ve. Cuesta unos 33 MB de memoria de vídeo por cada fotograma generado a 4K. De paso arreglé un fallo que hacía que los fotogramas generados salieran un 20 por ciento más brillantes que los reales.
-- **La generación de fotogramas ahora sí duplica los fotogramas en todas partes** (issues #11 y #31). En escenas como el dormitorio del capítulo 1 se perdían la mayoría de los fotogramas generados y la imagen se veía a saltos. **Medido (PC con Linux)**, FSR 3.1 a 1080p con la generación de fotogramas de FSR 3.1, límite de 60: 1.25–1.32 fotogramas mostrados por cada fotograma del juego antes, 2.00 después. La versión de Windows con Proton: 1.45–1.49 antes, 2.00 después. **Medido (mi PC)** a 1440p con un límite de 60: 2.00, y el tiempo entre fotogramas mostrados varió 0.34 ms (desviación estándar).
+- **La generación de fotogramas ahora sí duplica los fotogramas en todas partes** (issues #11 y #31). En escenas como el dormitorio del capítulo 1 se perdían la mayoría de los fotogramas generados y la imagen se veía a saltos. **Medido (PC con Linux)**: mira las tablas. **Medido (mi PC)** a 1440p con un límite de 60: 2.00, y el tiempo entre fotogramas mostrados varió 0.34 ms (desviación estándar).
 - **"Frames base del juego"** es un control nuevo junto a la generación de fotogramas: los FPS a los que va el propio juego (**Follow the frame rate limit**, 30, 35, 40, 45, 50, 60, **Unlimited**, **Match my monitor**). Una frase debajo te dice qué obtienes, por ejemplo "The game runs at 40 FPS, you see 80 (frame generation 2x)" (el juego va a 40 FPS y tú ves 80).
-- **Con la generación de fotogramas activada y VSync desactivado, OWL ahora elige una forma más estable de mostrar los fotogramas.** **Medido (mi PC)**, 4K nativo, generación de fotogramas DLSS, límite de 120, capítulo 2: 54 FPS de juego y 10 atascos en 3 minutos, frente a 30 FPS de juego y 100 atascos con la opción anterior. Si elegiste tú un modo de presentación, se respeta.
+- **Con la generación de fotogramas activada y VSync desactivado, OWL ahora elige una forma más estable de mostrar los fotogramas.** Mira la tabla de abajo. Si elegiste tú un modo de presentación, se respeta.
 - **Más opciones de límite de FPS:** 30, 45, 60, 75, 90, 120, 144, 240, sin límite, y tres que siguen a tu monitor: Frecuencia del monitor, Mitad de la frecuencia y Justo bajo la frecuencia (138 en una pantalla de 144 Hz, 59 en una de 60 Hz).
 - **Consejos de ritmo de fotogramas.** Cuando el juego no puede mantener su límite, el launcher muestra una línea de consejo debajo del límite de FPS. Tu límite guardado nunca cambia. Un ajuste nuevo de Pantalla, **Mi pantalla tiene frecuencia variable (G-Sync, FreeSync o VRR)**, elige qué consejo recibes: Auto, Sí o No. En tarjetas NVIDIA, OWL se lo pregunta al driver. En AMD e Intel todavía no puede preguntar: entonces Auto muestra los dos tipos de consejo, o lo ajustas tú.
 - **Avisos más claros.** El launcher te avisa cuando tus ajustes hacen que el juego vaya por debajo de 40 FPS con la generación de fotogramas, o cuando la activas en una pantalla de 60 Hz (ahí 2x significa un juego a 30 FPS). La generación de fotogramas sigue apagada salvo que la actives tú.
 - **AMD Anti-Lag 2** y **FSR 4.1.2 mediante el propio SDK de AMD** están en esta versión, los dos desactivados por defecto. **Sin probar** en Windows: ninguna Radeon los ha ejecutado ahí. **Medido (PC con Linux)**, 2 ejecuciones: con Anti-Lag 2 activado, el registro del juego muestra que el controlador retiene el juego antes de leer la entrada (16.32 ms por fotograma con un límite de 60). No se midió cuánto retraso de entrada ahorra. FSR 4.1.2 funcionó ahí con la versión de Windows con Proton.
+
+| Lo que notas | Antes | OWL 1.4 | Dónde, y cuántas ejecuciones |
+|---|---|---|---|
+| Fotogramas mostrados por cada fotograma del juego con la generación de fotogramas de FSR 3.1, versión de Windows con Proton | 1.45–1.49 | **2.00** | PC con Linux, dormitorio del capítulo 1, 1080p, límite de 60, número de ejecuciones no anotado |
+| Generación de fotogramas con VSync desactivado: FPS de juego / atascos en 3 minutos | 30 FPS / 100 atascos (la opción anterior) | **54 FPS / 10 atascos** | mi PC, 4K nativo, generación de fotogramas DLSS, límite de 120, capítulo 2, número de ejecuciones no anotado |
 
 ## 💻 Memoria: tarjetas de 8 GB, PC de 16 GB y 32 GB
 
@@ -143,8 +159,11 @@ En una Deck, OWL elige su propio perfil: 720p escalado a la pantalla de la Deck 
 | Pantalla ajustada a 40 Hz, escenas pesadas | 24 a 32 FPS, nunca 40 | 2 |
 | La imagen a 1080p como en PC, la vista más pesada | 22 FPS | no anotado |
 
+| Opción | El perfil del Deck | En su lugar | Ejecuciones |
+|---|---|---|---|
+| FSR 3.1 en lugar de FSR 1, la vista pesada | 32 FPS | **28 FPS** (más lento) | 1 |
+
 - Bajar los ajustes gráficos gana aproximadamente 1 FPS en la escena con multitud. Ahí la Deck está en su límite de energía.
-- FSR 3.1 en lugar de FSR 1 costó fotogramas en la única ejecución que hice: 28 FPS en lugar de 32.
 - **Agregar a Steam** en el launcher pone el juego en tu biblioteca, con configuraciones de controles para la Deck e iconos de botones al estilo de Steam.
 - **No demostrado en la Deck:** una Deck OLED (nunca se ejecutó); la Deck en las manos (botones, sonido, el launcher en el Modo Escritorio); la duración de la batería (ningún número); la generación de fotogramas; una partida completa.
 
@@ -196,8 +215,7 @@ Hay dos reportes abiertos: imagen negra en un portátil con Core Ultra (issue #1
 ## ⚠️ Lo que todavía puede fallar
 
 - **Todavía puede haber pausas por shaders la primera vez que te encuentras con algo nuevo**, sobre todo en Botzone y en multijugador. **Medido (mi PC)** con la caché vacía y el paquete de texturas desactivado: 26 construcciones de shaders en 19.5 minutos a lo largo de 10 capítulos, y 201 en 21.4 minutos a lo largo de los 10 mapas base de Botzone. Eso fue con una lista algo más pequeña que la que viene incluida.
-- **El inicio de un nivel todavía tiene una congelación corta**: unos 146 ms en el fotograma de inicio de los capítulos 5 y 8, frente a 475 y 582 ms (mira la tabla).
-- **Los inicios después del primero tardan más que el primero.** **Medido (mi PC)** a 4K: la precarga de shaders tardó 24–27 s en la sesión que creó la caché y 58–65 s en las sesiones siguientes (pasó en todas las ejecuciones de cuatro bloques de prueba). Todavía no sé si la 1.3 hacía lo mismo. La causa está encontrada; el arreglo no está en esta versión. **[PLACEHOLDER: resultado del arreglo si se fusiona antes del congelamiento.]**
+- **El inicio de un nivel todavía tiene una congelación corta**, más corta que antes: mira la tabla del inicio de nivel.
 - **Con mucha carga en segundo plano, el juego va más lento que en un PC libre**: 51–52 FPS en lugar de 60 con todos los núcleos llenos, en mi PC.
 - **Steam Deck:** el objetivo son 30 FPS, y la primera escena del capítulo 1 baja de ahí.
 - **Gráficos Intel:** puede seguir habiendo imagen negra o puntos blancos.

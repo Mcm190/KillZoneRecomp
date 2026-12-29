@@ -30,18 +30,37 @@ looked at on an HDR screen; "Softer shadow edges" compared on screen.
 - **Bigger shipped shader list**: 10,355 variants and 13,939 pipelines (1.3.0: 9,433 and 12,156). The new ones
   come from players' lists, @Admiralbison (issues #21 and #23) and @MonoPhantom (issue #25), and from a Botzone
   sweep of the 10 base maps. Thank you.
+
+  | What | Before | After | How it was measured |
+  |---|---|---|---|
+  | Shipped shader list | 9,433 variants, 12,156 pipelines (1.3.0) | 10,355 variants, 13,939 pipelines | counted in the list |
+
 - **No more compile stutter on the first camera turn of a level** with DLSS, FSR or frame generation (issue #22).
   About 250 pipelines that write motion vectors were never preloaded; the warm-up now loads them. Windows PC, 4K
   DLSS Performance, limit 60, same camera sweep, preload off -> on, worst frame of the first turn: chapter 2 at
   FOV 100 97.1 -> 25.2 ms (compile waits 115 -> 49), chapter 2 at FOV 150 95.6 -> 48.8 ms (122 -> 55), chapter 4
   at FOV 150 161.7 -> 18.3 ms (148 -> 24), chapter 2 at FOV 150 with DLSS frame generation 194.8 -> 42.5 ms
   (142 -> 59). Peak memory in the warm-up is 0.6-1.0 GiB higher. `GOW3_MOTION_PRELOAD=0` turns it off.
+
+  | What | Before | After | How it was measured |
+  |---|---|---|---|
+  | Worst frame of the first turn (compile waits), chapter 2, FOV 100 | 97.1 ms (115) | 25.2 ms (49) | Windows PC, 4K DLSS Performance, limit 60, same camera sweep, preload off -> on |
+  | The same, chapter 2, FOV 150 | 95.6 ms (122) | 48.8 ms (55) | the same |
+  | The same, chapter 4, FOV 150 | 161.7 ms (148) | 18.3 ms (24) | the same |
+  | The same, chapter 2, FOV 150, DLSS frame generation | 194.8 ms (142) | 42.5 ms (59) | the same |
+
 - **A new shader cache is seeded with the motion-vector shaders too**, so the first level start with an upscaler
   no longer freezes for seconds. Windows PC, prologue, 4K scene with FSR: before, 176 compile waits in the first
   frame and a frame of 5.3 to 5.5 s (3 runs); now 0 compile waits in the start frame and a start frame of 336 and
   349 ms (2 runs). A cache that was seeded without an upscaler gets them in a one-time top-up at the next start:
   19.9 s (1 run) where the first version of the top-up took 69.9 s (1 run). The start right after that top-up
   still waited for 143 pipelines in its start frame (713 ms, 1 run): they have no use history yet.
+
+  | What | Before | After | How it was measured |
+  |---|---|---|---|
+  | First level start on a new cache: compile waits in the start frame / the start frame | 176 / 5.3-5.5 s | 0 / 336 and 349 ms | Windows PC, prologue, 4K scene with FSR; 3 runs before, 2 after |
+  | One-time top-up of a cache seeded without an upscaler | 69.9 s (first version) | 19.9 s | 1 run each |
+
 - **"Share my shader list" keeps the motion-vector pipelines.** Before, each 4K run's export dropped 308-322 of
   them. No change to the list format.
 - **Preloaded pipelines are found at their first draw.** They were stored under a key the first draw did not look
@@ -88,6 +107,12 @@ looked at on an HDR screen; "Softer shadow edges" compared on screen.
   behaviour, `GOW3_PIN=0` no pinning. Not tested: Intel P/E-core processors, 6 cores or fewer, real background
   work (the load was a test program).
 
+  | What | Before | After | How it was measured |
+  |---|---|---|---|
+  | Nothing else running | 60 FPS | 60 FPS, cores kept | Windows PC, chapter 2, FOV 150, 1080p, limit 60, one run each |
+  | 4 busy programs on two of the three cores | 23.7-30.5 FPS | 59.0-60.0 FPS (56.5 for the first 5 s) | the same |
+  | 16 busy programs on every core | 27.5-29.6 FPS, frames up to 130 ms | 50.7-52.1 FPS, frames up to 29 ms | the same |
+
 ### Frame pacing, frame limits and variable refresh
 
 - **More frame limit choices**: 30, 45, 60, 75, 90, 120, 144, 240, unlimited, and three that follow the monitor:
@@ -97,6 +122,14 @@ looked at on an HDR screen; "Softer shadow edges" compared on screen.
   at FOV 150 in chapter 2, windows with a 99th-percentile frame over 20 ms went from 10 of 21 to 2 of 20, and the
   worst frame in chapter 5 from 98 to 31 ms. It also submits its work every 256 draws: chapter 2, FOV 150,
   1080p, frames over 25 ms 37 -> 4 in 55 s, 58.2 -> 59.7 FPS (`GOW3_SUBMIT_DRAWS`).
+
+  | What | Before | After | How it was measured |
+  |---|---|---|---|
+  | Time lost waiting for the graphics card, chapter 2, FOV 150 | 48-59 ms per second | 3-13 ms | Windows PC, 4K DLSS Performance, limit 60 |
+  | Windows with a 99th-percentile frame over 20 ms | 10 of 21 | 2 of 20 | the same |
+  | Worst frame, chapter 5 | 98 ms | 31 ms | the same |
+  | Frames over 25 ms in 55 s / frame rate (submit every 256 draws) | 37 / 58.2 FPS | 4 / 59.7 FPS | chapter 2, FOV 150, 1080p |
+
 - **Pacing summary and pacing advice.** game.log gets a "Pacing summary" line every 30 s; when the game runs
   under its limit the launcher shows one line of advice under the FPS limit (the next refresh divisor on a
   fixed-refresh screen, a steady limit on a G-Sync / FreeSync / VRR screen with frame generation). The saved
@@ -118,6 +151,12 @@ looked at on an HDR screen; "Softer shadow edges" compared on screen.
   unscaled frames. Linux PC, FSR 3.1 quality at 1080p with FSR 3.1 frame generation 2x, limit 60: 1.25-1.32 ->
   2.00 frames shown per game frame; the Windows build under Proton 1.45-1.49 -> 2.00. Windows PC, 60 lock at
   1440p: 2.00 shown per game frame, spacing spread 0.34 ms.
+
+  | What | Before | After | How it was measured |
+  |---|---|---|---|
+  | Frames shown per game frame, native Linux build | 1.25-1.32 | 2.00 | Linux PC, FSR 3.1 quality at 1080p, FSR 3.1 frame generation 2x, limit 60 |
+  | The same, Windows build under Proton | 1.45-1.49 | 2.00 | the same |
+
 - **"Base frame rate"** next to frame generation (Follow the frame rate limit, 30, 35, 40, 45, 50, 60, Unlimited,
   Match my monitor): the rate the game itself runs at. A sentence under it says what you get, for example "The
   game runs at 40 FPS, you see 80 (frame generation 2x)".
@@ -125,6 +164,11 @@ looked at on an HDR screen; "Softer shadow edges" compared on screen.
   PC, native 4K, DLSS frame generation, limit 120, chapter 2: 54 game FPS, 1.93 frames shown per game frame and
   10 stalls in 3 minutes with Fifo, against 30 game FPS and 100 stalls with Immediate. A present mode you chose
   yourself is kept (`GOW3_FG_PRESENT=immediate` gives the old choice).
+
+  | What | Before | After | How it was measured |
+  |---|---|---|---|
+  | Game FPS / stalls in 3 minutes | 30 / 100 (Immediate) | 54 / 10 (Fifo; 1.93 frames shown per game frame) | Windows PC, native 4K, DLSS frame generation, limit 120, chapter 2 |
+
 - **Plainer advice**: the launcher warns when your options make the game run under 40 FPS with frame generation,
   or on a 60 Hz screen (2x there is a 30 FPS game). Frame generation stays off by default.
 
@@ -212,6 +256,10 @@ looked at on an HDR screen; "Softer shadow edges" compared on screen.
 - **AI texture packs cover the textures the game's update changed** (483 update patches read; a chapter 2 dump
   of 871 textures went from 867 to 871 matched).
 
+  | What | Before | After | How it was measured |
+  |---|---|---|---|
+  | Textures of a chapter 2 dump matched by the pack | 867 of 871 | 871 of 871 | 483 update patches read |
+
 ### Fixes by issue
 
 - **#24** (and RecompLauncher "Won't launch"): the game + update folder view no longer needs symbolic links to
@@ -262,6 +310,10 @@ looked at on an HDR screen; "Softer shadow edges" compared on screen.
   Preload on the start after the conversion: about 6.6 s, peak about 2.8 GB (owl-14-botzone, one run, RTX 4090).
   **[PLACEHOLDER: measured disk use after the conversion; from owl-14-botzone. First measurement, not final:
   22.5 GB -> 173 MiB on disk.]**
+
+  | What | Before | After | How it was measured |
+  |---|---|---|---|
+  | Pipeline preload on a start with a cache seeded earlier | 58-65 s | about 6.6 s (peak about 2.8 GB) | before: Windows PC, 4K, blocks b19 to b22; after: owl-14-botzone, one run, RTX 4090 |
 
 ## OWL 1.4 (in progress)
 

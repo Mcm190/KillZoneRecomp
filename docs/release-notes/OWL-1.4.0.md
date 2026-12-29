@@ -27,14 +27,20 @@ Three promises before the list:
 
 "Before" is the build just before each fix, which is not always 1.3.0. "1 run each" means one run before and one after.
 
+**PENDING** **Level start with the new shader list.** If that list is not in the final build, this table goes.
+
 | What you notice | Before | OWL 1.4 | Where, and how many runs |
 |---|---|---|---|
 | The pause when a level starts, chapter 5: shader compile waits / the start frame / the worst frame of the start | 84 / 475 ms / 1,299 ms | **0 / 146 ms / 193 ms** | my PC, 4K, against a build from the 1.3.0 time; measured on one PC, one run each; the other chapters were not part of this measurement |
 | The same in chapter 8: shader compile waits / the start frame | 21 / 582 ms | **0 / 146 ms** | the same |
+
+| What you notice | Before | OWL 1.4 | Where, and how many runs |
+|---|---|---|---|
 | Best texture pack at 4K: the game's peak memory | 28.4–29.3 GB | **19.8–20.8 GB** | my PC (RTX 4090, 32 GB RAM) |
 | The same: the lowest free memory left for Windows (free commit) | 0.3–0.5 GB | **6.0–6.9 GB** | my PC |
 | The same: how much the page file grew | 2–3 GB | **0** | my PC |
 | First start after updating from 1.3: shader preparation | a new step in 1.4 | **about 35 s, once; later starts about 7 s** | my PC, fast SSD, 1 run each |
+| Shader preload on later starts, on a cache seeded in an earlier session | 58–65 s | **about 7 s** (6.6 s) | my PC; before: 4K, every run of four test blocks; after: 1 run |
 | First camera turn of a level with DLSS on: worst frame, chapter 2 | 97.1 ms | **25.2 ms** | my PC, 4K DLSS Performance, 1 run each |
 | The same in chapter 4 at FOV 150 | 161.7 ms | **18.3 ms** | my PC, 1 run each |
 | The same with DLSS frame generation, chapter 2 at FOV 150 | 194.8 ms | **42.5 ms** | my PC, 1 run each |
@@ -62,13 +68,18 @@ Most of the level-start gain comes from the shader list that ships with OWL. My 
 ## 🚀 Smoother
 
 - **The first camera turn of a level no longer stutters** (issue #22). (A *shader* is a small program the graphics card has to build before it can draw something new; building it is what causes the little hitch.) With DLSS, FSR or frame generation on, about 250 shaders that write motion information were never prepared in advance, so the game built them the first time you turned the camera: 110–150 pauses in one go. OWL now loads them during the warm-up. See the table. It costs 0.6–1.0 GiB more memory during the warm-up. **Measured (my PC)**, 1 run each.
-- **A new shader cache gets those shaders too**, so your very first level start with an upscaler no longer freezes for seconds. **Measured (my PC)**, prologue, 4K with FSR: the start frame went from 5.3–5.5 s (3 runs) to 336 and 349 ms (2 runs). If you turn an upscaler on later, OWL adds what is missing once at the next start: 19.9 s (1 run). The level start right after that one-time step still had 143 shader pauses in its first frame (713 ms, 1 run), because those shaders are new to your cache. After that they are there.
+- **A new shader cache gets those shaders too**, so your very first level start with an upscaler no longer freezes for seconds. **Measured (my PC)**, prologue, 4K with FSR: the start frame is in the table. If you turn an upscaler on later, OWL adds what is missing once at the next start: 19.9 s (1 run). The level start right after that one-time step still had 143 shader pauses in its first frame (713 ms, 1 run), because those shaders are new to your cache. After that they are there.
 - **More shaders ship with OWL**: 10,355 variants and 13,939 pipelines, up from 9,433 and 12,156. They come from the lists players sent (see *Thank you*) and from my own run through the 10 base Botzone maps. Your cache picks up the new ones by itself at the first start after the update. It takes about 35 s, once; later starts take about 7 s.
-- **"Share my shader list" now keeps the shaders that upscalers need.** Before, every list sent from a 4K run silently dropped 308–322 of them.
-- **Heavy scenes at a wide field of view run more evenly** (issue #22). The game used to stop and wait for the graphics card many times per frame in scenes like the chapter 2 forest. **Measured (my PC)**, 4K DLSS Performance, 60 limit, FOV 150: the time lost in those waits fell from 48–59 ms per second to 3–13 ms, and the worst frame in chapter 5 from 98 ms to 31 ms (run count not recorded). At 1080p in the forest, frames over 25 ms went from 37 to 4 in 55 seconds.
-- **Movies no longer run at thousands of frames per second.** With the limit above 60 or off, movies and screens without a 3D scene are now capped at 60. **Measured (Linux PC)** before the fix: a movie ran at 2,000–2,800 FPS at about 300 W, and the chapter 2 opening movie took the graphics card from 46 to 93 °C in about 90 seconds.
+- **"Share my shader list" now keeps the shaders that upscalers need.** Before, every list sent from a 4K run silently dropped some of them (table below).
+- **Heavy scenes at a wide field of view run more evenly** (issue #22). The game used to stop and wait for the graphics card many times per frame in scenes like the chapter 2 forest. **Measured (my PC)**: the time lost in those waits, the worst frame in chapter 5 and the frames over 25 ms in the forest are in the table.
+- **Movies no longer run at thousands of frames per second.** With the limit above 60 or off, movies and screens without a 3D scene are now capped at 60. **Measured (Linux PC)** before the fix: the chapter 2 opening movie took the graphics card from 46 to 93 °C in about 90 seconds; the frame rate is in the table below.
 - **A rare crash in heavy scenes is caught** (exit code 23). I saw it in 1 of 12 runs of chapter 2 at FOV 150. The game now recovers instead of closing.
-- **Smaller things at level start:** tessellation shaders are built during the warm-up (they cost about 22–25 ms each in the first frame before), and the way the game's memory is mapped on Windows no longer makes Windows fetch a third of the texture data again in the start frame. For the level start as a whole, see the first rows of the table.
+- **Smaller things at level start:** tessellation shaders are built during the warm-up (they cost about 22–25 ms each in the first frame before), and the way the game's memory is mapped on Windows no longer makes Windows fetch a third of the texture data again in the start frame. For the level start as a whole, see the level-start table.
+
+| What you notice | Before | OWL 1.4 | Where, and how many runs |
+|---|---|---|---|
+| Shaders a list sent from a 4K run dropped | 308–322 | **none** | run count not recorded |
+| Movies with the frame limit above 60 or off | 2,000–2,800 FPS at about 300 W | **capped at 60** | Linux PC; after: capped by design, not measured |
 
 ## 🧵 The game now makes room when your PC is busy with something else
 
@@ -98,13 +109,18 @@ If you want the old behaviour, set the environment variable `GOW3_PIN=hold` (the
 ## 🖼️ Frame generation, HDR and frame limits
 
 - **HDR output no longer switches off with frame generation.** In 1.3 HDR switched off while frame generation was on. In 1.4 both can be on: it is implemented, and **Not tested** on an HDR screen yet, so I cannot tell you how it looks. It costs about 33 MB of video memory per generated frame at 4K. On the way I fixed a bug that made generated frames about 20 percent brighter than real ones.
-- **Frame generation really doubles the frames everywhere** (issues #11 and #31). In scenes like the chapter 1 bedroom most generated frames were lost and the picture looked stair-stepped. **Measured (Linux PC)**, FSR 3.1 at 1080p with FSR 3.1 frame generation, 60 limit: 1.25–1.32 frames shown per game frame before, 2.00 after. The Windows build under Proton: 1.45–1.49 before, 2.00 after. **Measured (my PC)** at 1440p with a 60 limit: 2.00, and the time between shown frames varied by 0.34 ms (standard deviation).
+- **Frame generation really doubles the frames everywhere** (issues #11 and #31). In scenes like the chapter 1 bedroom most generated frames were lost and the picture looked stair-stepped. **Measured (Linux PC)**: see the tables. **Measured (my PC)** at 1440p with a 60 limit: 2.00, and the time between shown frames varied by 0.34 ms (standard deviation).
 - **"Base frame rate"** is a new control next to frame generation: the rate the game itself runs at (Follow the frame rate limit, 30, 35, 40, 45, 50, 60, Unlimited, Match my monitor). A sentence under it tells you what you get, for example "The game runs at 40 FPS, you see 80 (frame generation 2x)".
-- **With frame generation on and VSync off, OWL now picks a steadier way to show frames.** **Measured (my PC)**, native 4K, DLSS frame generation, 120 limit, chapter 2: 54 game FPS and 10 stalls in 3 minutes, against 30 game FPS and 100 stalls with the old choice. If you picked a present mode yourself, it is kept.
+- **With frame generation on and VSync off, OWL now picks a steadier way to show frames.** See the table below. If you picked a present mode yourself, it is kept.
 - **More frame limit choices:** 30, 45, 60, 75, 90, 120, 144, 240, unlimited, and three that follow your monitor: Monitor refresh, Half refresh, and Just under refresh (138 on a 144 Hz screen, 59 on a 60 Hz one).
 - **Pacing advice.** When the game cannot hold its limit, the launcher shows one line of advice under the FPS limit. Your saved limit is never changed. A new Display setting, **My screen has variable refresh (G-Sync, FreeSync or VRR)**, picks which advice you get: Auto, Yes or No. On NVIDIA cards OWL asks the driver. On AMD and Intel it cannot ask yet: Auto then shows both kinds of advice, or you set it yourself.
 - **Plainer warnings.** The launcher tells you when your settings make the game run under 40 FPS with frame generation, or when you turn it on for a 60 Hz screen (2x there means a 30 FPS game). Frame generation is still off unless you turn it on.
 - **AMD Anti-Lag 2** and **FSR 4.1.2 through AMD's own SDK** are in the build, both off by default. **Not tested** under Windows: no Radeon has run them there. **Measured (Linux PC)**, 2 runs: with Anti-Lag 2 on, the game log shows the driver holding the game before it reads input (16.32 ms per frame at a 60 limit). How much input delay that saves was not measured. FSR 4.1.2 ran there with the Windows build under Proton.
+
+| What you notice | Before | OWL 1.4 | Where, and how many runs |
+|---|---|---|---|
+| Frames shown per game frame with FSR 3.1 frame generation, Windows build under Proton | 1.45–1.49 | **2.00** | Linux PC, chapter 1 bedroom, 1080p, 60 limit, run count not recorded |
+| Frame generation with VSync off: game FPS / stalls in 3 minutes | 30 FPS / 100 stalls (the old choice) | **54 FPS / 10 stalls** | my PC, native 4K, DLSS frame generation, 120 limit, chapter 2, run count not recorded |
 
 ## 💻 Memory: 8 GB cards, 16 GB and 32 GB PCs
 
@@ -143,8 +159,11 @@ On a Deck, OWL picks its own profile: 720p scaled to the Deck's screen with FSR 
 | 40 Hz screen setting, heavy scenes | 24 to 32 FPS, never 40 | 2 |
 | The PC-style 1080p picture, heaviest view | 22 FPS | not recorded |
 
+| Choice | The Deck profile | Instead | Runs |
+|---|---|---|---|
+| FSR 3.1 instead of FSR 1, the heavy view | 32 FPS | **28 FPS** (slower) | 1 |
+
 - Lower graphics settings gain about 1 FPS in the crowd scene. The Deck is at its power limit there.
-- FSR 3.1 instead of FSR 1 cost frames in the one run I made: 28 FPS instead of 32.
 - **Add to Steam** in the launcher puts the game in your library, with controller layouts for the Deck and button prompts in a Steam style.
 - **Not proven on the Deck:** a Deck OLED (never run); the Deck held in the hands (buttons, sound, the launcher in Desktop Mode); battery life (no numbers at all); frame generation; a full playthrough.
 
@@ -196,8 +215,7 @@ Two reports are open: a black picture on a Core Ultra laptop (issue #14) and whi
 ## ⚠️ What might still go wrong
 
 - **Shader pauses can still happen the first time you meet something new**, mostly in Botzone and multiplayer. **Measured (my PC)** on an empty cache with the texture pack off: 26 shader builds in 19.5 minutes across 10 chapters, and 201 in 21.4 minutes across the 10 base Botzone maps. That was with a slightly smaller list than the one that ships.
-- **The start of a level still has a short freeze**: about 146 ms for the start frame in chapters 5 and 8, down from 475 and 582 ms (see the table).
-- **Starts after the first one take longer than the first.** **Measured (my PC)** at 4K: the shader preload took 24–27 s in the session that built the cache and 58–65 s in later sessions (seen in every run of four test blocks). I do not know yet whether 1.3 did the same. The cause is found; the fix is not in this build. **[PLACEHOLDER: result of the fix if it is merged before the freeze.]**
+- **The start of a level still has a short freeze**, shorter than before: see the level-start table.
 - **Under heavy background load the game is slower than on an idle PC**: 51–52 FPS instead of 60 with every core full, on my PC.
 - **Steam Deck:** 30 FPS is the target, and the first scene of chapter 1 dips under it.
 - **Intel graphics:** black picture or white dots may remain.
