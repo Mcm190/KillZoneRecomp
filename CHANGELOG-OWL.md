@@ -313,7 +313,7 @@ looked at on an HDR screen; "Softer shadow edges" compared on screen.
   pipelines and 74 variants; not shipped), and the players' lists of issues #30 and #32.
 - **PENDING** pacing default flip: the decision whether a pacing default changes for 1.4. No branch holds it at
   d3c7e07. **[PLACEHOLDER: which default, and its measurement.]**
-- **PENDING** `claude/14-pack-ramnote` (7 commits, 260ff6f): the launcher warns when the Best texture pack is
+- **PENDING** `claude/14-pack-ramnote` (8 commits, 0dd0675): the launcher warns when the Best texture pack is
   chosen with under 24 GB of RAM (a bold red "Warning:" next to the choice and "Use Best anyway"; Best works as
   before after the confirm), and game.log and the bug report get one line saying so. The notes and README already say it: drop
   those lines if this branch is dropped.
