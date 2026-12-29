@@ -134,8 +134,12 @@ button, select, input { font: inherit; color: inherit; }
 .row .warning-text { margin-top: 6px; font-size: 13px; line-height: 1.4; }
 .row > .row-span { grid-column: 1 / -1; margin-top: 0; }
 /* The texture pack row: the status text (it can name a whole folder) wraps instead of widening the right column. */
-.row.texpack-row { grid-template-columns: minmax(0, 1fr) minmax(0, 460px); }
+.row.texpack-row, .row.wide.texpack-row { grid-template-columns: minmax(0, 1fr) minmax(0, 460px); }
 .texpack-row .status-chip { min-width: 0; overflow-wrap: anywhere; }
+/* Classic: the preset and Build share the first line, the status text gets its own line under them. */
+.texpack-row .control { flex-wrap: wrap; }
+.texpack-row .control .select { flex: 1 1 0; min-width: 0; }
+.texpack-row .control .status-chip { order: 3; flex: 1 1 100%; text-align: right; }
 .card-head { padding: 16px 20px 6px; }
 .card-title { font: 700 12px/1 var(--font); letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent); }
 .card-sub { color: var(--muted); font-size: 12.5px; margin-top: 6px; }

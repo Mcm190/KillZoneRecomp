@@ -293,5 +293,18 @@ class Page(unittest.TestCase):
             self.assertIn(f'--error: {red};', css)
 
 
+    def test_texture_pack_row_columns_win_over_the_wide_row_rule(self):
+        # .row.wide comes later in both sheets with the same weight: the texture pack rule must be heavier, or the
+        # classic look gives the controls all the width and the label column shrinks to nothing (seen 2026-12-29).
+        for sheet in ('style.css', 'style2.css'):
+            css = (ROOT / 'launcher' / 'web' / sheet).read_text(encoding='utf-8')
+            self.assertIn('.row.wide { grid-template-columns: minmax(0, 1fr) auto; }', css)
+            self.assertIn('.row.texpack-row, .row.wide.texpack-row { grid-template-columns: minmax(0, 1fr) '
+                          'minmax(0, 460px); }', css)
+        classic = (ROOT / 'launcher' / 'web' / 'style.css').read_text(encoding='utf-8')
+        self.assertIn('.texpack-row .control { flex-wrap: wrap; }', classic)
+        self.assertIn('.texpack-row .control .status-chip { order: 3; flex: 1 1 100%; text-align: right; }', classic)
+
+
 if __name__ == '__main__':
     unittest.main()
