@@ -93,6 +93,10 @@ looked at on an HDR screen; "Softer shadow edges" compared on screen.
   about 4 s): about 35 s once on a 1.3.0 cache (6.1 s cache read,
   6.5 s variants, 2.1 s writing, 18.1 s converting the old store; peak 2.9 GB), later starts about 7 s. A start
   killed during the seed recovers on the next start; the one shader being built then is built later, when needed.
+  With the final list (one run each, RTX 4090, 4K, LEVELSTART-14.md al6 and al7): a seed on a new cache 18-20 s
+  with a 3.0 GB peak (chapter 5 18.4 s, chapter 8 19.6 s); the preload on a later start with the cache kept
+  9.1 s in chapter 5 and 9.2 s in chapter 8, peak 3.1 GB. Later starts take about 7-10 s, depending on the
+  chapter.
 - **A pipeline binary that every pipeline holds is kept once**: one handle in memory and one file on disk,
   instead of a copy in every pipeline's file. On NVIDIA every pipeline with a packed shader held the same 2 MiB
   binary, so a start on a cache seeded earlier spent 58-65 s in the pipeline preload against 24-27 s in the

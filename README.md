@@ -68,7 +68,7 @@ will differ; the full table is in the release notes):
 | The same: lowest free commit | 0.3–0.5 GB | **6.0–6.9 GB** | 4K |
 | The same: page file growth | 2–3 GB | **0** | 4K |
 | First start after updating from 1.3: shader preparation | a new step in 1.4 | **about 40 s, once** | fast SSD; the bigger shader list added about 4 s |
-| Shader preload on later starts | 58–65 s | **about 7 s** | before: 4K, every run of four test blocks |
+| Shader preload on later starts | 58–65 s | **about 7–10 s, depending on the chapter** | before: 4K, every run of four test blocks; after: 1 run each |
 | Shaders that ship with OWL | 9,433 variants, 12,156 pipelines | **11,556 variants, 17,593 pipelines** | counted in the list; how we got it: our own capture flights, plus players' lists |
 | Every core full of other programs | 28–30 FPS | **51–52 FPS** | chapter 2, FOV 150, 1080p, 60 limit |
 
@@ -242,8 +242,9 @@ Your saves and settings live in `user\` next to the launcher, and updates never 
 - **Why:** 1.4 checks whether your shader cache was ever filled from the list that ships with OWL. A cache that
   was only filled by playing (for example after a start in low-memory mode) gets the list now, so those shaders
   no longer have to be built in the middle of a level. Nothing in your cache is removed.
-- **How long:** about 40 s, once (the bigger shader list in 1.4 adds about 4 s to it); later starts take about 7 s.
-  Measured on one PC with a fast SSD; a slower disk or CPU takes longer. This start peaks at about 2.9 GB of memory.
+- **How long:** about 40 s, once (the bigger shader list in 1.4 adds about 4 s to it); later starts take about
+  7-10 s, depending on the chapter. Measured on one PC with a fast SSD, 1 run each; a slower disk or CPU takes
+  longer. This start peaks at about 3 GB of memory.
 - **If it looks stuck:** wait. Closing the game during this step is safe: the next start finishes the job, and the one
   shader being built at that moment is built later, when the game needs it.
 - **To turn it off:** set the environment variable `GOW3_WARMUP_LATE_SEED=0`. The game then starts as before and
