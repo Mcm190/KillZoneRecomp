@@ -39,7 +39,7 @@ Three promises before the list:
 | Best texture pack at 4K: the game's peak memory | 28.4–29.3 GB | **19.8–20.8 GB** | my PC (RTX 4090, 32 GB RAM) |
 | The same: the lowest free memory left for Windows (free commit) | 0.3–0.5 GB | **6.0–6.9 GB** | my PC |
 | The same: how much the page file grew | 2–3 GB | **0** | my PC |
-| First start after updating from 1.3: shader preparation | a new step in 1.4 | **about 40 s, once; later starts about 7–10 s, depending on the chapter** | my PC, fast SSD, 1 run each; the bigger shader list added about 4 s |
+| First start after updating from 1.3: shader preparation | a new step in 1.4 | **about 40 s, once; later starts about 7–10 s, depending on the chapter** | my PC, fast SSD, 1 run each; the final zip: 39 s, later starts about 8 s |
 | Shader preload on later starts, on a cache seeded in an earlier session | 58–65 s | **about 7–10 s, depending on the chapter** (9.1 s in chapter 5 at 4K with the final list, peak 3.1 GB) | my PC; before: 4K, every run of four test blocks; after: 1 run each |
 | First camera turn of a level with DLSS on: worst frame, chapter 2 | 97.1 ms | **25.2 ms** | my PC, 4K DLSS Performance, 1 run each |
 | The same in chapter 4 at FOV 150 | 161.7 ms | **18.3 ms** | my PC, 1 run each |
@@ -263,6 +263,7 @@ Nobody has run these. If you do, tell me how it went.
 - **Game copies:** a European copy; a copy that needs `dlcldr.prx`.
 - **Controllers:** the per-weapon-model trigger feel; L3 + D-pad swipes on a real pad; the Steam Controller layout on a Steam Controller.
 - **Picture:** HDR output together with frame generation, looked at on an HDR screen; Softer shadow edges; Shadow quality compared on screen.
+- **Not part of the test of the final Windows zip** (a fresh install and an update from 1.3.0 by extracting the zip over the folder, on my PC with an RTX 4090; earlier builds ran some of these): DLSS upscaling itself (that test used FSR 3.1 upscaling, with FSR 3.1 and with DLSS frame generation); FSR 4; XeSS; DLSS 3x and 4x frame generation (it needs an RTX 50); HDR; exclusive fullscreen; the launcher's update button and **Advanced > Previous version** (only extracting the zip over the folder was tested); a campaign save or a texture pack coming through the update (only the settings and the profile save were checked); building a texture pack at all; more than 40 seconds of play in chapter 2 after the update; other graphics cards; a PC with 16 GB of RAM (only the warning text was checked).
 - **Balanced texture pack at 4K on a 16 GB card:** **[PLACEHOLDER: not measured yet.]** The Best pack has only run on my 24 GB card.
 
 ## 🛠️ What I'm working on
@@ -291,7 +292,7 @@ Each of these is written and not in this build yet. **PENDING**: at the freeze, 
 
 ## ⬆️ Upgrading and going back
 
-- **Upgrading from 1.3.0 on Windows:** use the launcher's update button, or download the zip below and **extract it over your OWL folder**. Your settings, saves and texture packs (the `user` folder) are kept.
+- **Upgrading from 1.3.0 on Windows:** use the launcher's update button, or download the zip below and **extract it over your OWL folder**. Your settings, saves and texture packs (the `user` folder) are kept. **Measured (my PC)**, extracting the final zip over a 1.3.0 folder, 1 run: every 1.3.0 setting was kept, 13 new settings were added, and the profile save was unchanged.
 - **The first start after updating from 1.3 prepares shaders for about 40 s, once.**
   - **What you will see:** before the menu, a loading screen titled **Shader preloading**, with a bar and counts.
   - **Why:** 1.4 checks whether your shader cache was ever filled from the list that ships with OWL. A cache that was only filled by playing (for example after a start in low-memory mode) gets the list now, so those shaders no longer have to be built in the middle of a level. Nothing in your cache is removed.
@@ -342,5 +343,6 @@ These upscaler libraries are separate third-party files under their own licences
 The licences of all third-party files are in the `licenses` folder, with a list in `licenses\THIRD-PARTY-NOTICES.md`.
 
 ### Virus scan
-SHA-256 of the zip: **[PLACEHOLDER: SHA-256 of the final Windows zip, in backticks on this line]**
+The zip: `KillzoneShadowFall-OWL-1.4.0-windows.zip`, 184,696,782 bytes.
+SHA-256 of the zip: `d9d67b57bae9cccf5c5ccd2a428d3e5baa6a9771237fc9b3c72a85c89f4395a1`
 VirusTotal: **[PLACEHOLDER: VirusTotal link of the final zip, printed by packaging/windows/release_check.sh]**

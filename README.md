@@ -225,7 +225,8 @@ work, see the table under *What OWL adds*. Not tested on Intel P/E-core CPUs or 
 ## Getting started
 
 1. Download the latest zip from [Releases](../../releases/latest) and unzip it anywhere outside
-   "Program Files". (RecompLauncher can install and update OWL too, but it can take a little while
+   "Program Files". For 1.4.0 that is `KillzoneShadowFall-OWL-1.4.0-windows.zip`, 184,696,782 bytes, SHA-256
+   `d9d67b57bae9cccf5c5ccd2a428d3e5baa6a9771237fc9b3c72a85c89f4395a1`. (RecompLauncher can install and update OWL too, but it can take a little while
    to show a new version; the Releases page always has the newest.)
 2. Open **Killzone Shadow Fall OWL.exe** and choose your dump's folder (the one holding `eboot.bin`). The first
    setup checks the game files and offers a 60-second test that picks settings for this PC; you can skip it.

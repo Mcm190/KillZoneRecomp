@@ -39,7 +39,7 @@ Tres promesas antes de la lista:
 | Paquete de texturas Best a 4K: la memoria máxima del juego | 28.4–29.3 GB | **19.8–20.8 GB** | mi PC (RTX 4090, 32 GB de RAM) |
 | Lo mismo: la memoria libre más baja que le queda a Windows (commit libre) | 0.3–0.5 GB | **6.0–6.9 GB** | mi PC |
 | Lo mismo: cuánto creció el archivo de paginación | 2–3 GB | **0** | mi PC |
-| Primer inicio después de actualizar desde la 1.3: preparación de shaders | un paso nuevo de la 1.4 | **unos 40 s, una sola vez; los inicios siguientes, unos 7–10 s, según el capítulo** | mi PC, SSD rápido, 1 ejecución de cada; la lista de shaders más grande añadió unos 4 s |
+| Primer inicio después de actualizar desde la 1.3: preparación de shaders | un paso nuevo de la 1.4 | **unos 40 s, una sola vez; los inicios siguientes, unos 7–10 s, según el capítulo** | mi PC, SSD rápido, 1 ejecución de cada; el zip final: 39 s, los inicios siguientes unos 8 s |
 | Precarga de shaders en los inicios siguientes, con una caché creada en una sesión anterior | 58–65 s | **unos 7–10 s, según el capítulo** (9.1 s en el capítulo 5 a 4K con la lista final, pico de 3.1 GB) | mi PC; antes: 4K, todas las ejecuciones de cuatro bloques de prueba; después: 1 ejecución de cada |
 | Primer giro de cámara de un nivel con DLSS activado: peor fotograma, capítulo 2 | 97.1 ms | **25.2 ms** | mi PC, 4K DLSS Rendimiento, 1 ejecución de cada |
 | Lo mismo en el capítulo 4 con FOV (campo de visión) 150 | 161.7 ms | **18.3 ms** | mi PC, 1 ejecución de cada |
@@ -263,6 +263,7 @@ Nadie ha probado esto. Si lo haces tú, cuéntame cómo te fue.
 - **Copias del juego:** una copia europea; una copia que necesite `dlcldr.prx`.
 - **Mandos:** la sensación de los gatillos por modelo de arma; los deslizamientos con L3 + cruceta en un mando de verdad; la configuración del Steam Controller en un Steam Controller.
 - **Imagen:** la salida HDR junto con la generación de fotogramas, vista en una pantalla HDR; Bordes de sombra más suaves; Calidad de sombras comparada en pantalla.
+- **Fuera de la prueba del zip final de Windows** (una instalación nueva y una actualización desde la 1.3.0 extrayendo el zip sobre la carpeta, en mi PC con una RTX 4090; versiones anteriores sí ejecutaron algunas de estas cosas): el reescalado DLSS en sí (esa prueba usó el reescalado FSR 3.1, con la generación de fotogramas de FSR 3.1 y con la de DLSS); FSR 4; XeSS; la generación de fotogramas DLSS 3x y 4x (necesita una RTX 50); HDR; la pantalla completa exclusiva; el botón de actualización del launcher y **Avanzado > Versión anterior** (solo se probó extraer el zip sobre la carpeta); que una partida guardada de la campaña o un paquete de texturas pasen la actualización (solo se comprobaron los ajustes y la partida guardada del perfil); crear un paquete de texturas; más de 40 segundos de juego en el capítulo 2 después de la actualización; otras tarjetas gráficas; un PC con 16 GB de RAM (solo se comprobó el texto del aviso).
 - **Paquete de texturas Balanced a 4K en una tarjeta de 16 GB:** **[PLACEHOLDER: todavía no se ha medido.]** El paquete Best solo se ha ejecutado en mi tarjeta de 24 GB.
 
 ## 🛠️ En qué estoy trabajando
@@ -291,7 +292,7 @@ Todo esto está escrito pero todavía no está en esta versión. **PENDING**: en
 
 ## ⬆️ Actualizar y volver atrás
 
-- **Actualizar desde la 1.3.0 en Windows:** usa el botón de actualización del launcher, o descarga el zip de abajo y **extráelo sobre tu carpeta de OWL**. Tus ajustes, partidas guardadas y paquetes de texturas (la carpeta `user`) se conservan.
+- **Actualizar desde la 1.3.0 en Windows:** usa el botón de actualización del launcher, o descarga el zip de abajo y **extráelo sobre tu carpeta de OWL**. Tus ajustes, partidas guardadas y paquetes de texturas (la carpeta `user`) se conservan. **Medido (mi PC)**, extrayendo el zip final sobre una carpeta de la 1.3.0, 1 ejecución: se conservaron todos los ajustes de la 1.3.0, se añadieron 13 ajustes nuevos y la partida guardada del perfil no cambió.
 - **El primer inicio después de actualizar desde la 1.3 prepara los shaders durante unos 40 s, una sola vez.**
   - **Qué verás:** antes del menú, una pantalla de carga titulada **Shader preloading**, con una barra y contadores.
   - **Por qué:** la 1.4 comprueba si tu caché de shaders se llenó alguna vez con la lista que viene con OWL. Una caché que solo se llenó jugando (por ejemplo, después de un inicio en modo de poca memoria) recibe la lista ahora, para que esos shaders ya no haya que construirlos en mitad de un nivel. No se quita nada de tu caché.
@@ -342,5 +343,6 @@ Estas bibliotecas de reescalado son archivos de terceros aparte, con sus propias
 Las licencias de todos los archivos de terceros están en la carpeta `licenses`, con una lista en `licenses\THIRD-PARTY-NOTICES.md`.
 
 ### Análisis de virus
-SHA-256 del zip: **[PLACEHOLDER: SHA-256 del zip final de Windows, entre comillas invertidas en esta línea]**
+El zip: `KillzoneShadowFall-OWL-1.4.0-windows.zip`, 184,696,782 bytes.
+SHA-256 del zip: `d9d67b57bae9cccf5c5ccd2a428d3e5baa6a9771237fc9b3c72a85c89f4395a1`
 VirusTotal: **[PLACEHOLDER: enlace de VirusTotal del zip final, que imprime packaging/windows/release_check.sh]**
