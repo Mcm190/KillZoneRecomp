@@ -1958,7 +1958,7 @@ const char* OwlPageTitle(int page) {
     switch (page) {
     case OwlPageDisplay: return T("Display", "Pantalla");
     case OwlPageGraphics: return T("Graphics", "Gr\xc3\xa1""ficos");
-    case OwlPageUpscaling: return T("Upscaling and frame generation", "Escalado y generaci\xc3\xb3n de fotogramas");
+    case OwlPageUpscaling: return T("Upscaling and frame generation", "Escalado y generaci\xc3\xb3n de frames");
     case OwlPagePerformance: return T("Performance", "Rendimiento");
     case OwlPageKeyboard: return T("Keyboard and mouse", "Teclado y mouse");
     case OwlPageController: return T("Controller and DualSense", "Mando y DualSense");

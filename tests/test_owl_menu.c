@@ -112,6 +112,8 @@ int main(void) {
     CHECK(owl_menu_patch("<gum><panel/></gum>", &problem) == NULL && problem);
     CHECK(owl_menu_patch("<gum><tabbox><tabheader></tabheader></tabbox><tabbox><tabheader></tabheader></tabbox></gum>",
                          &problem) == NULL);
+    /* The Spanish item name of the upscaling page fits the 440 px button at 720p (1.4 text fit). */
+    CHECK(strcmp(owl_items[1][2].label, "Escalado y generaci\xc3\xb3n de frames") == 0);
     /* The page served under view/owl/ is a page of its own with Back. */
     CHECK(strstr(owl_menu_page(), "oncancel=\"back()\"") != NULL);
     /* Opening an OWL page tells the overlay which one. */

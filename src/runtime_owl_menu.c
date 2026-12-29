@@ -117,7 +117,7 @@ static const OwlItemText owl_items[2][OWL_PAGES + 1] = {
      {"Check my setup", "What OWL is using on this PC (read only)"}},
     {{"Pantalla", "Modo de pantalla, ventana, resoluci\xc3\xb3n, campo de visi\xc3\xb3n, FPS, HDR"},
      {"Gr\xc3\xa1""ficos", "Ajuste, memoria de video, texturas, detalle, nitidez, efectos"},
-     {"Escalado y generaci\xc3\xb3n de fotogramas", "FSR / DLSS / XeSS, calidad, generaci\xc3\xb3n de fotogramas, Reflex"},
+     {"Escalado y generaci\xc3\xb3n de frames", "FSR / DLSS / XeSS, calidad, generaci\xc3\xb3n de fotogramas, Reflex"},
      {"Rendimiento", "Shaders, esperas de la GPU, frames en cola, overlay de rendimiento"},
      {"Teclado y mouse", "Apuntar con el mouse, sensibilidad, ayuda de apuntado, iconos; modo foto (F8), c\xc3\xa1mara libre (F9/F10)"},
      {"Mando y DualSense", "Sticks, apuntado, vibraci\xc3\xb3n, barra de luz, gatillos adaptativos"},
