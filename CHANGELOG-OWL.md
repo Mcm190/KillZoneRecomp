@@ -131,12 +131,15 @@ looked at on an HDR screen; "Softer shadow edges" compared on screen.
 - **16 GB RAM PCs**: the loading screens no longer spend 2 GiB of scarce RAM on upload buffers (the fill stops
   3.5 GiB short of the free RAM). Unit test only: it cannot be shown on the 32 GB PC.
 - **Check my setup warns** about a big texture pack on 16 GB of RAM.
-- **The launcher warns when Best is chosen with under 24 GB of RAM** (merged at 0dd0675): a bold red "Warning:"
-  next to the choice and one more question, "Use Best anyway"; with the confirm, Best builds and plays as before.
-  The rule is on what the system reports: under about 22 GB reported, which means PCs with 16 GB or less. Check
-  my setup shows the same warning with the same numbers, and game.log and the bug report get one line saying the
-  player confirmed it (on Linux these two are tested by unit tests so far; the Deck check is next). RAM read on
-  Windows from the system, on Linux from the online memory blocks.
+- **The launcher warns when Best is chosen with under 24 GB of RAM** (merged at 0dd0675): a bold red "Warning:" next
+  to the choice and one more question, "Use Best anyway"; with the confirm, Best builds and plays as before. The
+  rule is on what the system reports: under about 22 GB reported, which means PCs with 16 GB or less. Check my setup
+  shows the same warning with the same numbers, and game.log and the bug report get one line saying the player
+  confirmed it. On Linux the Check my setup row, the game.log line and the bug-report line were checked on the Steam
+  Deck (1 run each, launcher code of e111d54): it reads 15360 MB, "This PC has 15 GB". Not tested: a person clicking
+  "Use Best anyway" on the Deck (a script wrote the confirm there; the click was tried on Windows with an earlier
+  build), a 16 GB PC other than the Deck, a real Best pack on the Deck, playing long with Best (only the log lines
+  are proven). RAM read on Windows from the system, on Linux from the online memory blocks.
 
 ### Processor: the game makes room when the PC is busy
 

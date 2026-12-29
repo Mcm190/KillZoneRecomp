@@ -194,7 +194,9 @@ OWL runs on Windows PCs with a Vulkan 1.3 graphics card (for Linux and the Steam
   is an untested risk.
 - The launcher warns when *Best* is chosen with under 24 GB of RAM: a bold red *Warning:* next to the pack choice
   and one more question, *Use Best anyway*. With the confirm, Best builds and plays as before; a bug report then
-  says so.
+  says so. On Linux the *Check my setup* row, the game's log line and the bug-report line were checked on the
+  Steam Deck (1 run each; its 16 GB reads as 15 GB, so it gets the warning). Not tested: a person clicking
+  *Use Best anyway* on the Deck, a real Best pack on the Deck, other 16 GB PCs, and playing long with Best.
 - The launcher greys out scenes that do not fit your card's video memory, with a plain reason: scenes above 1440p
   are greyed under 9000 MB and marked as tight under 12000 MB (starting values). *Check my setup* warns too, and
   the "I know what I'm doing" override unlocks them as before. On one player's 8 GB card a native 4K scene crashed
