@@ -4,6 +4,338 @@ OWL, by Buser, is a fork of [lesca-191204/killzone-shadowfall-pc](https://github
 v0.8.1 (GPL-2.0). All original credits and the licence stay. No game files are included or needed
 to build.
 
+## OWL 1.4.0 (release date: **[PLACEHOLDER: release date]**)
+
+Release entry, written on 2026-12-28 from the 346 commits between v1.3.0 and owl-1.4 `d3c7e07`. It holds only
+what is merged at that commit. Work that sits on branches that are not merged is in the **PENDING** list at the
+end of this entry, so it can be moved in or dropped at the freeze. The dated development entries, with every
+detail and every switch, stay below under "OWL 1.4 (in progress)"; fold the two together at the freeze.
+
+Where the numbers come from: one Windows PC (GeForce RTX 4090, Ryzen 7 5800X3D, 32 GB RAM, Windows 11), one
+Linux PC (Bazzite, Radeon RX 9070 XT with Mesa 26.3, Ryzen 7 5800X3D, a 4K TV) and one Steam Deck LCD. Every
+number below names its machine and its run count where the source gives one.
+
+Not tested (nobody has run these on real hardware): any AMD or Intel graphics card under Windows (so AMD
+Anti-Lag 2 and FSR 4.1.2 under Windows, the AMD FreeSync question and every Intel compatibility switch are
+unproven); a real 8 GB or 16 GB graphics card and a real 16 GB RAM PC (the video memory and low-RAM changes rest
+on players' logs, emulated budgets and unit tests); Intel processors with P and E cores for the new pinning;
+NVIDIA and Intel cards on Linux; any Linux system other than Bazzite; a Steam Deck OLED; a Steam Deck held in
+the hands (the Deck LCD was driven over the network); battery life and frame generation on the Deck; an EU copy
+of the game (CUSA00002); a dlcldr.prx build of eboot.bin; a real exFAT drive; how the per-weapon-model triggers
+feel on a DualSense; HDR output together with frame generation
+looked at on an HDR screen; "Softer shadow edges" compared on screen.
+
+### Shaders: fewer compile stutters
+
+- **Bigger shipped shader list**: 11,556 variants and 17,593 pipelines (1.3.0: 9,433 and 12,156). The new ones come
+  from our own capture flights (chapter recordings with DLSS and other settings, and exports recorded on Linux; most
+  of them are the motion-vector pipelines DLSS / FSR use at level start), from players' lists, and from a Botzone
+  sweep of the 10 base maps. Every list players sent since 1.3.0 is in (11 lists, 4 players): @Admiralbison (issues
+  #21 and #23), @MonoPhantom (issue #25), @akashraj1988 (issues #30, #33, #34 and #37) and @alinaji97 (issues #32,
+  #35, #36 and #38). Thank you. Measured (4K, one run each on one PC with an RTX 4090, new cache, against a build
+  from the 1.3.0 time): chapter 5 (across_the_wall) shader compile waits at level start 84 -> 0, start frame
+  475 -> 146 ms, worst frame of the start 1299 -> 193 ms; chapter 8 (pyrrhus_deep) waits 21 -> 0, start frame
+  582 -> 146 ms. The other chapters were not part of this measurement. The final list (with issues #30 to #38) was
+  checked again the same way: start frame 191 ms in chapter 5 and 143 ms in chapter 8, 0 waits in the start region
+  of either (chapter 8 has the same 3 waits later in the run as before; those 3 pipelines are in neither list; one
+  PC, one run each; two runs of the same list differ by 30-45 ms in the start frame), shader preload before chapter
+  5 at 4K 9.1 s with a 3.1 GB peak. The seed on a new cache takes about 4 s longer than with the list before issues
+  #30 to #38 (chapter 8: 19.6 s against 15.5 s).
+
+  | What | Before | After | How it was measured |
+  |---|---|---|---|
+  | Shipped shader list | 9,433 variants, 12,156 pipelines (1.3.0) | 11,556 variants, 17,593 pipelines | counted in the list; how we got it: our own capture flights, plus players' lists |
+  | Level start, chapter 5: compile waits / start frame / worst frame of the start | 84 / 475 ms / 1,299 ms | 0 / 146 ms / 193 ms | 4K, new cache, 1 run each |
+  | Level start, chapter 8: compile waits / start frame | 21 / 582 ms | 0 / 146 ms | the same |
+
+- **No more compile stutter on the first camera turn of a level** with DLSS, FSR or frame generation (issue #22).
+  About 250 pipelines that write motion vectors were never preloaded; the warm-up now loads them. Windows PC, 4K
+  DLSS Performance, limit 60, same camera sweep, preload off -> on, worst frame of the first turn: chapter 2 at
+  FOV 100 97.1 -> 25.2 ms (compile waits 115 -> 49), chapter 2 at FOV 150 95.6 -> 48.8 ms (122 -> 55), chapter 4
+  at FOV 150 161.7 -> 18.3 ms (148 -> 24), chapter 2 at FOV 150 with DLSS frame generation 194.8 -> 42.5 ms
+  (142 -> 59). Peak memory in the warm-up is 0.6-1.0 GiB higher. `GOW3_MOTION_PRELOAD=0` turns it off.
+
+  | What | Before | After | How it was measured |
+  |---|---|---|---|
+  | Worst frame of the first turn (compile waits), chapter 2, FOV 100 | 97.1 ms (115) | 25.2 ms (49) | Windows PC, 4K DLSS Performance, limit 60, same camera sweep, preload off -> on |
+  | The same, chapter 2, FOV 150 | 95.6 ms (122) | 48.8 ms (55) | the same |
+  | The same, chapter 4, FOV 150 | 161.7 ms (148) | 18.3 ms (24) | the same |
+  | The same, chapter 2, FOV 150, DLSS frame generation | 194.8 ms (142) | 42.5 ms (59) | the same |
+
+- **A new shader cache is seeded with the motion-vector shaders too**, so the first level start with an upscaler
+  no longer freezes for seconds. Windows PC, prologue, 4K scene with FSR: before, 176 compile waits in the first
+  frame and a frame of 5.3 to 5.5 s (3 runs); now 0 compile waits in the start frame and a start frame of 336 and
+  349 ms (2 runs). A cache that was seeded without an upscaler gets them in a one-time top-up at the next start:
+  19.9 s (1 run) where the first version of the top-up took 69.9 s (1 run). The start right after that top-up
+  still waited for 143 pipelines in its start frame (713 ms, 1 run): they have no use history yet.
+
+  | What | Before | After | How it was measured |
+  |---|---|---|---|
+  | First level start on a new cache: compile waits in the start frame / the start frame | 176 / 5.3-5.5 s | 0 / 336 and 349 ms | Windows PC, prologue, 4K scene with FSR; 3 runs before, 2 after |
+  | One-time top-up of a cache seeded without an upscaler | 69.9 s (first version) | 19.9 s | 1 run each |
+
+- **"Share my shader list" keeps the motion-vector pipelines.** Before, each 4K run's export dropped 308-322 of
+  them. No change to the list format.
+- **Preloaded pipelines are found at their first draw.** They were stored under a key the first draw did not look
+  up, so in some development builds nearly all were compiled again in the game (chapter 2: 301 compile waits,
+  1355 ms, in a first frame of 1423 ms). Fixed before any release carried it.
+- **Tessellation shaders are built by the warm-up** (before: about 22-25 ms each on the GPU thread, two in the
+  first frame of chapter 2 and four in chapter 5 on a first visit). `GOW3_WARMUP_TESSELLATION=0` turns it off.
+- **Level start, smaller pieces**: the game's memory is mapped in 4 MiB views on Windows (a third of the texture
+  pages faulted again in the start frame before), and the copy threads write-protect new textures' pages. Both
+  are on by default (`GOW3_VIEW_MB=0`, `GOW3_DEFER_PROTECT=0` turn them off).
+  **[PLACEHOLDER: level-start frame of chapters 2 and 5 on the final build, 3 runs per arm against 1.3.0
+  (1.3.0 notes: chapter 2 209-237 ms, chapter 5 169-226 ms). So far one run per number on a development branch:
+  chapter 2 187 ms, chapter 5 96 + 97 ms or 214 ms. No gain is claimed until the A/B is run.]**
+- **A 1.3 cache that was only filled by play gets the shipped list at the first start of 1.4** (the late seed). A
+  cache that was never filled from the shipped list is topped up from it once; `GOW3_WARMUP_LATE_SEED=0` turns it
+  off. Measured (one run each, RTX 4090, NVMe, chapter 1, with the list before issues #30 to #38, which adds
+  about 4 s): about 35 s once on a 1.3.0 cache (6.1 s cache read,
+  6.5 s variants, 2.1 s writing, 18.1 s converting the old store; peak 2.9 GB), later starts about 7 s. A start
+  killed during the seed recovers on the next start; the one shader being built then is built later, when needed.
+  With the final list (one run each, RTX 4090, 4K, LEVELSTART-14.md al6 and al7): a seed on a new cache 18-20 s
+  with a 3.0 GB peak (chapter 5 18.4 s, chapter 8 19.6 s); the preload on a later start with the cache kept
+  9.1 s in chapter 5 and 9.2 s in chapter 8, peak 3.1 GB. Later starts take about 7-10 s, depending on the
+  chapter.
+- **A pipeline binary that every pipeline holds is kept once**: one handle in memory and one file on disk,
+  instead of a copy in every pipeline's file. On NVIDIA every pipeline with a packed shader held the same 2 MiB
+  binary, so a start on a cache seeded earlier spent 58-65 s in the pipeline preload against 24-27 s in the
+  session that seeded it (Windows PC, 4K, blocks b19 to b22; 11180 files, 22.5 GB for the shipped list). An older
+  pipeline file is written again without its copy when it is restored. `GOW3_SHARED_BINARIES=0` is the old way.
+  Preload on the start after the conversion: about 6.6 s, peak about 2.8 GB (one run, RTX 4090).
+  **[PLACEHOLDER: measured disk use after the conversion; from owl-14-botzone. First measurement, not final:
+  22.5 GB -> 173 MiB on disk.]**
+
+  | What | Before | After | How it was measured |
+  |---|---|---|---|
+  | Pipeline preload on a start with a cache seeded earlier | 58-65 s | about 6.6 s (peak about 2.8 GB) | before: Windows PC, 4K, blocks b19 to b22; after: one run, RTX 4090 |
+
+### Memory: RAM and video memory
+
+- **Less stutter on 32 GB PCs with a big shader cache** (a player's RTX 5090 PC kept preloaded pipelines until
+  only 2.4 GB of RAM was free). The shader preload now leaves a quarter of the RAM free (2.5 to 8 GB) and keeps
+  the pipelines you use most first; with an AI texture pack selected it leaves more. The texture pack copies at
+  most 64 MB per frame (was 256), reads 128 MB ahead, and takes no new textures while under 2.5 GB of RAM is
+  free. game.log says "OWL note: RAM is tight" when the rule cut the preload. Windows PC, 4K, pack Best, at the
+  title screen after the preload: 7.3-8.5 GB of RAM free. The player's stutter itself was not reproduced here.
+- **The low-memory note names the page file** when the page file, not the RAM, is the limit (issue #5: 16 GB of
+  RAM, a 2.9 GB page file, 9.3 GB of free commit).
+- **Video memory on 8 GB cards** (issue #18: native 4K crashed a player's RX 9060 XT 8 GB in a level load while
+  1440p ran). When an allocation is refused the game now gives idle memory back and tries again before it
+  closes; cards under 12 GB reserve less for upload buffers and use smaller memory blocks (emulated 8 GB runs
+  before: 3.7-3.9 GB held for 2.2 GB in use); FSR 4's own memory is counted (+199 MiB at 2560x1440, Windows
+  PC). The launcher greys out scenes that do not fit the card (above 1440p: greyed under 9000 MB, marked tight
+  under 12000 MB) and, after a start where the upscaler failed at a big scene, uses the smaller scene next time
+  ("Smaller scene" in Check my setup, with a "Try WxH again" button). A quick restart waits up to 15 s for the
+  previous game process to leave. Not run on a real 8 GB card.
+- **16 GB RAM PCs**: the loading screens no longer spend 2 GiB of scarce RAM on upload buffers (the fill stops
+  3.5 GiB short of the free RAM). Unit test only: it cannot be shown on the 32 GB PC.
+- **Check my setup warns** about a big texture pack on 16 GB of RAM.
+- **The launcher warns when Best is chosen with under 24 GB of RAM** (merged at 0dd0675): a bold red "Warning:"
+  next to the choice and one more question, "Use Best anyway"; with the confirm, Best builds and plays as before.
+  The rule is on what the system reports: under about 22 GB reported, which means PCs with 16 GB or less.
+  Check my setup shows the same warning with the same numbers, and game.log and the bug report get one line
+  saying the player confirmed it. RAM read on Windows from the system, on Linux from the online memory blocks.
+
+### Processor: the game makes room when the PC is busy
+
+- **Pinning that lets go.** The game keeps its three main threads on their own cores, as before, but now gives
+  the cores up while other programs need them and takes them back afterwards. Windows PC, chapter 2, FOV 150,
+  1080p, limit 60, one run each: 4 busy programs on two of the three cores 23.7-30.5 -> 59.0-60.0 FPS (56.5 for
+  the first 5 seconds); 16 busy programs on every core 27.5-29.6 FPS with frames up to 130 ms -> 50.7-52.1 FPS
+  with frames up to 29 ms; nothing else running 60 -> 60 FPS, cores kept. `GOW3_PIN=hold` is the 1.3
+  behaviour, `GOW3_PIN=0` no pinning. Not tested: Intel P/E-core processors, 6 cores or fewer, real background
+  work (the load was a test program).
+
+  | What | Before | After | How it was measured |
+  |---|---|---|---|
+  | Nothing else running | 60 FPS | 60 FPS, cores kept | Windows PC, chapter 2, FOV 150, 1080p, limit 60, one run each |
+  | 4 busy programs on two of the three cores | 23.7-30.5 FPS | 59.0-60.0 FPS (56.5 for the first 5 s) | the same |
+  | 16 busy programs on every core | 27.5-29.6 FPS, frames up to 130 ms | 50.7-52.1 FPS, frames up to 29 ms | the same |
+
+### Frame pacing, frame limits and variable refresh
+
+- **More frame limit choices**: 30, 45, 60, 75, 90, 120, 144, 240, unlimited, and three that follow the monitor:
+  Monitor refresh, Half refresh, Just under refresh (138 at 144 Hz, 59 at 60 Hz).
+- **Heavy scenes at a wide field of view** (issue #22, 4K DLSS Performance, limit 60, Windows PC). The game
+  no longer waits for the graphics card after each stream-out draw: waits of 48-59 ms per second became 3-13 ms
+  at FOV 150 in chapter 2, windows with a 99th-percentile frame over 20 ms went from 10 of 21 to 2 of 20, and the
+  worst frame in chapter 5 from 98 to 31 ms. It also submits its work every 256 draws: chapter 2, FOV 150,
+  1080p, frames over 25 ms 37 -> 4 in 55 s, 58.2 -> 59.7 FPS (`GOW3_SUBMIT_DRAWS`).
+
+  | What | Before | After | How it was measured |
+  |---|---|---|---|
+  | Time lost waiting for the graphics card, chapter 2, FOV 150 | 48-59 ms per second | 3-13 ms | Windows PC, 4K DLSS Performance, limit 60 |
+  | Windows with a 99th-percentile frame over 20 ms | 10 of 21 | 2 of 20 | the same |
+  | Worst frame, chapter 5 | 98 ms | 31 ms | the same |
+  | Frames over 25 ms in 55 s / frame rate (submit every 256 draws) | 37 / 58.2 FPS | 4 / 59.7 FPS | chapter 2, FOV 150, 1080p |
+
+- **Pacing summary and pacing advice.** game.log gets a "Pacing summary" line every 30 s; when the game runs
+  under its limit the launcher shows one line of advice under the FPS limit (the next refresh divisor on a
+  fixed-refresh screen, a steady limit on a G-Sync / FreeSync / VRR screen with frame generation). The saved
+  limit is never changed. New Display setting "My screen has variable refresh (G-Sync, FreeSync or VRR)": Auto,
+  Yes, No. On NVIDIA the driver is asked; AMD and Intel are not asked (an AMD helper exists, off by default,
+  unproven on a Radeon).
+- **Movies and screens without a 3D scene are capped at 60 FPS** when the limit is above 60 or off (before, on
+  the Linux PC: a prerendered movie ran at 2,000-2,800 FPS at about 300 W, and the chapter 2 opening movie took
+  the graphics card from 46 to 93 C in about 90 s). On by default (`cap_movie_fps`).
+- **`GPU busy:` lines in game.log** and `GOW3_COMPILE_WAIT_LOG=1` for diagnosing a slow frame.
+
+### Frame generation
+
+- **HDR output no longer switches off with frame generation**: implemented, not yet looked at on an HDR screen (`GOW3_FG_HDR=0` gives the 1.3 behaviour; about 33 MB of
+  video memory per generated frame at 4K). A bug that made generated frames about 20 percent brighter was fixed
+  on the way.
+- **Frame generation really doubles the frames in scenes like the chapter 1 bedroom** (issues #11 and #31). A
+  depth-only draw started a new frame there, so most generated frames were lost and the picture fell back to
+  unscaled frames. Linux PC, FSR 3.1 quality at 1080p with FSR 3.1 frame generation 2x, limit 60: 1.25-1.32 ->
+  2.00 frames shown per game frame; the Windows build under Proton 1.45-1.49 -> 2.00. Windows PC, 60 lock at
+  1440p: 2.00 shown per game frame, spacing spread 0.34 ms.
+
+  | What | Before | After | How it was measured |
+  |---|---|---|---|
+  | Frames shown per game frame, native Linux build | 1.25-1.32 | 2.00 | Linux PC, FSR 3.1 quality at 1080p, FSR 3.1 frame generation 2x, limit 60 |
+  | The same, Windows build under Proton | 1.45-1.49 | 2.00 | the same |
+
+- **"Base frame rate"** next to frame generation (Follow the frame rate limit, 30, 35, 40, 45, 50, 60, Unlimited,
+  Match my monitor): the rate the game itself runs at. A sentence under it says what you get, for example "The
+  game runs at 40 FPS, you see 80 (frame generation 2x)".
+- **With frame generation on and VSync off, the automatic present mode is Fifo** instead of Immediate. Windows
+  PC, native 4K, DLSS frame generation, limit 120, chapter 2: 54 game FPS, 1.93 frames shown per game frame and
+  10 stalls in 3 minutes with Fifo, against 30 game FPS and 100 stalls with Immediate. A present mode you chose
+  yourself is kept (`GOW3_FG_PRESENT=immediate` gives the old choice).
+
+  | What | Before | After | How it was measured |
+  |---|---|---|---|
+  | Game FPS / stalls in 3 minutes | 30 / 100 (Immediate) | 54 / 10 (Fifo; 1.93 frames shown per game frame) | Windows PC, native 4K, DLSS frame generation, limit 120, chapter 2 |
+
+- **Plainer advice**: the launcher warns when your options make the game run under 40 FPS with frame generation,
+  or on a 60 Hz screen (2x there is a 30 FPS game). Frame generation stays off by default.
+
+### Steam Deck and Linux
+
+- **Native Linux build** (no Wine, no Proton), as a folder package with `install.sh` (to
+  `~/Games/KillzoneShadowFall-OWL`, no root), `undo-update.sh` (one step back is kept) and `uninstall.sh`. There
+  is no automatic update on Linux. Tested on one PC only (the Linux PC above). The launcher opens as a page in
+  the browser there, says "Native Linux port" under the title (not "Native Windows port") and shows Linux
+  folder paths with "/"; DLSS, XeSS and FSR 4.1.2 are greyed out with the reason; cheats, free camera, photo mode
+  and third person work as on Windows; menus and movies are capped at 60 FPS; the shipped shader list's keys
+  match (before: chapter 5 recompiled 403 fragment shaders on a first visit, about 3 s of frozen frames); AI texture
+  packs can be built on Linux (RX 9070 XT build times: 7 min / 4 h / 4.5 h for the three presets) and are
+  very close to the Windows ones (36 textures: 45 to 51 dB on average, lowest 37.7 dB; not compared side by
+  side). Built on the work of Lesca, locossaurorex, TheRhysWyrill, HilistonGit, darokk
+  and deadcoalminer (all GPL-2.0).
+- **Steam Deck**: Auto, "Use the automatic preset" and the 60-second test give the Deck profile: 720p with FSR 1
+  to 1280x800, 30 FPS limit, VSync, frame pacer, 4096 MB video memory budget (`KZSF_DECK_PROFILE=1/0`). Deck
+  LCD, measured 2026-12-27 and 12-28: with the limit off the chapter 5 crowd scene runs about 32 FPS (31.8 to
+  32.7 in 5 runs) at the chip's 15 W limit; at the 30 limit that scene held 30 (3 runs) and so did a 15-minute
+  stretch (1 run, chip at 85 C, fan about 5,900 rpm); the first scene of chapter 1 dipped to 22 to 28 FPS for
+  about 35 seconds (2 runs). The PC-style 1080p picture ran 22 FPS in the heaviest view. A 40 Hz panel setting
+  never reached 40 in heavy scenes (24 to 32, 2 runs). Detection is by board name ("Jupiter" read on a Deck LCD;
+  "Galileo" for the OLED is from the Linux kernel's list, not seen here).
+- **Add to Steam** on Windows and Linux, named "Killzone Shadow Fall" so cover-art tools find it, with seven
+  Steam Input templates (Deck, Steam Controller, Xbox, DualSense, DualShock 4, Switch Pro, generic) and a new
+  button-prompt style "Steam (Deck / Steam Controller)" drawn in OWL's own glyphs.
+- Not proven: see the list at the top; details in `packaging/linux/kzsf-folder/README-Linux.md` and
+  `packaging/deck/README-Deck.md`.
+
+### Intel graphics (test builds, nothing confirmed)
+
+- **Intel compatibility mode** (Automatic on Intel cards, Always, Never; `GOW3_INTEL_COMPAT`) for the black
+  picture on a Core Ultra integrated GPU (issue #14) and the white dots on an Arc A750 (issue #29). Three rounds
+  of test builds were made for the reporters; round 3 carries two candidate fixes because no Intel card was at
+  hand to tell which part differs. Nothing is confirmed fixed on Intel hardware.
+
+### AMD cards (not tested under Windows)
+
+- **AMD Anti-Lag 2** (off by default) and **FSR 4.1.2 through AMD's FidelityFX SDK 2.4.0** (experimental, off, a
+  download button of about 36 MB). Neither has run on a Radeon under Windows. On the Linux PC (RX 9070 XT),
+  Anti-Lag 2 ran with the Linux build (2 runs: the log shows the driver holding the game before it reads input,
+  16.32 ms per frame at a 60 limit; the input delay it saves was not measured) and FSR 4.1.2 with the Windows
+  build under Proton.
+
+### Launcher
+
+- **New layout**: five pages (Play, Graphics, Controls, Help & setup, Advanced) plus Extras; Quick settings on
+  the Play page; Graphics in three tabs (Picture, Display & sound, Performance). Every setting is unchanged; the
+  classic view is untouched. English and Spanish.
+- **First setup and the 60-second test**: a short wizard (game folder, health check, test or skip, settings for
+  this PC). The test starts Offline Botzone by itself and proposes scene size, upscaler, frame generation and
+  limit; nothing is written before you press "Use these settings", and there is an undo.
+- **An update keeps the previous version**: Advanced > Previous version goes back, with the settings from before
+  the update or today's. From 1.4, going back to 1.3.0 can fetch the 1.3.0 zip from GitHub after a click,
+  checked against its SHA-256.
+- **The updater checks the SHA-256** of the downloaded zip against the release; a file that does not match is
+  deleted unopened and nothing is changed.
+- **Self-service diagnostics**: Check my setup records plain facts about the game files (never the files),
+  "Copy summary", "Create support file"; drive type warning for a spinning disk; "Your last session" panel;
+  "Graphics card for the game" on PCs with two cards; AI texture pack presets show the measured build time on
+  measured cards (RTX 4090: 5 min / 3.5 h / 4 h).
+- **Third-party notices**: `licenses\THIRD-PARTY-NOTICES.md` and the licence text of every shipped library.
+- Still gated: the Benchmark page's Run button (`KZSF_BENCH=1`) until a real run on a test copy has passed.
+
+### Controllers
+
+- **DualSense adaptive triggers per weapon** now read the weapon's name (in 1.3 the log said weapon '?' and
+  SMGs felt like the rifle), and a new style "per weapon model" (`adaptive_trigger_style=model`,
+  `user\dualsense-triggers.ini`, off by default, not tuned on a pad). An info box says the DualSense features
+  need Steam Input off.
+- **Pads without a touchpad**: hold L3 and press the D-pad for the four touchpad swipes (OWL commands). On by
+  default; Off, L1 or R1 in the launcher. Tested with a virtual Xbox pad only.
+  **[PLACEHOLDER: one run with a real Xbox pad that shows a swipe picks an OWL command in the game.]**
+- **Generic and DirectInput pads**: "Set up a controller" in the launcher (`user\pad-mappings.txt`).
+- **Crash replay**: the last 5 sessions' pad input is recorded locally so a crash can be played back
+  (`GOW3_PAD_REPLAY`, on by default, nothing leaves the PC; docs/crash-replay.md).
+
+### Picture
+
+- **Picture adjustments**: brightness, contrast, saturation, gamma (live), sharpening by RCAS or CAS, a
+  colour-blind filter (protanopia, deuteranopia, tritanopia, with strength) and "HUD screen area" 90 to 100 %.
+  At the neutral defaults the picture is unchanged (all 16.7 million 8-bit colours rendered, 0 pixels differ).
+- **Shadow quality** (experimental): standard, high, ultra, max; +14 / +54 / +110 MiB of video memory. And
+  **Softer shadow edges** (experimental, off, `soft_shadows=1`, issue #26), not compared on screen yet.
+- **AI texture packs cover the textures the game's update changed** (483 update patches read; a chapter 2 dump
+  of 871 textures went from 867 to 871 matched).
+
+  | What | Before | After | How it was measured |
+  |---|---|---|---|
+  | Textures of a chapter 2 dump matched by the pack | 867 of 871 | 871 of 871 | 483 update patches read |
+
+### Fixes by issue
+
+- **#24** (and RecompLauncher "Won't launch"): the game + update folder view no longer needs symbolic links to
+  work: hard links, long paths, exFAT and network shares are handled, with a plain message when Windows refuses.
+  Not tested on a real exFAT drive or on the reporter's PC.
+- **#28** (EU copy CUSA00002, "error code 3"): the launcher can set the language files aside. Built from logs
+  only: no EU copy was at hand.
+- **#5, #19** (copies whose eboot.bin needs dlcldr.prx): the game now answers the call these copies stop on, and
+  the launcher explains the stop in plain words. Unit tests only: no such copy was at hand.
+- **#22**: see "Heavy scenes at a wide field of view" and the first-camera-turn fix above.
+- **#18**: see "Video memory on 8 GB cards" above.
+- **#11, #31**: see "Frame generation really doubles" above.
+- **#14, #29**: see "Intel graphics" above. Open.
+- **A rare stop with exit code 23** in draw preparation is recovered instead of closing the game (seen in 1 of
+  12 runs of chapter 2 at FOV 150 on 2026-12-27).
+- From shadPS4 0.22: an event-queue thread race fix and three texture-cache fixes.
+
+### Tried and removed, or left off
+
+- Adaptive base frame rate with frame generation: removed, it lost frames (Windows PC, 4K, chapter 2: 50.9 game
+  FPS against 57.3-58.7 with a plain 120 lock).
+- Paced texture uploads at level start (`GOW3_UPLOAD_PACE_MB`): in the build, off by default.
+- AMD FreeSync state helper: off by default, unproven on a Radeon.
+- `GOW3_CE_DUMP=targeted` (command thread): proven in 60 runs, off by default in 1.4, a candidate for 1.5.
+
+### PENDING (on branches that are not merged at d3c7e07; move in or drop at the freeze)
+
+- **PENDING** `claude/14-ram5b` (28 commits): the texture pack takes only the memory the game leaves free, no
+  crash when an allocation is refused in play, a refused buffer uses the reserve, a tiny warm-up keeps the
+  pipelines the game used before, a launcher hint for memory refused in play.
+- **PENDING** `claude/14-vram-budget-on-144` (4 commits): the game asks the driver's video memory budget before
+  it takes more (issue #18).
+- **PENDING** pacing default flip: the decision whether a pacing default changes for 1.4. No branch holds it at
+  d3c7e07. **[PLACEHOLDER: which default, and its measurement.]**
+
 ## OWL 1.4 (in progress)
 
 - Launcher: **self-service diagnostics** (fewer issues, better issues). "Check my setup" now records plain facts about the
@@ -48,7 +380,7 @@ to build.
 
 - Game and launcher: **crash replay** (optional recording of your controller input). The game writes the buttons and sticks of each session (numbers only) next to its log, the last 5 are kept, and *Create support file* has a button to add the newest one (never in by itself); a helper can replay it with `GOW3_PAD_REPLAY`. On by default, local only, off in Controller > *Record my buttons and sticks*. `docs/crash-replay.md`, tests `tests/test_pad_record.c`, `tests/test_crash_replay.py`.
 
-- Launcher: **Add to Steam** and **Steam Input templates** (Settings). *Add to Steam* puts the game in your Steam library as a non-Steam shortcut with pictures made from your own game folder; *Install* copies three Steam Input layouts, among them one for the Steam Deck that puts the OWL drone's four commands on the rear buttons (idea: Hiliston's Steam Deck edition, GPL-2.0). Not yet tried inside Steam. `docs/steam-input/`, `launcher/kzsf_steam.py`, `tests/test_steam.py`.
+- Launcher: **Add to Steam** and **Steam Input templates** (Settings). *Add to Steam* puts the game in your Steam library as a non-Steam shortcut with pictures made from your own game folder; *Install* copies seven Steam Input layouts (Deck, Steam Controller, Xbox, DualSense, DualShock 4, Switch Pro and generic pads; eight template files, the Xbox layout comes for two pad types), among them one for the Steam Deck that puts the OWL drone's four commands on the rear buttons (idea: Hiliston's Steam Deck edition, GPL-2.0). Not yet tried inside Steam. `docs/steam-input/`, `launcher/kzsf_steam.py`, `tests/test_steam.py`.
 
 - **Steam Deck: Auto gives the Deck profile, and Check my setup says what is known.** On a Steam Deck the *Auto* graphics preset, *Use the automatic preset* in Check my setup and the 60-second test now set the Deck profile (720p with FSR 1, a 30 FPS limit, frame generation off) instead of the game's 1080p at 60, which ran about 22 FPS in heavy scenes there. Check my setup no longer tells Deck owners that FSR 3.1 can make the game lose the graphics card: that crash is reported on Windows PCs with Radeon RX 6000 cards, and on a Deck FSR 3.1 stays off as a precaution and because it ran slower. Its button on a Deck goes back to the Deck profile's picture; measured on one Deck LCD, covered by tests, not pressed by hand on a Deck. Only a Steam Deck itself (LCD or OLED, told by its board name) is set up this way: another Valve machine is treated like any PC, and `KZSF_DECK_PROFILE=1` or `=0` switches the Deck set-up on or off by hand.
 

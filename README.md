@@ -27,6 +27,55 @@ work of Buser; the port underneath is Lesca's and the open-source projects it bu
 
 ## What OWL adds
 
+**New in OWL 1.4.0**
+- **Measured improvements:** see the table below this list.
+- **More shaders built ahead of time:** the shipped list is now 11,556 shader variants and 17,593 pipelines (see
+  the table below), from my own capture flights through the chapters, every list players sent since 1.3.0
+  (11 lists from 4 players, named below) and Botzone runs on the 10 base multiplayer maps. Fewer compile
+  stutters at level start and in multiplayer and Botzone.
+- **No compile stutter on the first camera turn of a level** with DLSS, FSR or frame generation (issue #22): the
+  pipelines that write motion vectors are now preloaded too.
+- **Fewer frame drops when turning at a wide field of view** (issue #22).
+- **HDR output no longer switches off with frame generation** (implemented in 1.4; not yet looked at on an HDR
+  screen).
+- **More frame limits:** 45, 75 and 90, and three that follow your monitor: *Monitor refresh*, *Half refresh* and
+  *Just under refresh* (for G-Sync and FreeSync monitors).
+- **Core pinning gives way to other programs** (see [What you need](#what-you-need)).
+- **8 GB graphics cards** (issue #18): the launcher greys out scenes too big for the card's video memory, the game
+  gives back memory and tries again before it gives up, and after an upscaler failure at a big scene the next start
+  uses a smaller one. Not yet confirmed on a real 8 GB card.
+- **A new launcher layout** (Play, Graphics, Controls, Help & setup, Advanced) with *Quick settings* on Play, and a
+  **first setup** whose 60-second test picks settings for this PC. Nothing is written before you press *Use these
+  settings*.
+- **Go back to the previous version:** an update keeps the port files you had, and *Advanced > Previous version*
+  goes back to them. The updater checks the download's SHA-256 when the release lists one.
+- **Picture adjustments:** brightness, contrast, saturation and gamma (live), RCAS or CAS sharpening, a colour-blind
+  filter (protanopia, deuteranopia, tritanopia) and a HUD screen area of 90 to 100 %. Neutral by default.
+- **Controllers:** Steam Input templates for seven pads (the Steam Controller one was made without the controller),
+  Steam button prompts for the Steam Deck and Steam Controller, and the DualSense per-weapon triggers now see which
+  weapon you hold.
+- **Linux and the Steam Deck:** a native Linux build (no Wine, no Proton) and a Steam Deck profile, both
+  experimental. See [On Linux](#on-linux) and [On the Steam Deck](#on-the-steam-deck).
+
+**Measured improvements** (my PC: RTX 4090, Ryzen 7 5800X3D, 32 GB RAM; one run each unless said; other hardware
+will differ; the full table is in the release notes):
+
+| What you notice | Before | OWL 1.4 | How it was measured |
+|---|---|---|---|
+| Level start, chapter 5: shader compile waits / start frame / worst frame of the start | 84 / 475 ms / 1,299 ms | **0 / 146 ms / 193 ms** | 4K, against a build from the 1.3.0 time |
+| Level start, chapter 8: shader compile waits / start frame | 21 / 582 ms | **0 / 146 ms** | the same |
+| Best texture pack at 4K: the game's peak memory | 28.4–29.3 GB | **19.8–20.8 GB** | 4K |
+| The same: lowest free commit | 0.3–0.5 GB | **6.0–6.9 GB** | 4K |
+| The same: page file growth | 2–3 GB | **0** | 4K |
+| First start after updating from 1.3: shader preparation | a new step in 1.4 | **about 40 s, once** | fast SSD; the bigger shader list added about 4 s |
+| Shader preload on later starts | 58–65 s | **about 7–10 s, depending on the chapter** | before: 4K, every run of four test blocks; after: 1 run each |
+| Shaders that ship with OWL | 9,433 variants, 12,156 pipelines | **11,556 variants, 17,593 pipelines** | counted in the list; how we got it: our own capture flights, plus players' lists |
+| Every core full of other programs | 28–30 FPS | **51–52 FPS** | chapter 2, FOV 150, 1080p, 60 limit |
+
+
+The 1.4.0 release notes are in [docs/release-notes/OWL-1.4.0.md](docs/release-notes/OWL-1.4.0.md); every change
+is in [CHANGELOG-OWL.md](CHANGELOG-OWL.md).
+
 **Picture**
 - **True 4K.** "Full resolution (DLAA)" draws the 3D scene at the full output size, with the HUD,
   menus and videos still drawn correctly. The original port's resolution patch, which broke the HUD
@@ -52,13 +101,14 @@ work of Buser; the port underneath is Lesca's and the open-source projects it bu
   light flicker several times a second).
 
 **Smoothness**
-- **Shaders built ahead of time:** OWL ships a list of 9,433 shader variants and 12,156 pipelines (made from players'
-  lists and a sweep of every chapter) and builds them from your own game files before the first frame: about a
+- **Shaders built ahead of time:** OWL ships a list of 11,556 shader variants and 17,593 pipelines (made from players'
+  lists, Botzone runs and a sweep of every chapter) and builds them from your own game files before the first frame: about a
   minute once, then about 20 seconds more at each start (it can be switched off). That means fewer compile pauses
   when a level shows something new; it does not remove every stutter.
 - **Share your shader list** (see below): each release builds more shaders ahead of time.
-- **Frame generation** (DLSS and FSR 3.1) that really adds frames: about twice the FPS on screen. HDR output is switched
-  off while it is on. 3x and 4x are offered on GeForce RTX 50 cards and are untested.
+- **Frame generation** (DLSS and FSR 3.1) that really adds frames: about twice the FPS on screen. Since 1.4 HDR output can
+  stay on with it: implemented, not yet looked at on an HDR screen (about 33 MB of video memory per generated
+  frame at 4K; `GOW3_FG_HDR=0` switches HDR off while frame generation is on, as in 1.3). 3x and 4x are offered on GeForce RTX 50 cards and are untested.
 - **Even frame pacing**, uncapped loading screens, and on Intel hybrid CPUs (12th gen and later) the
   graphics threads get performance cores of their own.
 
@@ -66,7 +116,8 @@ work of Buser; the port underneath is Lesca's and the open-source projects it bu
 - **Profile-guided build:** the game's code is optimised for how it actually runs (about 10-13% more
   FPS), plus CPU speed fixes taken from BlackPope215's fork (about 17-22% more FPS in our tests).
 - **NVIDIA Reflex** for lower input delay, and **AMD Anti-Lag 2** on Radeon (RX 5000 or newer; off by
-  default, not yet tested on a Radeon).
+  default). Not tested on a Radeon under Windows. On the Linux PC (RX 9070 XT, 2 runs) the game log shows the
+  driver holding the game before it reads input; how much input delay that saves was not measured.
 - **DualSense:** optional adaptive triggers, gyro aiming, and the light strip (the game's colours,
   your own, or off).
 
@@ -85,16 +136,18 @@ work of Buser; the port underneath is Lesca's and the open-source projects it bu
 - **Trophies:** earn them in game with a PS4-style pop-up and chime (you can turn pop-ups off in the Insert menu). A new Trophies page in the launcher lists them by grade, with the date you earned each one. Trophy names and descriptions need your own trophy key, entered on the Trophies page (it links to where to find it). Without the key, trophies still unlock, but show as "Trophy #12" and so on instead of their real names.
 
 **Launcher**
-- A clearer launcher: *Graphics* and *Display & sound* pages, short help on every option, the current
-  setup on the Play page, and HDR, Reflex and SMAA next to everything else.
+- A clearer launcher: five pages (Play, Graphics, Controls, Help & setup, Advanced) with *Quick settings*
+  on Play, short help on every option, and HDR, Reflex and SMAA next to everything else.
 - **Check my setup:** game files, version and region, paths, driver, video memory, disk space and
   more, each problem with a fix in plain words.
 - **Create support file** (Help & setup): one zip with your logs, options and PC parts, without your
   Windows user or PC name. **Benchmark results** from your last session, and **auto-undo** if new options break
   the game.
-- Frame rate limits of 30, 60, 120, 144, 240 or unlimited.
+- Frame rate limits of 30, 45, 60, 75, 90, 120, 144, 240 or unlimited, plus *Monitor refresh*, *Half refresh*
+  and *Just under refresh* (138 at 144 Hz, 59 at 60 Hz).
 - **RecompLauncher** can install, update and start OWL.
-- The launcher's updates come from OWL's own releases only.
+- The launcher's updates come from OWL's own releases only, and a download must match the SHA-256 its
+  release lists, or nothing is installed (a release that lists none gets a size check only).
 
 The [changelog](CHANGELOG-OWL.md) has every change, with how each one was found and measured.
 
@@ -117,7 +170,7 @@ The [changelog](CHANGELOG-OWL.md) has every change, with how each one was found 
 
 ## What you need
 
-OWL runs on Windows PCs with a Vulkan 1.3 graphics card. So far it has been tested on one PC, so the table says honestly what was really tried.
+OWL runs on Windows PCs with a Vulkan 1.3 graphics card (for Linux and the Steam Deck, see [On Linux](#on-linux) and [On the Steam Deck](#on-the-steam-deck)). On Windows it has been tested on one PC, so the table says honestly what was really tried.
 "Simulated" means a big card was made to behave like a smaller one for a test; "estimate" means a careful guess from how the game works, not a test.
 
 | | Minimum | Recommended | Best |
@@ -130,18 +183,52 @@ OWL runs on Windows PCs with a Vulkan 1.3 graphics card. So far it has been test
 | System | Windows 10 (1903+) 64-bit. *Not tested on Windows 10.* | Windows 11 64-bit | Windows 11 64-bit |
 | Game | Your own dump of Killzone Shadow Fall, version 01.81 (US, CUSA00190). Other versions and regions are untested. | | |
 
+**AI texture pack and video memory**
+- *Best* pack: for graphics cards with 24 GB of video memory. It has only been run on the 24 GB RTX 4090 here.
+- *Best* pack memory, fixed in 1.4: after a texture was uploaded to the graphics card, its data stayed in RAM a
+  second time (1.3.0 too), so the game climbed to 28-29 GB at 4K and the page file grew. 1.4 releases that copy:
+  see the table under *What OWL adds*, and the release notes for the whole story.
+- *Balanced* pack: not run on a 16 GB graphics card yet. On a *simulated* 16 GB RAM PC (my PC with only 16 GB of
+  memory left free; 4K, FSR Quality, prologue, one run) it plays, but tight: the game's peak 13.9 GB, lowest free
+  commit 59 MiB, page file +4.1 GB. The *Best* pack is not promised with 16 GB of RAM. A page file that cannot grow
+  is an untested risk.
+- The launcher warns when *Best* is chosen with under 24 GB of RAM: a bold red *Warning:* next to the pack choice
+  and one more question, *Use Best anyway*. With the confirm, Best builds and plays as before; a bug report then
+  says so.
+- The launcher greys out scenes that do not fit your card's video memory, with a plain reason: scenes above 1440p
+  are greyed under 9000 MB and marked as tight under 12000 MB (starting values). *Check my setup* warns too, and
+  the "I know what I'm doing" override unlocks them as before. On one player's 8 GB card a native 4K scene crashed
+  in a level load while 1440p ran (issue #18).
+
 - **Tested on:** GeForce RTX 4090, Ryzen 7 5800X3D, 32 GB RAM, Windows 11. True 4K (DLAA) with the Best texture pack runs at about 77-93 FPS in chapter 2. We cannot say what other hardware will do. **NVIDIA is what we tested; AMD and Intel reports are welcome.**
 - **Small graphics cards:** with a 4090 held to 4 GB, the first part of chapter 2 ran at 60 FPS without running out of memory. That is a simulation: a real 4 GB card may still struggle or close.
 - **720p:** the *Render resolution* list has 720p. It makes the game lighter for the graphics card's speed; it does not save video memory.
 - **Windows memory:** the game asks Windows for about 5.5 GB at start and needs a lot of free virtual memory (RAM plus page file) while a level loads, up to about 15-18 GB on our PC. If the game closes with "error 1450", turn on *Automatically manage paging file size for all drives* (Settings > System > About > Advanced system settings > Advanced > Performance Settings > Advanced > Virtual memory) and restart, and keep some free space on drive C:. With little free memory the first-run shader warm-up is shortened or skipped on its own.
 - The launcher's **Check my setup** shows your video memory, free disk space and Windows virtual memory, and greys out options your card probably cannot handle. Leave the preset on **Auto**.
+- **Intel graphics:** OWL has an Intel compatibility mode (Graphics > Compatibility > *Intel compatibility*,
+  Automatic on Intel graphics; `GOW3_INTEL_COMPAT`). Issue #14 (a black picture on a Core Ultra integrated GPU) and
+  issue #29 (white dots on an Arc A750) are being worked on with test builds. Nothing is confirmed fixed on Intel
+  hardware yet: no Intel card was available here. What players reported is in [docs/TESTED-ON.md](docs/TESTED-ON.md).
+
+**Core pinning gives way to other programs (new in 1.4).** The game keeps its three busiest graphics threads
+on a CPU core each. If another program fills one of those cores, the game now lets Windows run the threads
+wherever there is room, and takes the cores back by itself when they are free again (it checks every 5 to 30
+seconds). On an idle PC nothing changes. Measured on one PC (Ryzen 7 5800X3D): with every core full of other
+work, see the table under *What OWL adds*. Not tested on Intel P/E-core CPUs or on CPUs with 6 cores or fewer.
+
+| Environment variable | What it does |
+|---|---|
+| (not set) | Cores are kept, and given up while other programs fill them |
+| `GOW3_PIN=hold` | Cores are always kept (the behaviour before 1.4) |
+| `GOW3_PIN=0` | No core pinning at all |
 
 ## Getting started
 
 1. Download the latest zip from [Releases](../../releases/latest) and unzip it anywhere outside
    "Program Files". (RecompLauncher can install and update OWL too, but it can take a little while
    to show a new version; the Releases page always has the newest.)
-2. Open **Killzone Shadow Fall OWL.exe** and choose your dump's folder (the one holding `eboot.bin`).
+2. Open **Killzone Shadow Fall OWL.exe** and choose your dump's folder (the one holding `eboot.bin`). The first
+   setup checks the game files and offers a 60-second test that picks settings for this PC; you can skip it.
 3. Leave the graphics preset on **Auto**, or pick one.
 4. Optional: *Graphics → AI texture pack → Build*. It downloads two free tools once (texconv, about
    1 MB, and Real-ESRGAN, about 45 MB) and runs in the background.
@@ -150,11 +237,37 @@ OWL runs on Windows PCs with a Vulkan 1.3 graphics card. So far it has been test
 
 Your saves and settings live in `user\` next to the launcher, and updates never touch them.
 
+**First start after updating from 1.3: about 40 s of shader preparation, once.**
+- **What you will see:** before the menu, a loading screen titled **Shader preloading**, with a bar and counts.
+- **Why:** 1.4 checks whether your shader cache was ever filled from the list that ships with OWL. A cache that
+  was only filled by playing (for example after a start in low-memory mode) gets the list now, so those shaders
+  no longer have to be built in the middle of a level. Nothing in your cache is removed.
+- **How long:** about 40 s, once (the bigger shader list in 1.4 adds about 4 s to it); later starts take about
+  7-10 s, depending on the chapter. Measured on one PC with a fast SSD, 1 run each; a slower disk or CPU takes
+  longer. This start peaks at about 3 GB of memory.
+- **If it looks stuck:** wait. Closing the game during this step is safe: the next start finishes the job, and the one
+  shader being built at that moment is built later, when the game needs it.
+- **To turn it off:** set the environment variable `GOW3_WARMUP_LATE_SEED=0`. The game then starts as before and
+  builds those shaders while you play, which means more short pauses in a level.
+
 ## On Linux
 
-OWL 1.4 runs on Linux two ways: the **Linux build**, or the **Windows build under Proton**. Everything below was
-checked on a Radeon RX 9070 XT with Bazzite (OWL 1.4 work in progress), the Steam Deck lines on a Steam Deck LCD;
-the launcher shows the same notes in *Advanced → On Linux*.
+OWL 1.4.0 runs on Linux two ways: the **Linux build** (new in 1.4.0: the game runs natively, no Wine, no Proton;
+experimental), or the **Windows build under Proton**. Everything below was checked on a Radeon RX 9070 XT with
+Bazzite, the Steam Deck lines on a Steam Deck LCD; the launcher shows the same notes in *Advanced → On Linux*.
+
+**Get the Linux build**
+- Download `KillzoneShadowFall-OWL-1.4.0-linux-x86_64.tar.gz` and the `.sha256` file beside it from
+  [Releases](../../releases/latest). `sha256sum -c KillzoneShadowFall-OWL-1.4.0-linux-x86_64.tar.gz.sha256` says
+  `OK` when the download is complete and unchanged.
+- Unpack it and run `install.sh`. It installs to `~/Games/KillzoneShadowFall-OWL`, asks for no administrator
+  password (no root), and adds a menu entry and a Desktop icon. Your saves and settings live in `user/` there.
+- There is no automatic update on Linux. To update, run the new package's `install.sh`; the version you had is
+  kept, and `undo-update.sh` goes back to it (one step back is kept). `uninstall.sh` removes OWL and asks before
+  it deletes your saves and settings.
+- It needs a 64-bit Intel or AMD processor and a graphics card with a Vulkan 1.3 driver. Tested on one PC only:
+  Bazzite, Radeon RX 9070 XT with Mesa 26.3, Ryzen 7 5800X3D, a 4K TV. The full guide is `README-Linux.md` in the
+  package ([packaging/linux/kzsf-folder/README-Linux.md](packaging/linux/kzsf-folder/README-Linux.md)).
 
 **Same as Windows**
 - The game's menus and the OWL tab in its Options open as on Windows.
@@ -193,6 +306,65 @@ the launcher shows the same notes in *Advanced → On Linux*.
 With the Windows build under Proton on an NVIDIA card, set the game's launch options to
 `PROTON_ENABLE_NVAPI=1 %command%` (*Check my setup* reminds you when DLSS did not start).
 
+**Not proven on Linux**
+- Intel graphics cards on Linux (and NVIDIA, above).
+- Other Linux systems than Bazzite (Ubuntu, Fedora, Debian, SteamOS desktop, GNOME desktops).
+- DLSS and XeSS in the Windows build under Proton.
+- *Add to Steam* pressed in the launcher on a real Steam (its code is tested on copies of a Steam folder).
+- Anything a person clicks: the launcher page was driven by a script, not opened in a browser, and `install.sh`,
+  `undo-update.sh` and `uninstall.sh` were run from a terminal, not double-clicked.
+
+## On the Steam Deck
+
+OWL 1.4.0 has a Steam Deck profile for the native Linux build (experimental).
+Deck players download the Linux package (`KillzoneShadowFall-OWL-1.4.0-linux-x86_64.tar.gz`) and install it in
+Desktop Mode as for Linux, above. It carries the Deck profile; there is no separate Deck download.
+
+On a Deck's first start the Deck profile is applied once. Your other settings stay, and the two settings files are
+backed up as `*.before-deck`.
+
+| Setting | Deck profile |
+|---|---|
+| Render resolution | 720p, FSR 1 to 1280x800 |
+| Frame rate | 30 FPS limit, VSync, frame pacer |
+| GPU memory budget | 4096 MB |
+| Anisotropy / LOD / shadows | 4x / 75 / standard |
+| Upscaling | no FSR 3.1, no frame generation |
+
+The *Auto* preset, *Use the automatic preset* in *Check my setup* and the 60-second test give the same picture on
+a Deck. OWL knows a Deck by its board name. `KZSF_DECK_PROFILE=0` switches the Deck set-up off (no profile, *Auto*
+as on a PC); `KZSF_DECK_PROFILE=1` switches it on for any machine.
+
+**Measured on a Deck LCD**, with the profile (2026-12-27 unless said):
+
+| Where | Result | Runs |
+|---|---|---|
+| Chapter 5 crowd scene, limit off | about 32 FPS (31.8 to 32.7), chip at its 15 W limit | 5 |
+| The same scene at the profile's 30 limit | held 30 | 3 |
+| 15 minutes in that chapter at the 30 limit | held 30, chip at 85 C, fan at about 5,900 rpm | 1 |
+| First scene of chapter 1 | dipped to 22 to 28 FPS for about 35 seconds | 2 |
+| The same, limit off | 25 to 32 FPS for the same half minute | 1 |
+| Opening of the second chapter in the list | held 30 with room to spare (53 FPS with the limit off) | 1 |
+| Panel at 40 Hz | light scenes 38 to 39 FPS, heavy ones 24 to 32: 40 does not hold | 2 each, chapters 1 and 5 |
+| The game's own 1080p, heaviest view | 22 FPS | not recorded |
+| Shader warm-up | the game peaks near 3.7 GB of GPU memory | not recorded |
+
+| Choice | The Deck profile | Instead | Runs |
+|---|---|---|---|
+| Lower graphics settings: crowd scene / chapter 1 dip | about 32 FPS / 22 to 28 FPS | **about 1 FPS more / 26 to 29 FPS** | 2 |
+| FSR 3.1 (540p to 1080p) instead of FSR 1, the heavy view | 32 FPS | **28 FPS** (its upscale pass alone took 6.5 to 11.5 ms of each frame) | 1 |
+
+**Not proven on the Deck**
+- A Deck OLED was never run.
+- Nobody held the Deck: it was driven over the network, so its buttons, the sound and the launcher page in
+  Desktop Mode were not tried.
+- No battery numbers.
+- Frame generation was never run on a Deck.
+- The game has not been played through on the Deck.
+
+The Deck measurements and settings are in [packaging/deck/README-Deck.md](packaging/deck/README-Deck.md); the
+separate Deck build that guide describes is not a download of 1.4.0.
+
 ## How OWL was made
 
 - **The base:** Lesca's port runs the game's own PS4 code natively on the PC's CPU and translates its
@@ -219,32 +391,47 @@ you drag the file in and submit. **See what's sent** shows the exact list first 
 settings in hex, no personal data or game files). Each release then builds more shaders ahead of
 time, so everyone gets fewer stutters.
 
+The level-start numbers above come from my own automated capture flights through the chapters. Players' lists show
+combinations those flights never see, on other hardware and settings. Every list players sent since 1.3.0 is in
+1.4: 11 lists from 4 players, @Admiralbison (issues #21 and #23), @MonoPhantom (issue #25), @akashraj1988
+(issues #30, #33, #34 and #37) and @alinaji97 (issues #32, #35, #36 and #38). With all of them in, the final list
+was checked again at 4K (one PC, one run each): start frame 191 ms in chapter 5 and 143 ms in chapter 8, no shader
+compile waits at the start of either level, shader preload before chapter 5 9.1 s with a 3.1 GB memory peak.
+Please keep sending yours: turn on **Prepare my shader list** in the launcher, then send it from Home.
+
 ## What's next
 
-1. **Real-hardware tests:** 4, 6 and 8 GB graphics cards, AMD and Intel, Windows 10, RTX 50 frame generation (3x/4x).
+1. **Real-hardware tests:** 4, 6 and 8 GB graphics cards, AMD and Intel, Windows 10, RTX 50 frame generation (3x/4x);
+   on Linux, NVIDIA and Intel cards and other systems than Bazzite; a Steam Deck by hand and a Deck OLED.
 2. **More shader and stutter work:** the rest of the freeze when a level starts, the shaders a level
    builds in its first frames, and more coverage from the lists players send.
 3. **Updates from shadPS4 and AMD:** the remaining safe shadPS4 changes, AMD-focused shader fixes,
-   and FSR 4.1.2 (that needs a Radeon tester).
+   and FSR 4.1.2 (in 1.4 as an experimental option; it still needs a Radeon tester on Windows).
 4. **Visual bugs:** the over-bright room, close-up NPC faces, the lighting pulses when enemies fire
    (Lesca's issues #116, #117, #126).
-5. **Real HDR with frame generation**, and real XeSS upscaling in play.
-6. **Sun shadow quality** and **controller extras** (touchpad swipes for pads without a touchpad).
+5. **Real HDR with frame generation** (the two can be on together since 1.4; it needs looking at on HDR screens),
+   and real XeSS upscaling in play.
+6. **Sun shadow quality** and **controller extras** (touchpad swipes for pads without a touchpad): first
+   versions are in 1.4 and need tuning and testers.
 7. **Looking into:** a third-person camera (experimental), more bots and co-op (research only),
-   and Linux and Steam Deck once Windows is solid.
+   and more Linux and Steam Deck testing (both are in 1.4 as experimental builds).
 
 ## Known issues
 
 - Not fixed: the visual problems above, and issue #19 (the game closing right after the shader step on one
-  PC; OWL 1.3 adds a log line to help find it).
+  PC; since OWL 1.3 a log line helps find it).
+- 8 GB graphics cards (issue #18): the 1.4 video memory changes are not yet confirmed on a real 8 GB card.
+- Intel graphics: issues #14 and #29 are still open (see [What you need](#what-you-need)).
+- AMD cards under Windows: none was run here, so Anti-Lag 2 and FSR 4.1.2 are not tested on a Radeon under Windows.
+- HDR output together with frame generation is implemented in 1.4 and has not been looked at on an HDR screen yet.
 - Bullet marks: shots leave dark marks (decals, not see-through holes) that stay on walls and floors; tested on concrete for over a minute; on metal they can be faint or missing. One test, 1080p only.
 - Lighting: some players may still see small brightness pulses when enemies fire and distant lights flickering in firefights; not traced yet.
 - EU copies (CUSA00002) may still close at the campaign start: please send the game log.
 - The first time you reach an area, effects can appear a moment late while their shaders compile (fewer than before).
-- HDR output is not possible together with frame generation yet.
 - FSR 4 freezes for a few seconds the first time you enter a level.
 - Multiplayer is a beta, tested between copies on one PC; don't open the Co-op (Intercept) tab.
-- Tested on one PC (NVIDIA RTX 4090); AMD and Intel reports are very welcome. PCs with 8 GB of RAM are not tested.
+- Windows: tested on one PC (NVIDIA RTX 4090); AMD and Intel reports are very welcome. PCs with 8 GB of RAM are not tested.
+  Linux: one PC (Radeon RX 9070 XT, Bazzite) and a Steam Deck LCD driven over the network.
 
 ## Reporting bugs
 

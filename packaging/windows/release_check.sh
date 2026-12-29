@@ -246,10 +246,12 @@ else
     sed 's/^/        /' <<<"$changes"
 fi
 branch=$(git rev-parse --abbrev-ref HEAD)
-if [[ $branch == owl ]]; then
-    pass 'HEAD is on owl'
+# The release line: "owl" up to 1.3, "owl-<major>.<minor>" from 1.4 on (owl-1.4 for 1.4.x).
+release_branch="owl-${version%.*}"
+if [[ $branch == owl || $branch == "$release_branch" ]]; then
+    pass "HEAD is on $branch"
 else
-    fail "HEAD is on $branch, not owl"
+    fail "HEAD is on $branch, not owl or $release_branch"
 fi
 tag="v$version"
 if ! git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
@@ -263,7 +265,7 @@ fi
 echo
 echo 'When everything passes, publish by hand (not run by this script):'
 echo "  git tag $tag"
-echo '  git push github owl:main'
+echo "  git push github $branch:main"
 echo "  git push github $tag"
 echo "  Then create the GitHub release for $tag: notes from $notes, attach $zip"
 
