@@ -370,4 +370,4 @@ Las licencias de todos los archivos de terceros están en la carpeta `licenses`,
 ### Análisis de virus
 El zip: `KillzoneShadowFall-OWL-1.4.0-windows.zip`, 184,761,178 bytes.
 SHA-256 del zip: `deeec5cd1e9f998bb1f2c8a4a16f5a5836fc752a4ee37272ce94deb8d6448116`
-VirusTotal: **[PLACEHOLDER: enlace de VirusTotal del zip final, que imprime packaging/windows/release_check.sh]**
+VirusTotal: [el zip de Windows, 0 de 58 motores lo marcaron](https://www.virustotal.com/gui/file/deeec5cd1e9f998bb1f2c8a4a16f5a5836fc752a4ee37272ce94deb8d6448116). También analizados: [el paquete de Linux, 0 de 57](https://www.virustotal.com/gui/file/fc9101263141a898e21e9793a0427022688f845670a67d1d241e2eccc8c8a40d) y [el archivo de la Steam Deck, 0 de 58](https://www.virustotal.com/gui/file/bd5c2103284c0e26a91b5baecefd4d7c7c5028fd2e5ece875fed291f2c1da518).
