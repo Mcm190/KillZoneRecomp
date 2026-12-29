@@ -120,6 +120,11 @@ looked at on an HDR screen; "Softer shadow edges" compared on screen.
 - **16 GB RAM PCs**: the loading screens no longer spend 2 GiB of scarce RAM on upload buffers (the fill stops
   3.5 GiB short of the free RAM). Unit test only: it cannot be shown on the 32 GB PC.
 - **Check my setup warns** about a big texture pack on 16 GB of RAM.
+- **The launcher warns when Best is chosen with under 24 GB of RAM** (merged at 0dd0675): a bold red "Warning:"
+  next to the choice and one more question, "Use Best anyway"; with the confirm, Best builds and plays as before.
+  The rule is on what the system reports: under about 22 GB reported, which means PCs with 16 GB or less.
+  Check my setup shows the same warning with the same numbers, and game.log and the bug report get one line
+  saying the player confirmed it. RAM read on Windows from the system, on Linux from the online memory blocks.
 
 ### Processor: the game makes room when the PC is busy
 
@@ -320,10 +325,6 @@ looked at on an HDR screen; "Softer shadow edges" compared on screen.
   acceptance pair (the coverage3 recordings are in at 018a223).
 - **PENDING** pacing default flip: the decision whether a pacing default changes for 1.4. No branch holds it at
   d3c7e07. **[PLACEHOLDER: which default, and its measurement.]**
-- **PENDING** `claude/14-pack-ramnote` (8 commits, 0dd0675): the launcher warns when the Best texture pack is
-  chosen with under 24 GB of RAM (a bold red "Warning:" next to the choice and "Use Best anyway"; Best works as
-  before after the confirm), and game.log and the bug report get one line saying so. The notes and README already say it: drop
-  those lines if this branch is dropped.
 
 ## OWL 1.4 (in progress)
 
