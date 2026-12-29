@@ -102,9 +102,11 @@ screen; "Softer shadow edges" compared on screen.
   killed during the seed recovers on the next start; the one shader being built then is built later, when needed.
   With list5 (one run each, RTX 4090, 4K, LEVELSTART-14.md al6 and al7): a seed on a new cache 18-20 s with a 3.0 GB
   peak (chapter 5 18.4 s, chapter 8 19.6 s); the preload on a later start with the cache kept 9.1 s in chapter 5 and
-  9.2 s in chapter 8, peak 3.1 GB. Later starts take about 7-10 s, depending on the chapter. The final list (list9,
-  about 8% more pipelines) was not timed in the late seed; its numbers on a new cache are in the shipped-list entry
-  above.
+  9.2 s in chapter 8, peak 3.1 GB. Later starts take about 7-10 s, depending on the chapter. With the final zip
+  (dbaebc5, WINDOWS-QA-1.4.0.md, 1 run, 1080p native, extracted over a 1.3.0 folder): the top-up wrote 2,266 shaders
+  and 5,536 pipelines in 6.0 s, 43 s of preparation once, preload peak 3,240 MiB (1.3.0's own first start:
+  7,983 MiB); the first start with FSR 3.1 frame generation then added 554 motion-vector shaders and 1,704 pipelines
+  in 1.7 s; later starts about 9 s.
 - **A pipeline binary that every pipeline holds is kept once**: one handle in memory and one file on disk,
   instead of a copy in every pipeline's file. On NVIDIA every pipeline with a packed shader held the same 2 MiB
   binary, so a start on a cache seeded earlier spent 58-65 s in the pipeline preload against 24-27 s in the

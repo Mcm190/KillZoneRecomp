@@ -69,7 +69,7 @@ will differ; the full table is in the release notes):
 | Best texture pack at 4K: the game's peak memory | 28.4–29.3 GB | **19.8–20.8 GB** | 4K |
 | The same: lowest free commit | 0.3–0.5 GB | **6.0–6.9 GB** | 4K |
 | The same: page file growth | 2–3 GB | **0** | 4K |
-| First start after updating from 1.3: shader preparation | a new step in 1.4 | **about 40 s, once** | fast SSD, with the earlier 1.4 list; the final list has about 8% more pipelines and was not timed for this step |
+| First start after updating from 1.3: shader preparation | a new step in 1.4 | **about 40 s, once** | fast SSD; the final zip over a 1.3.0 folder: 43 s, later starts about 9 s |
 | Shader preload on later starts | 58–65 s | **about 7–10 s, depending on the chapter** | before: 4K, every run of four test blocks; after: 1 run each |
 | Shaders that ship with OWL | 9,433 variants, 12,156 pipelines | **12,099 variants, 19,057 pipelines** | counted in the list; how we got it: our own capture flights, plus 14 lists from players |
 | Every core full of other programs | 28–30 FPS | **51–52 FPS** | chapter 2, FOV 150, 1080p, 60 limit |
@@ -247,9 +247,8 @@ Your saves and settings live in `user\` next to the launcher, and updates never 
 - **Why:** 1.4 checks whether your shader cache was ever filled from the list that ships with OWL. A cache that
   was only filled by playing (for example after a start in low-memory mode) gets the list now, so those shaders
   no longer have to be built in the middle of a level. Nothing in your cache is removed.
-- **How long:** about 40 s, once, measured with an earlier 1.4 list (17,593 pipelines; the final list has about 8%
-  more and was not timed for this step); later starts take about 7-10 s, depending on the chapter. Measured on one
-  PC with a fast SSD, 1 run each; a slower disk or CPU takes longer. This start peaks at about 3 GB of memory. On
+- **How long:** about 40 s, once (43 s with the final zip extracted over a 1.3.0 folder, at 1080p); later starts
+  take about 7-10 s, depending on the chapter. Measured on one PC with a fast SSD, 1 run each; a slower disk or CPU takes longer. This start peaks at about 3 GB of memory. On
   a Steam Deck the very first start takes about 3 minutes while shaders are prepared (a fresh install, 1 run).
 - **If it looks stuck:** wait. Closing the game during this step is safe: the next start finishes the job, and the one
   shader being built at that moment is built later, when the game needs it.
