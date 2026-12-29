@@ -352,7 +352,7 @@ TEXTS = {
         'scenefb_detail': 'La última vez ningún escalador pudo arrancar con una escena de {big}: la memoria de video '
                           'de la tarjeta gráfica estaba llena. Por eso, con la misma resolución y el mismo presupuesto de memoria '
                           'de video, el juego ahora dibuja la escena a {small}.',
-        'scenefb_fix': 'No hace falta hacer nada. Para volver a probar {big}, tocá el botón (el juego puede volver a '
+        'scenefb_fix': 'No hace falta hacer nada. Para volver a probar {big}, toca el botón (el juego puede volver a '
                        'cerrarse). Bajar el presupuesto de memoria de video en Gráficos también puede ayudar.',
         'scenefb_retry': 'Probar {big} de nuevo',
         'cpu_counts': '{cores} núcleos / {threads} hilos',

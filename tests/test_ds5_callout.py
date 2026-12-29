@@ -58,10 +58,17 @@ class LauncherTextTests(unittest.TestCase):
         # window (960 x 640).
         self.assertLessEqual(len(core.TEXTS['en']['dualsense_callout']), 350)
 
-    def test_spanish_shows_the_english_line(self):
-        self.assertNotIn('dualsense_callout', core.TEXTS['es'])  # English only for now
+    def test_spanish_says_the_same(self):
+        # 2026-12-29: the Spanish launcher has its own line (it showed the English one before).
+        text = core.TEXTS['es']['dualsense_callout']
+        for fact in ('gatillos adaptativos', 'según el arma', 'barra de luz', 'salud', 'luces de jugador',
+                     'panel táctil', 'steam input desactivado', 'propiedades > mando > desactivar steam input',
+                     'no es de steam', 'steam input activado', 'mando xbox'):
+            self.assertIn(fact, text.lower(), fact)
+        for word in NOT_IN_IT + ('vibración', 'giroscopio', 'altavoz', 'micrófono', 'pronto'):
+            self.assertNotIn(word, text.lower(), word)
         with mock.patch.object(core, 'LANG', 'es'):
-            self.assertEqual(core.tr('dualsense_callout'), core.TEXTS['en']['dualsense_callout'])
+            self.assertEqual(core.tr('dualsense_callout'), text)
 
 
 class LauncherPageTests(unittest.TestCase):
@@ -102,7 +109,7 @@ class LauncherPageTests(unittest.TestCase):
     def test_first_in_the_dualsense_section_and_always_shown(self):
         for lang in ('en', 'es'):
             items = self.section(lang)['items']
-            self.assertEqual(items[0], {'type': 'callout', 'text': core.TEXTS['en']['dualsense_callout']}, lang)
+            self.assertEqual(items[0], {'type': 'callout', 'text': core.TEXTS[lang]['dualsense_callout']}, lang)
             self.assertNotIn('show_if', items[0])
             self.assertEqual(items[1]['key'], 'adaptive_triggers')
             self.assertEqual([i['type'] for i in items].count('callout'), 1)

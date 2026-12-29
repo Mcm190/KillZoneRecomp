@@ -4,7 +4,8 @@ the game from Steam. Shown in Advanced (first section) and as one line in the fi
 build (kzsf_platform.native_linux) or the Windows build under Proton (kzsf_platform.under_wine). Nothing on Windows.
 
 Every line comes from a proven row of owl-tools/linux/PARITY-FINAL.md (2026-12-25 to 27, Bazzite on an RX 9070 XT)
-or, for the Steam Deck lines, of STEAMDECK-TEST-1227.md (a Deck LCD, 2026-12-27);
+or, for the Steam Deck lines, of STEAMDECK-TEST-1227.md (a Deck LCD, 2026-12-27) and of the 1.4.0 install check in
+owl-tools/linux/deck-1229 (the same Deck, 2026-12-29, 1 run);
 a row that is not proven goes under "Not tested yet", never under "Same as Windows". README.md "On Linux" says the
 same in the same words; the greyed upscaler choices (kzsf_platform.TEXTS) use the same reasons. The Spanish card says
 the same, point for point (tests/test_linux_notes.py checks that each group has as many points).
@@ -45,8 +46,12 @@ TEXTS = {
         'untested': [
             'Not tested yet:',
             'A DualSense over Bluetooth, and how its adaptive triggers and rumble feel.',
-            'A Steam Deck by hand: a Deck LCD ran a level at 30 FPS with the Deck profile (2026-12-27, driven over '
-            'the network); nobody held it.',
+            'A Steam Deck by hand: a Deck LCD ran a level at 30 FPS with the Deck profile (2026-12-27), and the 1.4.0 '
+            'package was installed and started on it (1 run), both driven over the network; nobody held it, looked at '
+            'its screen or listened.',
+            'Also not tried on the Deck: the game on its own screen or from a Steam tile, the launcher\'s folder '
+            'button, Add to Steam with 1.4.0, an update or undo-update.sh over an older install, play on battery, '
+            'and play past the first minute.',
             'NVIDIA cards (the Linux build, and the Windows build under Proton).',
             'Long sessions.',
         ],
@@ -97,8 +102,12 @@ TEXTS = {
         'untested': [
             'Sin probar todavía:',
             'Un DualSense por Bluetooth, y cómo se sienten sus gatillos adaptativos y su vibración.',
-            'Una Steam Deck en la mano: una Deck LCD jugó un nivel a 30 FPS con el perfil de la Deck (2026-12-27, '
-            'manejada por la red); nadie la tuvo en la mano.',
+            'Una Steam Deck en la mano: una Deck LCD jugó un nivel a 30 FPS con el perfil de la Deck (2026-12-27), y '
+            'el paquete 1.4.0 se instaló e inició en ella (1 ejecución), las dos veces manejada por la red; nadie la '
+            'tuvo en la mano, miró su pantalla ni la escuchó.',
+            'Tampoco se probó en la Deck: el juego en su propia pantalla o desde un acceso directo de Steam, el botón '
+            'de carpeta del launcher, Agregar a Steam con la 1.4.0, una actualización o undo-update.sh sobre una '
+            'instalación anterior, jugar con batería y jugar más allá del primer minuto.',
             'Tarjetas gráficas NVIDIA (la versión para Linux, y la versión para Windows en Proton).',
             'Sesiones largas.',
         ],

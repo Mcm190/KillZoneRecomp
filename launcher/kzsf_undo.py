@@ -40,7 +40,7 @@ TEXTS = {
         'on': 'sí', 'off': 'no',
         'restore': 'Restaurar', 'not_now': 'Ahora no',
         'ended': 'El juego se cerró con un error (código {code}).',
-        'restored': 'Opciones restauradas. Pulsá JUGAR para probar de nuevo.',
+        'restored': 'Opciones restauradas. Pulsa JUGAR para probar de nuevo.',
         'failed': 'No se pudieron restaurar las opciones.',
     },
     'en': {

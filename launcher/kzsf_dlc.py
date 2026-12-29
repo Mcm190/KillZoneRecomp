@@ -17,7 +17,7 @@ TEXTS = {
         'dlc_kind_map': 'Mapas',
         'dlc_kind_coop': 'Co-op',
         'dlc_kind_unlock': 'Desbloqueo',
-        'dlc_bad_path': 'La ruta de esa carpeta tiene un ";": renombrala.',
+        'dlc_bad_path': 'La ruta de esa carpeta tiene un ";": renómbrala.',
     },
     'en': {
         'dlc_folders': 'DLC folders',

@@ -30,7 +30,7 @@ TEXTS = {
         'trophy_key_ok': 'La clave sirve: nombres reales de los trofeos',
         'trophy_key_mismatch': 'Esta clave no corresponde al archivo de trofeos de tu juego',
         'trophy_key_bad': 'La clave debe tener 32 dígitos hexadecimales (0-9, A-F)',
-        'trophy_key_unchecked': 'Clave guardada. No se pudo comprobar con el archivo de trofeos (elegí la carpeta '
+        'trophy_key_unchecked': 'Clave guardada. No se pudo comprobar con el archivo de trofeos (elige la carpeta '
                                 'del juego); se comprobará al jugar.',
         'trophy_key_saved': 'Hay una clave guardada',
         'trophy_key_checking': 'Comprobando la clave (unos segundos)…',

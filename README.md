@@ -301,6 +301,9 @@ Bazzite, the Steam Deck lines on a Steam Deck LCD; the launcher shows the same n
 - A Steam Deck by hand: a Deck LCD ran a level at 30 FPS with the Deck profile (2026-12-27), and the 1.4.0 package
   was installed and started on it (1 run), both driven over the network; nobody held it, looked at its screen or
   listened.
+- Also not tried on the Deck: the game on its own screen or from a Steam tile, the launcher's folder button, Add
+  to Steam with 1.4.0, an update or undo-update.sh over an older install, play on battery, and play past the first
+  minute.
 - NVIDIA cards (the Linux build, and the Windows build under Proton).
 - Long sessions.
 

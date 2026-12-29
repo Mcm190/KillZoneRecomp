@@ -141,21 +141,21 @@ TEXTS = {
         'game_folder_help': f'La carpeta de tu dump de PS4 (versión {GAME_VERSION}; {TITLE_ID}, la probada, o '
                             f'{", ".join(sorted(OTHER_TITLE_IDS))}, sin probar): la que contiene eboot.bin.',
         'update_folder': 'Carpeta de la actualización',
-        'update_folder_help': f'Tu dump base no es la versión {GAME_VERSION}: elegí la carpeta de la actualización {GAME_VERSION} (CUSA00190-patch).',
-        'browse': 'Examinar…', 'choose_game': 'Elegí la carpeta del juego (la que tiene eboot.bin)',
-        'choose_update': 'Elegí la carpeta de la actualización',
+        'update_folder_help': f'Tu dump base no es la versión {GAME_VERSION}: elige la carpeta de la actualización {GAME_VERSION} (CUSA00190-patch).',
+        'browse': 'Examinar…', 'choose_game': 'Elige la carpeta del juego (la que tiene eboot.bin)',
+        'choose_update': 'Elige la carpeta de la actualización',
         'no_folder': 'Todavía no elegiste la carpeta del juego.',
         'no_eboot': 'En esa carpeta no hay eboot.bin.',
-        'partial_update': '⚠ La carpeta dice versión 01.81 pero no tiene los archivos de la actualización (ni lumps .core.patch ni el eboot.bin 01.81): si copiaste la actualización acá, copiá TODOS sus archivos (no solo sce_sys) y reemplazá los existentes.',
-        'missing_streams': '⚠ Faltan {n} archivos del juego (localcachepink/streams): el volcado está incompleto. El juego va a ir lento y con tirones, y algunas texturas no cargan. Copiá el juego de nuevo a una carpeta con una ruta corta (por ejemplo C:\\Games\\KZ).',
+        'partial_update': '⚠ La carpeta dice versión 01.81 pero no tiene los archivos de la actualización (ni lumps .core.patch ni el eboot.bin 01.81): si copiaste la actualización aquí, copia TODOS sus archivos (no solo sce_sys) y reemplaza los existentes.',
+        'missing_streams': '⚠ Faltan {n} archivos del juego (localcachepink/streams): el volcado está incompleto. El juego va a ir lento y con tirones, y algunas texturas no cargan. Copia el juego de nuevo a una carpeta con una ruta corta (por ejemplo C:\\Games\\KZ).',
         'no_sfo': 'Falta sce_sys/param.sfo: el dump está incompleto.',
         'wrong_game': 'Esa carpeta es de otro juego ({id}). Este port es para Killzone Shadow Fall ({want}).',
-        'other_region': 'Versión {id}: no probada (el port se desarrolló y probó en CUSA00190), puede funcionar; contanos cómo te va en GitHub.',
+        'other_region': 'Versión {id}: no probada (el port se desarrolló y probó en CUSA00190), puede funcionar; cuéntanos cómo te va en GitHub.',
         'other_region_jp': 'Versión {id} (japonesa): no probada (el port se desarrolló y probó en CUSA00190); los textos en japonés pueden verse mal o faltar.',
         'need_update': 'Versión {ver}: falta la actualización {want}.',
         'bad_update': 'La carpeta de actualización no es {want} versión {ver_want} (es {id} {ver}).',
         'update_no_eboot': 'La actualización es la correcta, pero falta eboot.bin en {folder}. '
-                           'Volvé a extraer el PKG de la actualización completo.',
+                           'Vuelve a extraer el PKG de la actualización completo.',
         'ready': 'Listo: {title} · {id} · versión {ver}',
         'ready_update': 'Listo: {title} · {id} · versión {ver} (con actualización)',
         'fov': 'Campo de visión (FOV)',
@@ -168,10 +168,10 @@ TEXTS = {
         'clear_confirm': 'Se borra la caché de shaders y la imagen preparada del juego ({size}).\n'
                          'Tus partidas guardadas no se tocan. ¿Continuar?',
         'cleared': 'Caché borrada.',
-        'busy_running': 'Cerrá el juego primero.',
-        'webview_needed': 'No se pudo abrir la ventana del launcher.\n\n{reason}\n\nInstalá «Edge WebView2 '
-                          'Runtime» de Microsoft ({url}) y abrí OWL de nuevo. El juego en sí no lo necesita.',
-        'webview_blank': 'La ventana se quedó en blanco; la próxima vez se dibuja sin la GPU. Abrí OWL de nuevo.',
+        'busy_running': 'Cierra el juego primero.',
+        'webview_needed': 'No se pudo abrir la ventana del launcher.\n\n{reason}\n\nInstala «Edge WebView2 '
+                          'Runtime» de Microsoft ({url}) y abre OWL de nuevo. El juego en sí no lo necesita.',
+        'webview_blank': 'La ventana se quedó en blanco; la próxima vez se dibuja sin la GPU. Abre OWL de nuevo.',
         'display_mode': 'Modo de pantalla', 'mode_windowed': 'Ventana', 'mode_borderless': 'Ventana sin bordes',
         'mode_fullscreen': 'Pantalla completa',
         'window_size': 'Tamaño de ventana',
@@ -194,7 +194,7 @@ TEXTS = {
         'frame_gen_help': 'Experimental. Crea un frame entre cada par de frames del juego: casi el doble de '
                           'FPS en pantalla, con un poco más de latencia. Ideal si el juego ya va a 40 FPS o más. '
                           'FSR 3.1 funciona en cualquier tarjeta gráfica; DLSS solo en RTX 40/50 (en otras usa FSR 3.1). '
-                          'Con un monitor de 60 Hz desactivá VSync.',
+                          'Con un monitor de 60 Hz desactiva VSync.',
         'vsync_help': 'Evita el tearing. Desactivado: un poco menos de latencia.',
         'present_mode': 'Modo de presentación',
         'present_modes': ['Automático', 'VSync (FIFO)', 'Mailbox', 'Inmediato'],
@@ -220,7 +220,7 @@ TEXTS = {
         'shadow_quality_help': 'Mapas de sombra del sol más grandes: bordes de sombra más nítidos. Memoria de '
                                'video extra: Alta unos 14 MB, Ultra unos 54 MB, Máxima unos 110 MB, y más '
                                'trabajo de GPU para las sombras. Experimental: si ves sombras corridas o que '
-                               'faltan, volvé a Estándar. Con 4 GB o menos (o el modo de poca VRAM) queda en '
+                               'faltan, vuelve a Estándar. Con 4 GB o menos (o el modo de poca VRAM) queda en '
                                'Estándar; con 6 GB, como mucho Ultra. Se aplica al iniciar.',
         'sharpen': 'Nitidez', 'show_fps': 'Mostrar FPS en pantalla',
         'fsr1': 'Escalado FSR 1',
@@ -231,9 +231,9 @@ TEXTS = {
         'motion_blur': 'Desenfoque de movimiento', 'depth_of_field': 'Profundidad de campo',
         'bloom': 'Bloom (brillo de las luces)', 'film_grain': 'Grano de película',
         'camera_shake': 'Temblor de cámara', 'camera_shake_help': 'Explosiones, impactos. El retroceso del arma se mantiene.',
-        'press_key': 'Pulsá una tecla…', 'reset_defaults': 'Valores por defecto',
-        'controls_help': 'Click en una tecla y apretá otra tecla, un botón del mouse o la rueda (Esc cancela). Movimiento: WASD. Cámara: mouse. Cruceta: flechas.\n'
-                         'Touchpad (dron OWL): mantené Suprimir y arrastrá el mouse. Tab / Retroceso: click izquierdo / '
+        'press_key': 'Pulsa una tecla…', 'reset_defaults': 'Valores por defecto',
+        'controls_help': 'Click en una tecla y aprieta otra tecla, un botón del mouse o la rueda (Esc cancela). Movimiento: WASD. Cámara: mouse. Cruceta: flechas.\n'
+                         'Touchpad (dron OWL): mantén Suprimir y arrastra el mouse. Tab / Retroceso: click izquierdo / '
                          'derecho del touchpad.',
         'controller_help': 'Botón del mando que hace de cada botón de PS4. Los gatillos y sticks no se cambian.',
         'light_strip': 'Barra de luz', 'light_strip_color': 'Color de la barra de luz',
@@ -249,6 +249,11 @@ TEXTS = {
         'adaptive_trigger_styles': ['Pareja (todas las armas)', 'Según el arma', 'Según el modelo de arma'],
         'player_lights': 'Luces de jugador',
         'player_lights_modes': ['Número de jugador', 'Munición', 'Salud'],
+        'dualsense_callout': 'Funciones de OWL para el DualSense: gatillos adaptativos (se ajustan abajo, también según '
+                             'el arma), barra de luz según la salud, luces de jugador y deslizamientos en el panel '
+                             'táctil. Funcionan con Steam Input DESACTIVADO para este juego: en Steam, clic derecho en '
+                             'el juego > Propiedades > Mando > Desactivar Steam Input (igual en un acceso directo que '
+                             'no es de Steam). Con Steam Input ACTIVADO el juego solo ve un mando Xbox normal.',
         'dualsense_help': 'Para un DualSense, por cable o Bluetooth. Los gatillos adaptativos ponen resistencia en L2 y '
                           'R2; vienen apagados hasta que los actives. Sensación de los gatillos: «Pareja» se siente '
                           'igual con todas las armas; «Según el arma» hace que R2 se sienta como el arma que llevas (un '
@@ -262,7 +267,7 @@ TEXTS = {
         'vibration': 'Vibración',
         'dead_zone': 'Zona muerta de sticks', 'pad_speaker': 'Altavoz del mando',
         'pad_look': 'Puntería OWL con el stick',
-        'pad_look_help': 'El stick derecho gira en proporción a cuánto lo empujás, como el mouse. Desactivada: la curva '
+        'pad_look_help': 'El stick derecho gira en proporción a cuánto lo empujas, como el mouse. Desactivada: la curva '
                          'del juego, lenta hasta que el stick llega al borde.',
         'pad_look_sens': 'Sensibilidad del stick', 'pad_look_curve': 'Curva de respuesta del stick',
         'pad_look_curve_help': '10: lineal. Más alto: puntería más fina cerca del centro y más rápida en el borde. '
@@ -298,15 +303,15 @@ TEXTS = {
         'menu_combos': ['R3 + L2', 'L3 + R3', 'Share + Options', 'Ninguno (solo Insert)'],
         'pad_swipes': 'Deslizar del touchpad sin touchpad (órdenes del OWL)',
         'pad_swipes_modes': ['No', 'L1 + cruceta', 'R1 + cruceta', 'L3 + cruceta'],
-        'pad_swipes_help': 'Para mandos sin touchpad (Xbox, Switch Pro y otros) y para el teclado: mantené el botón elegido '
-                           'y apretá una dirección de la cruceta para deslizar hacia ese lado, como en el touchpad (las órdenes '
-                           'del OWL). Teclado: Shift izquierdo + flechas. Por defecto es L3 (clic de la palanca izquierda): L1 hace volver al OWL cuando está afuera, así que no sirve para dar órdenes. Los mandos DualSense y DualShock 4 no cambian. Si asignás tus '
+        'pad_swipes_help': 'Para mandos sin touchpad (Xbox, Switch Pro y otros) y para el teclado: mantén el botón elegido '
+                           'y aprieta una dirección de la cruceta para deslizar hacia ese lado, como en el touchpad (las órdenes '
+                           'del OWL). Teclado: Shift izquierdo + flechas. Por defecto es L3 (clic de la palanca izquierda): L1 hace volver al OWL cuando está afuera, así que no sirve para dar órdenes. Los mandos DualSense y DualShock 4 no cambian. Si asignas tus '
                            'propios deslizamientos más arriba, se usan esos.',
         'quick_menu_help': 'Mantenerlo apretado ~1 segundo abre Continuar / Ajustes / Salir del juego desde el '
                            'mando; un toque corto sigue funcionando como siempre (touchpad). Consejos: al empezar, '
                            'un aviso breve de cómo usar el dron OWL con teclado (Supr + mouse) y del menú rápido.',
-        'pad_extra_help': 'Zona muerta: subila si la cámara o el personaje se mueven solos (stick gastado). '
-                          'Altavoz del mando: sonidos que la PS4 manda al parlante del mando; acá suenan '
+        'pad_extra_help': 'Zona muerta: súbela si la cámara o el personaje se mueven solos (stick gastado). '
+                          'Altavoz del mando: sonidos que la PS4 manda al parlante del mando; aquí suenan '
                           'por tus parlantes (0% = apagado).',
         'prompt_style': 'Íconos de botones en el juego',
         'prompt_styles': ['Automático (último dispositivo y tipo de mando)', 'Teclado y mouse', 'PS4', 'Xbox',
@@ -320,15 +325,15 @@ TEXTS = {
         'mouse_look_help': 'El mouse mueve la cámara 1:1, sin la zona muerta ni el tope de un stick '
                            '(sensibilidad recomendada: alrededor de 1); click izquierdo dispara (R2), derecho '
                            'apunta (L2). Giros rápidos sube el límite de velocidad de giro del juego mientras '
-                           'movés el mouse (x6 por defecto). Alt izquierdo libera el cursor.',
+                           'mueves el mouse (x6 por defecto). Alt izquierdo libera el cursor.',
         'mouse_sens': 'Sensibilidad', 'mouse_invert': 'Invertir eje Y', 'mouse_turn': 'Giros rápidos',
-        'advanced_help': 'Solo si algo se ve mal o el juego no funciona bien. Si tenés dudas, dejalo como está.',
+        'advanced_help': 'Solo si algo se ve mal o el juego no funciona bien. Si tienes dudas, déjalo como está.',
         'async_shaders': 'Compilar shaders nuevos en segundo plano',
         'async_help': 'Menos tirones en zonas nuevas; un objeto puede aparecer un instante después.',
         'stale_readback': 'Lecturas de GPU sin esperar',
-        'stale_help': 'Más FPS. Desactivalo si la iluminación u objetos se ven mal.',
+        'stale_help': 'Más FPS. Desactívalo si la iluminación u objetos se ven mal.',
         'deferred_readback': 'Lecturas de GPU diferidas',
-        'deferred_help': 'Menos esperas. Desactivalo si texturas o sombras se ven mal.',
+        'deferred_help': 'Menos esperas. Desactívalo si texturas o sombras se ven mal.',
         'graphics_preset': 'Ajuste de gráficos',
         'graphics_preset_help': 'Auto elige según tu tarjeta gráfica ({gpu}). Cambiar una de sus opciones lo pasa a Personalizado.',
         'gp_labels': ['Auto', 'Bajo', 'Medio', 'Alto', 'Ultra', 'Personalizado'],
@@ -383,7 +388,7 @@ TEXTS = {
                            'DLSS: lo mismo con NVIDIA DLSS (GeForce RTX; en otras tarjetas gráficas usa FSR 3.1). XeSS: el escalador de '
                            'Intel, hecho para Intel Arc y que también corre en otras tarjetas gráficas recientes; Auto no lo elige '
                            '(sin probar en Arc) y sin el libxess.dll de Intel se usa FSR 3.1. FSR 4.1.2 es experimental y '
-                           'está sin probar. Para la escena a la resolución completa, elegí Calidad: Resolución completa (DLAA).',
+                           'está sin probar. Para la escena a la resolución completa, elige Calidad: Resolución completa (DLAA).',
         'upscale_quality': 'Calidad del escalado',
         'uq_full': 'Resolución completa (DLAA, la más nítida)', 'uq_native': 'Nativa (escena 1080p)', 'uq_quality': 'Calidad', 'uq_balanced': 'Equilibrado',
         'uq_performance': 'Rendimiento', 'uq_ultra': 'Ultra rendimiento',
@@ -396,9 +401,9 @@ TEXTS = {
         'nowait_writes': 'Copias del juego sin esperar a la GPU',
         'fast_locks': 'Sincronización rápida entre hilos del juego',
         'perf_help': 'Más FPS y más uso de la GPU. Si ves errores gráficos o el juego se cierra, '
-                     'desactivalos de a uno para comparar y contanos en un issue.',
+                     'desactívalos de a uno para comparar y cuéntanos en un issue.',
         'smart_pending': 'Saltar dibujos mientras su shader compila',
-        'smart_pending_help': 'Casi sin tirones la primera vez que jugás un nivel. Desactivalo si ves objetos, '
+        'smart_pending_help': 'Casi sin tirones la primera vez que juegas un nivel. Desactívalo si ves objetos, '
                               'luces o sombras que faltan o parpadean al entrar en zonas nuevas: el juego '
                               'espera cada shader (más tirones, imagen siempre completa).',
         'precompile': 'Precompilar shaders al iniciar',
@@ -415,20 +420,20 @@ TEXTS = {
         'update_unpacking': 'Preparando actualización…',
         'update_unpacking_unchecked': 'Preparando actualización… (esta versión no publica suma de verificación: '
                                       'solo se comprobó el tamaño de la descarga)',
-        'update_failed': 'No se pudo actualizar: {error}\n\nPodés descargarla a mano desde GitHub.',
+        'update_failed': 'No se pudo actualizar: {error}\n\nPuedes descargarla a mano desde GitHub.',
         'update_bad_sum': 'el archivo descargado no es el que GitHub publica para esta versión (su suma de '
                           'verificación SHA-256 no coincide). Se borró, no se instaló nada y tu versión actual '
                           'queda como está',
-        'update_none': 'Ya tenés la última versión ({version}).',
+        'update_none': 'Ya tienes la última versión ({version}).',
         'update_check_failed': 'No se pudo buscar actualizaciones: {error}',
-        'update_close_game': 'Cerrá el juego antes de actualizar.',
-        'update_previous_failed': 'La última actualización no se pudo aplicar. Probá de nuevo o descargala desde GitHub.',
+        'update_close_game': 'Cierra el juego antes de actualizar.',
+        'update_previous_failed': 'La última actualización no se pudo aplicar. Prueba de nuevo o descárgala desde GitHub.',
         'check_updates': 'Buscar actualizaciones al iniciar', 'check_updates_now': 'Buscar actualizaciones',
         'discord_rpc': 'Mostrar en Discord que estás jugando',
         'reshade': 'ReShade',
-        'reshade_help': 'Instalalo con el instalador de ReShade sobre bin\\KillzoneShadowFall.exe (no sobre el '
-                        'launcher) y elegí Vulkan. Con el escalado, los efectos que usan profundidad pueden no '
-                        'alinearse; si la generación de frames falla con ReShade, desactivala.',
+        'reshade_help': 'Instálalo con el instalador de ReShade sobre bin\\KillzoneShadowFall.exe (no sobre el '
+                        'launcher) y elige Vulkan. Con el escalado, los efectos que usan profundidad pueden no '
+                        'alinearse; si la generación de frames falla con ReShade, desactívala.',
         'reshade_found': 'Estado: instalado en bin.', 'reshade_missing': 'Estado: no instalado.',
         'open_bin': 'Abrir carpeta bin',
         'shortcut': 'Acceso directo en el escritorio',
@@ -439,7 +444,7 @@ TEXTS = {
         'game_language_auto': 'Automático (el de Windows si el juego lo trae)',
         'music_volume': 'Música', 'music_volume_help': 'Por debajo de 100 %, reemplaza el volumen de música del juego (su menú no baja de 50 %). 0 % la silencia. También en el menú del juego (Insert).',
         'sound_output': 'Salida de sonido', 'sound_outputs': ['Automática', 'Estéreo', 'Surround 7.1'],
-        'sound_output_help': 'Automática: todos los canales si hay parlantes surround; si no, estéreo. Surround 7.1: para sonido espacial con auriculares. Primero activá Windows Sonic, Dolby Atmos o DTS Headphone:X en la configuración de sonido de Windows (sin eso queda en estéreo). También en el menú del juego (Insert).',
+        'sound_output_help': 'Automática: todos los canales si hay parlantes surround; si no, estéreo. Surround 7.1: para sonido espacial con auriculares. Primero activa Windows Sonic, Dolby Atmos o DTS Headphone:X en la configuración de sonido de Windows (sin eso queda en estéreo). También en el menú del juego (Insert).',
         'game_language_help': 'Textos y voces. Solo aparecen los idiomas que trae tu copia del juego; cada '
                               'región trae los suyos (la americana: inglés y francés).',
         'discord_rpc_help': 'Discord muestra "Killzone Shadow Fall" y el tiempo jugado en tu perfil (Discord '
@@ -466,44 +471,44 @@ TEXTS = {
         'exit_footer': '(Código de salida {code}.) Si sigue igual, pulsa «Copiar resumen» y pégalo en un issue de GitHub, '
                        'o «Crear archivo de soporte» y adjunta el zip.',
         'game_ended': 'El juego se cerró con un error (código {code}).\n\n¿Abrir la carpeta de logs para ver qué pasó?',
-        'hint_memory': 'Windows no pudo darle al juego la memoria suficiente (error 1450). Activá el archivo de '
-                       'paginación administrado automáticamente, cerrá otros programas y probá de nuevo.\n\n'
+        'hint_memory': 'Windows no pudo darle al juego la memoria suficiente (error 1450). Activa el archivo de '
+                       'paginación administrado automáticamente, cierra otros programas y prueba de nuevo.\n\n'
                        'Paso a paso, solo con clics: Configuración > Sistema > Acerca de > Configuración avanzada '
                        'del sistema > pestaña Opciones avanzadas > Rendimiento: Configuración > pestaña Opciones '
-                       'avanzadas > Memoria virtual: Cambiar > marcá «Administrar automáticamente el tamaño del '
-                       'archivo de paginación para todas las unidades» > Aceptar y reiniciá el PC. Dejá también '
+                       'avanzadas > Memoria virtual: Cambiar > marca «Administrar automáticamente el tamaño del '
+                       'archivo de paginación para todas las unidades» > Aceptar y reinicia el PC. Deja también '
                        'algo de espacio libre en la unidad C:.',
         'hint_memory_run': 'Windows le negó más memoria al juego mientras jugabas, y al juego no le quedaba nada '
-                           'por devolver. Bajá «Resolución de render» (Gráficos) o elegí un pack de texturas más '
-                           'chico, cerrá otros programas y probá de nuevo.\n\n'
+                           'por devolver. Baja «Resolución de render» (Gráficos) o elige un pack de texturas más '
+                           'chico, cierra otros programas y prueba de nuevo.\n\n'
                            'También ayuda dejar que Windows administre el archivo de paginación. Paso a paso, solo '
                            'con clics: Configuración > Sistema > Acerca de > Configuración avanzada del sistema > '
                            'pestaña Opciones avanzadas > Rendimiento: Configuración > pestaña Opciones avanzadas > '
-                           'Memoria virtual: Cambiar > marcá «Administrar automáticamente el tamaño del archivo de '
-                           'paginación para todas las unidades» > Aceptar y reiniciá el PC. Dejá también algo de '
+                           'Memoria virtual: Cambiar > marca «Administrar automáticamente el tamaño del archivo de '
+                           'paginación para todas las unidades» > Aceptar y reinicia el PC. Deja también algo de '
                            'espacio libre en la unidad C:.',
         'open_logs_q': '¿Abrir la carpeta de logs para ver qué pasó?',
-        'hint_vram': 'La tarjeta gráfica se quedó sin memoria (VRAM). Bajá la resolución, desactivá '
-                     'la generación de frames y usá un escalador en modo Rendimiento.',
-        'hint_device_lost': 'El driver de video reinició la GPU (dispositivo perdido). Actualizá el driver; '
-                            'si sigue pasando, desactivá la generación de frames y FSR 4/DLSS.',
+        'hint_vram': 'La tarjeta gráfica se quedó sin memoria (VRAM). Baja la resolución, desactiva '
+                     'la generación de frames y usa un escalador en modo Rendimiento.',
+        'hint_device_lost': 'El driver de video reinició la GPU (dispositivo perdido). Actualiza el driver; '
+                            'si sigue pasando, desactiva la generación de frames y FSR 4/DLSS.',
         'hint_game_fatal': 'El juego se detuvo con este error: {message}',
         'hint_language_fatal': 'El juego no puede usar los archivos del idioma {language} de esta copia (pasa con '
                                'algunas copias europeas). OWL deja ese idioma de lado y en el próximo inicio usa '
                                'otro idioma de tu copia, si tiene (Avanzado → Idioma del juego).',
-        'hint_data_file': 'Falta o está dañado un archivo del juego. Volvé a extraer el juego (y la '
+        'hint_data_file': 'Falta o está dañado un archivo del juego. Vuelve a extraer el juego (y la '
                           'actualización) en una carpeta corta, por ejemplo C:\\Juegos\\KZ: algunos extractores '
-                          'saltean los archivos de nombre largo. Si tu copia es de otra región, elegí su idioma en '
+                          'saltean los archivos de nombre largo. Si tu copia es de otra región, elige su idioma en '
                           'Avanzado → Idioma del juego.',
         'hint_gpu_assert': 'Falló una comprobación del renderizador. Si se repite en el mismo lugar, '
-                           'reportalo en GitHub con los dos archivos de log.',
+                           'repórtalo en GitHub con los dos archivos de log.',
         'hint_pipeline_driver': 'El controlador gráfico rechazó todos los shaders (pipelines) que pidió el juego, '
-                                'así que no se podía dibujar nada. Actualizá el controlador gráfico o reinstalalo '
-                                'en limpio, reiniciá la PC y probá de nuevo. Si sigue pasando, reportalo en GitHub '
+                                'así que no se podía dibujar nada. Actualiza el controlador gráfico o reinstálalo '
+                                'en limpio, reinicia la PC y prueba de nuevo. Si sigue pasando, repórtalo en GitHub '
                                 'con los dos archivos de log: ahí figuran el controlador y el pipeline.',
         'hint_game_file': 'Archivo en el disco: {file}',
         'hint_version': 'Esta versión de OWL es para la versión de EE. UU. 01.81 (CUSA00190); la versión europea '
-                        'CUSA00002 no está confirmada (tu copia: {copy}). Mandá el archivo de soporte (botón '
+                        'CUSA00002 no está confirmada (tu copia: {copy}). Manda el archivo de soporte (botón '
                         'Logs): dice qué archivo del juego es distinto.',
         'hint_dlcldr': 'El eboot.bin de esta carpeta no es el 01.81 para el que se hizo OWL (es de los que dejan '
                        'algunos extractores de PKG y piden dlcldr.prx), y el juego se cerró con el error 20. Actualiza '
@@ -537,7 +542,7 @@ TEXTS = {
                            '«Revisar mi equipo» indica los archivos que faltan.',
         'cant_start': 'No se pudo iniciar el juego:\n{error}',
         'wait_previous': 'Esperando a que se cierre la partida anterior (la tarjeta gráfica libera su memoria)…',
-        'fix_folder': 'Primero elegí una carpeta del juego válida (Inicio).',
+        'fix_folder': 'Primero elige una carpeta del juego válida (Inicio).',
         'footer_hint': 'Port nativo para Windows · usa tu propio dump',
         'donate': 'Apoyar con PayPal',
         'bug_report': 'Crear reporte de error', 'benchmark': 'Benchmark',
@@ -683,8 +688,8 @@ TEXTS = {
         'adaptive_trigger_styles': ['Even (every weapon)', 'Per weapon', 'Per weapon model'],
         'player_lights': 'Player lights',
         'player_lights_modes': ['Player number', 'Ammo', 'Health'],
-        # The callout at the top of the DualSense section (English only for now: Spanish falls back
-        # to it in tr()). Only what is built. The in-game OWL tab says the same: gpu/shim/gow3_ds5_callout.h.
+        # The callout at the top of the DualSense section (the Spanish one says the same). Only what is
+        # built. The in-game OWL tab says the same in English: gpu/shim/gow3_ds5_callout.h.
         'dualsense_callout': "OWL's DualSense features: adaptive triggers (set below, also per weapon), light bar by "
                              'health, player lights and touchpad swipes. They work when Steam Input is OFF for this '
                              'game: in Steam, right-click the game > Properties > Controller > Disable Steam Input '

@@ -102,12 +102,12 @@ WEB_TEXTS = {
         'online_network': 'Red virtual', 'online_refresh': 'Actualizar',
         'online_net_radmin': 'Radmin VPN conectado · {ip}', 'online_net_tailscale': 'Tailscale conectado · {ip}',
         'online_net_lan': 'Sin Radmin VPN: solo red local · {ip}', 'online_net_none': 'Sin red virtual',
-        'online_net_help': 'Instalá Radmin VPN (gratis). El host crea una red (Red → Crear red) y los demás se unen con su nombre y contraseña. Todos tienen que verse en la lista de Radmin. Tailscale y una red de casa también sirven.',
+        'online_net_help': 'Instala Radmin VPN (gratis). El host crea una red (Red → Crear red) y los demás se unen con su nombre y contraseña. Todos tienen que verse en la lista de Radmin. Tailscale y una red de casa también sirven.',
         'online_get_radmin': 'Descargar Radmin VPN',
         'save_failed': 'No se pudo guardar el cambio: OWL no puede escribir su archivo de opciones (carpeta de solo '
-                       'lectura, o el antivirus u OneDrive lo tiene abierto). Probá de nuevo; si sigue, abrí «Revisar mi equipo».',
+                       'lectura, o el antivirus u OneDrive lo tiene abierto). Prueba de nuevo; si sigue, abre «Revisar mi equipo».',
         'online_nickname': 'Tu apodo', 'online_nickname_help': 'De 3 a 16 letras, números, _ o -. Distinto para cada jugador de la sala.',
-        'online_host': 'Crear sala', 'online_host_help': 'Esta PC es el servidor de la sala: tiene que quedar abierta mientras juegan. Si Windows pregunta por el firewall, permitilo en redes privadas.',
+        'online_host': 'Crear sala', 'online_host_help': 'Esta PC es el servidor de la sala: tiene que quedar abierta mientras juegan. Si Windows pregunta por el firewall, permítelo en redes privadas.',
         'online_host_button': 'Crear sala',
         'online_join': 'Unirse a una sala', 'online_join_help': 'El host te pasa su archivo de conexión (Host-connection.zip, no tiene nada secreto) y el código de la sala.',
         'online_connection': 'Archivo de conexión', 'online_choose': 'Elegir…', 'online_code': 'Código de sala',
@@ -115,14 +115,14 @@ WEB_TEXTS = {
         'online_room': 'Sala', 'online_you_host': 'Sos el host · {nickname}', 'online_you_join': 'Estás en la sala · {nickname}',
         'online_copy': 'Copiar', 'online_copied': 'Código copiado',
         'online_save_connection': 'Guardar archivo de conexión…', 'online_saved': 'Archivo guardado',
-        'online_send': 'Mandales a los demás el código y el archivo de conexión.',
+        'online_send': 'Mándales a los demás el código y el archivo de conexión.',
         'online_play': 'Jugar en la sala (multijugador)', 'online_close': 'Cerrar la sala', 'online_leave': 'Salir de la sala',
         'online_working': 'Abriendo la sala…', 'online_closed': 'La sala se cerró.',
         'online_steps': 'En el juego',
-        'online_steps_help': 'HOST: Multiplayer → Create your Warzone → elegí uno o más mapas → abajo, Create Warzone (teclado Q, Triángulo o Y) → poné un nombre → Create new Warzone.\nLOS DEMÁS: Multiplayer → Browse Warzones → la Warzone aparece en Browse active cuando el host termina de crearla → Join.\nNo cambien de equipo en mitad de la partida.',
+        'online_steps_help': 'HOST: Multiplayer → Create your Warzone → elige uno o más mapas → abajo, Create Warzone (teclado Q, Triángulo o Y) → pon un nombre → Create new Warzone.\nLOS DEMÁS: Multiplayer → Browse Warzones → la Warzone aparece en Browse active cuando el host termina de crearla → Join.\nNo cambien de equipo en mitad de la partida.',
         'online_notes': 'Antes de jugar',
-        'online_notes_help': '• NO entren a la pestaña Co-op (Intercept): todavía no funciona y el juego se cierra.\n• Los trucos del launcher también funcionan en multijugador: es para partidas privadas entre amigos.\n• El ping depende de la distancia entre las PCs y de la conexión del host.\n• Las Warzones que creás quedan guardadas en tu perfil y vuelven a aparecer en salas nuevas.\n• Es una beta: si algo falla, reportalo en GitHub con la carpeta de logs de cada PC.',
-        'online_missing': 'Falta la carpeta multiplayer del port: volvé a descargar el port.',
+        'online_notes_help': '• NO entren a la pestaña Co-op (Intercept): todavía no funciona y el juego se cierra.\n• Los trucos del launcher también funcionan en multijugador: es para partidas privadas entre amigos.\n• El ping depende de la distancia entre las PCs y de la conexión del host.\n• Las Warzones que creas quedan guardadas en tu perfil y vuelven a aparecer en salas nuevas.\n• Es una beta: si algo falla, repórtalo en GitHub con la carpeta de logs de cada PC.',
+        'online_missing': 'Falta la carpeta multiplayer del port: vuelve a descargar el port.',
         'online_saves': 'Dos botones de jugar, dos partidas guardadas',
         'online_saves_help': 'JUGAR (abajo) abre la campaña con tu partida de siempre. JUGAR EN LA SALA abre el multijugador con una partida guardada aparte: el juego arranca en el menú principal sin tu progreso de campaña. Es normal: tu partida de la campaña no se borró ni se tocó, la vas a ver de nuevo con JUGAR. En multijugador el rango, las armas y los desafíos vienen todos desbloqueados. El perfil nuevo toma el idioma de Avanzado → Juego → Idioma del juego. En multijugador el juego se ve a resolución completa: DLSS / FSR siguen activos como anti-aliasing, pero los modos que bajan la resolución (Calidad, Equilibrado, Rendimiento) son solo para la campaña por ahora.',
         'bench_session_numbers': 'Números de la última partida',
@@ -135,7 +135,7 @@ WEB_TEXTS = {
         'reserved_key': 'Esa tecla la usa el juego o el port.',
         'home_hint': 'Durante el juego, Insert abre el menú del port (con el mando: R3 + L2).',
         'free_camera_keys': 'Teclas',
-        'support': 'Apoyá OWL', 'theme': 'Tema',
+        'support': 'Apoya OWL', 'theme': 'Tema',
         'cache_label': 'Caché de shaders', 'all_options': 'Todas las opciones',
         'all_options_help': 'Gráficos, avanzado y controles vuelven a los valores por defecto.',
         # What each button does in the game (issue #74), from the game's own controller legend.
@@ -178,7 +178,7 @@ WEB_TEXTS = {
                            'HDR. Más opciones en el juego (Insert → Image).',
         'hdr_paper_white': 'Brillo HDR (blanco de papel)',
         'hdr_paper_white_help': 'Qué tan brillante se ve el blanco normal. 200 nits va bien en casi todo cuarto; '
-                                'bajalo en un cuarto oscuro.',
+                                'bájalo en un cuarto oscuro.',
         'res_method': 'Escalador',
         'res_method_upscale': 'AMD FSR 3.1 (cualquier tarjeta gráfica)',
         'res_method_fsr4': 'AMD FSR 4 (Radeon RX 9000)',
@@ -246,28 +246,28 @@ WEB_TEXTS = {
         'safe_area': 'Área del HUD',
         'safe_area_help': 'Por debajo de 100% el HUD y los subtítulos quedan así de lejos de los bordes (televisores '
                           'que recortan los bordes, pantallas anchas). No se agrandan. Se aplica al iniciar el juego.',
-        'perf_help': 'Todas activadas por defecto. Si la imagen se ve mal o el juego se cierra, desactivalas de a '
-                     'una para encontrar la causa y contanos en la página de OWL en GitHub.',
+        'perf_help': 'Todas activadas por defecto. Si la imagen se ve mal o el juego se cierra, desactívalas de a '
+                     'una para encontrar la causa y cuéntanos en la página de OWL en GitHub.',
         'draw_pipe': 'Dibujo en paralelo', 'draw_pipe_help': 'Prepara el trabajo de la GPU en dos hilos. Más FPS.',
         'nowait_writes': 'No esperar copias de la GPU',
         'nowait_help': 'El juego sigue mientras la GPU copia datos. Más FPS.',
         'fast_locks': 'Sincronización rápida', 'fast_locks_help': 'Bloqueos más livianos entre los hilos del juego. Más FPS.',
         'stale_readback': 'No esperar resultados de la GPU',
-        'stale_help': 'Usa el último resultado que mandó la GPU. Más FPS; desactivalo si la iluminación u objetos '
+        'stale_help': 'Usa el último resultado que mandó la GPU. Más FPS; desactívalo si la iluminación u objetos '
                       'se ven mal.',
         'deferred_readback': 'Recoger resultados de la GPU después',
-        'deferred_help': 'Menos pausas; desactivalo si texturas o sombras se ven mal.',
+        'deferred_help': 'Menos pausas; desactívalo si texturas o sombras se ven mal.',
         'home_setup': 'Configuración actual', 'on': 'Activado', 'off': 'Desactivado',
         'online_warning': 'Beta: partidas privadas entre amigos, sin los servidores oficiales. Una PC crea la sala; '
-                          'los demás se unen por una LAN virtual. Reportá errores en la página de OWL en GitHub '
+                          'los demás se unen por una LAN virtual. Reporta errores en la página de OWL en GitHub '
                           '(Issues) con la carpeta de logs de cada PC.',
-        'online_steps_help': '1. Host: Multiplayer → Create your Warzone → elegí mapas → Create Warzone (Q, '
-                             'Triángulo o Y) → poné un nombre → Create new Warzone.\n2. Los demás: Multiplayer → '
+        'online_steps_help': '1. Host: Multiplayer → Create your Warzone → elige mapas → Create Warzone (Q, '
+                             'Triángulo o Y) → pon un nombre → Create new Warzone.\n2. Los demás: Multiplayer → '
                              'Browse Warzones → Browse active → Join.\n3. No cambien de equipo en mitad de la partida.',
         'online_notes_help': '• No entren a la pestaña Co-op (Intercept): todavía no funciona y cierra el juego.\n'
                              '• Los trucos también funcionan en multijugador: es para partidas privadas.\n'
                              '• El ping depende de la distancia entre las PCs y de la conexión del host.\n'
-                             '• Las Warzones que creás quedan en tu perfil para otras salas.',
+                             '• Las Warzones que creas quedan en tu perfil para otras salas.',
         'online_saves_help': 'JUGAR (abajo) abre la campaña con tu partida guardada. JUGAR EN LA SALA usa una '
                              'partida aparte de multijugador que empieza en el menú principal con rango, armas y '
                              'desafíos desbloqueados; tu campaña no se toca. En multijugador la escena se dibuja '
@@ -289,7 +289,7 @@ WEB_TEXTS = {
         'ui_rec_line': 'Para {card}: preset {preset} con {method}.',
         'ui_rec_card_unknown': 'tu tarjeta gráfica',
         'ui_rec_active': 'Auto está activado: el launcher elige esto según tu tarjeta gráfica.',
-        'ui_rec_custom': 'Ahora usás el preset {preset}. Usar lo recomendado cambia las opciones de calidad del '
+        'ui_rec_custom': 'Ahora usas el preset {preset}. Usar lo recomendado cambia las opciones de calidad del '
                          'preset (no tus controles).',
         'ui_rec_match': 'Tu configuración ya es la recomendada.',
         'ui_rec_apply': 'Usar lo recomendado', 'ui_rec_in_use': 'En uso', 'ui_rec_tune': 'Ajustar gráficos',
@@ -297,7 +297,7 @@ WEB_TEXTS = {
         'ui_st_vram': '{gb} GB de memoria de video', 'ui_st_vram_shared': 'Memoria de video compartida',
         'ui_st_mem_low': 'Poca memoria libre ahora',
         'ui_st_shaders_ok': 'Shaders preparados antes de jugar', 'ui_st_shaders_off': 'Preparación de shaders apagada',
-        'ui_setup_first': 'Elegí la carpeta del juego para jugar',
+        'ui_setup_first': 'Elige la carpeta del juego para jugar',
         'ui_checks_passed': '{n} revisiones sin problemas',
         'ui_nav_extras': 'Extras', 'ui_tab_picture': 'Imagen', 'ui_sec_engine': 'Motor (para expertos)',
         'ui_quick_title': 'Ajustes rápidos',
@@ -307,7 +307,7 @@ WEB_TEXTS = {
                          'con tus resultados guardados.',
         'ui_bench_open': 'Abrir el benchmark',
         'ui_ingame_title': 'Menú dentro del juego',
-        'ui_ingame_text': 'Ahí podés cambiar el escalado y las opciones de imagen mientras jugás.',
+        'ui_ingame_text': 'Ahí puedes cambiar el escalado y las opciones de imagen mientras juegas.',
         'ui_game_files': 'Archivos del juego', 'ui_tools': 'Herramientas',
         'ui_pad_hint': 'Mando: cruceta para moverte, A para elegir, B para volver, LB / RB para cambiar de página.',
     },

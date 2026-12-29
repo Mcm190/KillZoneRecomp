@@ -13,7 +13,7 @@ import sys
 
 TEXTS = {
     'es': {
-        'dlss': 'DLSS necesita DLL de Windows, así que la versión de Linux no lo tiene. En una NVIDIA, usá la versión '
+        'dlss': 'DLSS necesita DLL de Windows, así que la versión de Linux no lo tiene. En una NVIDIA, usa la versión '
                 'de Windows con Proton (todavía sin probar en Linux).',
         'dlss_short': 'Windows o Proton',
         'fsr412': 'FSR 4.1.2 usa las DLL de Windows de AMD: anda con la versión de Windows con Proton, no en la '

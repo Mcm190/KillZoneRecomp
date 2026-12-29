@@ -33,11 +33,11 @@ TEXTS = {
         'tr_key_working': 'Clave guardada y funcionando',
         'tr_key_none': 'Sin clave: los trofeos se muestran como #N',
         'tr_key_unchecked_now': 'Hay una clave guardada, pero no se puede comprobar sin el archivo de trofeos '
-                                '(elegí la carpeta del juego en Inicio).',
+                                '(elige la carpeta del juego en Inicio).',
         'tr_key_saved_bad': 'La clave guardada no tiene 32 dígitos hexadecimales (0-9, A-F)',
         'tr_texts_unreadable': 'La clave sirve, pero no se pudieron leer los textos de los trofeos.',
         'tr_loading': 'Leyendo tus trofeos… (la primera vez con una clave nueva puede tardar unos segundos)',
-        'tr_no_game': 'Elegí la carpeta del juego en Inicio: los trofeos se leen de tu propia copia del juego.',
+        'tr_no_game': 'Elige la carpeta del juego en Inicio: los trofeos se leen de tu propia copia del juego.',
         'tr_no_file': 'Esta copia del juego no trae archivo de trofeos (sce_sys/trophy/trophy00.trp): no hay nada '
                       'que mostrar.',
         'tr_unreadable': 'No se pudo leer el archivo de trofeos del juego.',
@@ -51,7 +51,7 @@ TEXTS = {
         'tr_dlc': 'DLC',
         'tr_hidden': 'Trofeo oculto',
         'tr_earned_on': 'Conseguido el {date}',
-        'tr_no_key_note': 'Agregá tu clave de trofeos arriba para ver los nombres, las descripciones y el tipo de '
+        'tr_no_key_note': 'Agrega tu clave de trofeos arriba para ver los nombres, las descripciones y el tipo de '
                           'cada trofeo.',
     },
     'en': {

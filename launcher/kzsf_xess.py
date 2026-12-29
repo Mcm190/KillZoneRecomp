@@ -59,12 +59,12 @@ TEXTS = {
         'label': 'Intel XeSS (cualquier tarjeta gráfica reciente)',
         'ready': 'XeSS {version} encontrado en {folder}',
         'ready_nover': 'XeSS encontrado en {folder}',
-        'no_folder': 'Falta XeSS: el libxess.dll de Intel no está en {folder} (volvé a descomprimir el zip de OWL)',
-        'no_dll': 'Falta XeSS: el libxess.dll de Intel no está en {folder} (volvé a descomprimir el zip de OWL)',
+        'no_folder': 'Falta XeSS: el libxess.dll de Intel no está en {folder} (vuelve a descomprimir el zip de OWL)',
+        'no_dll': 'Falta XeSS: el libxess.dll de Intel no está en {folder} (vuelve a descomprimir el zip de OWL)',
         'unreadable': 'No se pudo leer libxess.dll en {folder}',
-        'damaged': 'libxess.dll en {folder} está dañado (incompleto): volvé a descomprimir el zip de OWL',
+        'damaged': 'libxess.dll en {folder} está dañado (incompleto): vuelve a descomprimir el zip de OWL',
         'no_vcredist': 'XeSS necesita el Visual C++ Redistributable (x64) de Microsoft, que no está instalado: '
-                       'bajalo de ' + VC_REDIST_URL,
+                       'bájalo de ' + VC_REDIST_URL,
         'not_x64': 'libxess.dll en {folder} no es una DLL de Windows de 64 bits',
         'no_vulkan': 'libxess.dll en {folder} es viejo o solo DirectX: hace falta XeSS 1.3 o más nuevo',
         'old': 'libxess.dll en {folder} es la versión {version}: hace falta XeSS 1.3 o más nuevo',
@@ -76,7 +76,7 @@ TEXTS = {
                 'general (DP4a). Auto nunca lo elige: probado en una GeForce RTX 4090, todavía no en Intel Arc. Su DLL '
                 'viene con OWL bajo la licencia de Intel (licenses\\); solo escalado, sin la generación de frames '
                 'de XeSS.',
-        'arc_note': 'Tarjeta gráfica Intel Arc: probá XeSS, hecho para estas tarjetas gráficas (Auto sigue con FSR 3.1 hasta que '
+        'arc_note': 'Tarjeta gráfica Intel Arc: prueba XeSS, hecho para estas tarjetas gráficas (Auto sigue con FSR 3.1 hasta que '
                     'XeSS se pruebe en Arc).',
     },
 }
