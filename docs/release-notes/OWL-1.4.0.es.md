@@ -229,14 +229,13 @@ Todo esto está escrito pero todavía no está en esta versión. **PENDING**: en
 ## ⬆️ Actualizar y volver atrás
 
 - **Actualizar desde la 1.3.0 en Windows:** usa el botón de actualización del launcher, o descarga el zip de abajo y **extráelo sobre tu carpeta de OWL**. Tus ajustes, partidas guardadas y paquetes de texturas (la carpeta `user`) se conservan.
-- **El primer inicio después de actualizar desde la 1.3** prepara los shaders durante unos 35 s, una sola vez; los inicios siguientes tardan unos 7 s.
-- **PENDING** **El primer inicio después de actualizar desde la 1.3 puede ser un inicio largo.** Esto está escrito pero todavía no está en la versión, y los números son primeras mediciones, no definitivas. Si no entra en la versión final, todo este punto se quita.
-  - **Qué verás:** el paso de los shaders antes del menú tarda mucho más de lo habitual, una sola vez. **[PLACEHOLDER: qué muestra la pantalla durante este paso, palabra por palabra, y si muestra el progreso; lo da owl-14-botzone.]**
+- **PENDING** **El primer inicio después de actualizar desde la 1.3 prepara los shaders durante unos 35 s, una sola vez.** Esto está escrito pero todavía no está en la versión, y los números son primeras mediciones, no definitivas. Si no entra en la versión final, todo este punto se quita.
+  - **Qué verás:** antes del menú, una pantalla de carga titulada **Shader preloading**, con una barra y contadores.
   - **Por qué:** la 1.4 comprueba si tu caché de shaders se llenó alguna vez con la lista que viene con OWL. Una caché que solo se llenó jugando (por ejemplo, después de un inicio en modo de poca memoria) recibe la lista ahora, para que esos shaders ya no haya que construirlos en mitad de un nivel. No se quita nada de tu caché.
-  - **Cuánto tarda:** **[PLACEHOLDER: tiempo medido de este primer inicio con una caché de la 1.3; lo da owl-14-botzone. Primera medición, no definitiva: unos 55 s para un llenado completo en mi PC.]**
-  - **También libera espacio en disco.** OWL guardaba el mismo bloque grande dentro de cada uno de sus archivos de pipelines guardados. Ahora guarda ese bloque una sola vez, y convierte tus archivos antiguos la primera vez. **[PLACEHOLDER: espacio en disco medido antes y después, y el tiempo de la precarga de shaders en los inicios siguientes; lo da owl-14-botzone. Primeras mediciones, no definitivas: 22.5 GB antes, 173 MiB después; precarga de 9 s en lugar de 58–65 s en mi PC.]**
+  - **Cuánto tarda:** unos 35 s, una sola vez. Los inicios siguientes tardan unos 7 s. Medido en un PC con un SSD rápido; con un disco o una CPU más lentos tarda más.
+  - **Memoria:** este inicio llega como máximo a unos 2.9 GB de memoria.
   - **Pasa una sola vez.** Los inicios siguientes se lo saltan.
-  - **Si parece que se ha quedado colgado:** espera. Está leyendo los archivos de tu juego y escribiendo shaders. **[PLACEHOLDER: qué pasa si se cierra el juego en mitad de este paso; lo da owl-14-botzone.]**
+  - **Si parece que se ha quedado colgado:** espera. Está leyendo los archivos de tu juego y escribiendo shaders. Cerrar el juego en mitad de este paso es seguro: el siguiente inicio termina el trabajo. El shader que se estaba construyendo en ese momento se deja fuera y se construye más tarde, cuando el juego lo necesite.
   - **Para desactivarlo:** define la variable de entorno `GOW3_WARMUP_LATE_SEED=0`. El juego arranca entonces como antes y construye esos shaders mientras juegas, lo que significa más pausas cortas en un nivel.
 - **¿Quieres volver a la 1.3.0?** Abre **Avanzado > Versión anterior**. Con un clic, OWL puede descargar `KillzoneShadowFall-OWL-1.3.0-windows.zip` (180,158,642 bytes) desde la release 1.3.0 en GitHub, y comprueba que es exactamente el archivo publicado antes de instalar nada.
 - **En Linux:** ejecuta el `install.sh` del paquete nuevo. La versión anterior se guarda como `app.previous`, y `undo-update.sh` te lleva un paso atrás.
