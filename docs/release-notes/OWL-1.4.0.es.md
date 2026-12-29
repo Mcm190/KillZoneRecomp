@@ -229,7 +229,7 @@ Todo esto está escrito pero todavía no está en esta versión. **PENDING**: en
 ## ⬆️ Actualizar y volver atrás
 
 - **Actualizar desde la 1.3.0 en Windows:** usa el botón de actualización del launcher, o descarga el zip de abajo y **extráelo sobre tu carpeta de OWL**. Tus ajustes, partidas guardadas y paquetes de texturas (la carpeta `user`) se conservan.
-- **El primer inicio después de actualizar** añade una sola vez los shaders nuevos a tu caché. **[PLACEHOLDER: cuánto tarda, en una caché de la 1.3.0.]**
+- **El primer inicio después de actualizar desde la 1.3** prepara los shaders durante unos 35 s, una sola vez; los inicios siguientes tardan unos 7 s.
 - **PENDING** **El primer inicio después de actualizar desde la 1.3 puede ser un inicio largo.** Esto está escrito pero todavía no está en la versión, y los números son primeras mediciones, no definitivas. Si no entra en la versión final, todo este punto se quita.
   - **Qué verás:** el paso de los shaders antes del menú tarda mucho más de lo habitual, una sola vez. **[PLACEHOLDER: qué muestra la pantalla durante este paso, palabra por palabra, y si muestra el progreso; lo da owl-14-botzone.]**
   - **Por qué:** la 1.4 comprueba si tu caché de shaders se llenó alguna vez con la lista que viene con OWL. Una caché que solo se llenó jugando (por ejemplo, después de un inicio en modo de poca memoria) recibe la lista ahora, para que esos shaders ya no haya que construirlos en mitad de un nivel. No se quita nada de tu caché.

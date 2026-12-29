@@ -229,7 +229,7 @@ Each of these is written and not in this build yet. **PENDING**: at the freeze, 
 ## ⬆️ Upgrading and going back
 
 - **Upgrading from 1.3.0 on Windows:** use the launcher's update button, or download the zip below and **extract it over your OWL folder**. Your settings, saves and texture packs (the `user` folder) are kept.
-- **The first start after updating** adds the new shaders to your cache once. **[PLACEHOLDER: how long, on a 1.3.0 cache.]**
+- **The first start after updating from 1.3** prepares shaders for about 35 s, once; later starts take about 7 s.
 - **PENDING** **The first start after updating from 1.3 can be one long start.** This is written but not in the build yet, and the numbers are first measurements, not final. If it is not in the final build, this whole item goes.
   - **What you will see:** the shader step before the menu takes much longer than usual, one time. **[PLACEHOLDER: what the screen shows during this step, word for word, and whether it shows progress; from owl-14-botzone.]**
   - **Why:** 1.4 checks whether your shader cache was ever filled from the list that ships with OWL. A cache that was only filled by playing (for example after a start in low-memory mode) gets the list now, so those shaders no longer have to be built in the middle of a level. Nothing in your cache is removed.
