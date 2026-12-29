@@ -296,7 +296,8 @@ Bazzite, the Steam Deck lines on a Steam Deck LCD; the launcher shows the same n
   experimental.
 - HDR needs the game started from Steam (gamescope, for example Game Mode).
 - Steam Deck: the Deck profile is applied on the first start (720p with FSR 1, 30 FPS). FSR 3.1 and frame
-  generation stay off there.
+  generation stay off there. At 720p the menu footer and the loading tip can sit high or be cut off (see Known
+  issues).
 
 **Not tested yet**
 - A DualSense over Bluetooth, and how its adaptive triggers and rumble feel.
@@ -460,6 +461,9 @@ Please keep sending yours: turn on **Prepare my shader list** in the launcher, t
   64 shaders in a row, not one (on my PC a single slow group had made it load thousands of stored copies of about
   2 MiB each, for no gain in speed). It is unit-tested only and never had a game run, because a driver cache that
   has lost shaders could not be made to happen on purpose; it does not fix this start.
+- At 720p on a 16:10 screen, which includes the Steam Deck (1280x800), the menu footer and the loading tip can sit
+  high or be cut off (the Select button shifted left). Not seen on 16:9 screens. A Deck-only fix was tried: it
+  costs about 8 FPS at the 30 FPS preset, so it was not shipped; a better fix is planned for 1.5.
 - 8 GB graphics cards (issue #18): the 1.4 video memory changes are not yet confirmed on a real 8 GB card.
 - Intel graphics: issues #14 and #29 are still open (see [What you need](#what-you-need)).
 - AMD cards under Windows: none was run here, so Anti-Lag 2 and FSR 4.1.2 are not tested on a Radeon under Windows.

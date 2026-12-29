@@ -267,6 +267,7 @@ Two reports are open: a black picture on a Core Ultra laptop (issue #14) and whi
 - **Rarely, a level start runs short of RAM.** When the graphics driver's own cache has lost part of OWL's shaders, OWL loads them from its own stored copies, and that start needs far more memory: on my 32 GB PC up to 11.7 GB instead of about 3 GB. OWL then leaves some shaders to be built in the game, so that start has more shader waits, and the low-memory warning can show. It happened in 4 of 172 test starts, with older shader lists too; in the two newest of them the game kept running. It is not fixed in 1.4.0, which has one small guard in this path: the shader preload now switches to its stored copies only after two slow groups of 64 shaders in a row, not one (on my PC a single slow group had made it load thousands of stored copies of about 2 MiB each, for no gain in speed). It is unit-tested only and never had a game run, because a driver cache that has lost shaders could not be made to happen on purpose; it does not fix this start.
 - **Under heavy background load the game is slower than on an idle PC**: 51–52 FPS instead of 60 with every core full, on my PC.
 - **Steam Deck:** 30 FPS is the target, and the first scene of chapter 1 dips under it.
+- **Text at 720p on 16:10 screens, the Steam Deck included:** At 720p on a 16:10 screen, which includes the Steam Deck (1280x800), the menu footer and the loading tip can sit high or be cut off (the Select button shifted left). Not seen on 16:9 screens. A Deck-only fix was tried: it costs about 8 FPS at the 30 FPS preset, so it was not shipped; a better fix is planned for 1.5.
 - **Intel graphics:** black picture or white dots may remain.
 - **The Benchmark page** has no Run button yet. It stays hidden until a full run has passed.
 
@@ -293,6 +294,7 @@ Each of these is written and not in this build yet. **PENDING**: at the freeze, 
 - **PENDING** **[PLACEHOLDER: the pacing default, if it changes for 1.4, with its measurement.]**
 - A faster path in the graphics command thread is proven in 60 runs and stays off in 1.4. It is a candidate for 1.5.
 - For 1.5: a memory cap (4096 MiB) for the shaders loaded from OWL's stored copies, and finding out why the NVIDIA driver's own cache loses shaders (the cause of the rare RAM-short start).
+- For 1.5: text that fits 720p on 16:10 screens (the Steam Deck) without costing frame rate.
 
 ## 🙋 Help wanted
 

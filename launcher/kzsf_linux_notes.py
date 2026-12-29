@@ -41,7 +41,8 @@ TEXTS = {
             'is experimental.',
             'HDR needs the game started from Steam (gamescope, for example Game Mode).',
             'Steam Deck: the Deck profile is applied on the first start (720p with FSR 1, 30 FPS). FSR 3.1 and frame '
-            'generation stay off there.',
+            'generation stay off there. At 720p the menu footer and the loading tip can sit high or be cut off (see '
+            'Known issues).',
         ],
         'untested': [
             'Not tested yet:',
@@ -97,7 +98,8 @@ TEXTS = {
             'para Linux en NVIDIA es experimental.',
             'HDR necesita que el juego se inicie desde Steam (gamescope, por ejemplo el Modo de juego).',
             'Steam Deck: el perfil de la Deck se aplica en el primer inicio (720p con FSR 1, 30 FPS). FSR 3.1 y la '
-            'generación de frames quedan desactivados ahí.',
+            'generación de frames quedan desactivados ahí. A 720p, el pie del menú y el consejo de la pantalla de '
+            'carga pueden quedar demasiado arriba o cortados (mira Problemas conocidos).',
         ],
         'untested': [
             'Sin probar todavía:',
