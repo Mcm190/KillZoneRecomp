@@ -365,7 +365,9 @@ class Contents(Base):
     def test_readme_is_plain_and_spanish_added_for_es(self):
         bundle = self.build()
         en = sf.readme_text(self.core, bundle)
-        for word in ('was NOT sent anywhere', 'Drag this zip file', 'Comment', 'Notepad'):
+        # The text editor named is the platform's (kzsf_support.SYSTEM_WORDS): Notepad on Windows, 'any text
+        # editor' on Linux (tests/test_linux_texts_es.py pins both).
+        for word in ('was NOT sent anywhere', 'Drag this zip file', 'Comment', sf.SYSTEM_WORDS[sf.ON_WINDOWS][3]):
             self.assertIn(word, en)
         self.assertNotIn('EN ESPAÑOL', en)
         self.core.LANG = 'es'
