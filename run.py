@@ -364,8 +364,9 @@ def main():
         env.setdefault('GOW3_READBACK_LINEAR', '1')
         if profile:
             names = selected_patches(profile[1], profile[2], env.get('GOW3_PATCHES', ''), env.get('GOW3_PATCHES_ONLY') == '1')
-            # Render resolution 720p: the game's own 720p patch (the other classic sizes are retired).
-            names = graphics_options.patch_names(names, graphics)
+            # Render resolution 720p: the game's own 720p patch (the other classic sizes are retired); on a
+            # Steam Deck (GOW3_STEAM_DECK=1 from the launcher) its variant that keeps the UI at 1920x1080.
+            names = graphics_options.patch_names(names, graphics, env.get('GOW3_STEAM_DECK') == '1')
             # A 3D scene above 1080p (ultrawide, GOW3_RENDER_RES): the smallest "Scene memory" patch
             # for its pixels (~430 MiB of video pool per extra 1080p, tools/make_kzsf_res_patches.py).
             # Bigger shadow maps take theirs from the same arena (scripts/shadow_options.py).
@@ -376,7 +377,7 @@ def main():
             env['GOW3_PATCHES'] = ';'.join(names)
             env['GOW3_PATCHES_ONLY'] = '1'
             # The port stretches the story videos for the 720p patch (gpu rasterizer MovieNeedsStretch).
-            env['GOW3_GAME_720P'] = '1' if f'{graphics_options.RESOLUTION_PREFIX} - 720p' in names else '0'
+            env['GOW3_GAME_720P'] = '1' if graphics_options.game_720p(names) else '0'
             derived.append('GOW3_GAME_720P')
         (out / 'patch_status.json').unlink(missing_ok=True)
         run_script('patches.py', '--out', out, '--extra', env.get('GOW3_PATCHES', ''), '--game-dir', game,
