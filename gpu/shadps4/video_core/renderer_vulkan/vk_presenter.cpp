@@ -13,6 +13,7 @@
 #include "video_core/renderdoc.h"
 #include "video_core/renderer_vulkan/vk_anti_lag.h"
 #include "video_core/renderer_vulkan/vk_platform.h"
+#include "gow3_loading_hint.h"
 #include "gow3_overlay.h"
 #include "gow3_pacing.h"
 #include "gow3_present_choice.h"
@@ -367,8 +368,12 @@ Presenter::Presenter(Frontend::WindowSDL& window_, AmdGpu::Liverpool* liverpool_
     const bool capture_only = EmulatorSettingsImpl::Flag("GOW3_PIPELINE_BINARY_ISOLATED", false) &&
                               EmulatorSettingsImpl::Flag("GOW3_PIPELINE_CAPTURE_ONLY", false);
     auto last = std::chrono::steady_clock::now();
+    bool in_seed = false;
     const auto loading = [&](u32 done, u32 total, const char* stage) {
         Gow3Overlay::SetLoadingStage(stage);
+        if (in_seed && Gow3LoadingHint::DuringSeed(stage)) {
+            Gow3Overlay::SetLoadingHint(true); // this start seeds: it is the long one
+        }
         const auto now = std::chrono::steady_clock::now();
         if (now - last < std::chrono::milliseconds(250)) {
             return;
@@ -445,9 +450,12 @@ Presenter::Presenter(Frontend::WindowSDL& window_, AmdGpu::Liverpool* liverpool_
     if ((!tiny_warmup || prepare_allowed) && PipelineCache::ShaderWarmupRequested()) {
         Gow3Overlay::SetLoading(true, 0, 0);
         PresentLoadingFrame();
+        in_seed = true;
         seeded = rasterizer->GetPipelineCache().RunShaderWarmup(loading);
+        in_seed = false;
         Gow3Overlay::SetLoading(false, 0, 0);
     }
+    Gow3Overlay::SetLoadingHint(seeded); // the preload after a seed is the long one, not the others
     // gow3: GOW3_PRECOMPILE (launcher option): build every cached pipeline before the game
     // starts, even where the driver's pipeline binaries would restore them on demand.
     const bool precompile = seeded || EmulatorSettingsImpl::Flag("GOW3_PRECOMPILE", false);
