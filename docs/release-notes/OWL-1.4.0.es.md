@@ -124,6 +124,26 @@ Si quieres el comportamiento anterior, pon la variable de entorno `GOW3_PIN=hold
 
 ## 💻 Memoria: tarjetas de 8 GB, PC de 16 GB y 32 GB
 
+### El paquete de texturas Best y la memoria: qué fallaba y qué cambia
+
+**Lo que se podía ver.** Con el paquete de texturas por IA Best activado, el uso de memoria del juego subía a 28–29 GB a 4K. Windows se quedaba sin margen para prometer memoria y ampliaba el archivo de paginación en 2–3 GB. En mi PC de 32 GB el juego mantuvo sus FPS y no se detuvo, pero con menos memoria de sobra de aquí vienen las ralentizaciones, los tirones o un cierre con un mensaje de falta de memoria. La 1.3.0 tenía el mismo problema.
+
+**La causa.** Después de subir una textura del paquete a la tarjeta gráfica, sus datos se quedaban en memoria una segunda vez. La línea que debía devolver esa memoria vaciaba el búfer pero mantenía su tamaño, así que la memoria nunca se devolvía.
+
+**Qué cambia la 1.4.** Esa copia se libera justo después de subirla. La memoria que usan las cargas de nivel para preparar sus subidas también se libera antes: alrededor de 1 GB menos en el pico.
+
+| Lo que notas | Antes | OWL 1.4 | Cómo se midió |
+|---|---|---|---|
+| La memoria máxima del juego, paquete Best | 28.4–29.3 GB | **19.8–20.8 GB** | mi PC (RTX 4090, 32 GB de RAM), prólogo, 1080p y 4K Calidad, 4 ejecuciones antes y 4 después, por parejas |
+| La memoria libre más baja que le queda a Windows (commit libre) | 0.26–0.49 GB | **6.0–6.9 GB** | las mismas ejecuciones |
+| Cuánto creció el archivo de paginación | 2.1–3.1 GB | **0** | las mismas ejecuciones |
+| FPS en el nivel | 58–60 FPS | 58–60 FPS (igual) | las mismas ejecuciones |
+| La memoria máxima del juego con el cambio en la preparación de las cargas de nivel, 1080p / 4K Calidad | 19.8 / 20.7 GB | **18.8 / 19.5 GB** | mi PC, paquete Best, 1 ejecución de cada |
+
+"Antes" es la versión justo anterior a cada arreglo; su código del paquete de texturas era el mismo que el de la 1.3.0. Las imágenes en el mismo punto del recorrido mostraban los mismos objetos y el mismo detalle (las ejecuciones a 4K se mostraron en una ventana de 1080p).
+
+**Límites.** Medido en un solo PC; en otro hardware los números serán distintos. Con 16 GB de RAM el paquete Balanced funciona pero va justo (**Simulado**, tabla de abajo); el paquete Best no se ejecutó con 16 GB y no se promete ahí. En tarjetas con menos memoria de vídeo el juego deja parte del paquete sin cargar.
+
 - **Menos tirones en PC de 32 GB con una caché de shaders grande.** Un jugador con una RTX 5090 a 4K y el paquete de texturas Best me mostró un PC donde OWL guardaba shaders en memoria hasta que solo quedaban 2.4 GB de RAM libres. La precarga de shaders ahora deja libre una cuarta parte de tu RAM y se queda con los shaders que más usas; el paquete de texturas se carga en pasos más pequeños (64 MB por fotograma en lugar de 256) y espera mientras haya menos de 2.5 GB libres. **Medido (mi PC)**, 4K, paquete Best, en la pantalla de título: 7.3–8.5 GB de RAM libres después de la precarga. No pude reproducir en mi PC los tirones de ese jugador, así que no puedo demostrar que hayan desaparecido.
 - **Tarjetas gráficas de 8 GB a resoluciones altas** (issue #18). La RX 9060 XT de 8 GB de un jugador se cerraba al cargar un nivel a 4K nativo, mientras que a 1440p funcionaba. Ahora OWL devuelve la memoria de vídeo que no usa y lo vuelve a intentar antes de rendirse, reserva menos en tarjetas de menos de 12 GB, y cuenta la memoria propia de FSR 4 (199 MiB más a 2560x1440, **Medido (mi PC)**). El launcher pone en gris los tamaños de imagen que no caben en tu tarjeta, y si un reescalador falla a un tamaño grande, el siguiente inicio usa uno más pequeño y te lo dice en **Revisar mi equipo**. Solo **Simulado**: antes del cambio, un presupuesto de 8 GB en mi PC retenía 3.7–3.9 GB para 2.2 GB en uso. **Sin probar** en una tarjeta real de 8 GB.
 - **PC con 16 GB de RAM:** las pantallas de carga ya no gastan 2 GiB de una RAM escasa en búferes de subida. **Sin probar** en un PC de 16 GB: solo lo demuestra una prueba unitaria.

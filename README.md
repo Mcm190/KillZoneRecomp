@@ -185,6 +185,9 @@ OWL runs on Windows PCs with a Vulkan 1.3 graphics card (for Linux and the Steam
 
 **AI texture pack and video memory**
 - *Best* pack: for graphics cards with 24 GB of video memory. It has only been run on the 24 GB RTX 4090 here.
+- *Best* pack memory, fixed in 1.4: after a texture was uploaded to the graphics card, its data stayed in RAM a
+  second time (1.3.0 too), so the game climbed to 28-29 GB at 4K and the page file grew. 1.4 releases that copy:
+  see the table under *What OWL adds*, and the release notes for the whole story.
 - *Balanced* pack: not run on a 16 GB graphics card yet. On a *simulated* 16 GB RAM PC (my PC with only 16 GB of
   memory left free; 4K, FSR Quality, prologue, one run) it plays, but tight: the game's peak 13.9 GB, lowest free
   commit 59 MiB, page file +4.1 GB. The *Best* pack is not promised with 16 GB of RAM. A page file that cannot grow

@@ -124,6 +124,26 @@ If you want the old behaviour, set the environment variable `GOW3_PIN=hold` (the
 
 ## 💻 Memory: 8 GB cards, 16 GB and 32 GB PCs
 
+### The Best texture pack and memory: what was wrong, what changed
+
+**What you could see.** With the Best AI texture pack on, the game's memory use climbed to 28–29 GB at 4K. Windows ran out of room to promise memory and grew the page file by 2–3 GB. On my 32 GB PC the game kept its frame rate and did not stop, but with less memory to spare this is where slowdowns, stutters or a stop with an out-of-memory message come from. 1.3.0 had the same problem.
+
+**The cause.** After a texture of the pack had been uploaded to the graphics card, its data stayed in memory a second time. The line that was meant to give that memory back emptied the buffer but kept its size, so the memory was never handed back.
+
+**What 1.4 changes.** That copy is released right after the upload. The memory that level loads use to stage their uploads is also released sooner: about 1 GB less at the peak.
+
+| What you notice | Before | OWL 1.4 | How it was measured |
+|---|---|---|---|
+| The game's peak memory, Best pack | 28.4–29.3 GB | **19.8–20.8 GB** | my PC (RTX 4090, 32 GB RAM), prologue, 1080p and 4K Quality, 4 runs before and 4 after, in pairs |
+| The lowest free memory left for Windows (free commit) | 0.26–0.49 GB | **6.0–6.9 GB** | the same runs |
+| How much the page file grew | 2.1–3.1 GB | **0** | the same runs |
+| Frame rate in the level | 58–60 FPS | 58–60 FPS (the same) | the same runs |
+| The game's peak memory with the level-load staging change, 1080p / 4K Quality | 19.8 / 20.7 GB | **18.8 / 19.5 GB** | my PC, Best pack, 1 run each |
+
+"Before" is the build just before each fix; its texture pack code was the same as in 1.3.0. Pictures at the same spot of the route showed the same objects and detail (the 4K runs were shown in a 1080p window).
+
+**Limits.** Measured on one PC; other hardware will differ. At 16 GB of RAM the Balanced pack plays but runs tight (**Simulated**, table below); the Best pack was not run at 16 GB and is not promised there. On cards with less video memory the game keeps part of the pack unloaded.
+
 - **Less stutter on 32 GB PCs with a big shader cache.** A player with an RTX 5090 at 4K and the Best texture pack showed me a PC where OWL kept shaders in memory until only 2.4 GB of RAM was free. The shader preload now leaves a quarter of your RAM free and keeps the shaders you use most; the texture pack loads in smaller steps (64 MB per frame instead of 256) and waits while less than 2.5 GB is free. **Measured (my PC)**, 4K, Best pack, at the title screen: 7.3–8.5 GB of RAM free after the preload. I could not reproduce the player's stutter itself on my PC, so I cannot show that it is gone.
 - **8 GB graphics cards at high resolutions** (issue #18). A player's RX 9060 XT 8 GB crashed loading a level at native 4K, while 1440p ran. OWL now gives unused video memory back and tries again before giving up, reserves less on cards under 12 GB, and counts FSR 4's own memory (199 MiB more at 2560x1440, **Measured (my PC)**). The launcher greys out picture sizes that do not fit your card, and if an upscaler fails at a big size, the next start uses a smaller one and tells you in **Check my setup**. **Simulated** only: before the change, an 8 GB budget on my PC held 3.7–3.9 GB for 2.2 GB in use. **Not tested** on a real 8 GB card.
 - **16 GB RAM PCs:** loading screens no longer spend 2 GiB of scarce RAM on upload buffers. **Not tested** on a 16 GB PC: it is proven by a unit test only.
