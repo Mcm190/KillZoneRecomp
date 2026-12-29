@@ -15,6 +15,10 @@ from pathlib import Path
 
 RESOLUTIONS = ('native', '480p', '720p', '1440p', '1800p', '4K')
 RESOLUTION_PREFIX = 'Resolution Patch'
+GAME_720P = f'{RESOLUTION_PREFIX} - 720p'
+# The Steam Deck's own 720p patch: the same render size, the UI kept at 1920x1080 (tools/make_kzsf_res_patches.py
+# RES_720P_DECK), so the menu footer and the loading tip fit its 1280x800 screen.
+DECK_720P = f'{GAME_720P} (Steam Deck)'
 DEFAULTS = {'render_resolution': 'native', 'deferred_readback': '1',
             'stale_readback': '1', 'async_shaders': '1', 'vram_budget': 'auto'}
 
@@ -142,13 +146,21 @@ def prepare(config, state_path):
     return options, reverted
 
 
-def patch_names(names, options):
+def patch_names(names, options, deck=False):
     """The launcher's patch list plus the game's own 720p patch when `options` choose 720p (the only
-    classic resolution patch kept, for low-end GPUs; the larger ones broke the HUD and videos)."""
+    classic resolution patch kept, for low-end GPUs; the larger ones broke the HUD and videos).
+    deck (run.py: GOW3_STEAM_DECK=1, the launcher's Steam Deck detection): DECK_720P instead; every other
+    machine gets the shipped patch, byte for byte."""
     names = [n for n in names if not n.startswith(RESOLUTION_PREFIX)]
     if options['render_resolution'] == '720p':
-        names.append(f'{RESOLUTION_PREFIX} - 720p')
+        names.append(DECK_720P if deck else GAME_720P)
     return names
+
+
+def game_720p(names):
+    """True when one of the 720p patches is in names (run.py GOW3_GAME_720P: the movie stretch, the overlay's
+    'Render resolution' row)."""
+    return GAME_720P in names or DECK_720P in names
 
 
 def restrict_to_available(names, available):
