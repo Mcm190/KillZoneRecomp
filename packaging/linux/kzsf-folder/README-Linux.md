@@ -41,7 +41,9 @@ Desktop).
 1. Open **Killzone Shadow Fall OWL** (application menu → Games, or the Desktop icon).
    The launcher opens as a page in your web browser. Leave that tab open while you use it.
 2. Press the game-folder button and choose the folder of your game (the one with `eboot.bin`).
-3. Press **PLAY**. The first start prepares the game's shaders; this takes a minute or more. Later starts are quick.
+3. Press **PLAY**. The very first start prepares the game's shaders before the menu: about 3 minutes on a Steam
+   Deck, roughly a minute or two on a desktop PC with a fast processor. Later starts skip that part (a few
+   seconds).
 
 ## Steam and Game Mode
 
