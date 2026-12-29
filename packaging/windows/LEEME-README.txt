@@ -6,26 +6,39 @@ KILLZONE SHADOW FALL OWL 1.4.0 - by Buser
 
 [ENGLISH]
 
-New in 1.1
-  - Shader warm-up: the first start with an empty shader cache builds about 3,300 shader
-    pipelines from your own game files (about 45 s once, on an RTX card), so they do not
-    compile while you play.
-  - DLC: add the folders with your own extracted add-ons under "DLC folders" in the launcher.
-    Do not open the Co-op (Intercept) tab.
-  - Controller: OWL stick aiming (on by default) and the DualSense / DualShock 4 light strip
-    (game colours, your own colour, or off).
-  - In-game menu (Insert): new Image, Sound, Mouse & keyboard and Controller tabs; keys and
-    controller buttons can be changed there.
-  - F8: photo mode (free camera, world frozen, HUD hidden). F8 again to go back.
-  - Sound output > 7.1 surround: for Windows Sonic, Dolby Atmos for Headphones or DTS.
-  - Smoother frame pacing, no frame cap on loading screens, present mode setting.
-  - Launcher: "Check my setup", "Make bug report", "Benchmark results", and an offer to restore
-    your last working settings after a failed start. Works with RecompLauncher.
-  - Intel hybrid CPUs: better use of the performance cores.
+New in 1.4
+  The release notes on the 1.4.0 release page have every change, with where and how often each
+  number was measured: https://github.com/buser2/killzone-shadowfall-owl/releases
+  - Linux and Steam Deck: OWL now also runs natively on Linux, with a Steam Deck profile
+    (experimental). It is a separate package: see "Linux and Steam Deck" below.
+  - Fewer pauses when a level starts and on the first camera turn: OWL ships 11,556 shader
+    variants and 17,593 pipelines (1.3: 9,433 and 12,156), with 11 lists sent by 4 players.
+    The first start after updating from 1.3 prepares shaders for about 40 s, once (one PC with
+    a fast SSD).
+  - The game makes room when your PC is busy: with 4 busy test programs on its cores it ran
+    59.0-60.0 FPS instead of 23.7-30.5 (one PC, chapter 2, 1 run each).
+  - Frame generation shows 2 frames for each game frame (measured on the Linux PC), and HDR can
+    now stay on with it (not yet looked at on an HDR screen). New: "Base frame rate" and more
+    frame limits.
+  - Best texture pack at 4K: the game's peak memory is 19.8-20.8 GB instead of 28.4-29.3 GB
+    (one PC: RTX 4090, 32 GB RAM). The launcher warns when Best is chosen with under 24 GB of
+    RAM.
+  - Launcher: five pages (Play, Graphics, Controls, Help & setup, Advanced), a first setup with
+    a 60-second test, and Advanced > Previous version to go back after an update. A downloaded
+    update must match the SHA-256 its release lists.
+  - Controller: the DualSense adaptive triggers now change per weapon (how it feels is not
+    tested on a real pad); "Set up a controller" for other pads; Add to Steam with Steam Input
+    layouts.
+  - Picture: brightness, contrast, saturation, gamma, sharpening, a colour-blind filter, HUD
+    screen area, and Shadow quality (experimental).
+  - Fixes for issues #24 (no Windows symbolic links needed), #28 (European copy) and #5 / #19
+    (copies that stop at the start); #28, #5 and #19 are not tested on such copies. Intel
+    graphics (#14, #29): test builds only, nothing confirmed fixed.
 
 What it is
   An unofficial port that runs Killzone Shadow Fall (PS4) on Windows. The game's code runs
-  directly on your CPU; graphics are translated to Vulkan in real time.
+  directly on your CPU; graphics are translated to Vulkan in real time. This zip is the Windows
+  build; Linux has its own package (see below).
   It does NOT include any game files: you need your own dumped copy of the game,
   version 01.81. If your base dump is 01.00, also the 01.81 update.
 
@@ -35,59 +48,79 @@ Game versions
   CUSA00085 (Japan; Japanese texts may look wrong or be missing). Version 01.81 is required in
   every region: without it the game will most likely not work. All of them share the same saves.
 
-Linux and Steam Deck (Proton, not tested by us)
-  No Linux build yet. Add "Killzone Shadow Fall OWL.exe" to Steam as a non-Steam game, force a
-  Proton version in its Properties > Compatibility (Proton Experimental or GE-Proton) and start
-  it from Steam. A native Linux version will come once the game is fully stable.
+Linux and Steam Deck
+  This zip is for Windows only. OWL 1.4.0 also has a native Linux build (no Wine, no Proton) in
+  its own package on the same release page: KillzoneShadowFall-OWL-1.4.0-linux-x86_64.tar.gz.
+  Unpack it and run install.sh. It carries the Steam Deck profile (720p with FSR 1, 30 FPS),
+  which a Deck gets by itself; both are experimental. Tested on one Linux PC (Bazzite, Radeon
+  RX 9070 XT) and one Steam Deck LCD driven over the network. Not tested: NVIDIA and Intel
+  cards on Linux, other systems than Bazzite, a Deck OLED, a Deck held in the hands, battery
+  life. The release notes have the full list.
+  The Windows build also runs under Proton: add "Killzone Shadow Fall OWL.exe" to Steam as a
+  non-Steam game and force a Proton version in its Properties > Compatibility. It ran on the
+  Linux PC; NVIDIA cards need it for DLSS, which is not tested under Proton.
 
 Requirements
-  - Windows 10 (1903 or later) or 11, 64-bit.
-  - A Vulkan 1.3 GPU. 6 GB of VRAM recommended for 1080p-1440p (the game uses about
-    4 GB); 8 GB for 1800p and 4K (about 5.5 GB).
-  - 16 GB of RAM.
+  - Windows 10 (1903 or later) or 11, 64-bit. Windows 10 is not tested.
+  - A Vulkan 1.3 graphics card with 6 GB of video memory; 8 GB recommended (not yet confirmed
+    on a real 8 GB card).
+  - 16 GB of RAM (a PC with 16 GB is not tested; 32 GB is).
+  - Disk: about 55 GB for your game dump, about 0.4 GB for OWL, and about 19 GB for the shader
+    cache once the full list is built (measured on one PC; Advanced > Storage can put it on
+    another drive).
 
 Tested setup
-  Ryzen 7 5700 + RTX 2060 Super (8 GB): the game should be playable from start to finish.
-  Shader compilation barely stutters, even on a first play, and levels load fast.
-  Not tested yet on AMD GPUs or Intel CPUs.
+  Windows: one PC, GeForce RTX 4090, Ryzen 7 5800X3D, 32 GB RAM, Windows 11. Linux: one PC
+  (Bazzite, Radeon RX 9070 XT) and one Steam Deck LCD. Not tested yet: AMD or Intel graphics
+  cards under Windows, Intel processors with P- and E-cores, processors with 6 cores or fewer.
 
-Graphics preset (Graphics, at the top)
-  Auto picks Low / Medium / High / Ultra and FSR or DLSS for your graphics card. Change any
-  option afterwards and the preset becomes Custom. The in-game menu (Insert) has the same presets.
+Graphics preset (Play > Quick settings, or Graphics)
+  Auto picks Low / Medium / High / Ultra and the upscaler for your graphics card (DLSS on
+  GeForce RTX, FSR 4 on Radeon RX 9000, FSR 3.1 elsewhere). Change any option afterwards and
+  the preset becomes Custom. The in-game menu (Insert) has the same presets.
 
 Resolution above 1080p (Graphics > Render resolution and Upscaling)
   - AMD FSR 3.1 (any GPU), FSR 4 (Radeon RX 9000), NVIDIA DLSS (GeForce RTX) or Intel XeSS
     (most recent GPUs; made for Intel Arc): HUD, menus and videos are drawn sharp at the output
     resolution. XeSS is upscaling only (Intel's XeSS frame generation is for DirectX 12 only).
+  - AMD FSR 4.1.2 through AMD's own SDK: experimental and off by default; not yet run on an AMD
+    card under Windows.
   - Quality "Full resolution (DLAA)" renders the 3D scene at the full output resolution (true
     4K at 4K); the other qualities render smaller and upscale.
 
-AI texture pack (Graphics > Image > AI texture pack)
+AI texture pack (Graphics)
   The launcher builds a pack of AI-upscaled textures from your own game files: Quick, Balanced
-  or Best (a few hours on a fast GPU; it can stop and resume). Nothing is downloaded.
+  or Best. On an RTX 4090 that took 5 minutes, 3.5 hours or 4 hours; it can stop and resume.
+  No textures are downloaded (the launcher fetches its upscaling tools, Real-ESRGAN and
+  texconv, the first time). Best is for 24 GB graphics cards, and the launcher warns when it
+  is chosen with under 24 GB of RAM.
 
-Frame generation (Graphics > Frame generation, experimental)
-  - AMD FSR 3.1 (any GPU) or NVIDIA DLSS (GeForce RTX 40/50; other cards get FSR 3.1): a frame
-    is generated between each pair of the game's frames, almost twice the FPS on screen, with
-    a little more latency. HUD and text stay sharp. At 1080p it uses FSR / DLSS as
-    anti-aliasing. Best above 40 FPS; on a 60 Hz monitor turn VSync off.
+Frame generation (Graphics, experimental)
+  - AMD FSR 3.1 (any GPU) or NVIDIA DLSS (GeForce RTX 40/50): a frame is generated between
+    each pair of the game's frames, 2 frames shown for each game frame, with a little more
+    latency. HUD and text stay sharp. 3x and 4x are offered on RTX 50 cards and are not tested.
+  - "Base frame rate" sets the rate the game itself runs at. The launcher tells you when your
+    settings make the game run under 40 FPS with frame generation, or when you turn it on for
+    a 60 Hz screen (2x there means a 30 FPS game).
+  - HDR output can stay on with frame generation (not yet looked at on an HDR screen).
 
 How to play
   1. Unzip this folder anywhere (outside "Program Files").
   2. Open "Killzone Shadow Fall OWL.exe".
-  3. On the Game tab, Browse... and choose your dump's folder (the one holding eboot.bin).
+  3. The first setup asks for your dump's folder (the one holding eboot.bin), checks it and
+     offers a 60-second test (you can skip it).
   4. PLAY.
 
 Performance (new in 0.2.5)
-  Advanced > Performance has two options, on by default: "Parallel drawing" and "Game copies
-  without waiting for the GPU". Together about +40-50% FPS in heavy scenes in our tests.
+  Advanced > Performance has two options, on by default: "Parallel drawing" and "Don't wait
+  for GPU copies". Together about +40-50% FPS in heavy scenes in the 0.2.5 tests.
   If the game closes or something looks wrong, turn them off (one at a time) and play as before;
   please tell us in an issue whether that fixed it.
 
 Controls
   - OWL DRONE ON KEYBOARD AND MOUSE: hold Delete and move the mouse (your finger on the
     touchpad: swipe to pick the OWL's command).
-  - Keyboard and mouse (shooter style, change any key on the launcher's Controls tab):
+  - Keyboard and mouse (shooter style, change any key on the launcher's Controls page):
       WASD move, mouse camera, left click fire, right click aim, Space jump (X),
       C crouch (Circle), R reload/use (Square), Q weapon (Triangle), 1 L1, 3 R1,
       Left Shift sprint (L3), F melee (R3), arrow keys d-pad, Enter Options,
@@ -96,13 +129,17 @@ Controls
     about 1 is recommended; "Fast turns" (x6) raises the game's turn speed limit while the mouse
     moves. By the game's design walking turns slower than sprinting.
   - Controller: Xbox, DualShock 4, DualSense and other SDL-compatible pads (remappable buttons,
-    stick dead zone, vibration, controller speaker volume).
+    stick dead zone, vibration, controller speaker volume). Other pads: Controls > "Set up a
+    controller".
+  - Pads without a touchpad (Xbox and others): hold L3 and press the D-pad for the four OWL
+    commands (tested with a virtual pad only).
+  - DualSense: its triggers, light bar and touchpad swipes need Steam Input OFF for this game.
   - Insert (R3 + L2 on a controller): the in-game menu. Most launcher options change there
     while you play (mouse, FOV, controller, display, VSync, sharpening, FSR / DLSS, frame
     generation, texture sharpness, frame rate limit, performance overlay); the few that need a
     restart have an "Apply and restart" button. "Exit game" closes the game.
   - Hold Share / View / Select about a second: quick menu (Resume / Settings / Exit game).
-  - FOV: 80% to 150% in the launcher (Game tab) or live in the in-game menu.
+  - FOV: 80% to 150% in the launcher or live in the in-game menu.
   - F12: screenshot.
 
 Where your things are (user\ folder)
@@ -119,21 +156,21 @@ If the launcher window stays black
   If the game screen stays black (Intel Arc, ReShade, RivaTuner): Graphics > "Turn off overlays".
 
 Known issues
-  - Frame generation adds a little latency; DLSS Frame Generation is not tested yet on
-    RTX 40/50 (reports welcome).
-  - Classic method above 1080p: lighting flicker and a shadow band following the camera may
-    appear, and the few video cutscenes look zoomed in (not with FSR / DLSS).
+  - Shader pauses can still happen the first time you meet something new, mostly in Botzone
+    and multiplayer, and the start of a level still has a short freeze.
+  - Frame generation adds a little latency.
+  - FSR 4 freezes for a few seconds the first time you enter a level.
   - First play: some effects can show up a few frames late while their shader compiles.
-  - Above 60 FPS (Graphics, experimental): turn VSync off on a 60 Hz monitor, otherwise it
-    stays at 60.
+  - Frame limits above 60: turn VSync off on a 60 Hz monitor, otherwise the game stays at 60.
   - Mouse: walking without sprinting turns at the game's own (slower) speed.
-  - The in-game menu is in English for now.
-  - The shader cache can take several GB.
-  - Multiplayer: offline only (Botzone).
+  - Intel graphics: a black picture (issue #14) or white dots (issue #29) may remain.
+  - Multiplayer is a beta, tested between copies on one PC; do not open the Co-op (Intercept) tab.
 
-Coming next
-  Ultrawide (21:9) support; upscaling quality modes (Quality / Balanced / Performance).
-  Later: FSR 4; in-game menu in Spanish; debug menu, cheats and patches; native Linux version.
+What's next
+  Tests on real hardware (4, 6 and 8 GB cards, AMD and Intel, Windows 10, RTX 50 frame
+  generation; NVIDIA and Intel cards on Linux; a Steam Deck by hand and a Deck OLED); more
+  shader and stutter work; visual bugs (the over-bright room, close-up faces, the lighting
+  pulses when enemies fire); sun shadow quality and the controller extras.
 
 Support
   The port is and will stay free. If you want to support it (optional): the "Support with
@@ -141,9 +178,9 @@ Support
 
 Reporting bugs
   https://github.com/buser2/killzone-shadowfall-owl/issues
-  Say what happened and in which chapter or place, and attach the zip that "Make bug report"
-  in the launcher creates right after the problem (logs, options and your PC's parts, without
-  your Windows user name or PC name).
+  Say what happened and in which chapter or place, and attach the zip that "Create support
+  file" (Help & setup) makes right after the problem (logs, options and your PC's parts,
+  without your Windows user name or PC name).
 
 Credits
   OWL fork and launcher: Buser. Original Killzone Shadow Fall port: Lesca.
@@ -157,28 +194,40 @@ Credits
 
 [ESPAÑOL]
 
-Novedades de la 1.1
-  - Precalentado de shaders: el primer inicio con la caché de shaders vacía arma unos 3.300
-    pipelines de shaders a partir de tus propios archivos del juego (unos 45 s por única vez, con
-    una tarjeta RTX), así no se compilan mientras juegas.
-  - DLC: agrega en "Carpetas de DLC", en el launcher, las carpetas con tus propios DLC extraídos.
-    No abras la pestaña Co-op (Intercept).
-  - Mando: puntería OWL con el stick (activada por defecto) y la barra de luz del DualSense /
-    DualShock 4 (colores del juego, color propio o apagada).
-  - Menú del juego (Insert): pestañas nuevas de imagen, sonido, mouse y teclado, y mando; las
-    teclas y los botones del mando se cambian ahí.
-  - F8: modo foto (cámara libre, mundo congelado, HUD oculto). F8 otra vez para volver.
-  - Salida de sonido > Surround 7.1: para Windows Sonic, Dolby Atmos para auriculares o DTS.
-  - Cuadros a ritmo más parejo, sin límite de FPS en las pantallas de carga y opción de modo de
-    presentación.
-  - Launcher: "Revisar mi equipo", "Crear reporte de error", "Resultados de benchmark" y la opción
-    de volver a los últimos ajustes que funcionaron si el juego falla al arrancar. Compatible con
-    RecompLauncher.
-  - Procesadores Intel híbridos: mejor uso de los núcleos de rendimiento.
+Novedades de la 1.4
+  Las notas de la versión, en la página de la versión 1.4.0, tienen todos los cambios, con dónde
+  y cuántas veces se midió cada número: https://github.com/buser2/killzone-shadowfall-owl/releases
+  - Linux y Steam Deck: OWL ahora también funciona de forma nativa en Linux, con un perfil para
+    la Steam Deck (experimental). Es un paquete aparte: mira "Linux y Steam Deck" más abajo.
+  - Menos pausas al empezar un nivel y en el primer giro de cámara: OWL incluye 11,556 variantes
+    de shaders y 17,593 pipelines (1.3: 9,433 y 12,156), con 11 listas enviadas por 4 jugadores.
+    El primer inicio después de actualizar desde la 1.3 prepara los shaders durante unos 40 s,
+    una sola vez (un PC con un SSD rápido).
+  - El juego deja sitio cuando tu PC está ocupado: con 4 programas de prueba ocupando sus
+    núcleos fue a 59.0-60.0 FPS en lugar de 23.7-30.5 (un PC, capítulo 2, 1 ejecución de cada).
+  - La generación de frames muestra 2 frames por cada frame del juego (medido en el PC con
+    Linux), y el HDR ahora puede seguir activado con ella (todavía sin ver en una pantalla HDR).
+    Nuevo: "Frames base del juego" y más límites de FPS.
+  - Pack de texturas Máximo a 4K: la memoria máxima del juego es de 19.8-20.8 GB en lugar de
+    28.4-29.3 GB (un PC: RTX 4090, 32 GB de RAM). El launcher avisa cuando se elige Máximo con
+    menos de 24 GB de RAM.
+  - Launcher: cinco páginas (Jugar, Gráficos, Controles, Ayuda y revisión, Avanzado), una
+    primera configuración con una prueba de 60 segundos, y Avanzado > Versión anterior para
+    volver atrás después de una actualización. Una actualización descargada tiene que coincidir
+    con el SHA-256 que indica su versión.
+  - Mando: los gatillos adaptativos del DualSense ahora cambian según el arma (cómo se sienten no
+    se probó en un mando de verdad); "Configurar mando" para otros mandos; Agregar a Steam con
+    configuraciones de Steam Input.
+  - Imagen: brillo, contraste, saturación, gamma, nitidez, un filtro para daltonismo, área del
+    HUD y Calidad de sombras (experimental).
+  - Arreglos para los issues #24 (ya no hacen falta enlaces simbólicos de Windows), #28 (copia
+    europea) y #5 / #19 (copias que se detienen al empezar); #28, #5 y #19 no se probaron con
+    esas copias. Gráficas Intel (#14, #29): solo versiones de prueba, nada confirmado.
 
 Qué es
   Un port no oficial que ejecuta Killzone Shadow Fall (PS4) en Windows. El código del juego
-  corre directamente en tu CPU; la parte gráfica se traduce a Vulkan en tiempo real.
+  corre directamente en tu CPU; la parte gráfica se traduce a Vulkan en tiempo real. Este zip
+  es la versión para Windows; Linux tiene su propio paquete (mira más abajo).
   NO incluye ningún archivo del juego: necesitas tu propia copia dumpeada del juego,
   versión 01.81. Si tu dump base es 01.00, también la actualización 01.81.
 
@@ -189,62 +238,84 @@ Versiones del juego
   versión 01.81 en cualquier región: sin ella, lo más probable es que no funcione. Todas
   comparten las mismas partidas.
 
-Linux y Steam Deck (Proton, no probado por nosotros)
-  Todavía no hay versión para Linux. Agrega "Killzone Shadow Fall OWL.exe" a Steam como juego que no
-  es de Steam, fuerza una versión de Proton en Propiedades > Compatibilidad (Proton Experimental
-  o GE-Proton) y ábrelo desde Steam. Cuando el juego esté 100% estable va a salir una versión
-  nativa para Linux.
+Linux y Steam Deck
+  Este zip es solo para Windows. OWL 1.4.0 también tiene una versión nativa para Linux (sin
+  Wine ni Proton) en su propio paquete, en la misma página de la versión:
+  KillzoneShadowFall-OWL-1.4.0-linux-x86_64.tar.gz. Descomprímelo y ejecuta install.sh. Lleva el
+  perfil de la Steam Deck (720p con FSR 1, 30 FPS), que una Deck recibe sola; los dos son
+  experimentales. Probado en un PC con Linux (Bazzite, Radeon RX 9070 XT) y en una Steam Deck
+  LCD manejada por la red. Sin probar: tarjetas NVIDIA e Intel en Linux, otros sistemas que no
+  sean Bazzite, una Deck OLED, una Deck en las manos, la duración de la batería. Las notas de
+  la versión tienen la lista completa.
+  La versión para Windows también funciona con Proton: agrega "Killzone Shadow Fall OWL.exe" a
+  Steam como juego que no es de Steam y fuerza una versión de Proton en Propiedades >
+  Compatibilidad. Funcionó en el PC con Linux; las tarjetas NVIDIA la necesitan para DLSS, que
+  no se probó con Proton.
 
 Requisitos
-  - Windows 10 (1903 o superior) u 11, 64 bits.
-  - GPU con Vulkan 1.3. Se recomiendan 6 GB de VRAM para 1080p-1440p (el juego usa unos
-    4 GB); 8 GB para 1800p y 4K (unos 5,5 GB).
-  - 16 GB de RAM.
+  - Windows 10 (1903 o superior) u 11, 64 bits. Windows 10 no se probó.
+  - Una tarjeta gráfica con Vulkan 1.3 y 6 GB de memoria de video; se recomiendan 8 GB (todavía
+    sin confirmar en una tarjeta de 8 GB de verdad).
+  - 16 GB de RAM (un PC con 16 GB no se probó; uno con 32 GB, sí).
+  - Disco: unos 55 GB para tu dump del juego, unos 0.4 GB para OWL y unos 19 GB para la caché de
+    shaders cuando la lista completa está creada (medido en un PC; Avanzado > Almacenamiento
+    puede ponerla en otra unidad).
 
 Equipo probado
-  Ryzen 7 5700 + RTX 2060 Super (8 GB): el juego debería poder jugarse completo, de principio
-  a fin. La compilación de shaders casi no da tirones, aun en la primera partida, y los niveles
-  cargan rápido. Todavía no fue probado en gráficas AMD ni en procesadores Intel.
+  Windows: un PC, GeForce RTX 4090, Ryzen 7 5800X3D, 32 GB de RAM, Windows 11. Linux: un PC
+  (Bazzite, Radeon RX 9070 XT) y una Steam Deck LCD. Todavía sin probar: tarjetas gráficas AMD
+  o Intel en Windows, procesadores Intel con núcleos P y E, procesadores de 6 núcleos o menos.
 
-Ajuste de gráficos (Gráficos, arriba de todo)
-  Auto elige Bajo / Medio / Alto / Ultra y FSR o DLSS según tu tarjeta gráfica. Si cambias una
-  opción después, pasa a Personalizado. El menú del juego (Insert) tiene los mismos ajustes.
+Ajuste de gráficos (Jugar > Ajustes rápidos, o Gráficos)
+  Auto elige Bajo / Medio / Alto / Ultra y el escalador para tu tarjeta gráfica (DLSS en las
+  GeForce RTX, FSR 4 en las Radeon RX 9000, FSR 3.1 en las demás). Si cambias una opción
+  después, pasa a Personalizado. El menú del juego (Insert) tiene los mismos ajustes.
 
 Resolución mayor a 1080p (Gráficos > Resolución de render y Escalado)
   - AMD FSR 3.1 (cualquier GPU), FSR 4 (Radeon RX 9000), NVIDIA DLSS (GeForce RTX) o Intel XeSS
     (la mayoría de las GPU recientes; hecho para Intel Arc): el HUD, los menús y los videos se
     dibujan nítidos a la resolución de salida. XeSS es solo escalado (la generación de frames de
     XeSS de Intel es solo para DirectX 12).
+  - AMD FSR 4.1.2 con el SDK propio de AMD: experimental y desactivado por defecto; todavía no
+    se ejecutó en una tarjeta AMD en Windows.
   - La calidad "Resolución completa (DLAA)" renderiza la escena 3D a la resolución de salida
     completa (4K real en 4K); las demás renderizan más chico y reescalan.
 
-Pack de texturas IA (Gráficos > Imagen > Pack de texturas IA)
+Pack de texturas IA (Gráficos)
   El launcher arma un pack de texturas reescaladas con IA a partir de tus propios archivos del
-  juego: Rápido, Equilibrado o Mejor (unas horas en una GPU rápida; se puede pausar y seguir).
-  No se descarga nada.
+  juego: Rápido, Equilibrado o Máximo. En una RTX 4090 tardó 5 minutos, 3.5 horas o 4 horas; se
+  puede parar y seguir. No se descarga ninguna textura (el launcher descarga sus herramientas
+  de escalado, Real-ESRGAN y texconv, la primera vez). Máximo es para tarjetas de 24 GB, y el
+  launcher avisa cuando se elige con menos de 24 GB de RAM.
 
-Generación de frames (Gráficos > Generación de frames, experimental)
-  - AMD FSR 3.1 (cualquier GPU) o NVIDIA DLSS (GeForce RTX 40/50; en otras tarjetas usa FSR 3.1):
-    se genera un cuadro entre cada par de cuadros del juego, casi el doble de FPS en pantalla,
-    con un poco más de latencia. El HUD y los textos quedan nítidos. A 1080p usa FSR / DLSS
-    como antialiasing. Va mejor arriba de 40 FPS; con un monitor de 60 Hz desactiva VSync.
+Generación de frames (Gráficos, experimental)
+  - AMD FSR 3.1 (cualquier GPU) o NVIDIA DLSS (GeForce RTX 40/50): se genera un frame entre cada
+    par de frames del juego, 2 frames en pantalla por cada frame del juego, con un poco más de
+    latencia. El HUD y los textos quedan nítidos. 3x y 4x se ofrecen en las RTX 50 y no se
+    probaron.
+  - "Frames base del juego" fija a cuántos FPS corre el propio juego. El launcher te avisa
+    cuando tus ajustes hacen que el juego vaya a menos de 40 FPS con generación de frames, o
+    cuando la activas para una pantalla de 60 Hz (ahí 2x significa un juego a 30 FPS).
+  - La salida HDR puede seguir activada con la generación de frames (todavía sin ver en una
+    pantalla HDR).
 
 Cómo jugar
   1. Descomprime esta carpeta donde quieras (fuera de "Archivos de programa").
   2. Abre "Killzone Shadow Fall OWL.exe".
-  3. En la pestaña Juego, Examinar... y elige la carpeta de tu dump (la que tiene eboot.bin).
+  3. La primera configuración te pide la carpeta de tu dump (la que tiene eboot.bin), la
+     revisa y te ofrece una prueba de 60 segundos (puedes saltarla).
   4. JUGAR.
 
 Rendimiento (nuevo en 0.2.5)
   Avanzado > Rendimiento tiene dos opciones, activadas por defecto: "Dibujo en paralelo" y
-  "Copias del juego sin esperar a la GPU". Juntas, cerca de +40-50% de FPS en escenas pesadas en
-  nuestras pruebas. Si el juego se cierra o algo se ve mal, desactívalas (de a una) y juegas como
-  antes; cuéntanos en un issue si eso lo solucionó.
+  "No esperar copias de la GPU". Juntas, cerca de +40-50% de FPS en escenas pesadas en las
+  pruebas de la 0.2.5. Si el juego se cierra o algo se ve mal, desactívalas (de a una) y juegas
+  como antes; cuéntanos en un issue si eso lo solucionó.
 
 Controles
   - DRON OWL CON TECLADO Y MOUSE: mantén Suprimir y mueve el mouse (tu dedo sobre el
     touchpad: desliza para elegir la orden del OWL).
-  - Teclado y mouse (estilo shooter, cualquier tecla se cambia en la pestaña Controles):
+  - Teclado y mouse (estilo shooter, cualquier tecla se cambia en la página Controles):
       WASD moverse, mouse cámara, click izquierdo disparar, click derecho apuntar,
       Espacio saltar (X), C agacharse (Círculo), R recargar/usar (Cuadrado), Q arma
       (Triángulo), 1 L1, 3 R1, Shift izquierdo correr (L3), F cuerpo a cuerpo (R3),
@@ -254,13 +325,18 @@ Controles
     sensibilidad cerca de 1; "Giros rápidos" (x6) sube el límite de giro del juego mientras
     mueves el mouse. Por diseño del juego, caminando gira más lento que corriendo.
   - Mando: Xbox, DualShock 4, DualSense y otros compatibles con SDL (botones remapeables, zona
-    muerta de sticks, vibración, volumen del altavoz del mando).
+    muerta de sticks, vibración, volumen del altavoz del mando). Otros mandos: Controles >
+    "Configurar mando".
+  - Mandos sin panel táctil (Xbox y otros): mantén L3 y pulsa la cruceta para las cuatro
+    órdenes del OWL (probado solo con un mando virtual).
+  - DualSense: sus gatillos, la barra de luz y los deslizamientos en el panel táctil necesitan
+    Steam Input DESACTIVADO para este juego.
   - Insert (R3 + L2 en el mando): el menú dentro del juego. Casi todas las opciones del launcher
     se cambian ahí mientras juegas (mouse, FOV, mando, pantalla, VSync, nitidez, FSR / DLSS,
     generación de frames, nitidez de texturas, límite de FPS, overlay de rendimiento); las pocas
     que necesitan reinicio tienen un botón "Apply and restart". "Exit game" cierra el juego.
   - Mantener Share / View / Select un segundo: menú rápido (Continuar / Ajustes / Salir).
-  - FOV: de 80% a 150% en el launcher (pestaña Juego) o en vivo en el menú del juego.
+  - FOV: de 80% a 150% en el launcher o en vivo en el menú del juego.
   - F12: captura de pantalla.
 
 Dónde quedan tus cosas (carpeta user\)
@@ -278,23 +354,24 @@ Si la ventana del launcher se queda negra
   "Desactivar overlays".
 
 Problemas conocidos
-  - La generación de frames suma un poco de latencia; la de DLSS todavía no fue probada en
-    RTX 40/50 (se agradecen reportes).
-  - Método clásico por encima de 1080p: pueden aparecer parpadeos de iluminación y una franja
-    de sombra que sigue a la cámara, y las pocas cinemáticas que son video se ven con zoom
-    (no pasa con FSR / DLSS).
+  - Todavía puede haber pausas de shaders la primera vez que aparece algo nuevo, sobre todo en
+    Botzone y multijugador, y el inicio de un nivel todavía tiene una congelación corta.
+  - La generación de frames suma un poco de latencia.
+  - FSR 4 se congela unos segundos la primera vez que entras a un nivel.
   - Primera partida: algunos efectos pueden aparecer unos cuadros tarde mientras se compila su shader.
-  - Más de 60 FPS (Gráficos, experimental): con un monitor de 60 Hz desactiva VSync, si no se
+  - Límites de FPS por encima de 60: con un monitor de 60 Hz desactiva VSync, si no el juego se
     queda en 60.
   - Mouse: caminando sin correr, la cámara gira a la velocidad (más lenta) del propio juego.
-  - Por ahora el menú dentro del juego está en inglés.
-  - La caché de shaders puede ocupar varios GB.
-  - Multijugador: solo sin conexión (Botzone).
+  - Gráficas Intel: puede seguir la imagen negra (issue #14) o los puntos blancos (issue #29).
+  - El multijugador es una beta, probada entre copias en un solo PC; no abras la pestaña Co-op
+    (Intercept).
 
-Próximamente
-  Soporte ultrawide (21:9); calidades de reescalado (Calidad / Equilibrado / Rendimiento).
-  Más adelante: FSR 4; menú del juego en español; menú debug, trucos y parches; versión nativa
-  para Linux.
+Lo que viene
+  Pruebas en hardware real (tarjetas de 4, 6 y 8 GB, AMD e Intel, Windows 10, generación de
+  frames en las RTX 50; tarjetas NVIDIA e Intel en Linux; una Steam Deck en las manos y una Deck
+  OLED); más trabajo con los shaders y los tirones; errores visuales (la habitación demasiado
+  brillante, las caras de cerca, los pulsos de luz cuando disparan los enemigos); la calidad de
+  las sombras del sol y los extras del mando.
 
 Apoyar el proyecto
   El port es y seguirá siendo gratuito. Si quieres apoyarlo (opcional): el botón "Apoyar con
@@ -302,9 +379,9 @@ Apoyar el proyecto
 
 Reportar errores
   https://github.com/buser2/killzone-shadowfall-owl/issues
-  Cuenta qué pasó y en qué capítulo o lugar, y adjunta el zip que crea "Crear reporte de
-  error" en el launcher justo después del problema (registros, opciones y componentes de tu PC,
-  sin tu nombre de usuario de Windows ni el de la PC).
+  Cuenta qué pasó y en qué capítulo o lugar, y adjunta el zip que crea "Crear archivo de
+  soporte" (Ayuda y revisión) justo después del problema (registros, opciones y componentes de
+  tu PC, sin tu nombre de usuario de Windows ni el de la PC).
 
 Créditos
   Fork OWL y launcher: Buser. Port original de Killzone Shadow Fall: Lesca.

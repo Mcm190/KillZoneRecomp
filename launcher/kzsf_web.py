@@ -112,7 +112,7 @@ WEB_TEXTS = {
         'online_join': 'Unirse a una sala', 'online_join_help': 'El host te pasa su archivo de conexión (Host-connection.zip, no tiene nada secreto) y el código de la sala.',
         'online_connection': 'Archivo de conexión', 'online_choose': 'Elegir…', 'online_code': 'Código de sala',
         'online_join_button': 'Unirse',
-        'online_room': 'Sala', 'online_you_host': 'Sos el host · {nickname}', 'online_you_join': 'Estás en la sala · {nickname}',
+        'online_room': 'Sala', 'online_you_host': 'Eres el host · {nickname}', 'online_you_join': 'Estás en la sala · {nickname}',
         'online_copy': 'Copiar', 'online_copied': 'Código copiado',
         'online_save_connection': 'Guardar archivo de conexión…', 'online_saved': 'Archivo guardado',
         'online_send': 'Mándales a los demás el código y el archivo de conexión.',
