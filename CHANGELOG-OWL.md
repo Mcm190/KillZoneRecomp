@@ -4,12 +4,11 @@ OWL, by Buser, is a fork of [lesca-191204/killzone-shadowfall-pc](https://github
 v0.8.1 (GPL-2.0). All original credits and the licence stay. No game files are included or needed
 to build.
 
-## OWL 1.4.0 (release date: **[PLACEHOLDER: release date]**)
+## OWL 1.4.0 (release date: 2026-12-29)
 
-Release entry, written on 2026-12-28 from the 346 commits between v1.3.0 and owl-1.4 `d3c7e07`. It holds only
-what is merged at that commit. Work that sits on branches that are not merged is in the **PENDING** list at the
-end of this entry, so it can be moved in or dropped at the freeze. The dated development entries, with every
-detail and every switch, stay below under "OWL 1.4 (in progress)"; fold the two together at the freeze.
+Release entry, written on 2026-12-28 from the 346 commits between v1.3.0 and owl-1.4 `d3c7e07`, and brought up to
+the release build `dbaebc5` on 2026-12-29 (the branches merged after `d3c7e07` are listed at the end of this entry).
+The dated development entries, with every detail and every switch, stay below under "OWL 1.4 (in progress)".
 
 Where the numbers come from: one Windows PC (GeForce RTX 4090, Ryzen 7 5800X3D, 32 GB RAM, Windows 11), one
 Linux PC (Bazzite, Radeon RX 9070 XT with Mesa 26.3, Ryzen 7 5800X3D, a 4K TV) and one Steam Deck LCD. Every
@@ -91,9 +90,9 @@ screen; "Softer shadow edges" compared on screen.
 - **Level start, smaller pieces**: the game's memory is mapped in 4 MiB views on Windows (a third of the texture
   pages faulted again in the start frame before), and the copy threads write-protect new textures' pages. Both
   are on by default (`GOW3_VIEW_MB=0`, `GOW3_DEFER_PROTECT=0` turn them off).
-  **[PLACEHOLDER: level-start frame of chapters 2 and 5 on the final build, 3 runs per arm against 1.3.0
-  (1.3.0 notes: chapter 2 209-237 ms, chapter 5 169-226 ms). So far one run per number on a development branch:
-  chapter 2 187 ms, chapter 5 96 + 97 ms or 214 ms. No gain is claimed until the A/B is run.]**
+  Not measured against 1.3.0 on the final build, so no gain is claimed for this item on its own. One run per number
+  on a development branch: chapter 2 187 ms, chapter 5 96 + 97 ms or 214 ms (1.3.0 notes: chapter 2 209-237 ms,
+  chapter 5 169-226 ms).
 - **A 1.3 cache that was only filled by play gets the shipped list at the first start of 1.4** (the late seed). A
   cache that was never filled from the shipped list is topped up from it once; `GOW3_WARMUP_LATE_SEED=0` turns it
   off. Measured (one run each, RTX 4090, NVMe, chapter 1, with the list before issues #30 to #38, which adds
@@ -113,8 +112,7 @@ screen; "Softer shadow edges" compared on screen.
   session that seeded it (Windows PC, 4K, blocks b19 to b22; 11180 files, 22.5 GB for the shipped list). An older
   pipeline file is written again without its copy when it is restored. `GOW3_SHARED_BINARIES=0` is the old way.
   Preload on the start after the conversion: about 6.6 s, peak about 2.8 GB (one run, RTX 4090).
-  **[PLACEHOLDER: measured disk use after the conversion; from owl-14-botzone. First measurement, not final:
-  22.5 GB -> 173 MiB on disk.]**
+  Disk use after the conversion, measured once on a development build: 22.5 GB -> 173 MiB.
 
   | What | Before | After | How it was measured |
   |---|---|---|---|
@@ -317,8 +315,7 @@ screen; "Softer shadow edges" compared on screen.
   `user\dualsense-triggers.ini`, off by default, not tuned on a pad). An info box says the DualSense features
   need Steam Input off.
 - **Pads without a touchpad**: hold L3 and press the D-pad for the four touchpad swipes (OWL commands). On by
-  default; Off, L1 or R1 in the launcher. Tested with a virtual Xbox pad only.
-  **[PLACEHOLDER: one run with a real Xbox pad that shows a swipe picks an OWL command in the game.]**
+  default; Off, L1 or R1 in the launcher. Tested with a virtual pad only, not yet with a real Xbox pad.
 - **Generic and DirectInput pads**: "Set up a controller" in the launcher (`user\pad-mappings.txt`).
 - **Crash replay**: the last 5 sessions' pad input is recorded locally so a crash can be played back
   (`GOW3_PAD_REPLAY`, on by default, nothing leaves the PC; docs/crash-replay.md).
@@ -367,15 +364,22 @@ screen; "Softer shadow edges" compared on screen.
 - AMD FreeSync state helper: off by default, unproven on a Radeon.
 - `GOW3_CE_DUMP=targeted` (command thread): proven in 60 runs, off by default in 1.4, a candidate for 1.5.
 
-### PENDING (on branches that are not merged at d3c7e07; move in or drop at the freeze)
+### Merged after d3c7e07 (in the release build dbaebc5)
 
-- **PENDING** `claude/14-ram5b` (28 commits): the texture pack takes only the memory the game leaves free, no
-  crash when an allocation is refused in play, a refused buffer uses the reserve, a tiny warm-up keeps the
-  pipelines the game used before, a launcher hint for memory refused in play.
-- **PENDING** `claude/14-vram-budget-on-144` (4 commits): the game asks the driver's video memory budget before
-  it takes more (issue #18).
-- **PENDING** pacing default flip: the decision whether a pacing default changes for 1.4. No branch holds it at
-  d3c7e07. **[PLACEHOLDER: which default, and its measurement.]**
+- **RAM5** (`claude/14-ram5c`, from `claude/14-ram5b`): the texture pack takes only the commit the game leaves free;
+  a refused allocation gets a 384 MiB reserve back while the pack and the texture cache give back idle memory, a
+  refused buffer does the same, and if that is not enough the game ends with an out-of-memory line (exit 21) and the
+  launcher's hint that names the render resolution and the texture pack; the tiny warm-up keeps the pipelines the
+  game used before. Simulated with a commit cap the setting does not fit (4K + Best at 12,492 MiB, 1440p + Balanced
+  at 9,318 MiB; RAM5-14.md 3.15): before, 4 of 4 starts crashed (`std::bad_alloc`); with `802c2c5`, 4 of 4 ended
+  with the out-of-memory line; with the earlier `81ffbe4`/`1d59e6c`, 1 of 8 crashed inside the NVIDIA driver.
+- **Video memory budget** (`claude/14-vram-budget-on-144`, issue #18): the game asks the driver's budget
+  (VK_EXT_memory_budget) before an image, a device buffer or an arena slab; buffers and slabs past it go to system
+  memory, and an image past it first makes the game give back idle staging and images (VRAM-BUDGET-14.md).
+  `GOW3_VRAM_BUDGET_CHECK=0` turns it off. The final Windows QA's log: budget check on, 0 images over the budget
+  (RTX 4090). Not tested on a real 8 GB card.
+- **Pacing:** no default changed for 1.4. The frame limit and the frame pacer keep their 1.3 defaults; the *My screen has
+  variable refresh* setting and the pacing advice line are advice only; the adaptive base limit was removed (above).
 
 ## OWL 1.4 (in progress)
 
