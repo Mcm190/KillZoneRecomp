@@ -133,9 +133,10 @@ looked at on an HDR screen; "Softer shadow edges" compared on screen.
 - **Check my setup warns** about a big texture pack on 16 GB of RAM.
 - **The launcher warns when Best is chosen with under 24 GB of RAM** (merged at 0dd0675): a bold red "Warning:"
   next to the choice and one more question, "Use Best anyway"; with the confirm, Best builds and plays as before.
-  The rule is on what the system reports: under about 22 GB reported, which means PCs with 16 GB or less.
-  Check my setup shows the same warning with the same numbers, and game.log and the bug report get one line
-  saying the player confirmed it. RAM read on Windows from the system, on Linux from the online memory blocks.
+  The rule is on what the system reports: under about 22 GB reported, which means PCs with 16 GB or less. Check
+  my setup shows the same warning with the same numbers, and game.log and the bug report get one line saying the
+  player confirmed it (on Linux these two are tested by unit tests so far; the Deck check is next). RAM read on
+  Windows from the system, on Linux from the online memory blocks.
 
 ### Processor: the game makes room when the PC is busy
 
@@ -230,9 +231,9 @@ looked at on an HDR screen; "Softer shadow edges" compared on screen.
   LCD, measured 2026-12-27 and 12-28: with the limit off the chapter 5 crowd scene runs about 32 FPS (31.8 to
   32.7 in 5 runs) at the chip's 15 W limit; at the 30 limit that scene held 30 (3 runs) and so did a 15-minute
   stretch (1 run, chip at 85 C, fan about 5,900 rpm); the first scene of chapter 1 dipped to 22 to 28 FPS for
-  about 35 seconds (2 runs). The PC-style 1080p picture ran 22 FPS in the heaviest view. A 40 Hz panel setting
-  never reached 40 in heavy scenes (24 to 32, 2 runs). Detection is by board name ("Jupiter" read on a Deck LCD;
-  "Galileo" for the OLED is from the Linux kernel's list, not seen here).
+  about 35 seconds (2 runs). The PC-style 1080p picture ran 22 FPS in the heaviest view (2 runs). A 40 Hz panel
+  setting never reached 40 in heavy scenes (24 to 32, 2 runs). Detection is by board name ("Jupiter" read on a
+  Deck LCD; "Galileo" for the OLED is from the Linux kernel's list, not seen here).
 - **Add to Steam** on Windows and Linux, named "Killzone Shadow Fall" so cover-art tools find it, with seven
   Steam Input templates (Deck, Steam Controller, Xbox, DualSense, DualShock 4, Switch Pro, generic) and a new
   button-prompt style "Steam (Deck / Steam Controller)" drawn in OWL's own glyphs.

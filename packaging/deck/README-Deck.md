@@ -68,7 +68,7 @@ the chip at its 15 W limit, so there is no room above 30. At the profile's 30 FP
 5,900 rpm (1 run). The first scene of chapter 1 dipped to 22 to 28 FPS for about 35 seconds (2 runs); with the
 limit off it ran 25 to 32 FPS for the same half minute (1 run), so that view is more than the chip can draw at
 30, and the limit is not the cause. The opening of the second chapter in the list held 30 with room to spare
-(53 FPS with the limit off, 1 run). Lower
+(53.5 and 54.0 FPS with the limit off, 2 runs). Lower
 settings change this little: anisotropic filtering at *Game default*, LOD 50 and the post effects off gain about 1 FPS in
 the crowd scene and make the chapter 1 dip 26 to 29 FPS (2 runs).
 
@@ -86,7 +86,7 @@ a wider view draws more of the level (on a PC, 150 adds about 26 % draws), and t
 
 **Auto gives this profile on a Deck.** The *Auto* graphics preset, *Use the automatic preset* in *Check my setup*
 and the 60-second test (*Tune my PC*) all set the picture above (720p with FSR 1, 30 FPS limit, no FSR 3.1, frame
-generation off). On a PC with the same chip family they pick the game's own 1080p, which ran 22 FPS in the heaviest view on the Deck.
+generation off). On a PC with the same chip family they pick the game's own 1080p, which ran 22 FPS in the heaviest view on the Deck (2 runs).
 
 **Frame generation is off and stays off for now.** It only exists together with FSR 3.1, in a picture path
 whose smallest output is 1080p; the profile's 720p has no such path. In one test run on a Deck, FSR 3.1

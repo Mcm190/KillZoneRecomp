@@ -343,10 +343,10 @@ as on a PC); `KZSF_DECK_PROFILE=1` switches it on for any machine.
 | The same scene at the profile's 30 limit | held 30 | 3 |
 | 15 minutes in that chapter at the 30 limit | held 30, chip at 85 C, fan at about 5,900 rpm | 1 |
 | First scene of chapter 1 | dipped to 22 to 28 FPS for about 35 seconds | 2 |
-| The same, limit off | 25 to 32 FPS for the same half minute | 1 |
-| Opening of the second chapter in the list | held 30 with room to spare (53 FPS with the limit off) | 1 |
+| The same, limit off | 25 to 32 FPS for the same half minute (one window at 18.6 in the second run) | 2 |
+| Opening of the second chapter in the list | held 30 with room to spare (53.5 and 54.0 FPS with the limit off) | 2 |
 | Panel at 40 Hz | light scenes 38 to 39 FPS, heavy ones 24 to 32: 40 does not hold | 2 each, chapters 1 and 5 |
-| The game's own 1080p, heaviest view | 22 FPS | not recorded |
+| The game's own 1080p, heaviest view | 22 FPS (22.4 and 22.5) | 2 |
 | Shader warm-up | the game peaks near 3.7 GB of GPU memory | not recorded |
 
 | Choice | The Deck profile | Instead | Runs |

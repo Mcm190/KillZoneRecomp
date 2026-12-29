@@ -144,7 +144,7 @@ If you want the old behaviour, set the environment variable `GOW3_PIN=hold` (the
 
 **Limits.** Measured on one PC; other hardware will differ. At 16 GB of RAM the Balanced pack plays but runs tight (**Simulated**, table below); the Best pack was not run at 16 GB and is not promised there. On cards with less video memory the game keeps part of the pack unloaded.
 
-**The launcher warns when Best is chosen with under 24 GB of RAM.** It says so next to the pack choice, in bold red starting with *Warning:* (Best needs about 21 GB of memory at 4K, how much this PC has, and that Balanced is recommended) and asks once more: *Use Best anyway*. If you confirm, Best builds and plays as before; Quick and Balanced are not affected. A bug report and the game's log then say that Best was chosen with that much RAM. Windows and Linux report a little less memory than is installed, so in practice the warning shows when under about 22 GB is reported by Windows or Linux, which means PCs with 16 GB or less; a 24 GB PC gets no warning. *Check my setup* shows the same warning with the same numbers.
+**The launcher warns when Best is chosen with under 24 GB of RAM.** It says so next to the pack choice, in bold red starting with *Warning:* (Best needs about 21 GB of memory at 4K, how much this PC has, and that Balanced is recommended) and asks once more: *Use Best anyway*. If you confirm, Best builds and plays as before; Quick and Balanced are not affected. A bug report and the game's log then say that Best was chosen with that much RAM. Windows and Linux report a little less memory than is installed, so in practice the warning shows when under about 22 GB is reported by Windows or Linux, which means PCs with 16 GB or less; a 24 GB PC gets no warning. *Check my setup* shows the same warning with the same numbers. On Linux, this line in *Check my setup* and the line in the log and bug report are so far tested by unit tests only; they get checked on the Steam Deck in the morning.
 
 - **Less stutter on 32 GB PCs with a big shader cache.** A player with an RTX 5090 at 4K and the Best texture pack showed me a PC where OWL kept shaders in memory until only 2.4 GB of RAM was free. The shader preload now leaves a quarter of your RAM free and keeps the shaders you use most; the texture pack loads in smaller steps (64 MB per frame instead of 256) and waits while less than 2.5 GB is free. **Measured (my PC)**, 4K, Best pack, at the title screen: 7.3–8.5 GB of RAM free after the preload. I could not reproduce the player's stutter itself on my PC, so I cannot show that it is gone.
 - **8 GB graphics cards at high resolutions** (issue #18). A player's RX 9060 XT 8 GB crashed loading a level at native 4K, while 1440p ran. OWL now gives unused video memory back and tries again before giving up, reserves less on cards under 12 GB, and counts FSR 4's own memory (199 MiB more at 2560x1440, **Measured (my PC)**). The launcher greys out picture sizes that do not fit your card, and if an upscaler fails at a big size, the next start uses a smaller one and tells you in **Check my setup**. **Simulated** only: before the change, an 8 GB budget on my PC held 3.7–3.9 GB for 2.2 GB in use. **Not tested** on a real 8 GB card.
@@ -164,11 +164,12 @@ If you want the old behaviour, set the environment variable `GOW3_PIN=hold` (the
 
 OWL now has a **native Linux build**: no Wine, no Proton. **Measured (Linux PC)** means one PC only, and nobody sat in front of it with a mouse: the launcher was driven by a script.
 
+- **Download:** `KillzoneShadowFall-OWL-1.4.0-linux-x86_64.tar.gz`, 111,097,513 bytes, SHA-256 `4db60c3dfcdcb8d6317ed67bd19054456af6ca508ae35d22b89f136ad5c1ebb8`.
 - **Install:** unpack the package and run `install.sh`. It installs to `~/Games/KillzoneShadowFall-OWL` without root. `undo-update.sh` takes one update back, `uninstall.sh` removes it. **There is no automatic update on Linux.**
 - **The launcher opens as a page in your browser.**
 - **The same as Windows:** the game's menus and the OWL tab in its Options; cheats, free camera, photo mode and third person; field of view, the frame limits and the 60 FPS caps for menus and movies; the shader warm-up; sound; FSR 4 and FSR 3.1 upscaling up to 4K; AMD Anti-Lag 2; Botzone; FSR 3.1 frame generation (2.00 frames shown per game frame, see above); a DualSense on a USB cable.
 - **Simulated on Linux:** video memory handling for 8 GB cards, by limiting the 16 GB card.
-- **AI texture packs can be built on Linux**, and a pack built on Windows loads too. The pictures are very close to the Windows ones (**Measured** on 36 textures: 45 to 51 dB on average, lowest 37.7 dB; not compared side by side). **Measured (Linux PC)**: 7 minutes, 4 hours or 4.5 hours for the three presets.
+- **AI texture packs can be built on Linux**, and a pack built on Windows loads too. The pictures are very close to the Windows ones (**Measured** on 36 textures: 45 to 51 dB on average, lowest 37.7 dB; not compared side by side). **Estimated, not measured:** about 7 minutes, 4 hours or 4.5 hours for the three presets on the Linux PC. These times are scaled up from a build of 60 textures; no full Balanced or Best pack has been built on Linux yet.
 - **Greyed out on Linux, with the reason:** DLSS, XeSS and FSR 4.1.2. They need Windows files. FSR 4.1.2 does run with the Windows build of OWL under Proton (**Measured (Linux PC)**).
 - **Not proven on Linux:** NVIDIA and Intel graphics cards; any system other than Bazzite; HDR (it needs the game started from Steam's Game Mode); a DualSense over Bluetooth; long sessions; anything a person clicks with a mouse.
 
@@ -186,9 +187,9 @@ On a Deck, OWL picks its own profile: 720p scaled to the Deck's screen with FSR 
 | The same scene at the 30 limit | held 30 | 3 |
 | 15 minutes in that chapter at the 30 limit | held 30, chip at 85 °C, fan at about 5,900 rpm | 1 |
 | First scene of chapter 1 | dipped to 22 to 28 FPS for about 35 seconds | 2 |
-| The second chapter in the list, limit off | 53 FPS | 1 |
+| The second chapter in the list, limit off | 53 FPS (53.5 and 54.0) | 2 |
 | 40 Hz screen setting, heavy scenes | 24 to 32 FPS, never 40 | 2 |
-| The PC-style 1080p picture, heaviest view | 22 FPS | not recorded |
+| The PC-style 1080p picture, heaviest view | 22 FPS (22.4 and 22.5) | 2 |
 
 | Choice | The Deck profile | Instead | Runs |
 |---|---|---|---|
