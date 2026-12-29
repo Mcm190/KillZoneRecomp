@@ -13,8 +13,11 @@ from pathlib import Path
 import sys
 
 BEST_MIN_RAM_GB = 24   # installed RAM below which Best gets the warning and the confirm
-# Windows reports a little less than is installed (a 32 GB PC shows 31.8 GB) and a PC with integrated graphics
-# reserves some for it: a 24 GB PC is still a 24 GB PC down to BEST_MIN_RAM_GB - REPORTED_SLACK_GB reported.
+# Windows reports a little less than is installed (a 32 GB PC shows 31.8 GB), a PC with integrated graphics
+# reserves some for it, and Linux's MemTotal leaves out the firmware's share. So the rule is: the warning shows when
+# less than BEST_MIN_RAM_GB - REPORTED_SLACK_GB = 22 GB is reported, which means PCs with 16 GB or less (and 20 GB
+# ones); 23.4, 23.6 and 31.8 GB reported get no warning, 15.7 GB reported warns as "This PC has 16 GB". The launcher
+# note and Check my setup (kzsf_health.check_texpack_ram) both use low_ram and note, so they give the same N.
 REPORTED_SLACK_GB = 2
 SETTING = 'best_low_ram_ok'   # launcher.json: the RAM (GB) the player confirmed Best for; 0 = never
 
