@@ -176,7 +176,7 @@ Si quieres el comportamiento anterior, pon la variable de entorno `GOW3_PIN=hold
 
 OWL ahora tiene una **versión nativa para Linux**: sin Wine, sin Proton. **Medido (PC con Linux)** significa un solo PC, y nadie se sentó delante con un ratón: el launcher se manejó con un script.
 
-- **Descarga:** `KillzoneShadowFall-OWL-1.4.0-linux-x86_64.tar.gz`, 111,099,349 bytes, SHA-256 `76494530814f9d14c967980af60eeca94e467cbd9d59a1b9754d25a87925676f`.
+- **Descarga:** `KillzoneShadowFall-OWL-1.4.0-linux-x86_64.tar.gz`, 111,167,846 bytes, SHA-256 `fc9101263141a898e21e9793a0427022688f845670a67d1d241e2eccc8c8a40d`.
 - **Instalación:** descomprime el paquete y ejecuta `install.sh`. Se instala en `~/Games/KillzoneShadowFall-OWL` sin root. `undo-update.sh` deshace una actualización, `uninstall.sh` lo desinstala. **En Linux no hay actualización automática.**
 - **El launcher se abre como una página en tu navegador.**
 - **Igual que en Windows:** los menús del juego y la pestaña OWL de sus Opciones; trucos, cámara libre, modo foto y tercera persona; el campo de visión, los límites de FPS y los topes de 60 FPS para menús y vídeos; la preparación previa de shaders; el sonido; el escalado con FSR 4 y FSR 3.1 hasta 4K; AMD Anti-Lag 2; Botzone; la generación de fotogramas de FSR 3.1 (2.00 fotogramas mostrados por cada fotograma del juego, mira arriba); un DualSense con cable USB.
@@ -193,6 +193,8 @@ Esto se apoya en el empaquetado para Linux de Lesca y en los forks de locossauro
 
 **Instalado e iniciado en la Steam Deck (Deck LCD, 1 ejecución, con un paquete candidato que tenía la lista de shaders anterior de la 1.4):** una instalación nueva (*Installed: OWL 1.4.0*, 273 MB), el perfil de Deck aplicado solo (720p con FSR 1, 30 FPS, sin FSR 3.1 ni generación de fotogramas, un presupuesto de memoria de vídeo de 4 GB), la primera escena del capítulo 1 a 30 FPS, y `uninstall.sh --keep`, que quitó el programa y conservó la carpeta `user`. **El primer inicio de todos tarda unos 3 minutos mientras se preparan los shaders:** 19.7 s para añadir a la caché nueva 11,029 shaders y 16,199 de sus 17,593 pipelines, 49.8 s para construir 16,038 de esos pipelines y después el menú. La preparación del segundo inicio tardó 2.6 s.
 
+**Actualizado en la Steam Deck con este paquete (Deck LCD, 2026-12-29, 1 ejecución):** `install.sh` como actualización sobre una instalación anterior de la 1.4, `undo-update.sh` de vuelta a ella y la actualización otra vez pasaron 12 de 12 comprobaciones, con la carpeta `user` sin cambios cada vez; el juego actualizado llegó al menú en 8 s. El paquete anterior pasó las mismas 12 comprobaciones (1 ejecución).
+
 En una Deck, OWL elige su propio perfil: 720p escalado a la pantalla de la Deck con FSR 1, un límite de 30 FPS, VSync y el regulador de ritmo de fotogramas activados. **Medido (Deck LCD)**, enchufada al cargador:
 
 | Dónde | Resultado | Ejecuciones |
@@ -206,6 +208,7 @@ En una Deck, OWL elige su propio perfil: 720p escalado a la pantalla de la Deck 
 | La imagen a 1080p como en PC, la vista más pesada | 22 FPS (22.4 y 22.5) | 2 |
 | Primera escena del capítulo 1 tras una instalación nueva de ese paquete, con el límite de 30 (2026-12-29) | 30 FPS (media 29.7, mínimo 25.8), 1 espera por compilación de shaders de 54 ms, chip a 74 °C como máximo | 1 |
 | De pulsar Start (Normal) al capítulo 1, la misma instalación | 85 s | 1 |
+| La apertura del capítulo 1, 90 s desde 15 s después de empezar a jugar, con el límite de 30, con el parche de 720p que se publica (2026-12-29, en un gamescope sin pantalla) | se mantuvo en 30 (un fotograma cada 33.3 ms) | 3 (1 con este paquete, 2 con el anterior) |
 
 | Opción | El perfil del Deck | En su lugar | Ejecuciones |
 |---|---|---|---|
@@ -277,7 +280,7 @@ Nadie ha probado esto. Si lo haces tú, cuéntame cómo te fue.
 
 - **Windows:** cualquier tarjeta gráfica AMD o Intel, así que también AMD Anti-Lag 2 y FSR 4.1.2 en Windows, y el modo de Compatibilidad Intel; una tarjeta gráfica real de 8 GB o 16 GB; un PC con 16 GB de RAM; procesadores Intel con núcleos P y E y procesadores de 6 núcleos o menos, para el nuevo reparto de núcleos; una unidad exFAT real; Windows 10.
 - **Linux:** tarjetas gráficas NVIDIA e Intel; cualquier sistema que no sea Bazzite; DLSS y XeSS con Proton; HDR; un DualSense por Bluetooth; el launcher usado por una persona con clics.
-- **Steam Deck:** una Deck OLED; la Deck en las manos; la duración de la batería o cualquier partida con batería; la generación de fotogramas; una partida completa; el juego en la pantalla de la propia Deck o iniciado desde un acceso directo de Steam; el botón de carpeta del launcher; los botones de la propia Deck; *Agregar a Steam* con la 1.4.0; una actualización o `undo-update.sh` sobre una instalación anterior en la Deck; jugar más allá del primer minuto.
+- **Steam Deck:** una Deck OLED; la Deck en las manos; la duración de la batería o cualquier partida con batería; la generación de fotogramas; una partida completa; el juego en la pantalla de la propia Deck o iniciado desde un acceso directo de Steam; el botón de carpeta del launcher; los botones de la propia Deck; *Agregar a Steam* con la 1.4.0; jugar más allá del primer minuto.
 - **Copias del juego:** una copia europea; una copia que necesite `dlcldr.prx`.
 - **Mandos:** la sensación de los gatillos por modelo de arma; los deslizamientos con L3 + cruceta en un mando de verdad; la configuración del Steam Controller en un Steam Controller.
 - **Imagen:** la salida HDR junto con la generación de fotogramas, vista en una pantalla HDR; Bordes de sombra más suaves; Calidad de sombras comparada en pantalla.
@@ -365,6 +368,6 @@ Estas bibliotecas de reescalado son archivos de terceros aparte, con sus propias
 Las licencias de todos los archivos de terceros están en la carpeta `licenses`, con una lista en `licenses\THIRD-PARTY-NOTICES.md`.
 
 ### Análisis de virus
-El zip: `KillzoneShadowFall-OWL-1.4.0-windows.zip`, 184,696,782 bytes.
-SHA-256 del zip: `d9d67b57bae9cccf5c5ccd2a428d3e5baa6a9771237fc9b3c72a85c89f4395a1`
+El zip: `KillzoneShadowFall-OWL-1.4.0-windows.zip`, 184,761,178 bytes.
+SHA-256 del zip: `deeec5cd1e9f998bb1f2c8a4a16f5a5836fc752a4ee37272ce94deb8d6448116`
 VirusTotal: **[PLACEHOLDER: enlace de VirusTotal del zip final, que imprime packaging/windows/release_check.sh]**

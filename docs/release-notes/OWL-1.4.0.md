@@ -176,7 +176,7 @@ If you want the old behaviour, set the environment variable `GOW3_PIN=hold` (the
 
 OWL now has a **native Linux build**: no Wine, no Proton. **Measured (Linux PC)** means one PC only, and nobody sat in front of it with a mouse: the launcher was driven by a script.
 
-- **Download:** `KillzoneShadowFall-OWL-1.4.0-linux-x86_64.tar.gz`, 111,099,349 bytes, SHA-256 `76494530814f9d14c967980af60eeca94e467cbd9d59a1b9754d25a87925676f`.
+- **Download:** `KillzoneShadowFall-OWL-1.4.0-linux-x86_64.tar.gz`, 111,167,846 bytes, SHA-256 `fc9101263141a898e21e9793a0427022688f845670a67d1d241e2eccc8c8a40d`.
 - **Install:** unpack the package and run `install.sh`. It installs to `~/Games/KillzoneShadowFall-OWL` without root. `undo-update.sh` takes one update back, `uninstall.sh` removes it. **There is no automatic update on Linux.**
 - **The launcher opens as a page in your browser.**
 - **The same as Windows:** the game's menus and the OWL tab in its Options; cheats, free camera, photo mode and third person; field of view, the frame limits and the 60 FPS caps for menus and movies; the shader warm-up; sound; FSR 4 and FSR 3.1 upscaling up to 4K; AMD Anti-Lag 2; Botzone; FSR 3.1 frame generation (2.00 frames shown per game frame, see above); a DualSense on a USB cable.
@@ -193,6 +193,8 @@ This stands on Lesca's Linux packaging and on the forks of locossaurorex, TheRhy
 
 **Installed and started on the Steam Deck (Deck LCD, 1 run, with a release-candidate package that had the earlier 1.4 shader list):** a fresh install (*Installed: OWL 1.4.0*, 273 MB), the Deck profile applied by itself (720p with FSR 1, 30 FPS, no FSR 3.1 or frame generation, a 4 GB video memory budget), chapter 1's first scene at 30 FPS, and `uninstall.sh --keep`, which removed the program and kept the `user` folder. **The very first start takes about 3 minutes while shaders are prepared:** 19.7 s to add 11,029 shaders and 16,199 of its 17,593 pipelines to the new cache, 49.8 s to build 16,038 of those pipelines, then the menu. The second start's warm-up took 2.6 s.
 
+**Updated on the Steam Deck with this package (Deck LCD, 2026-12-29, 1 run):** `install.sh` as an update over an earlier 1.4 install, `undo-update.sh` back to it and the update again passed 12 of 12 checks, with the `user` folder unchanged each time; the updated game reached the menu in 8 s. The package before it passed the same 12 checks (1 run).
+
 On a Deck, OWL picks its own profile: 720p scaled to the Deck's screen with FSR 1, a 30 FPS limit, VSync and the frame pacer on. **Measured (Deck LCD)**, on the charger:
 
 | Where | Result | Runs |
@@ -206,6 +208,7 @@ On a Deck, OWL picks its own profile: 720p scaled to the Deck's screen with FSR 
 | The PC-style 1080p picture, heaviest view | 22 FPS (22.4 and 22.5) | 2 |
 | First scene of chapter 1 after a fresh install of that package, at the 30 limit (2026-12-29) | 30 FPS (mean 29.7, lowest 25.8), 1 shader compile wait of 54 ms, chip at most 74 °C | 1 |
 | From pressing Start (Normal) to chapter 1, the same install | 85 s | 1 |
+| The opening of chapter 1, 90 s from 15 s after play starts, at the 30 limit, with the 720p patch that ships (2026-12-29, in a gamescope with no screen) | held 30 (a frame every 33.3 ms) | 3 (1 with this package, 2 with the one before it) |
 
 | Choice | The Deck profile | Instead | Runs |
 |---|---|---|---|
@@ -277,7 +280,7 @@ Nobody has run these. If you do, tell me how it went.
 
 - **Windows:** any AMD or Intel graphics card, so also AMD Anti-Lag 2 and FSR 4.1.2 under Windows, and the Intel compatibility mode; a real 8 GB or 16 GB graphics card; a PC with 16 GB of RAM; Intel processors with P- and E-cores and processors with 6 cores or fewer, for the new core sharing; a real exFAT drive; Windows 10.
 - **Linux:** NVIDIA and Intel graphics cards; any system other than Bazzite; DLSS and XeSS under Proton; HDR; a DualSense over Bluetooth; the launcher clicked by a person.
-- **Steam Deck:** a Deck OLED; the Deck held in the hands; battery life or any play on battery; frame generation; a full playthrough; the game on the Deck's own screen or started from a Steam tile; the launcher's folder button; the Deck's own buttons; *Add to Steam* with 1.4.0; an update or `undo-update.sh` over an older install on the Deck; play past the first minute.
+- **Steam Deck:** a Deck OLED; the Deck held in the hands; battery life or any play on battery; frame generation; a full playthrough; the game on the Deck's own screen or started from a Steam tile; the launcher's folder button; the Deck's own buttons; *Add to Steam* with 1.4.0; play past the first minute.
 - **Game copies:** a European copy; a copy that needs `dlcldr.prx`.
 - **Controllers:** the per-weapon-model trigger feel; L3 + D-pad swipes on a real pad; the Steam Controller layout on a Steam Controller.
 - **Picture:** HDR output together with frame generation, looked at on an HDR screen; Softer shadow edges; Shadow quality compared on screen.
@@ -365,6 +368,6 @@ These upscaler libraries are separate third-party files under their own licences
 The licences of all third-party files are in the `licenses` folder, with a list in `licenses\THIRD-PARTY-NOTICES.md`.
 
 ### Virus scan
-The zip: `KillzoneShadowFall-OWL-1.4.0-windows.zip`, 184,696,782 bytes.
-SHA-256 of the zip: `d9d67b57bae9cccf5c5ccd2a428d3e5baa6a9771237fc9b3c72a85c89f4395a1`
+The zip: `KillzoneShadowFall-OWL-1.4.0-windows.zip`, 184,761,178 bytes.
+SHA-256 of the zip: `deeec5cd1e9f998bb1f2c8a4a16f5a5836fc752a4ee37272ce94deb8d6448116`
 VirusTotal: **[PLACEHOLDER: VirusTotal link of the final zip, printed by packaging/windows/release_check.sh]**

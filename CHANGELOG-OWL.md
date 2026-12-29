@@ -262,6 +262,11 @@ screen; "Softer shadow edges" compared on screen.
   and 16,199 of 17,593 pipelines (list5) in 19.7 s and warmed up 16,038 pipelines in 49.8 s, menu after about
   3 minutes; the second start's warm-up 2.6 s; chapter 1 85 s after Start (Normal), first scene mean 29.7 FPS
   (lowest 25.8), 1 compile wait of 54 ms, APU peak 74 C; uninstall.sh --keep removed the program and kept user/.
+  An update over an earlier 1.4 install on the Deck (stand-in home, 2026-12-29, 1 run each): install.sh as an
+  update, undo-update.sh back and the update again, 12 of 12 checks with user/ unchanged, with the 7ce481a package
+  and again with the dbaebc5 package (the release); the updated copy reached the menu in 6-8 s. With the 720p
+  patch that ships, the chapter 1 opening held a locked 30 FPS (3 runs: 2 as the control arm of the Deck-only
+  patch test below, 1 with the dbaebc5 package).
 - **Add to Steam** on Windows and Linux, named "Killzone Shadow Fall" so cover-art tools find it, with seven
   Steam Input templates (Deck, Steam Controller, Xbox, DualSense, DualShock 4, Switch Pro, generic) and a new
   button-prompt style "Steam (Deck / Steam Controller)" drawn in OWL's own glyphs.

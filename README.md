@@ -229,8 +229,8 @@ work, see the table under *What OWL adds*. Not tested on Intel P/E-core CPUs or 
 ## Getting started
 
 1. Download the latest zip from [Releases](../../releases/latest) and unzip it anywhere outside
-   "Program Files". For 1.4.0 that is `KillzoneShadowFall-OWL-1.4.0-windows.zip`, 184,696,782 bytes, SHA-256
-   `d9d67b57bae9cccf5c5ccd2a428d3e5baa6a9771237fc9b3c72a85c89f4395a1`. (RecompLauncher can install and update OWL too, but it can take a little while
+   "Program Files". For 1.4.0 that is `KillzoneShadowFall-OWL-1.4.0-windows.zip`, 184,761,178 bytes, SHA-256
+   `deeec5cd1e9f998bb1f2c8a4a16f5a5836fc752a4ee37272ce94deb8d6448116`. (RecompLauncher can install and update OWL too, but it can take a little while
    to show a new version; the Releases page always has the newest.)
 2. Open **Killzone Shadow Fall OWL.exe** and choose your dump's folder (the one holding `eboot.bin`). The first
    setup checks the game files and offers a 60-second test that picks settings for this PC; you can skip it.
@@ -265,8 +265,8 @@ Bazzite, the Steam Deck lines on a Steam Deck LCD; the launcher shows the same n
 **Get the Linux build**
 - Download `KillzoneShadowFall-OWL-1.4.0-linux-x86_64.tar.gz` and the `.sha256` file beside it from
   [Releases](../../releases/latest). `sha256sum -c KillzoneShadowFall-OWL-1.4.0-linux-x86_64.tar.gz.sha256` says
-  `OK` when the download is complete and unchanged. The 1.4.0 package is 111,099,349 bytes, SHA-256
-  `76494530814f9d14c967980af60eeca94e467cbd9d59a1b9754d25a87925676f`.
+  `OK` when the download is complete and unchanged. The 1.4.0 package is 111,167,846 bytes, SHA-256
+  `fc9101263141a898e21e9793a0427022688f845670a67d1d241e2eccc8c8a40d`.
 - Unpack it and run `install.sh`. It installs to `~/Games/KillzoneShadowFall-OWL`, asks for no administrator
   password (no root), and adds a menu entry and a Desktop icon. Your saves and settings live in `user/` there.
 - There is no automatic update on Linux. To update, run the new package's `install.sh`; the version you had is
@@ -383,8 +383,9 @@ as on a PC); `KZSF_DECK_PROFILE=1` switches it on for any machine.
 - The game has not been played through on the Deck.
 - The 1.4.0 install check ran in a gamescope with no screen: nobody looked at the Deck's screen or listened, and
   the game was not started from a Steam tile.
-- Not tried on the Deck: the launcher's folder button, *Add to Steam* with 1.4.0, an update or `undo-update.sh`
-  over an older install, and play past the first minute.
+- Not tried on the Deck: the launcher's folder button, *Add to Steam* with 1.4.0, and play past the first minute.
+  An update over an earlier 1.4 install, `undo-update.sh` and the update again were run by script with this
+  package (12 of 12 checks, 1 run; the same with the package before it).
 
 The Deck measurements and settings are in [packaging/deck/README-Deck.md](packaging/deck/README-Deck.md); the
 separate Deck build that guide describes is not a download of 1.4.0.
