@@ -29,9 +29,10 @@ work of Buser; the port underneath is Lesca's and the open-source projects it bu
 
 **New in OWL 1.4.0**
 - **Measured improvements:** see the table below this list.
-- **More shaders built ahead of time:** the shipped list is now 10,355 shader variants and 13,939 pipelines (see
-  the table below), from the lists players sent (issues #21, #23, #25) and Botzone runs on the 10 base multiplayer
-  maps. Fewer compile stutters, mostly in multiplayer and Botzone.
+- **More shaders built ahead of time:** the shipped list is now 11,322 shader variants and 15,056 pipelines (see
+  the table below), from my own capture flights through the chapters, the lists players sent (issues #21, #23,
+  #25) and Botzone runs on the 10 base multiplayer maps. Fewer compile stutters at level start and in
+  multiplayer and Botzone.
 - **No compile stutter on the first camera turn of a level** with DLSS, FSR or frame generation (issue #22): the
   pipelines that write motion vectors are now preloaded too.
 - **Fewer frame drops when turning at a wide field of view** (issue #22).
@@ -68,10 +69,9 @@ will differ; the full table is in the release notes):
 | The same: page file growth | 2–3 GB | **0** | 4K |
 | First start after updating from 1.3: shader preparation | a new step in 1.4 | **about 35 s, once** | fast SSD |
 | Shader preload on later starts | 58–65 s | **about 7 s** | before: 4K, every run of four test blocks |
-| Shaders that ship with OWL | 9,433 variants, 12,156 pipelines | **10,355 variants, 13,939 pipelines** | counted in the list |
+| Shaders that ship with OWL | 9,433 variants, 12,156 pipelines | **11,322 variants, 15,056 pipelines** | counted in the list; how we got it: our own capture flights, plus players' lists |
 | Every core full of other programs | 28–30 FPS | **51–52 FPS** | chapter 2, FOV 150, 1080p, 60 limit |
 
-**PENDING** The two level-start rows need the new shader list; if it is not in the final build, they go.
 
 The 1.4.0 release notes are in [docs/release-notes/OWL-1.4.0.md](docs/release-notes/OWL-1.4.0.md); every change
 is in [CHANGELOG-OWL.md](CHANGELOG-OWL.md).
@@ -101,7 +101,7 @@ is in [CHANGELOG-OWL.md](CHANGELOG-OWL.md).
   light flicker several times a second).
 
 **Smoothness**
-- **Shaders built ahead of time:** OWL ships a list of 10,355 shader variants and 13,939 pipelines (made from players'
+- **Shaders built ahead of time:** OWL ships a list of 11,322 shader variants and 15,056 pipelines (made from players'
   lists, Botzone runs and a sweep of every chapter) and builds them from your own game files before the first frame: about a
   minute once, then about 20 seconds more at each start (it can be switched off). That means fewer compile pauses
   when a level shows something new; it does not remove every stutter.
@@ -391,10 +391,10 @@ settings in hex, no personal data or game files). Each release then builds more 
 time, so everyone gets fewer stutters.
 
 The level-start numbers above come from my own automated capture flights through the chapters. Players' lists show
-combinations those flights never see, on other hardware and settings; lists from players are being added now.
-**[PLACEHOLDER: credit, for the coordinator to flip once their lists are merged: "1.4 adds the lists of @alinaji97 and
-@akashraj1088."]** Please keep sending yours: turn on **Prepare my shader list** in the launcher, then send it from
-Home.
+combinations those flights never see, on other hardware and settings; 1.4 adds the lists of @Admiralbison (issues #21
+and #23) and @MonoPhantom (issue #25). **[PLACEHOLDER: credit, for the coordinator to flip once their lists are
+merged: "It also adds the lists of @alinaji97 and @akashraj1988."]** Please keep sending yours: turn on
+**Prepare my shader list** in the launcher, then send it from Home.
 
 ## What's next
 

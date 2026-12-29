@@ -27,7 +27,7 @@ Three promises before the list:
 
 "Before" is the build just before each fix, which is not always 1.3.0. "1 run each" means one run before and one after.
 
-**PENDING** **Level start with the new shader list.** If that list is not in the final build, this table goes.
+**Level start with the new shader list.**
 
 | What you notice | Before | OWL 1.4 | Where, and how many runs |
 |---|---|---|---|
@@ -53,13 +53,13 @@ Three promises before the list:
 | 4 other busy programs on the game's cores | 23.7–30.5 FPS | **59.0–60.0 FPS** (56.5 in the first 5 seconds) | my PC, chapter 2 at FOV 150, 1 run each |
 | 16 other busy programs, every core full | 27.5–29.6 FPS, frames up to 130 ms | **50.7–52.1 FPS**, frames up to 29 ms | my PC, 1 run each |
 | Frames shown per game frame with FSR 3.1 frame generation, chapter 1 bedroom | 1.25–1.32 | **2.00** | Linux PC, run count not recorded |
-| Shaders that ship with OWL | 9,433 variants, 12,156 pipelines | **10,355 variants, 13,939 pipelines** | counted in the shipped list |
+| Shaders that ship with OWL | 9,433 variants, 12,156 pipelines | **11,322 variants, 15,056 pipelines** | counted in the shipped list; how we got it: our own capture flights, plus players' lists |
 
 Each row was measured on one PC, named in the last column; other hardware will differ.
 
 ### How we got this, and how you can help
 
-Most of the level-start gain comes from the shader list that ships with OWL. My automated shader capture (flights through the chapters that record every shader the game asks for) was improved and run on more chapters and settings; the chapter 5 and 8 numbers above come from those flights. The lists players send show combinations my own flights never see, on other hardware and other settings. Lists from players are being added now. **[PLACEHOLDER: credit, for the coordinator to flip once their lists are merged: "This release adds the lists of @alinaji97 and @akashraj1988."]**
+Most of the level-start gain comes from the shader list that ships with OWL. My automated shader capture (flights through the chapters that record every shader the game asks for) was improved and run on more chapters and settings; the chapter 5 and 8 numbers above come from those flights. The lists players send show combinations my own flights never see, on other hardware and other settings. This release adds the lists of @Admiralbison (issues #21 and #23) and @MonoPhantom (issue #25). **[PLACEHOLDER: credit, for the coordinator to flip once their lists are merged: "It also adds the lists of @alinaji97 and @akashraj1988."]**
 
 **Please keep sending your shader lists** so the next update covers even more: in the launcher, turn on **Prepare my shader list**, then send it from Home with **Send with RecompLauncher** or **Send on GitHub**. **See what's sent** shows the exact file first: shader IDs and settings, no personal data and no game files.
 
@@ -69,7 +69,7 @@ Most of the level-start gain comes from the shader list that ships with OWL. My 
 
 - **The first camera turn of a level no longer stutters** (issue #22). (A *shader* is a small program the graphics card has to build before it can draw something new; building it is what causes the little hitch.) With DLSS, FSR or frame generation on, about 250 shaders that write motion information were never prepared in advance, so the game built them the first time you turned the camera: 110–150 pauses in one go. OWL now loads them during the warm-up. See the table. It costs 0.6–1.0 GiB more memory during the warm-up. **Measured (my PC)**, 1 run each.
 - **A new shader cache gets those shaders too**, so your very first level start with an upscaler no longer freezes for seconds. **Measured (my PC)**, prologue, 4K with FSR: the start frame is in the table. If you turn an upscaler on later, OWL adds what is missing once at the next start: 19.9 s (1 run). The level start right after that one-time step still had 143 shader pauses in its first frame (713 ms, 1 run), because those shaders are new to your cache. After that they are there.
-- **More shaders ship with OWL**: 10,355 variants and 13,939 pipelines, up from 9,433 and 12,156. They come from the lists players sent (see *Thank you*) and from my own run through the 10 base Botzone maps. Your cache picks up the new ones by itself at the first start after the update. It takes about 35 s, once; later starts take about 7 s.
+- **More shaders ship with OWL**: 11,322 variants and 15,056 pipelines, up from 9,433 and 12,156. They come from my own capture flights through the chapters (most of the new ones are the shaders DLSS and FSR use when a level starts), from the lists players sent (see *Thank you*) and from my own run through the 10 base Botzone maps. Your cache picks up the new ones by itself at the first start after the update. It takes about 35 s, once; later starts take about 7 s.
 - **"Share my shader list" now keeps the shaders that upscalers need.** Before, every list sent from a 4K run silently dropped some of them (table below).
 - **Heavy scenes at a wide field of view run more evenly** (issue #22). The game used to stop and wait for the graphics card many times per frame in scenes like the chapter 2 forest. **Measured (my PC)**: the time lost in those waits, the worst frame in chapter 5 and the frames over 25 ms in the forest are in the table.
 - **Movies no longer run at thousands of frames per second.** With the limit above 60 or off, movies and screens without a 3D scene are now capped at 60. **Measured (Linux PC)** before the fix: the chapter 2 opening movie took the graphics card from 46 to 93 °C in about 90 seconds; the frame rate is in the table below.
@@ -270,7 +270,7 @@ Each of these is written and not in this build yet. **PENDING**: at the freeze, 
 
 - **PENDING** Memory on 16 GB PCs with a texture pack: the pack takes only what the game leaves free, and a refused allocation no longer closes the game.
 - **PENDING** Video memory: asking the driver how much is free before taking more (issue #18).
-- **PENDING** A deeper shader list from longer play sessions, and the lists from issues #30 and #32.
+- **PENDING** The shader lists players sent in issues #30 to #38.
 - **PENDING** **[PLACEHOLDER: the pacing default, if it changes for 1.4, with its measurement.]**
 - A faster path in the graphics command thread is proven in 60 runs and stays off in 1.4. It is a candidate for 1.5.
 

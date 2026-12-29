@@ -27,13 +27,20 @@ looked at on an HDR screen; "Softer shadow edges" compared on screen.
 
 ### Shaders: fewer compile stutters
 
-- **Bigger shipped shader list**: 10,355 variants and 13,939 pipelines (1.3.0: 9,433 and 12,156). The new ones
-  come from players' lists, @Admiralbison (issues #21 and #23) and @MonoPhantom (issue #25), and from a Botzone
-  sweep of the 10 base maps. Thank you.
+- **Bigger shipped shader list**: 11,322 variants and 15,056 pipelines (1.3.0: 9,433 and 12,156). The new ones
+  come from our own capture flights (chapter recordings with DLSS and other settings, and exports recorded on
+  Linux; most of them are the motion-vector pipelines DLSS / FSR use at level start), from players' lists,
+  @Admiralbison (issues #21 and #23) and @MonoPhantom (issue #25), and from a Botzone sweep of the 10 base maps.
+  Thank you. Measured (4K, one run each on one PC with an RTX 4090, new cache, against a build from the 1.3.0
+  time): chapter 5 (across_the_wall) shader compile waits at level start 84 -> 0, start frame 475 -> 146 ms,
+  worst frame of the start 1299 -> 193 ms; chapter 8 (pyrrhus_deep) waits 21 -> 0, start frame 582 -> 146 ms.
+  The other chapters were not part of this measurement.
 
   | What | Before | After | How it was measured |
   |---|---|---|---|
-  | Shipped shader list | 9,433 variants, 12,156 pipelines (1.3.0) | 10,355 variants, 13,939 pipelines | counted in the list |
+  | Shipped shader list | 9,433 variants, 12,156 pipelines (1.3.0) | 11,322 variants, 15,056 pipelines | counted in the list; how we got it: our own capture flights, plus players' lists |
+  | Level start, chapter 5: compile waits / start frame / worst frame of the start | 84 / 475 ms / 1,299 ms | 0 / 146 ms / 193 ms | 4K, new cache, 1 run each |
+  | Level start, chapter 8: compile waits / start frame | 21 / 582 ms | 0 / 146 ms | the same |
 
 - **No more compile stutter on the first camera turn of a level** with DLSS, FSR or frame generation (issue #22).
   About 250 pipelines that write motion vectors were never preloaded; the warm-up now loads them. Windows PC, 4K
@@ -309,8 +316,8 @@ looked at on an HDR screen; "Softer shadow edges" compared on screen.
   pipelines the game used before, a launcher hint for memory refused in play.
 - **PENDING** `claude/14-vram-budget-on-144` (4 commits): the game asks the driver's video memory budget before
   it takes more (issue #18).
-- **PENDING** `claude/14-coverage3` list gate: a deeper shipped shader list (a trial merge found 164 new
-  pipelines and 74 variants; not shipped), and the players' lists of issues #30 and #32.
+- **PENDING** list5: the players' lists of issues #30 to #38, all together, a separate decision after an
+  acceptance pair (the coverage3 recordings are in at 018a223).
 - **PENDING** pacing default flip: the decision whether a pacing default changes for 1.4. No branch holds it at
   d3c7e07. **[PLACEHOLDER: which default, and its measurement.]**
 - **PENDING** `claude/14-pack-ramnote` (8 commits, 0dd0675): the launcher warns when the Best texture pack is
