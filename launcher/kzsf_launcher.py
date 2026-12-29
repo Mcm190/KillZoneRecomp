@@ -2403,9 +2403,6 @@ def game_env(settings, graphics, needs_update):
         'GOW3_SAVEDATA_ID': TITLE_ID,
         **kzsf_paths.game_env(sys.modules[__name__], settings),  # GOW3_CACHE_DIR / GOW3_SAVE_DIR when chosen
         'GOW3_LANGUAGE': os.environ.get('GOW3_LANGUAGE', str(game_language_id(settings))),
-        # run.py: at 720p a Steam Deck gets its own 720p patch (the UI stays 1920x1080, so the footer and the
-        # loading tip fit its 1280x800 screen); '0' everywhere else keeps the shipped patch.
-        'GOW3_STEAM_DECK': os.environ.get('GOW3_STEAM_DECK', '1' if on_steam_deck() else '0'),
     })
     # Upscaling method (any saved value but 'patch'): above 1080p the game stays at 1080p (run.py
     # drops the patch) and FSR 3.1 reaches the output, with the UI and videos drawn at that size.
