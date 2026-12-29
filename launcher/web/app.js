@@ -233,14 +233,21 @@ function texpackControl(item) {
   const state = ui.texpack || S.texpack || { state: 'idle', text: item.have };
   if (!ui.texpackPreset) ui.texpackPreset = item.suggested;
   const busy = state.state === 'busy';
-  const sel = h('select', { disabled: busy, onchange: () => { ui.texpackPreset = item.options[sel.selectedIndex][0]; } },
+  const sel = h('select', { disabled: busy, onchange: () => { ui.texpackPreset = item.options[sel.selectedIndex][0]; renderPage(); } },
     item.options.map(([v, label]) => h('option', { selected: ui.texpackPreset === v }, label)));
   const chip = h(`span.status-chip${state.state === 'ready' ? '.ok' : state.state === 'error' ? '.error' : ''}`, state.text);
   const button = busy
     ? h('button.btn.ghost', { onclick: () => api().texpack_stop() }, item.stop)
     : h('button.btn', { onclick: async () => {
         ui.texpack = { state: 'busy', text: '…' }; renderPage();
-        const r = await api().texpack_build(ui.texpackPreset);
+        let r = await api().texpack_build(ui.texpackPreset);
+        // Best on a PC with little RAM (kzsf_packram): the note once more, then the player decides.
+        if (r && r.confirm) {
+          const yes = await modal(h('div', h('div.ask-line', r.confirm.text)),
+            [{ label: r.confirm.cancel, value: false, primary: true }, { label: r.confirm.yes, value: true }], true);
+          if (yes !== true) { ui.texpack = null; renderPage(); return; }
+          r = await api().texpack_build(ui.texpackPreset, true);
+        }
         if (r && r.error) { ui.texpack = null; message(r.error); renderPage(); }
       } }, icon('download'), item.start);
   return [h('div.select', sel), chip, button];
@@ -331,6 +338,8 @@ function row(item) {
   const reason = item.type === 'select' ? chosenReason(item) : '';
   return h(`div.row${wide ? '.wide' : ''}`, { 'data-key': item.key || null }, h('div', h('div.row-label', item.label), helpText(item.help),
     item.vram_note ? h('div.vram-note', item.vram_note) : null,
+    item.type === 'texpack' && item.ram_note && (ui.texpackPreset || item.suggested) === 'best'
+      ? h('div.vram-note', { role: 'note' }, item.ram_note) : null,
     reason ? h('div.vram-why', { id: `why-${item.key}`, role: 'note' }, reason) : null), h('div.control', control));
 }
 

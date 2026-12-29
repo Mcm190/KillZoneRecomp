@@ -44,6 +44,7 @@ import kzsf_shaders
 import kzsf_trophy
 import kzsf_xess
 import kzsf_texpack
+import kzsf_packram
 import kzsf_undo
 import kzsf_update
 import kzsf_vram
@@ -2505,7 +2506,22 @@ def game_env(settings, graphics, needs_update):
     # One line near the top of game.log (run.py prints it): the choices behind this start, so a
     # report says which upscaler, frame generation, anti-aliasing and HDR ran.
     env['KZSF_SETTINGS_LINE'] = settings_line(settings, graphics, env)
+    # Best on a PC with little RAM: one more line, so a report shows it was chosen there (kzsf_packram).
+    env['KZSF_PACK_RAM_LINE'] = texture_pack_ram_line(settings)
+    if not env['KZSF_PACK_RAM_LINE']:
+        env.pop('KZSF_PACK_RAM_LINE')
     return env
+
+
+def texture_pack_ram_line(settings, ram_mb=None):
+    """'Texture pack Best chosen with 16 GB RAM (...)' while the Best pack is on with too little RAM, else ''."""
+    try:
+        _, preset = kzsf_health.active_texture_pack(sys.modules[__name__])
+    except Exception:  # noqa: BLE001  (a broken settings.ini: no line, the start goes on)
+        return ''
+    if ram_mb is None:
+        ram_mb = kzsf_packram.total_ram_mb()
+    return kzsf_packram.log_line(preset, ram_mb, settings)
 
 
 def settings_line(settings, graphics, env):
