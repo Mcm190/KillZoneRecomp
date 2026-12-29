@@ -573,29 +573,39 @@ void TestSharedBinaries(const std::filesystem::path& root) {
         }
         create(2);
         assert(Shared::plain == 2 && Shared::restored == restored + 1);
-        // The driver's own cache does not have them (each takes long): after a batch of them
-        // the rest is restored from the binaries.
+        // The driver's own cache does not have them (each takes long): after two batches of them
+        // in a row (FromShadersSlowWindows) the rest is restored from the binaries.
         Shared::plain_sleep_ms = 16;
         for (u64 i = 2; i < FromShadersSamples; ++i) {
             create(u8(1 + i % 4));
         }
         assert(Shared::plain == FromShadersSamples && Shared::restored == restored + 1);
+        for (u64 i = 0; i < FromShadersSamples; ++i) {
+            create(u8(1 + i % 4)); // one slow batch is not enough: still from their shaders
+        }
+        assert(Shared::plain == 2 * FromShadersSamples && Shared::restored == restored + 1);
         create(3);
-        assert(Shared::plain == FromShadersSamples && Shared::restored == restored + 2);
+        assert(Shared::plain == 2 * FromShadersSamples && Shared::restored == restored + 2);
         Shared::plain_sleep_ms = 0;
         create(1);
-        assert(Shared::plain == FromShadersSamples && Shared::restored == restored + 3);
+        assert(Shared::plain == 2 * FromShadersSamples && Shared::restored == restored + 3);
     }
     create(1); // outside the preload: restored, as before
-    assert(Shared::restored == restored + 4 && Shared::plain == FromShadersSamples);
-    // Another start: the driver's cache gets its chance again; a fast batch changes nothing.
+    assert(Shared::restored == restored + 4 && Shared::plain == 2 * FromShadersSamples);
+    // Another start: the driver's cache gets its chance again. One slow batch followed by a fast one
+    // switches nothing (FromShadersSlowWindows); a fast batch changes nothing.
     ForgetShared();
     {
         const ScopedPurpose keep{Purpose::Keep};
+        Shared::plain_sleep_ms = 16;
+        for (u64 i = 0; i < FromShadersSamples; ++i) {
+            create(u8(1 + i % 4));
+        }
+        Shared::plain_sleep_ms = 0;
         for (u64 i = 0; i < FromShadersSamples + 3; ++i) {
             create(u8(1 + i % 4));
         }
-        assert(Shared::plain == 2 * FromShadersSamples + 3 && Shared::restored == restored + 4);
+        assert(Shared::plain == 4 * FromShadersSamples + 3 && Shared::restored == restored + 4);
     }
     // The preload has shown that the driver's cache has the pipelines (a full batch, not slow):
     // the game's own are made from their shaders too now, until one of them takes long.
@@ -724,6 +734,11 @@ void TestSharedBinaries(const std::filesystem::path& root) {
     static_assert(!FromShadersIsSlow(64, 64 * FromShadersSlowNs));                // 15 ms: not yet
     static_assert(FromShadersIsSlow(64, 64 * (FromShadersSlowNs + 1)));
     static_assert(!FromShadersIsSlow(64, 64 * UINT64_C(5'000'000)));              // a cache hit
+    static_assert([] { // two slow windows in a row switch; a fast one between starts again
+        u32 n = 0;
+        return !FromShadersSwitches(n, true) && !FromShadersSwitches(n, false) &&
+               !FromShadersSwitches(n, true) && FromShadersSwitches(n, true) && n == 2;
+    }());
     // The game's own pipelines: a window's time together, not one pipeline's.
     {
         u64 window = 0, ns = 0;

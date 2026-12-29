@@ -97,6 +97,20 @@ constexpr u64 FromShadersSlowNs = 15'000'000;
 constexpr bool FromShadersIsSlow(u64 count, u64 total_ns) {
     return count >= FromShadersSamples && total_ns / count > FromShadersSlowNs;
 }
+/// gow3: the preload switches to restoring only after FromShadersSlowWindows slow windows in a row.
+/// In the switches seen on the test PC (RTX 4090, 12-29: al5, bz5, bz6) the driver's own cache had
+/// lost part of the pipelines: they took about 2 ms each from their shaders (0.02-0.3 ms in almost
+/// every start that did not switch). al5 and bz6 made 9,630 and 11,031 that way, every window under
+/// FromShadersSlowNs, before one window went over (16.0 and 22.5 ms); in bz5 the first window did
+/// (19.2 ms). Restoring was no faster (2.1-3.2 ms each in bz6) and held about 2 MiB more per
+/// pipeline: preload peaks of 10.4-11.7 GB. A driver cache that lacks most of them keeps the windows
+/// slow, and the switch comes one window later.
+constexpr u32 FromShadersSlowWindows = 2;
+/// Counts the slow windows in a row; true when the preload has to switch.
+constexpr bool FromShadersSwitches(u32& slow_in_a_row, bool slow) {
+    slow_in_a_row = slow ? slow_in_a_row + 1 : 0;
+    return slow_in_a_row >= FromShadersSlowWindows;
+}
 /// The game's own pipelines made from their shaders are judged GameFromShadersSamples at a time:
 /// slow as soon as the ones of the window have taken more than GameFromShadersBudgetNs together.
 /// A pipeline the driver's cache does not have takes that long alone on most PCs (427 ms on

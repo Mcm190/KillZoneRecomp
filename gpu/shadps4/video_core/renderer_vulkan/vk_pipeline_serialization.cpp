@@ -389,6 +389,7 @@ std::atomic<bool> shaders_slow{false};
 std::atomic<bool> shaders_proven{false}, game_shaders_slow{false};
 std::mutex from_shaders_mutex;
 u64 from_shaders_window = 0, from_shaders_window_ns = 0;
+u32 from_shaders_slow_windows = 0; ///< FromShadersSwitches, under from_shaders_mutex
 u64 game_window = 0, game_window_ns = 0; ///< GameFromShadersNote, under from_shaders_mutex
 thread_local PipelineBinaryCache::Purpose thread_purpose = PipelineBinaryCache::Purpose::Game;
 /// The pipeline this thread made last has its binaries on disk (PipelineBinaryCache::OnDisk).
@@ -455,12 +456,22 @@ void NoteFromShaders(u64 ns) {
     const bool slow =
         PipelineBinaryCache::FromShadersIsSlow(from_shaders_window, from_shaders_window_ns);
     const double each = from_shaders_window_ns / 1e6 / from_shaders_window;
+    const u64 window = from_shaders_window;
     from_shaders_window = 0;
     from_shaders_window_ns = 0;
     if (!slow) {
         shaders_proven.store(true, std::memory_order_relaxed);
     }
-    if (slow && RestoreRule() == 0 && !shaders_slow.exchange(true)) {
+    const bool switches =
+        PipelineBinaryCache::FromShadersSwitches(from_shaders_slow_windows, slow);
+    if (slow && !switches && RestoreRule() == 0 && !shaders_slow.load(std::memory_order_relaxed)) {
+        std::printf("Pipeline binary cache: %llu pipelines took %.1f ms each from their shaders "
+                    "(slow): the rest is restored from the binaries only if the next %llu are "
+                    "slow too\n",
+                    static_cast<unsigned long long>(window), each,
+                    static_cast<unsigned long long>(PipelineBinaryCache::FromShadersSamples));
+    }
+    if (switches && RestoreRule() == 0 && !shaders_slow.exchange(true)) {
         std::printf("Pipeline binary cache: making pipelines from their shaders takes %.1f ms "
                     "each here (the driver's own cache does not have them): the rest is restored "
                     "from the binaries\n",
@@ -734,6 +745,7 @@ void ForgetShared() {
     from_shaders_ns = 0;
     from_shaders_window = 0;
     from_shaders_window_ns = 0;
+    from_shaders_slow_windows = 0;
     shaders_slow = false;
     shaders_proven = false;
     game_shaders_slow = false;
