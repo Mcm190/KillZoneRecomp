@@ -257,6 +257,10 @@ void UniqueImage::Create(const vk::ImageCreateInfo& image_ci) {
     const bool own_check = Budget::OwnCheck();
     bool own_over = false;
     if (own_check) {
+        // Counted in the stall diagnostics' image allocation time like the timed call below: near
+        // the limit this asks the driver for the image's size and may give idle memory back first
+        // (that give-back was inside the timed call before the game had its own check).
+        Gow3Stats::Timer check_timer{Gow3Stats::t_image_alloc};
         auto reading = Budget::CurrentReading();
         if (reading.known && Budget::Room(reading) < Budget::ReadingCache::NearRoom) {
             const u64 size = ImageBytes(device, image_ci_unsafe);
