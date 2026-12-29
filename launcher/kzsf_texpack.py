@@ -36,6 +36,13 @@ from pathlib import Path
 
 import kzsf_vram
 
+
+def shown_path(*parts, sep=None):
+    """A path inside the game folder as the player's system writes it (localcachepink\\lumps on Windows,
+    localcachepink/lumps on Linux), for messages."""
+    return (sep or os.sep).join(parts)
+
+
 TEXCONV = ('https://github.com/microsoft/DirectXTex/releases/download/may2026/texconv.exe',
            'dcfdec10244e02cf5037fba089c55fb7e1326b1c8181742d77d15fa5cb5eef06')
 REALESRGAN = ('https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/'
@@ -190,7 +197,7 @@ def build(core, game_dir, preset, progress, stop):
     extractor = extractor_path(port)
     script = port / 'tools' / 'texpack' / 'build_pack.py'
     if not (Path(game_dir) / 'localcachepink' / 'lumps').is_dir():
-        raise OSError('the game folder has no localcachepink\\lumps')
+        raise OSError(f"the game folder has no {shown_path('localcachepink', 'lumps')}")
     root = download_root(core)
     download_tools(port, lambda key, d, t: progress(key, d, t, None), stop, root)
 
