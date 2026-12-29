@@ -185,7 +185,10 @@ OWL runs on Windows PCs with a Vulkan 1.3 graphics card (for Linux and the Steam
 
 **AI texture pack and video memory**
 - *Best* pack: for graphics cards with 24 GB of video memory. It has only been run on the 24 GB RTX 4090 here.
-- *Balanced* pack: **[PLACEHOLDER: Balanced pack at 4K on a 16 GB card - not measured yet; fill in from the RAM5 16 GB run or leave as "not measured"]**
+- *Balanced* pack: not run on a 16 GB graphics card yet. On a *simulated* 16 GB RAM PC (my PC with only 16 GB of
+  memory left free; 4K, FSR Quality, prologue, one run) it plays, but tight: the game's peak 13.9 GB, lowest free
+  commit 59 MiB, page file +4.1 GB. The *Best* pack is not promised with 16 GB of RAM. A page file that cannot grow
+  is an untested risk.
 - The launcher greys out scenes that do not fit your card's video memory, with a plain reason: scenes above 1440p
   are greyed under 9000 MB and marked as tight under 12000 MB (starting values). *Check my setup* warns too, and
   the "I know what I'm doing" override unlocks them as before. On one player's 8 GB card a native 4K scene crashed

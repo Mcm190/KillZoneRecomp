@@ -127,7 +127,16 @@ Si quieres el comportamiento anterior, pon la variable de entorno `GOW3_PIN=hold
 - **Menos tirones en PC de 32 GB con una caché de shaders grande.** Un jugador con una RTX 5090 a 4K y el paquete de texturas Best me mostró un PC donde OWL guardaba shaders en memoria hasta que solo quedaban 2.4 GB de RAM libres. La precarga de shaders ahora deja libre una cuarta parte de tu RAM y se queda con los shaders que más usas; el paquete de texturas se carga en pasos más pequeños (64 MB por fotograma en lugar de 256) y espera mientras haya menos de 2.5 GB libres. **Medido (mi PC)**, 4K, paquete Best, en la pantalla de título: 7.3–8.5 GB de RAM libres después de la precarga. No pude reproducir en mi PC los tirones de ese jugador, así que no puedo demostrar que hayan desaparecido.
 - **Tarjetas gráficas de 8 GB a resoluciones altas** (issue #18). La RX 9060 XT de 8 GB de un jugador se cerraba al cargar un nivel a 4K nativo, mientras que a 1440p funcionaba. Ahora OWL devuelve la memoria de vídeo que no usa y lo vuelve a intentar antes de rendirse, reserva menos en tarjetas de menos de 12 GB, y cuenta la memoria propia de FSR 4 (199 MiB más a 2560x1440, **Medido (mi PC)**). El launcher pone en gris los tamaños de imagen que no caben en tu tarjeta, y si un reescalador falla a un tamaño grande, el siguiente inicio usa uno más pequeño y te lo dice en **Revisar mi equipo**. Solo **Simulado**: antes del cambio, un presupuesto de 8 GB en mi PC retenía 3.7–3.9 GB para 2.2 GB en uso. **Sin probar** en una tarjeta real de 8 GB.
 - **PC con 16 GB de RAM:** las pantallas de carga ya no gastan 2 GiB de una RAM escasa en búferes de subida. **Sin probar** en un PC de 16 GB: solo lo demuestra una prueba unitaria.
+- **16 GB de RAM con un paquete de texturas a 4K** (**Simulado**, tabla de abajo): el paquete Balanced funciona, va justo y el archivo de paginación crece. El paquete Best no se ejecutó con 16 GB y no se promete ahí: usa un paquete más pequeño con 16 GB. (Un archivo de paginación que no puede crecer es un riesgo sin probar.)
 - **Cuando se acaba la memoria, el mensaje dice qué memoria se acabó.** Si el límite es tu archivo de paginación y no tu RAM, OWL ahora lo dice (issue #5).
+
+| PC de 16 GB simulado, prólogo a 4K | La memoria máxima del juego | La memoria libre más baja que le queda a Windows | Crecimiento del archivo de paginación | Ejecuciones |
+|---|---|---|---|---|
+| Sin paquete, FSR Calidad | 11.8 GB | 511 MiB | 2.1 GB | 1 |
+| Sin paquete, FSR a resolución completa | 12.8 GB | 22 MiB | 4.1 GB | 1 |
+| Paquete Balanced, FSR Calidad | 13.9 GB | 59 MiB | 4.1 GB | 1 |
+
+**Simulado**: mi PC (32 GB de RAM, una tarjeta de 24 GB) con una herramienta que deja solo 16 GB de memoria libre para el juego; no es un PC de 16 GB de verdad. En todas las ejecuciones el juego siguió vivo e iba a 58–60 FPS en el nivel, y Windows se quedó sin memoria libre y amplió el archivo de paginación.
 
 ## 🐧 Linux
 

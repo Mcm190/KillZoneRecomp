@@ -127,7 +127,16 @@ If you want the old behaviour, set the environment variable `GOW3_PIN=hold` (the
 - **Less stutter on 32 GB PCs with a big shader cache.** A player with an RTX 5090 at 4K and the Best texture pack showed me a PC where OWL kept shaders in memory until only 2.4 GB of RAM was free. The shader preload now leaves a quarter of your RAM free and keeps the shaders you use most; the texture pack loads in smaller steps (64 MB per frame instead of 256) and waits while less than 2.5 GB is free. **Measured (my PC)**, 4K, Best pack, at the title screen: 7.3–8.5 GB of RAM free after the preload. I could not reproduce the player's stutter itself on my PC, so I cannot show that it is gone.
 - **8 GB graphics cards at high resolutions** (issue #18). A player's RX 9060 XT 8 GB crashed loading a level at native 4K, while 1440p ran. OWL now gives unused video memory back and tries again before giving up, reserves less on cards under 12 GB, and counts FSR 4's own memory (199 MiB more at 2560x1440, **Measured (my PC)**). The launcher greys out picture sizes that do not fit your card, and if an upscaler fails at a big size, the next start uses a smaller one and tells you in **Check my setup**. **Simulated** only: before the change, an 8 GB budget on my PC held 3.7–3.9 GB for 2.2 GB in use. **Not tested** on a real 8 GB card.
 - **16 GB RAM PCs:** loading screens no longer spend 2 GiB of scarce RAM on upload buffers. **Not tested** on a 16 GB PC: it is proven by a unit test only.
+- **16 GB of RAM with a texture pack at 4K** (**Simulated**, table below): the Balanced pack plays, runs tight and the page file grows. The Best pack was not run at 16 GB and is not promised there: use a smaller pack at 16 GB. (A page file that cannot grow is an untested risk.)
 - **When memory runs out, the message says what ran out.** If your page file is the limit and not your RAM, OWL now says so (issue #5).
+
+| Simulated 16 GB PC, prologue at 4K | The game's peak memory | Lowest free memory left for Windows | Page file grew | Runs |
+|---|---|---|---|---|
+| No pack, FSR Quality | 11.8 GB | 511 MiB | 2.1 GB | 1 |
+| No pack, FSR at full resolution | 12.8 GB | 22 MiB | 4.1 GB | 1 |
+| Balanced pack, FSR Quality | 13.9 GB | 59 MiB | 4.1 GB | 1 |
+
+**Simulated**: my PC (32 GB of RAM, a 24 GB card) with a tool leaving only 16 GB of memory free for the game; that is not a real 16 GB PC. In every run the game stayed alive and ran 58–60 FPS in the level, and Windows ran out of free memory and grew the page file.
 
 ## 🐧 Linux
 
