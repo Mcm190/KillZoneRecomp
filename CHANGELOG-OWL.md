@@ -74,6 +74,23 @@ looked at on an HDR screen; "Softer shadow edges" compared on screen.
   **[PLACEHOLDER: level-start frame of chapters 2 and 5 on the final build, 3 runs per arm against 1.3.0
   (1.3.0 notes: chapter 2 209-237 ms, chapter 5 169-226 ms). So far one run per number on a development branch:
   chapter 2 187 ms, chapter 5 96 + 97 ms or 214 ms. No gain is claimed until the A/B is run.]**
+- **A 1.3 cache that was only filled by play gets the shipped list at the first start of 1.4** (the late seed). A
+  cache that was never filled from the shipped list is topped up from it once; `GOW3_WARMUP_LATE_SEED=0` turns it
+  off. Measured (one run each, RTX 4090, NVMe, chapter 1): about 35 s once on a 1.3.0 cache (6.1 s cache read,
+  6.5 s variants, 2.1 s writing, 18.1 s converting the old store; peak 2.9 GB), later starts about 7 s. A start
+  killed during the seed recovers on the next start; the one shader being built then is built later, when needed.
+- **A pipeline binary that every pipeline holds is kept once**: one handle in memory and one file on disk,
+  instead of a copy in every pipeline's file. On NVIDIA every pipeline with a packed shader held the same 2 MiB
+  binary, so a start on a cache seeded earlier spent 58-65 s in the pipeline preload against 24-27 s in the
+  session that seeded it (Windows PC, 4K, blocks b19 to b22; 11180 files, 22.5 GB for the shipped list). An older
+  pipeline file is written again without its copy when it is restored. `GOW3_SHARED_BINARIES=0` is the old way.
+  Preload on the start after the conversion: about 6.6 s, peak about 2.8 GB (one run, RTX 4090).
+  **[PLACEHOLDER: measured disk use after the conversion; from owl-14-botzone. First measurement, not final:
+  22.5 GB -> 173 MiB on disk.]**
+
+  | What | Before | After | How it was measured |
+  |---|---|---|---|
+  | Pipeline preload on a start with a cache seeded earlier | 58-65 s | about 6.6 s (peak about 2.8 GB) | before: Windows PC, 4K, blocks b19 to b22; after: one run, RTX 4090 |
 
 ### Memory: RAM and video memory
 
@@ -290,30 +307,12 @@ looked at on an HDR screen; "Softer shadow edges" compared on screen.
 - **PENDING** `claude/14-ram5b` (28 commits): the texture pack takes only the memory the game leaves free, no
   crash when an allocation is refused in play, a refused buffer uses the reserve, a tiny warm-up keeps the
   pipelines the game used before, a launcher hint for memory refused in play.
-- **PENDING** the late seed (the RAM branch, `claude/14-ram5b`; commits 2e82ba0, c307643): a
-  1.3 cache that was filled by play and never from the shipped list is topped up from the list at the first
-  start of 1.4. One long first start, once; `GOW3_WARMUP_LATE_SEED=0` turns it off. The release notes and the
-  README carry a PENDING "First start after updating from 1.3" item for it.
-  Measured (owl-14-botzone, one run each, RTX 4090, NVMe, chapter 1): about 35 s once on a 1.3.0 cache (6.1 s cache
-  read, 6.5 s variants, 2.1 s writing, 18.1 s converting the old store; peak 2.9 GB), later starts about 7 s. A start
-  killed during the seed recovers on the next start; the one shader being built then is built later, when needed.
 - **PENDING** `claude/14-vram-budget-on-144` (4 commits): the game asks the driver's video memory budget before
   it takes more (issue #18).
 - **PENDING** `claude/14-coverage3` list gate: a deeper shipped shader list (a trial merge found 164 new
   pipelines and 74 variants; not shipped), and the players' lists of issues #30 and #32.
 - **PENDING** pacing default flip: the decision whether a pacing default changes for 1.4. No branch holds it at
   d3c7e07. **[PLACEHOLDER: which default, and its measurement.]**
-- **PENDING** the stored pipeline binaries (`claude/14-binstore` 7925926, and the one-time conversion of an old
-  store): a start on a cache seeded earlier spends 58-65 s in the pipeline preload against 24-27 s in the
-  session that seeded it (Windows PC, 4K, blocks b19 to b22), because every pipeline's file held the same 2 MiB
-  block (11180 files, 22.5 GB for the shipped list). The block is now stored once and an old store is converted.
-  Preload on the start after the conversion: about 6.6 s, peak about 2.8 GB (owl-14-botzone, one run, RTX 4090).
-  **[PLACEHOLDER: measured disk use after the conversion; from owl-14-botzone. First measurement, not final:
-  22.5 GB -> 173 MiB on disk.]**
-
-  | What | Before | After | How it was measured |
-  |---|---|---|---|
-  | Pipeline preload on a start with a cache seeded earlier | 58-65 s | about 6.6 s (peak about 2.8 GB) | before: Windows PC, 4K, blocks b19 to b22; after: owl-14-botzone, one run, RTX 4090 |
 
 ## OWL 1.4 (in progress)
 

@@ -240,7 +240,6 @@ Each of these is written and not in this build yet. **PENDING**: at the freeze, 
 - **PENDING** Memory on 16 GB PCs with a texture pack: the pack takes only what the game leaves free, and a refused allocation no longer closes the game.
 - **PENDING** Video memory: asking the driver how much is free before taking more (issue #18).
 - **PENDING** A deeper shader list from longer play sessions, and the lists from issues #30 and #32.
-- **PENDING** Shorter starts on a cache that was built earlier (see *What might still go wrong*).
 - **PENDING** **[PLACEHOLDER: the pacing default, if it changes for 1.4, with its measurement.]**
 - A faster path in the graphics command thread is proven in 60 runs and stays off in 1.4. It is a candidate for 1.5.
 
@@ -262,7 +261,7 @@ Each of these is written and not in this build yet. **PENDING**: at the freeze, 
 ## ⬆️ Upgrading and going back
 
 - **Upgrading from 1.3.0 on Windows:** use the launcher's update button, or download the zip below and **extract it over your OWL folder**. Your settings, saves and texture packs (the `user` folder) are kept.
-- **PENDING** **The first start after updating from 1.3 prepares shaders for about 35 s, once.** This is written but not in the build yet, and the numbers are first measurements, not final. If it is not in the final build, this whole item goes.
+- **The first start after updating from 1.3 prepares shaders for about 35 s, once.**
   - **What you will see:** before the menu, a loading screen titled **Shader preloading**, with a bar and counts.
   - **Why:** 1.4 checks whether your shader cache was ever filled from the list that ships with OWL. A cache that was only filled by playing (for example after a start in low-memory mode) gets the list now, so those shaders no longer have to be built in the middle of a level. Nothing in your cache is removed.
   - **How long:** about 35 s, once. Later starts take about 7 s. Measured on one PC with a fast SSD; a slower disk or CPU takes longer.

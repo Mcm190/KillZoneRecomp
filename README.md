@@ -228,8 +228,7 @@ work, see the table under *What OWL adds*. Not tested on Intel P/E-core CPUs or 
 
 Your saves and settings live in `user\` next to the launcher, and updates never touch them.
 
-**PENDING** **First start after updating from 1.3: about 35 s of shader preparation, once.** This is written but not
-in the build yet, and the numbers are first measurements, not final. If it is not in the final build, this paragraph goes.
+**First start after updating from 1.3: about 35 s of shader preparation, once.**
 - **What you will see:** before the menu, a loading screen titled **Shader preloading**, with a bar and counts.
 - **Why:** 1.4 checks whether your shader cache was ever filled from the list that ships with OWL. A cache that
   was only filled by playing (for example after a start in low-memory mode) gets the list now, so those shaders

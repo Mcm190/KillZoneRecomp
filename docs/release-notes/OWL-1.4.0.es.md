@@ -240,7 +240,6 @@ Todo esto está escrito pero todavía no está en esta versión. **PENDING**: en
 - **PENDING** Memoria en PC de 16 GB con un paquete de texturas: el paquete solo usa lo que el juego deja libre, y una reserva de memoria rechazada ya no cierra el juego.
 - **PENDING** Memoria de vídeo: preguntar al driver cuánta queda libre antes de usar más (issue #18).
 - **PENDING** Una lista de shaders más completa a partir de sesiones de juego más largas, y las listas de los issues #30 y #32.
-- **PENDING** Inicios más cortos con una caché creada antes (mira *Lo que todavía puede fallar*).
 - **PENDING** **[PLACEHOLDER: el valor por defecto del ritmo de fotogramas, si cambia para la 1.4, con su medición.]**
 - Un camino más rápido en el hilo de comandos gráficos está demostrado en 60 ejecuciones y sigue desactivado en la 1.4. Es candidato para la 1.5.
 
@@ -262,7 +261,7 @@ Todo esto está escrito pero todavía no está en esta versión. **PENDING**: en
 ## ⬆️ Actualizar y volver atrás
 
 - **Actualizar desde la 1.3.0 en Windows:** usa el botón de actualización del launcher, o descarga el zip de abajo y **extráelo sobre tu carpeta de OWL**. Tus ajustes, partidas guardadas y paquetes de texturas (la carpeta `user`) se conservan.
-- **PENDING** **El primer inicio después de actualizar desde la 1.3 prepara los shaders durante unos 35 s, una sola vez.** Esto está escrito pero todavía no está en la versión, y los números son primeras mediciones, no definitivas. Si no entra en la versión final, todo este punto se quita.
+- **El primer inicio después de actualizar desde la 1.3 prepara los shaders durante unos 35 s, una sola vez.**
   - **Qué verás:** antes del menú, una pantalla de carga titulada **Shader preloading**, con una barra y contadores.
   - **Por qué:** la 1.4 comprueba si tu caché de shaders se llenó alguna vez con la lista que viene con OWL. Una caché que solo se llenó jugando (por ejemplo, después de un inicio en modo de poca memoria) recibe la lista ahora, para que esos shaders ya no haya que construirlos en mitad de un nivel. No se quita nada de tu caché.
   - **Cuánto tarda:** unos 35 s, una sola vez. Los inicios siguientes tardan unos 7 s. Medido en un PC con un SSD rápido; con un disco o una CPU más lentos tarda más.
