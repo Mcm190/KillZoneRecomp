@@ -145,14 +145,49 @@ TEXTS = {
 }
 
 
+# Outside Windows: no Windows user name (the scrubber reads /home/<user>), no Notepad (the folder opens, the
+# player reads the files in their own text editor).
+LINUX_TEXTS = {
+    'es': {
+        'out_title': 'Qué NO lleva: tus partidas guardadas, capturas, archivos del juego, la clave de trofeos ni '
+                     'nada fuera de la carpeta de OWL. Tu nombre de usuario y el nombre del PC se reemplazan por '
+                     '<user> y <pc>, y las direcciones de red (IP) por <ip>.',
+        'check': 'Compruébalo tú: «Ver qué se envía» abre la carpeta con los archivos exactos, para leerlos en '
+                 'tu editor de texto antes de crear el zip.',
+        'readme_es': 'EN ESPAÑOL: este archivo lo creó OWL en tu PC para que quien te ayuda vea qué pasa. No '
+                     'lleva partidas, capturas ni archivos del juego, y tu nombre de usuario está reemplazado '
+                     'por <user>. Adjúntalo a tu reporte de GitHub arrastrándolo al cuadro de texto.',
+    },
+    'en': {
+        'out_title': 'What is NOT in it: your saves, screenshots, game files, the trophy key, or anything outside '
+                     'the OWL folder. Your user name and PC name are replaced by <user> and <pc>, and network (IP) '
+                     'addresses by <ip>.',
+        'check': "Check it yourself: \"See what's sent\" opens the folder with the exact files, to read in "
+                 'your text editor before the zip is made.',
+    },
+}
+ON_WINDOWS = os.name == 'nt'
+# The README and MANIFEST words that name the system: (system, the account name, its home folder, the editor).
+SYSTEM_WORDS = {True: ('Windows', 'Windows user name', 'C:\\Users\\<user>', 'Notepad'),
+                False: ('Linux', 'user name', '/home/<user>', 'any text editor')}
+
+
+def table(lang):
+    """The words in this language (the English where it lacks one), the Linux ones outside Windows."""
+    words = {**TEXTS['en'], **{k: v for k, v in TEXTS.get(lang, {}).items() if v}}
+    if not ON_WINDOWS:
+        words.update({**LINUX_TEXTS['en'], **LINUX_TEXTS.get(lang, {})})
+    return words
+
+
 def tr(core, key, **values):
-    text = TEXTS.get(core.LANG, TEXTS['en']).get(key) or TEXTS['en'][key]
+    text = table(core.LANG)[key]
     return text.format(**values) if values else text
 
 
 def texts(core):
     """The page's own words (the language's, the English where it lacks one)."""
-    return {f'sf_{k}': v for k, v in {**TEXTS['en'], **TEXTS.get(core.LANG, {})}.items()}
+    return {f'sf_{k}': v for k, v in table(core.LANG).items()}
 
 
 # -- redaction ------------------------------------------------------------------------------------
@@ -537,7 +572,7 @@ README = """OWL support file
 
 This file was made by the OWL launcher on your PC ({stamp}, OWL {owl}).
 It holds the information a helper needs to understand why OWL or the game does not work for you:
-your graphics card and driver, your memory, Windows, the game's logs and your OWL options.
+your graphics card and driver, your memory, {system}, the game's logs and your OWL options.
 
 It was NOT sent anywhere. OWL never sends it. You choose whether to share it.
 
@@ -549,16 +584,17 @@ How to share it (click only)
 
 What is NOT inside
   Your saves, screenshots, game files, the trophy key, and anything outside the OWL folder.
-  Your Windows user name is replaced by <user> and your PC name by <pc>. E-mail addresses,
+  Your {account} is replaced by <user> and your PC name by <pc>. E-mail addresses,
   passwords, tokens and network (IP and MAC) addresses are removed. Open MANIFEST.txt to see every file and what it is.
-  You can open every file in this zip with Notepad before you share it.
+  You can open every file in this zip with {editor} before you share it.
 {spanish}"""
 
 
 def readme_text(core, bundle):
     spanish = tr(core, 'readme_es') if core.LANG == 'es' else ''
-    return README.format(stamp=time.strftime('%Y-%m-%d %H:%M', bundle.when), owl=bundle.owl,
-                         spanish=('\n' + spanish + '\n') if spanish else '')
+    system, account, _, editor = SYSTEM_WORDS[ON_WINDOWS]
+    return README.format(stamp=time.strftime('%Y-%m-%d %H:%M', bundle.when), owl=bundle.owl, system=system,
+                         account=account, editor=editor, spanish=('\n' + spanish + '\n') if spanish else '')
 
 
 def manifest_text(bundle, extra=()):
@@ -572,7 +608,8 @@ def manifest_text(bundle, extra=()):
              f'says so at its top); other files at most {human(TEXT_CAP)}.']
     if bundle.shortened:
         lines.append(f'This zip would have been over {human(ZIP_LIMIT)}, so the logs were cut to {human(bundle.cap)}.')
-    lines += ['Every text is redacted: the Windows user name reads <user> (C:\\Users\\<user>), the PC name <pc>, '
+    system, account, home, _ = SYSTEM_WORDS[ON_WINDOWS]
+    lines += [f'Every text is redacted: the {account} reads <user> ({home}), the PC name <pc>, '
               'e-mail addresses, tokens, passwords and network (IP and MAC) addresses are removed.', '',
               'Files in this zip:', '']
     for name, what, kept in rows:
@@ -588,7 +625,7 @@ def manifest_text(bundle, extra=()):
         lines += ['', 'Could not be collected (the rest is complete):']
         lines += [f'  {what}: {error}' for what, error in bundle.problems]
     lines += ['', 'Never included: saves, screenshots, game files, the trophy key, anything outside the OWL folder '
-              '(only system facts are read from Windows).']
+              f'(only system facts are read from {system}).']
     return '\n'.join(lines) + '\n'
 
 

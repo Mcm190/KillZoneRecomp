@@ -140,14 +140,37 @@ TEXTS = {
 }
 
 
+# Outside Windows "See what's sent" opens the folder that holds the file (kzsf_web.shader_preview):
+# no Notepad there, the player reads it in their own text editor.
+LINUX_TEXTS = {
+    'es': {
+        'ask_check': 'Compruébalo tú: antes de enviar nada, «Ver qué se envía» abre la carpeta con el archivo '
+                     'exacto, para leerlo en tu editor de texto.',
+    },
+    'en': {
+        'ask_check': 'Check it yourself: before anything is sent, "See what\'s sent" opens the folder with the exact '
+                     'file, to read in your text editor.',
+    },
+}
+ON_WINDOWS = os.name == 'nt'
+
+
+def table(lang):
+    """The words in this language (the English where it lacks one), the Linux ones outside Windows."""
+    words = {**TEXTS['en'], **{k: v for k, v in TEXTS.get(lang, {}).items() if v}}
+    if not ON_WINDOWS:
+        words.update({**LINUX_TEXTS['en'], **LINUX_TEXTS.get(lang, {})})
+    return words
+
+
 def tr(core, key, **values):
-    text = TEXTS.get(core.LANG, TEXTS['en']).get(key) or TEXTS['en'][key]
+    text = table(core.LANG)[key]
     return text.format(**values) if values else text
 
 
 def texts(core):
     """The page's own words (the language's, the English where it lacks one)."""
-    return {f'ss_{k}': v for k, v in {**TEXTS['en'], **TEXTS.get(core.LANG, {})}.items()}
+    return {f'ss_{k}': v for k, v in table(core.LANG).items()}
 
 
 # -- the recipe list ------------------------------------------------------------------------------

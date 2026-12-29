@@ -31,9 +31,10 @@ class LinuxNotesTests(unittest.TestCase):
                 mock.patch.object(plat, 'under_wine', return_value=True):
             self.assertIn('under Proton', notes.section()['help'])
 
-    def test_spanish_falls_back_to_english(self):
-        self.assertEqual(notes.tr('title', 'es'), 'On Linux')
-        self.assertEqual(notes.group_text('same', 'es'), notes.group_text('same', 'en'))
+    def test_spanish_card(self):
+        # Its own words since 1.4 (tests/test_linux_texts_es.py checks it point for point).
+        self.assertEqual(notes.tr('title', 'es'), 'En Linux')
+        self.assertEqual(len(notes.tr('same', 'es')), len(notes.tr('same', 'en')))
 
     def test_readme_says_the_same(self):
         readme = (ROOT / 'README.md').read_text(encoding='utf-8')

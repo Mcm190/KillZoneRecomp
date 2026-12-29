@@ -56,7 +56,7 @@ TEXTS = {
                     'XeSS is tested on Arc).',
     },
     'es': {
-        'label': 'Intel XeSS (cualquier placa reciente)',
+        'label': 'Intel XeSS (cualquier tarjeta gráfica reciente)',
         'ready': 'XeSS {version} encontrado en {folder}',
         'ready_nover': 'XeSS encontrado en {folder}',
         'no_folder': 'Falta XeSS: el libxess.dll de Intel no está en {folder} (volvé a descomprimir el zip de OWL)',
@@ -71,12 +71,12 @@ TEXTS = {
         'short_missing': 'no instalado',
         'short_bad': 'archivo incorrecto',
         'short_vcredist': 'falta Visual C++',
-        'help': 'Intel XeSS: el escalador de Intel, hecho para Intel Arc; la mayoría de las otras placas de los '
+        'help': 'Intel XeSS: el escalador de Intel, hecho para Intel Arc; la mayoría de las otras tarjetas gráficas de los '
                 'últimos años (GeForce GTX 10 y posteriores, Radeon RX 5000 y posteriores) lo corren por su camino '
                 'general (DP4a). Auto nunca lo elige: probado en una GeForce RTX 4090, todavía no en Intel Arc. Su DLL '
                 'viene con OWL bajo la licencia de Intel (licenses\\); solo escalado, sin la generación de frames '
                 'de XeSS.',
-        'arc_note': 'Placa Intel Arc: probá XeSS, hecho para estas placas (Auto sigue con FSR 3.1 hasta que '
+        'arc_note': 'Tarjeta gráfica Intel Arc: probá XeSS, hecho para estas tarjetas gráficas (Auto sigue con FSR 3.1 hasta que '
                     'XeSS se pruebe en Arc).',
     },
 }

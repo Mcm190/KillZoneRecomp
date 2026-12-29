@@ -99,9 +99,11 @@ class SentenceTests(unittest.TestCase):
         self.assertEqual([fps.resolve(v, 120) for v in ('-3',)], [116])
         self.assertEqual(fps.resolve('-1', None), 60)
 
-    def test_spanish_falls_back_to_english(self):
+    def test_spanish_sentences(self):
+        # Spanish of its own since 1.4 (before, the sentences fell back to the English).
         self.assertEqual(fps.tr('es', 'base_fps'), 'Frames base del juego')
-        self.assertIn('frame generation', fps.tr('es', 'fps_fg', game=1, shown=2, k=2))
+        self.assertEqual(fps.tr('es', 'fps_fg', game=1, shown=2, k=2),
+                         'El juego corre a 1 FPS y ves 2 (generación de frames 2x).')
 
 
 class MatchMonitorTests(unittest.TestCase):

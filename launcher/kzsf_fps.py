@@ -41,25 +41,59 @@ VRR_SETTING = {'es': 'Mi pantalla tiene frecuencia variable', 'en': 'My screen h
 TEXTS = {
     'es': {
         'base_fps': 'Frames base del juego',
-        'fps_advice': 'La última vez el juego mostró unos {avg} cuadros por segundo en tu pantalla de {hz} Hz, por debajo '
+        'base_fps_limit': 'Seguir el límite de FPS (Pantalla)',
+        'base_fps_match': 'Según mi monitor',
+        'base_fps_unlimited': 'Sin límite',
+        'base_fps_help': 'Los FPS a los que corre el propio juego. Con la generación de frames activa ves dos, tres '
+                         'o cuatro veces más fotogramas, así que OWL pone el límite por ti. Una base pareja y más baja '
+                         '(40 o 45) suele sentirse más fluida que una que sube y baja. 60 es lo mejor para la '
+                         'generación de frames; por debajo de 40 el juego responde lento. «Según mi monitor» llena tu '
+                         'pantalla: su frecuencia dividida por los fotogramas generados (144 Hz con 2x: el juego a '
+                         'hasta 72).',
+        'base_fps_display_note': 'Ahora el límite lo pone Frames base del juego (Gráficos → Generación de frames). '
+                                 'Esta lista vuelve a contar cuando Frames base del juego está en «Seguir el límite '
+                                 'de FPS».',
+        'fps_fg': 'El juego corre a {game} FPS y ves {shown} (generación de frames {k}x).',
+        'fps_fg_screen': 'El juego corre a unos {game} FPS y ves {shown} (generación de frames {k}x): la generación '
+                         'de frames deja los fotogramas por debajo de lo que tu pantalla de {hz} Hz puede mostrar.',
+        'fps_match': 'El juego corre a {game} FPS y ves hasta {shown}.',
+        'fps_match_screen': 'El juego corre a {game} FPS y ves hasta {shown}: OWL deja la generación de frames un poco '
+                            'por debajo de tu pantalla de {hz} Hz, para que no se pierdan fotogramas de forma despareja.',
+        'fps_fixed': 'La generación de frames hace un {k}x fijo{why}: ves los FPS del juego por {k}, así que cuando el '
+                     'juego baja, lo que ves baja con él. OWL no cambia el multiplicador sobre la marcha.',
+        'fps_fixed_why': ' aquí (3x y 4x necesitan una GeForce RTX 50)',
+        'fps_plain': 'El juego corre a hasta {game} FPS.',
+        'fps_unlimited': 'Sin límite: el juego corre tan rápido como permite tu PC.',
+        'fps_over_screen': ' Tu pantalla no puede mostrar más de {hz}.',
+        'fps_refresh': 'Tu pantalla muestra hasta {hz} fotogramas por segundo; los que pasan de eso no se ven.',
+        'fps_low_base': 'Menos de 40 FPS para el propio juego: la imagen se ve fluida, pero el juego responde lento '
+                        '(el retraso sigue a los FPS del propio juego, no a los fotogramas que ves). AMD recomienda 60 '
+                        'e Intel 40 como mínimo: elige una configuración más liviana o desactiva la generación de '
+                        'frames.',
+        'fps_60hz': 'En una pantalla de 60 Hz sin G-Sync / FreeSync, la generación de frames hace que el juego corra a '
+                    '30: casi siempre es mejor sin ella.',
+        'fps_vrr': 'Lo más fluido es una pantalla G-Sync / FreeSync (VRR): activa VRR y mantén los fotogramas que ves '
+                   'por debajo de la frecuencia («Según mi monitor» lo hace). VSync activado cuando los FPS son '
+                   'parejos, desactivado cuando suben y bajan.',
+        'fps_advice': 'La última vez el juego mostró unos {avg} fotogramas por segundo en tu pantalla de {hz} Hz, por debajo '
                       'del límite de {limit}, y con VSync eso se ve irregular. Un límite de {suggest}{game} sería más '
                       'parejo{vrr}. Tu límite guardado no cambia.',
         'fps_advice_game': ' (el juego a {game})',
-        'fps_advice_game_low': ' (el juego a {game}: poco para la generación de cuadros, así que sin ella ese límite '
+        'fps_advice_game_low': ' (el juego a {game}: poco para la generación de frames, así que sin ella ese límite '
                                'responde más rápido)',
         'fps_advice_vrr': '; tu pantalla admite G-Sync / VRR, que no estaba activo en el juego',
-        'fps_advice_steady': 'La última vez el juego llegó a unos {avg} de los {limit} cuadros por segundo que permite tu '
-                             'límite, así que sus tiempos de cuadro variaron. Un límite parejo de unos {suggest}{game} '
+        'fps_advice_steady': 'La última vez el juego llegó a unos {avg} de los {limit} fotogramas por segundo que permite tu '
+                             'límite, así que sus tiempos de fotograma variaron. Un límite parejo de unos {suggest}{game} '
                              'es lo que aguanta y sería más parejo. Tu límite guardado no cambia.',
-        'fps_advice_either': 'La última vez el juego mostró unos {avg} cuadros por segundo, por debajo del límite de '
+        'fps_advice_either': 'La última vez el juego mostró unos {avg} fotogramas por segundo, por debajo del límite de '
                              '{limit}. Si tu pantalla usa FreeSync o G-Sync, lo mejor es un límite parejo de unos '
                              '{steady}{steady_game}; en una pantalla de frecuencia fija con VSync, {suggest}{game}. '
                              'Dile a OWL cuál tienes en "{setting}". Tu límite guardado no cambia.',
-        'fps_advice_either_steady': 'La última vez el juego mostró unos {avg} cuadros por segundo, por debajo del límite '
+        'fps_advice_either_steady': 'La última vez el juego mostró unos {avg} fotogramas por segundo, por debajo del límite '
                                     'de {limit}. Si tu pantalla usa FreeSync o G-Sync, lo mejor es un límite parejo de '
                                     'unos {steady}{steady_game}. Dile a OWL cuál tienes en "{setting}". Tu límite '
                                     'guardado no cambia.',
-        'fps_advice_either_fixed': 'La última vez el juego mostró unos {avg} cuadros por segundo, por debajo del límite '
+        'fps_advice_either_fixed': 'La última vez el juego mostró unos {avg} fotogramas por segundo, por debajo del límite '
                                    'de {limit}. En una pantalla de frecuencia fija con VSync, un límite de '
                                    '{suggest}{game} sería más parejo; con FreeSync o G-Sync esto no aplica. Dile a OWL '
                                    'cuál tienes en "{setting}". Tu límite guardado no cambia.',

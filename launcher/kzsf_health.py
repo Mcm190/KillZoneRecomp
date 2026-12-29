@@ -350,7 +350,7 @@ TEXTS = {
                           '(driver de NVIDIA 570 o más nuevo).',
         'scenefb_title': 'Escena más chica',
         'scenefb_detail': 'La última vez ningún escalador pudo arrancar con una escena de {big}: la memoria de video '
-                          'de la placa estaba llena. Por eso, con la misma resolución y el mismo presupuesto de memoria '
+                          'de la tarjeta gráfica estaba llena. Por eso, con la misma resolución y el mismo presupuesto de memoria '
                           'de video, el juego ahora dibuja la escena a {small}.',
         'scenefb_fix': 'No hace falta hacer nada. Para volver a probar {big}, tocá el botón (el juego puede volver a '
                        'cerrarse). Bajar el presupuesto de memoria de video en Gráficos también puede ayudar.',

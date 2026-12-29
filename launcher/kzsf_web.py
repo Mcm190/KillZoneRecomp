@@ -70,10 +70,10 @@ WEB_TEXTS = {
         'vram_budget_auto_unknown': 'Auto (no se pudo medir: sin límites)',
         'vram_budget_gb': '{gb} GB',
         'vram_budget_gb_plus': '{gb} GB o más',
-        'vram_budget_help': 'Cuánta memoria de video puede contar el lanzador. Auto usa la de tu placa. Elige un valor menor si otros '
-                            'programas usan parte, o mayor si sabes que tu placa tiene más. Decide qué opciones se ofrecen y el juego lo usa para gastar menos '
+        'vram_budget_help': 'Cuánta memoria de video puede contar el lanzador. Auto usa la de tu tarjeta gráfica. Elige un valor menor si otros '
+                            'programas usan parte, o mayor si sabes que tu tarjeta gráfica tiene más. Decide qué opciones se ofrecen y el juego lo usa para gastar menos '
                             'memoria (límite del búfer de copia de la GPU y de la caché de texturas). Con 3 GB o menos activa además el modo de poca memoria de video: '
-                            'las texturas más grandes se guardan con menos detalle. Probado en una placa simulada de 2 a 4 GB; no promete 60 FPS en una placa real.',
+                            'las texturas más grandes se guardan con menos detalle. Probado en una tarjeta gráfica simulada de 2 a 4 GB; no promete 60 FPS en una tarjeta gráfica real.',
         'vram_override': 'Sé lo que hago',
         'vram_override_help': 'Desbloquea las opciones en gris por falta de memoria de video. Pueden cerrar el juego o dar tirones; '
                               'Jugar nunca se bloquea.',
@@ -169,8 +169,8 @@ WEB_TEXTS = {
                            'Automático: OWL le pregunta al controlador gráfico donde puede. Sí o No es tu propia '
                            'respuesta, para cualquier tarjeta gráfica y en Linux. La frecuencia variable también '
                            'tiene que estar activada en el controlador gráfico y en el menú del monitor.',
-        'frame_pacer': 'Cuadros a ritmo parejo',
-        'frame_pacer_help': 'Muestra los cuadros a intervalos iguales: menos tirones, con un poco más de retraso.',
+        'frame_pacer': 'Fotogramas a ritmo parejo',
+        'frame_pacer_help': 'Muestra los fotogramas a intervalos iguales: menos tirones, con un poco más de retraso.',
         'fast_loading': 'Cargas rápidas',
         'fast_loading_help': 'Quita el límite de FPS en las pantallas de carga para que terminen antes.',
         'hdr_output': 'Salida HDR',
@@ -180,14 +180,14 @@ WEB_TEXTS = {
         'hdr_paper_white_help': 'Qué tan brillante se ve el blanco normal. 200 nits va bien en casi todo cuarto; '
                                 'bajalo en un cuarto oscuro.',
         'res_method': 'Escalador',
-        'res_method_upscale': 'AMD FSR 3.1 (cualquier placa)',
+        'res_method_upscale': 'AMD FSR 3.1 (cualquier tarjeta gráfica)',
         'res_method_fsr4': 'AMD FSR 4 (Radeon RX 9000)',
         'res_method_dlss': 'NVIDIA DLSS (GeForce RTX)',
-        'res_method_xess': 'Intel XeSS (cualquier placa reciente)',
+        'res_method_xess': 'Intel XeSS (cualquier tarjeta gráfica reciente)',
         'res_method_fsr412': 'AMD FSR 4.1.2 con el SDK de AMD (experimental, sin probar)',
-        'res_method_native': 'ninguno, resolución nativa (FSR 3.1 puede perder la placa en las Radeon RX 5000/6000)',
+        'res_method_native': 'ninguno, resolución nativa (FSR 3.1 puede perder la tarjeta gráfica en las Radeon RX 5000/6000)',
         'res_method_deck': 'la imagen del perfil de la Deck (720p con FSR 1, 30 FPS)',
-        'res_method_help': 'Sugerido para tu placa: {pick}. DLSS en una placa que no lo tiene, FSR 4 en una '
+        'res_method_help': 'Sugerido para tu tarjeta gráfica: {pick}. DLSS en una tarjeta gráfica que no lo tiene, FSR 4 en una '
                            'Radeon anterior o XeSS sin el libxess.dll de Intel pasan a FSR 3.1. FSR 4.1.2 '
                            '(experimental, sin probar) sin los archivos de AMD pasa a FSR 4.',
         'upscale_quality': 'Calidad del escalado',
@@ -206,10 +206,10 @@ WEB_TEXTS = {
         'frame_gen_multiplier_help': 'Cuántos frames se ven por cada frame del juego: 2x inventa uno, 3x dos y '
                                      '4x tres (generación múltiple de frames de DLSS, GeForce RTX 50). Más es más '
                                      'fluido y agrega un poco de retraso.',
-        'frame_gen_multiplier_one': 'Solo 2x en esta placa: 3x y 4x (generación múltiple de frames de DLSS) '
+        'frame_gen_multiplier_one': 'Solo 2x en esta tarjeta gráfica: 3x y 4x (generación múltiple de frames de DLSS) '
                                     'necesitan una GeForce RTX 50.',
         'reflex': 'NVIDIA Reflex', 'reflex_labels': ['Desactivado', 'Activado', 'Activado + Boost'],
-        'reflex_help': 'Menos retraso al mover cuando la placa de video es el límite. Solo GeForce; en otras '
+        'reflex_help': 'Menos retraso al mover cuando la tarjeta gráfica es el límite. Solo GeForce; en otras '
                        'no hace nada.',
         'anti_lag': 'AMD Anti-Lag 2',
         'anti_lag_help': 'AMD Anti-Lag 2 reduce la latencia del sistema para que responda más rápido. Solo '
@@ -279,7 +279,7 @@ WEB_TEXTS = {
         'ui_classic_view': 'Vista clásica',
         'ui_nav_play': 'Jugar', 'ui_nav_display': 'Pantalla y sonido', 'ui_nav_perf': 'Rendimiento',
         'ui_nav_help': 'Ayuda y revisión', 'ui_nav_more': 'Más', 'ui_sec_sound_lang': 'Sonido e idioma',
-        'ui_desc_graphics': 'Imagen (preset, escalado, generación de cuadros), pantalla y sonido, y rendimiento (memoria de video, shaders).',
+        'ui_desc_graphics': 'Imagen (preset, escalado, generación de frames), pantalla y sonido, y rendimiento (memoria de video, shaders).',
         'ui_desc_display': 'Modo de ventana, resolución, FPS, HDR, sonido e idioma del juego.',
         'ui_desc_controls': 'Teclado, mouse y mando.',
         'ui_desc_performance': 'Memoria de video, preparación de shaders y tu lista de shaders.',
@@ -287,8 +287,8 @@ WEB_TEXTS = {
         'ui_desc_advanced': 'Interruptores que casi nunca hacen falta y opciones del launcher.',
         'ui_rec_title': 'Recomendado para tu PC',
         'ui_rec_line': 'Para {card}: preset {preset} con {method}.',
-        'ui_rec_card_unknown': 'tu placa de video',
-        'ui_rec_active': 'Auto está activado: el launcher elige esto según tu placa de video.',
+        'ui_rec_card_unknown': 'tu tarjeta gráfica',
+        'ui_rec_active': 'Auto está activado: el launcher elige esto según tu tarjeta gráfica.',
         'ui_rec_custom': 'Ahora usás el preset {preset}. Usar lo recomendado cambia las opciones de calidad del '
                          'preset (no tus controles).',
         'ui_rec_match': 'Tu configuración ya es la recomendada.',

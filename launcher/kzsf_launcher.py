@@ -182,10 +182,10 @@ TEXTS = {
                           '(Hor+), con el HUD, los menús y los videos en el centro en 16:9. Usa el escalador (FSR, DLSS o '
                           'XeSS: Escalado → Método); reemplaza la resolución de render. La escena se dibuja con '
                           'hasta 1080 líneas y el escalador la lleva a la salida. Se aplica al iniciar.',
-        'render_res_help': 'Más alta = más nítida, más GPU y VRAM. Se aplica al iniciar. 720p es para placas de video '
+        'render_res_help': 'Más alta = más nítida, más GPU y VRAM. Se aplica al iniciar. 720p es para tarjetas gráficas '
                            'modestas: el juego mismo dibuja a 1280 × 720 (menos VRAM, imagen más suave, sin '
-                           'generación de cuadros).',
-        'res_720p': '720p (1280 × 720, placas modestas)',
+                           'generación de frames).',
+        'res_720p': '720p (1280 × 720, tarjetas gráficas modestas)',
         'fps_limit': 'Límite de FPS', 'base_fps': 'Frames base del juego', 'vsync': 'VSync (sincronización vertical)',
         'fps_unlimited': 'Sin límite (experimental)', 
         'fps_limit_help': '120 / 144 / 240 / sin límite: experimental. Con monitor de 60 Hz, sin VSync.',
@@ -193,17 +193,17 @@ TEXTS = {
         'frame_gen_fsr3': 'AMD FSR 3.1', 'frame_gen_dlss': 'NVIDIA DLSS (RTX 40/50)',
         'frame_gen_help': 'Experimental. Crea un frame entre cada par de frames del juego: casi el doble de '
                           'FPS en pantalla, con un poco más de latencia. Ideal si el juego ya va a 40 FPS o más. '
-                          'FSR 3.1 funciona en cualquier placa; DLSS solo en RTX 40/50 (en otras usa FSR 3.1). '
+                          'FSR 3.1 funciona en cualquier tarjeta gráfica; DLSS solo en RTX 40/50 (en otras usa FSR 3.1). '
                           'Con un monitor de 60 Hz desactivá VSync.',
         'vsync_help': 'Evita el tearing. Desactivado: un poco menos de latencia.',
         'present_mode': 'Modo de presentación',
         'present_modes': ['Automático', 'VSync (FIFO)', 'Mailbox', 'Inmediato'],
-        'present_mode_help': 'Cómo llegan los cuadros a la pantalla. Automático: según la opción VSync. VSync (FIFO): '
+        'present_mode_help': 'Cómo llegan los fotogramas a la pantalla. Automático: según la opción VSync. VSync (FIFO): '
                              'sin tearing, espera al monitor. Mailbox: sin tearing y con menos retraso. Inmediato: el '
                              'menor retraso, puede haber tearing (lo habitual con G-Sync / FreeSync y un límite de FPS '
                              'menor que la frecuencia del monitor). Fuera de Automático, VSync no se usa. Un modo que tu '
                              'pantalla no ofrece se reemplaza por el más parecido.',
-        'frame_pacer': 'Cuadros a ritmo parejo', 'frame_pacer_help': 'Menos tirones; suma un poco de retraso.',
+        'frame_pacer': 'Fotogramas a ritmo parejo', 'frame_pacer_help': 'Menos tirones; suma un poco de retraso.',
         'fast_loading': 'Cargas rápidas', 'fast_loading_help': 'Sin límite de FPS en las pantallas de carga.',
         'anisotropy': 'Filtrado anisotrópico', 'aniso_game': 'El del juego',
         'mip_bias': 'Nitidez de texturas lejanas', 'mip_game': 'La del juego',
@@ -330,7 +330,7 @@ TEXTS = {
         'deferred_readback': 'Lecturas de GPU diferidas',
         'deferred_help': 'Menos esperas. Desactivalo si texturas o sombras se ven mal.',
         'graphics_preset': 'Ajuste de gráficos',
-        'graphics_preset_help': 'Auto elige según tu placa de video ({gpu}). Cambiar una de sus opciones lo pasa a Personalizado.',
+        'graphics_preset_help': 'Auto elige según tu tarjeta gráfica ({gpu}). Cambiar una de sus opciones lo pasa a Personalizado.',
         'gp_labels': ['Auto', 'Bajo', 'Medio', 'Alto', 'Ultra', 'Personalizado'],
         'res_method': 'Método de resolución',
         'res_method_upscale': 'AMD FSR 3.1 (recomendado)',
@@ -364,9 +364,9 @@ TEXTS = {
         'fsr4_downloading': 'Descargando… {done}/{total}',
         'fsr4_failed': 'Falló la descarga: {error}',
         'fsr4_help': 'FSR 4 usa el modelo de IA de AMD (INT8): más nítido y estable que FSR 3.1, un poco más '
-                     'pesado. Funciona en placas con Vulkan 1.3 y punto entero de 8 bits (RTX 20 o más nuevas, '
+                     'pesado. Funciona en tarjetas gráficas con Vulkan 1.3 y punto entero de 8 bits (RTX 20 o más nuevas, '
                      'Radeon RX 6000/7000/9000, Arc). Los archivos vienen de FireBurn/Q2RTX en GitHub '
-                     '(compilados del código FidelityFX de AMD, licencia MIT). Sin ellos o en otra placa usa FSR 3.1.',
+                     '(compilados del código FidelityFX de AMD, licencia MIT). Sin ellos o en otra tarjeta gráfica usa FSR 3.1.',
         'ffx_files': 'Archivos del SDK de AMD (FSR 4.1.2)',
         'ffx_ready': 'Instalados y comprobados',
         'ffx_missing': 'No instalados (unos {mb} MB)',
@@ -374,14 +374,14 @@ TEXTS = {
         'ffx_download': 'Descargar',
         'ffx_downloading': 'Descargando… {done}/{total}',
         'ffx_failed': 'Falló la descarga: {error}',
-        'ffx_help': 'EXPERIMENTAL, SIN PROBAR EN UNA PLACA: FSR 4.1.2 con las DLL firmadas de AMD (FidelityFX SDK '
+        'ffx_help': 'EXPERIMENTAL, SIN PROBAR EN UNA TARJETA GRÁFICA: FSR 4.1.2 con las DLL firmadas de AMD (FidelityFX SDK '
                     '2.4.0, de AMD en GitHub, sin cambios, con la licencia de AMD al lado). Pensado para Radeon RX '
-                    '6000/7000/9000 con un driver de AMD reciente. Sin las DLL, sin FSR 4 para tu placa o si falla, '
+                    '6000/7000/9000 con un driver de AMD reciente. Sin las DLL, sin FSR 4 para tu tarjeta gráfica o si falla, '
                     'el juego usa FSR 4 (v07) o FSR 3.1 como hoy y el registro dice por qué.',
         'res_method_help': 'Solo cambia algo por encima de 1080p. FSR 3.1 (recomendado): el juego renderiza en '
                            '1080p y FSR lleva la imagen a la resolución elegida, con HUD, menús y videos nítidos. '
-                           'DLSS: lo mismo con NVIDIA DLSS (GeForce RTX; en otras placas usa FSR 3.1). XeSS: el escalador de '
-                           'Intel, hecho para Intel Arc y que también corre en otras placas recientes; Auto no lo elige '
+                           'DLSS: lo mismo con NVIDIA DLSS (GeForce RTX; en otras tarjetas gráficas usa FSR 3.1). XeSS: el escalador de '
+                           'Intel, hecho para Intel Arc y que también corre en otras tarjetas gráficas recientes; Auto no lo elige '
                            '(sin probar en Arc) y sin el libxess.dll de Intel se usa FSR 3.1. FSR 4.1.2 es experimental y '
                            'está sin probar. Para la escena a la resolución completa, elegí Calidad: Resolución completa (DLAA).',
         'upscale_quality': 'Calidad del escalado',
@@ -389,7 +389,7 @@ TEXTS = {
         'uq_performance': 'Rendimiento', 'uq_ultra': 'Ultra rendimiento',
         'upscale_quality_help': 'Con un escalador (FSR, DLSS o XeSS: Escalado → Método) o con generación de '
                                 'frames: la escena 3D se renderiza más chica y el escalador la reconstruye; HUD, menús y '
-                                'videos siguen nítidos. Da FPS si tu placa de video es el límite (GPU modesta, '
+                                'videos siguen nítidos. Da FPS si tu tarjeta gráfica es el límite (GPU modesta, '
                                 '1440p/4K); si el límite es el procesador no suma. Nativa: escena a 1080p. Resolución completa: la '
                                 'escena al tamaño de salida (4K real en 4K), el escalador solo suaviza bordes; la más nítida y pesada.',
         'draw_pipe': 'Dibujo en paralelo (2 hilos de GPU)',
@@ -483,7 +483,7 @@ TEXTS = {
                            'paginación para todas las unidades» > Aceptar y reiniciá el PC. Dejá también algo de '
                            'espacio libre en la unidad C:.',
         'open_logs_q': '¿Abrir la carpeta de logs para ver qué pasó?',
-        'hint_vram': 'La placa de video se quedó sin memoria (VRAM). Bajá la resolución, desactivá '
+        'hint_vram': 'La tarjeta gráfica se quedó sin memoria (VRAM). Bajá la resolución, desactivá '
                      'la generación de frames y usá un escalador en modo Rendimiento.',
         'hint_device_lost': 'El driver de video reinició la GPU (dispositivo perdido). Actualizá el driver; '
                             'si sigue pasando, desactivá la generación de frames y FSR 4/DLSS.',
@@ -548,7 +548,7 @@ TEXTS = {
         'bench_session': 'Partida del {date}', 'bench_avg': 'FPS promedio',
         'bench_low1': '1% low (ventana típica de 5 s)', 'bench_low1_worst': '1% low (peor ventana de 5 s)',
         'bench_low01': '0.1% low', 'bench_low01_na': 'No disponible: el juego solo guarda resúmenes de 5 s',
-        'bench_note': '{time} medidos, {frames} cuadros. Incluye menús y pantallas de carga; con generación de '
+        'bench_note': '{time} medidos, {frames} fotogramas. Incluye menús y pantallas de carga; con generación de '
                       'frames también cuenta los generados. Los 1% low se calculan por tramos de 5 s: el típico '
                       'no refleja tirones aislados y puede superar al promedio.',
         'bench_older': 'La última partida no tiene datos de FPS: esta es la más reciente que sí los tiene.',

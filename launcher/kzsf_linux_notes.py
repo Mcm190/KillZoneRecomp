@@ -6,8 +6,8 @@ build (kzsf_platform.native_linux) or the Windows build under Proton (kzsf_platf
 Every line comes from a proven row of owl-tools/linux/PARITY-FINAL.md (2026-12-25 to 27, Bazzite on an RX 9070 XT)
 or, for the Steam Deck lines, of STEAMDECK-TEST-1227.md (a Deck LCD, 2026-12-27);
 a row that is not proven goes under "Not tested yet", never under "Same as Windows". README.md "On Linux" says the
-same in the same words; the greyed upscaler choices (kzsf_platform.TEXTS) use the same reasons. English only for now
-(the Spanish launcher shows the English card).
+same in the same words; the greyed upscaler choices (kzsf_platform.TEXTS) use the same reasons. The Spanish card says
+the same, point for point (tests/test_linux_notes.py checks that each group has as many points).
 """
 import kzsf_platform
 
@@ -60,6 +60,58 @@ TEXTS = {
         ],
         'wizard': 'On Linux: most of the game works as on Windows. Advanced > On Linux lists what differs, what is '
                   'not tested yet, and how to start the game from Steam.',
+    },
+    'es': {
+        'title': 'En Linux',
+        'intro_native': 'Estás usando la versión de OWL para Linux. Casi todo el juego funciona como en Windows; la '
+                        'lista de abajo dice qué cambia y qué no se ha comprobado todavía.',
+        'intro_proton': 'Estás usando la versión de OWL para Windows con Proton. Casi todo el juego funciona como en '
+                        'Windows; la lista de abajo dice qué cambia y qué no se ha comprobado todavía.',
+        'same': [
+            'Igual que en Windows (comprobado en una Radeon RX 9070 XT con Bazzite):',
+            'Los menús del juego y la pestaña OWL de sus Opciones se abren como en Windows.',
+            'Los trucos, la cámara libre, el modo foto y la cámara en tercera persona experimental.',
+            'El campo de visión, los límites de FPS y los topes de 60 FPS en menús y videos.',
+            'El manejo de la memoria de video para tarjetas gráficas de 8 GB (comprobado limitando una de 16 GB), y la '
+            'preparación de shaders al empezar un capítulo.',
+            'El sonido (con PipeWire), el escalado FSR 4 y FSR 3.1 hasta 4K, AMD Anti-Lag 2 y Botzone.',
+            'La generación de frames (FSR 3.1, 2x): dos fotogramas en pantalla por cada fotograma del juego.',
+            'Los packs de texturas con IA: se crean en Linux con el escalador propio de OWL; un pack creado en Windows '
+            'también carga.',
+            'Un DualSense con cable USB (iconos de PlayStation, barra de luz, gatillos adaptativos, vibración), y otros '
+            'mandos con Steam Input (comprobado con un 8BitDo Ultimate 2).',
+            'FSR 4.1.2, con la versión de OWL para Windows en Proton.',
+        ],
+        'differs': [
+            'Distinto, y por qué:',
+            'DLSS y XeSS necesitan DLL de Windows, así que la versión para Linux ofrece FSR; las opciones en gris dicen '
+            'por qué.',
+            'FSR 4.1.2 usa las DLL de Windows de AMD: funciona con la versión para Windows en Proton, no en la versión '
+            'para Linux.',
+            'Tarjetas gráficas NVIDIA: por ahora usa la versión para Windows en Proton (DLSS la necesita). La versión '
+            'para Linux en NVIDIA es experimental.',
+            'HDR necesita que el juego se inicie desde Steam (gamescope, por ejemplo el Modo de juego).',
+            'Steam Deck: el perfil de la Deck se aplica en el primer inicio (720p con FSR 1, 30 FPS). FSR 3.1 y la '
+            'generación de frames quedan desactivados ahí.',
+        ],
+        'untested': [
+            'Sin probar todavía:',
+            'Un DualSense por Bluetooth, y cómo se sienten sus gatillos adaptativos y su vibración.',
+            'Una Steam Deck en la mano: una Deck LCD jugó un nivel a 30 FPS con el perfil de la Deck (2026-12-27, '
+            'manejada por la red); nadie la tuvo en la mano.',
+            'Tarjetas gráficas NVIDIA (la versión para Linux, y la versión para Windows en Proton).',
+            'Sesiones largas.',
+        ],
+        'steam': [
+            'Inícialo desde Steam o el Modo de juego:',
+            '1. Cierra Steam por completo (menú Steam > Salir).',
+            '2. Aquí, Avanzado > Agregar a Steam: OWL se agrega como juego que no es de Steam, con su imagen.',
+            '3. Abre Steam (o cambia al Modo de juego) e inicia «Killzone Shadow Fall» desde tu biblioteca.',
+            'Con la versión para Windows en Proton en una tarjeta gráfica NVIDIA, pon en las opciones de lanzamiento '
+            'PROTON_ENABLE_NVAPI=1 %command% (Revisar mi equipo te lo recuerda cuando DLSS no arrancó).',
+        ],
+        'wizard': 'En Linux: casi todo el juego funciona como en Windows. Avanzado > En Linux dice qué cambia, qué no '
+                  'se ha probado todavía y cómo iniciar el juego desde Steam.',
     },
 }
 
