@@ -17,6 +17,7 @@ SETTING = 'best_low_ram_ok'   # launcher.json: the RAM (GB) the player confirmed
 
 TEXTS = {
     'en': {
+        'label': 'Warning:',
         'note': 'Best needs about 21 GB of memory at 4K (measured peak 20-21 GB). This PC has {gb} GB. The game may '
                 'stutter, slow down or stop with an out-of-memory message. Balanced is recommended. (Not tested '
                 'with Best at 16 GB.)',
@@ -25,6 +26,7 @@ TEXTS = {
         'help': ' The launcher warns when Best is chosen on a PC with less than {min} GB of RAM.',
     },
     'es': {
+        'label': 'Aviso:',
         'note': 'Máximo necesita unos 21 GB de memoria a 4K (pico medido de 20-21 GB). Este PC tiene {gb} GB. El '
                 'juego puede dar tirones, ir más lento o cerrarse con un mensaje de falta de memoria. Se recomienda '
                 'Equilibrado. (No se ha probado Máximo con 16 GB.)',
@@ -77,9 +79,10 @@ def low_ram(preset, ram_mb):
 
 
 def note(lang, preset, ram_mb):
-    """The note shown next to the pack choice, or '' when there is none."""
+    """The warning shown next to the pack choice (and in the confirm), or '' when there is none. It starts with
+    'Warning:' / 'Aviso:' so it does not rely on the red colour (web style .warning-text)."""
     gb = low_ram(preset, ram_mb)
-    return tr(lang, 'note', gb=gb) if gb else ''
+    return f"{tr(lang, 'label')} {tr(lang, 'note', gb=gb)}" if gb else ''
 
 
 def confirmed(settings, ram_mb):

@@ -44,7 +44,7 @@ class Threshold(unittest.TestCase):
 class Texts(unittest.TestCase):
     def test_english_note_says_the_ram_and_recommends_balanced(self):
         text = kzsf_packram.note('en', 'best', GB16)
-        self.assertTrue(text.startswith('Best needs about 21 GB of memory at 4K (measured peak 20-21 GB).'), text)
+        self.assertTrue(text.startswith('Warning: Best needs about 21 GB of memory at 4K (measured peak 20-21 GB).'), text)
         self.assertIn('This PC has 16 GB.', text)
         self.assertIn('out-of-memory', text)
         self.assertIn('Balanced is recommended.', text)
@@ -52,6 +52,7 @@ class Texts(unittest.TestCase):
 
     def test_spanish_note_uses_the_launcher_names(self):
         text = kzsf_packram.note('es', 'best', GB8)
+        self.assertTrue(text.startswith('Aviso: Máximo necesita'), text)
         self.assertIn('Este PC tiene 8 GB.', text)
         self.assertIn('Máximo', text)        # the launcher's Spanish name of Best (texpack_best)
         self.assertIn('Equilibrado', text)   # and of Balanced
@@ -217,6 +218,30 @@ class Page(unittest.TestCase):
         self.assertIn('api().texpack_build(ui.texpackPreset, true)', src)
         self.assertIn('r.confirm.yes', src)
         self.assertIn('r.confirm.cancel', src)
+
+    def test_one_bold_red_warning_style_in_both_looks(self):
+        app = (ROOT / 'launcher' / 'web' / 'app.js').read_text(encoding='utf-8')
+        self.assertIn("h('div.warning-text', { role: 'alert' }, item.ram_note)", app)
+        self.assertIn("h('div.ask-line.warning-text', { role: 'alert' }, r.confirm.text)", app)
+        for sheet in ('style.css', 'style2.css'):
+            css = (ROOT / 'launcher' / 'web' / sheet).read_text(encoding='utf-8')
+            self.assertIn('.warning-text, .ask-line.warning-text { color: var(--error); font-weight: 700; }', css)
+
+    def test_warning_red_contrast_is_at_least_4_5_to_1(self):
+        def lum(hex_):
+            c = [int(hex_[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+            c = [x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4 for x in c]
+            return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+
+        def ratio(a, b):
+            hi, lo = sorted((lum(a), lum(b)), reverse=True)
+            return (hi + 0.05) / (lo + 0.05)
+        for red, background in (('#e46060', '#121a20'), ('#e46060', '#110e0c'),   # classic look, both themes
+                                ('#f07676', '#0e1419'), ('#f07676', '#110d0b'), ('#f07676', '#18222b')):   # new look
+            self.assertGreaterEqual(ratio(red, background), 4.5, (red, background))
+        for sheet, red in (('style.css', '#e46060'), ('style2.css', '#f07676')):
+            css = (ROOT / 'launcher' / 'web' / sheet).read_text(encoding='utf-8')
+            self.assertIn(f'--error: {red};', css)
 
 
 if __name__ == '__main__':

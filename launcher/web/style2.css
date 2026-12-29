@@ -340,6 +340,12 @@ button.chip:hover { border-color: var(--line-strong); color: var(--text); }
 .shader-buttons { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 0 20px 18px; }
 .shader-busy { color: var(--text-2); font-size: 12.5px; }
 .ask-line { margin-top: 12px; line-height: 1.5; }
+
+/* THE warning look (one for the whole launcher): bold, the launcher's error red, and the text starts with
+   "Warning:" / "Aviso:" so it does not rely on colour. Only for things that can stop or break the game; ordinary
+   notes stay in the normal text colour. Contrast of --error on the card: #f07676 on --surface #0e1419 6.7:1, on the Helghast #110d0b 7.0:1, on --field 5.8:1. */
+.warning-text, .ask-line.warning-text { color: var(--error); font-weight: 700; }
+.row .warning-text { margin-top: 6px; font-size: 13px; line-height: 1.4; }
 .quick { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; padding: 16px 20px 20px; }
 .quick button { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 12px 14px; border: 1px solid var(--line);
   border-radius: var(--r); background: var(--surface-2); font-weight: 600; text-align: left; }
