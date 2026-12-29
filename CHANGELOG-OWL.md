@@ -206,7 +206,8 @@ looked at on an HDR screen; "Softer shadow edges" compared on screen.
 - **Native Linux build** (no Wine, no Proton), as a folder package with `install.sh` (to
   `~/Games/KillzoneShadowFall-OWL`, no root), `undo-update.sh` (one step back is kept) and `uninstall.sh`. There
   is no automatic update on Linux. Tested on one PC only (the Linux PC above). The launcher opens as a page in
-  the browser there; DLSS, XeSS and FSR 4.1.2 are greyed out with the reason; cheats, free camera, photo mode
+  the browser there, says "Native Linux port" under the title (not "Native Windows port") and shows Linux
+  folder paths with "/"; DLSS, XeSS and FSR 4.1.2 are greyed out with the reason; cheats, free camera, photo mode
   and third person work as on Windows; menus and movies are capped at 60 FPS; the shipped shader list's keys
   match (before: chapter 5 recompiled 403 fragment shaders on a first visit, about 3 s of frozen frames); AI texture
   packs can be built on Linux (RX 9070 XT build times: 7 min / 4 h / 4.5 h for the three presets) and are
