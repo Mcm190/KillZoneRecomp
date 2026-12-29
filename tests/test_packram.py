@@ -36,9 +36,19 @@ class Threshold(unittest.TestCase):
                 self.assertEqual(kzsf_packram.low_ram(preset, ram), 0, (preset, ram))
                 self.assertEqual(kzsf_packram.note('en', preset, ram), '')
 
+    def test_what_windows_really_reports(self):
+        # Windows reports 0.3-0.5 GB less than installed; integrated graphics can take more. Decided on the MiB.
+        for reported_gb, warned_gb in ((15.7, 16), (23.4, 0), (23.6, 0), (31.8, 0), (22.1, 0), (21.9, 22),
+                                       (19.8, 20), (11.8, 12), (7.8, 8), (0.4, 1)):
+            self.assertEqual(kzsf_packram.low_ram('best', int(reported_gb * 1024)), warned_gb, reported_gb)
+        self.assertIn('This PC has 16 GB.', kzsf_packram.note('en', 'best', int(15.7 * 1024)))
+        self.assertEqual(kzsf_packram.note('en', 'best', int(23.4 * 1024)), '')
+
     def test_follows_the_constant(self):
-        with mock.patch.object(kzsf_packram, 'BEST_MIN_RAM_GB', 33):
+        with mock.patch.object(kzsf_packram, 'BEST_MIN_RAM_GB', 34):
             self.assertEqual(kzsf_packram.low_ram('best', GB32), 32)
+        with mock.patch.object(kzsf_packram, 'REPORTED_SLACK_GB', 0):
+            self.assertEqual(kzsf_packram.low_ram('best', int(23.6 * 1024)), 24)
 
 
 class Texts(unittest.TestCase):

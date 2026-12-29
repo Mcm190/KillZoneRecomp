@@ -12,7 +12,10 @@ The RAM source is injectable (ram_mb=...) so the tests can try 8, 16, 24 and 32 
 from pathlib import Path
 import sys
 
-BEST_MIN_RAM_GB = 24   # installed RAM, rounded to whole GB, below which Best gets the note and the confirm
+BEST_MIN_RAM_GB = 24   # installed RAM below which Best gets the warning and the confirm
+# Windows reports a little less than is installed (a 32 GB PC shows 31.8 GB) and a PC with integrated graphics
+# reserves some for it: a 24 GB PC is still a 24 GB PC down to BEST_MIN_RAM_GB - REPORTED_SLACK_GB reported.
+REPORTED_SLACK_GB = 2
 SETTING = 'best_low_ram_ok'   # launcher.json: the RAM (GB) the player confirmed Best for; 0 = never
 
 TEXTS = {
@@ -73,9 +76,12 @@ def ram_gb(ram_mb):
 
 
 def low_ram(preset, ram_mb):
-    """The PC's RAM in GB when the Best pack gets the note there, else 0 (other presets, enough RAM, unknown)."""
-    gb = ram_gb(ram_mb)
-    return gb if preset == 'best' and 0 < gb < BEST_MIN_RAM_GB else 0
+    """The PC's RAM in GB (as shown) when the Best pack gets the warning there, else 0 (other presets, enough
+    RAM, unknown). Decided on the reported MiB, not the rounded GB: 23.4 GB reported is a 24 GB PC (no warning),
+    15.7 GB is a 16 GB PC (warning)."""
+    if preset != 'best' or not ram_mb or ram_mb >= (BEST_MIN_RAM_GB - REPORTED_SLACK_GB) * 1024:
+        return 0
+    return max(1, ram_gb(ram_mb))
 
 
 def note(lang, preset, ram_mb):
