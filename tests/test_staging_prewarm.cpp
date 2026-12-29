@@ -72,6 +72,14 @@ int main() {
     assert(DeviceCapMb(24000, nullptr, Vulkan::StagingPrewarm::COMMIT_UNKNOWN) == 0);
     assert(DeviceCapMb(24000, "0", 9000) == 0);             // the override still wins
     assert(DeviceCapMb(24000, "2048", 9000) == 2048);
+    // The host ring's level-load fill leaves 300 flips after its last use, as the device ring's;
+    // its 16 MiB blocks keep the ring's 3000, the low-RAM 120 stays, and the device ring is unchanged.
+    using Vulkan::StagingPrewarm::IdleFramesFor;
+    assert(IdleFramesFor(true, 3000) == 300);
+    assert(IdleFramesFor(false, 3000) == 3000);
+    assert(IdleFramesFor(true, 120) == 120);
+    assert(IdleFramesFor(false, 120) == 120);
+    assert(IdleFramesFor(true, 300) == 300);
     std::puts("staging-prewarm-test: ok");
     return 0;
 }

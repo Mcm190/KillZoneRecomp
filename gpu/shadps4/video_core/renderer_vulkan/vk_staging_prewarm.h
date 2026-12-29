@@ -103,4 +103,14 @@ inline uint64_t DeviceCapMb(uint64_t budget_mb, const char* override_env,
     return card == 0 ? LOW_COMMIT_CAP_MB : std::min(card, LOW_COMMIT_CAP_MB);
 }
 
+/// gow3 (12-28, blocks pa1 / ps1, Best pack): the host ring's level-load fill (the big prewarm blocks)
+/// stayed RING_IDLE_FRAMES (3000 flips, 50 s) after the level's first frames, so its 1.5-2 GB of
+/// commit was still held when the texture pack loaded 6-7 GB about 30 s in. The device ring's
+/// fill already leaves 300 flips after its last use; the host ring's big blocks now do the same.
+/// The 16 MiB ring blocks keep their own idle time, and the fill still serves the first frames.
+inline constexpr uint64_t BIG_BLOCK_IDLE_FRAMES = 300;
+constexpr uint64_t IdleFramesFor(bool big_block, uint64_t ring_idle_frames) {
+    return big_block ? std::min(ring_idle_frames, BIG_BLOCK_IDLE_FRAMES) : ring_idle_frames;
+}
+
 } // namespace Vulkan::StagingPrewarm

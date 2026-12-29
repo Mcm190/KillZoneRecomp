@@ -501,7 +501,8 @@ void StagingBufferPool::TrimRing(Ring& ring, size_t type, u64 keep, u64 idle_fra
         const Block& block = blocks[i];
         const u64 block_bytes = block.buffer->SizeBytes();
         const bool big = block_bytes > BLOCK_SIZE;
-        if (bytes - block_bytes < keep_bytes || frame - block.last_used_frame < idle_frames ||
+        if (bytes - block_bytes < keep_bytes ||
+            frame - block.last_used_frame < StagingPrewarm::IdleFramesFor(big, idle_frames) ||
             (big && !all_big && last_big_release_flip[type] == flip) ||
             !scheduler.IsFree(block.buffer->LastTick())) {
             continue;
