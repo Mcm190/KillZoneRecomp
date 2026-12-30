@@ -19,6 +19,12 @@ work of Buser; the port underneath is Lesca's and the open-source projects it bu
 > OWL is not affiliated with, endorsed by or connected to Sony Interactive Entertainment or
 > Guerrilla Games. Killzone and Killzone Shadow Fall are trademarks of Sony Interactive Entertainment.
 
+<p align="center">
+  <a href="https://youtu.be/oCPl17PPKoc"><img src="https://img.youtube.com/vi/oCPl17PPKoc/maxresdefault.jpg" alt="Video: Killzone Shadow Fall OWL vs Lesca" width="720"></a>
+</p>
+
+**[Watch the comparison video: OWL 1.4.1 vs the original port](https://youtu.be/oCPl17PPKoc)** (about 3 minutes). The same scenes one after the other, from the launcher to the light flicker, level-start stutter, frame rate, true 4K, textures and the in-game OWL menu. The original port is labelled in the video; the OWL clips use our recordings.
+
 | The PS4's resolution (1080p scene shown at 4K) | OWL: true 4K (Full resolution, DLAA) + AI texture pack |
 |:---:|:---:|
 | <img src="docs/images/owl/before-ps4-resolution.jpg" alt="Before: the 3D scene at the PS4's 1080p" width="400"> | <img src="docs/images/owl/after-owl-true-4k.jpg" alt="After: the same moment with OWL at true 4K" width="400"> |
