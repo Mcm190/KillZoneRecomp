@@ -19,6 +19,7 @@
 #include <psapi.h>
 #endif
 #include "shader_recompiler/recompiler_toggles.h"
+#include "shader_recompiler/ir/passes/light_tile_bounds.h"
 #include "shader_recompiler/ir/passes/shadow_filter_taps.h"
 #include "shader_recompiler/device_fallbacks.h"
 #include "common/hash.h"
@@ -1349,7 +1350,8 @@ void RegisterShaderMeta(const Shader::Info& info,
 
     meta.Write(Serialization::ShaderMetaVersion);
     meta.Write(ShaderBinaryNames::MetaBinaryVersion(CurrentShaderBinaryVersion(),
-                                                    SoftShadowVariant(info.pgm_hash)));
+                                                    SoftShadowVariant(info.pgm_hash),
+                                                    LightTileVariant(info.pgm_hash)));
 
     meta.Write(perm_hash);
     meta.Write(perm_idx);
@@ -1364,6 +1366,11 @@ void RegisterShaderMeta(const Shader::Info& info,
 bool SoftShadowVariant(u64 pgm_hash) {
     return Shader::Toggles::SoftShadowEdges() &&
            Shader::Optimization::ShadowFilter::IsSoftShadowShader(pgm_hash);
+}
+
+bool LightTileVariant(u64 pgm_hash) {
+    return Shader::Toggles::LightTileBoundsFix() &&
+           Shader::Optimization::LightTile::IsClassifyShader(pgm_hash);
 }
 
 namespace {
@@ -1403,7 +1410,8 @@ bool LoadShaderMeta(Serialization::Archive& ar, Shader::Info& info,
     // of the two this one needs is known once its program hash is read below.
     const u32 cache_version = CurrentShaderBinaryVersion();
     if (binary_version != cache_version &&
-        binary_version != ShaderBinaryNames::MetaBinaryVersion(cache_version, true)) {
+        binary_version != ShaderBinaryNames::MetaBinaryVersion(cache_version, true) &&
+        binary_version != ShaderBinaryNames::MetaBinaryVersion(cache_version, false, true)) {
         return false;
     }
 
@@ -1416,7 +1424,8 @@ bool LoadShaderMeta(Serialization::Archive& ar, Shader::Info& info,
     // A plain meta is never taken for a soft binary, or the other way round (their specialization
     // and resources differ): that variant is compiled at a new index instead.
     if (binary_version != ShaderBinaryNames::MetaBinaryVersion(cache_version,
-                                                               SoftShadowVariant(info.pgm_hash))) {
+                                                               SoftShadowVariant(info.pgm_hash),
+                                                               LightTileVariant(info.pgm_hash))) {
         if (Shader::Optimization::ShadowFilter::IsSoftShadowShader(info.pgm_hash)) {
             g_meta_other_soft_setting = true;
         }

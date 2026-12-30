@@ -5,6 +5,7 @@
 
 #include <vector>
 #include "shader_recompiler/ir/basic_block.h"
+#include "shader_recompiler/ir/passes/light_tile_bounds.h"
 #include "shader_recompiler/ir/passes/resource_pass.h"
 #include "shader_recompiler/ir/passes/shadow_filter_taps.h"
 #include "shader_recompiler/ir/program.h"
@@ -45,6 +46,9 @@ void LowerUserClipPlanes(IR::Program& program, const RuntimeInfo& runtime_info);
 void LowerFp64ToFp32(IR::Program& program);
 /// gow3: "Softer shadow edges" (GOW3_SOFT_SHADOWS): 7x7 PCF for cascade 0 of the sun shadow resolve.
 bool ShadowFilterPass(IR::Program& program, const ShadowFilter::Kernel& wide);
+/// gow3: the light classification (ps ddeea567) reads the depth-bounds rows under each mask row
+/// above 1080p (light_tile_bounds.h; GOW3_LIGHT_TILE_FIX).
+bool LightTileBoundsPass(IR::Program& program);
 void RingAccessElimination(const IR::Program& program, const RuntimeInfo& runtime_info);
 void TessellationPreprocess(IR::Program& program, RuntimeInfo& runtime_info);
 void HullShaderTransform(IR::Program& program, const RuntimeInfo& runtime_info);

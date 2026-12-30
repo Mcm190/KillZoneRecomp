@@ -147,6 +147,10 @@ IR::Program TranslateProgram(const std::span<const u32>& code, Pools& pools, Inf
         Shader::Optimization::ShadowFilter::IsSoftShadowShader(info.pgm_hash)) {
         Shader::Optimization::ShadowFilterPass(program, Shader::Optimization::ShadowFilter::Wide());
     }
+    if (info.sw_stage == SwStage::Fragment && Shader::Toggles::LightTileBoundsFix() &&
+        Shader::Optimization::LightTile::IsClassifyShader(info.pgm_hash)) {
+        Shader::Optimization::LightTileBoundsPass(program);
+    }
     Shader::Optimization::ConstantPropagationPass(program.post_order_blocks);
     Shader::Optimization::DeadCodeEliminationPass(program);
     if (info.sw_stage == SwStage::Fragment && profile.needs_integer_interpolation_fix) {

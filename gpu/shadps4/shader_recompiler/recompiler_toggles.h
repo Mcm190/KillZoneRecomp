@@ -155,6 +155,15 @@ inline bool SoftShadowEdges() {
     return enabled;
 }
 
+/// The light classification above 1080p (ps ddeea567 reads the depth-bounds rows under each
+/// mask row: ir/passes/light_tile_bounds.h). GOW3_LIGHT_TILE_FIX=0/1; default on. Like the soft
+/// shadows, it stays out of the cache version: only that shader's meta carries its bit
+/// (Vulkan::ShaderBinaryNames::MetaBinaryVersion).
+inline bool LightTileBoundsFix() {
+    static const bool enabled = Detail::EnvFlag("GOW3_LIGHT_TILE_FIX", [] { return true; });
+    return enabled;
+}
+
 /// How many bits ShaderBinarySalt uses. A new switch adds a bit here; the shader binary cache
 /// version (shader_recompiler/device_fallbacks.h, ComposeShaderBinaryVersion) checks that the
 /// bits above it stay clear.
@@ -202,6 +211,8 @@ inline void LogStates(Log&& log) {
         "mbcnt masks, lane ids and atomic results make a branch divergent");
     log("GOW3_RFL_ALL", ReadFirstLaneAll(), "wave64 ReadFirstLane lowered in every wide compute shader");
     log("GOW3_SOFT_SHADOWS", SoftShadowEdges(), "7x7 PCF for cascade 0 of the sun shadow resolve");
+    log("GOW3_LIGHT_TILE_FIX", LightTileBoundsFix(),
+        "light classification reads the depth bounds under each tile row above 1080p");
 }
 
 } // namespace Shader::Toggles

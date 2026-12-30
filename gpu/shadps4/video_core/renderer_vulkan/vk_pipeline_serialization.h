@@ -167,5 +167,7 @@ u32 ShaderBinaryVersionInUse();
 /// the rest of the cache does not: nothing else is recompiled when the setting changes.
 std::string ShaderBinaryName(u64 pgm_hash, size_t perm_idx);
 bool SoftShadowVariant(u64 pgm_hash);
+/// gow3: the light classification shader recompiled with GOW3_LIGHT_TILE_FIX (on by default).
+bool LightTileVariant(u64 pgm_hash);
 
 } // namespace Vulkan
