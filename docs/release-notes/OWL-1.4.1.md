@@ -65,8 +65,12 @@ The zip holds NVIDIA's DLSS files (`nvngx_dlss.dll`, `nvngx_dlssg.dll`) and Inte
 These upscaler libraries are separate third-party files under their own licences; you can delete them.
 The licences of all third-party files are in the `licenses` folder, with a list in `licenses\THIRD-PARTY-NOTICES.md`.
 
-### Virus scan
-<!-- Fill in after packaging: packaging/windows/release_check.sh prints the size and SHA-256; paste the VirusTotal link. -->
-The zip: `KillzoneShadowFall-OWL-1.4.1-windows.zip`, SIZE bytes.
-SHA-256 of the zip: `SHA256`
-VirusTotal: https://www.virustotal.com/gui/file/SHA256
+### Downloads and virus scan
+| File | For | Size | SHA-256 |
+|---|---|---|---|
+| `KillzoneShadowFall-OWL-1.4.1-windows.zip` | Windows | 193,659,126 bytes | `0cc949e31afaf8a1d328c143cbcf35761b36024ff6fbdc7de94cbe5daebf2541` |
+| `KillzoneShadowFall-OWL-1.4.1-linux-x86_64.tar.gz` | Linux and Steam Deck (`install.sh`) | 120,001,020 bytes | `432d3d17b77cf2fcc17f3e9e598da35ae9f19a81fbb5ae98a64993a28ca933a4` |
+| `KillzoneShadowFall-OWL-1.4.1-linux-x86_64.AppImage` | RecompLauncher on Linux | 101,730,808 bytes | `e4c26a2ec4ed947e56209b3eb165618081ae6d1726e7a64d031c6a0bad212aa8` |
+| `KillzoneShadowFall-Deck-1.4.1-deck.tar.gz` | Steam Deck folder (run `kzsf.sh`) | 88,810,461 bytes | `c6356c7626cd3e69aaedf66de80b95d570b22db5eaddc95e0853bdc0114c4e74` |
+
+VirusTotal: [the Windows zip, 0 of 51 engines flagged it](https://www.virustotal.com/gui/file/0cc949e31afaf8a1d328c143cbcf35761b36024ff6fbdc7de94cbe5daebf2541). Also scanned: [the AppImage, 0 of 53](https://www.virustotal.com/gui/file/e4c26a2ec4ed947e56209b3eb165618081ae6d1726e7a64d031c6a0bad212aa8), [the Linux package, 0 of 54](https://www.virustotal.com/gui/file/432d3d17b77cf2fcc17f3e9e598da35ae9f19a81fbb5ae98a64993a28ca933a4) and [the Steam Deck archive, 0 of 51](https://www.virustotal.com/gui/file/c6356c7626cd3e69aaedf66de80b95d570b22db5eaddc95e0853bdc0114c4e74).

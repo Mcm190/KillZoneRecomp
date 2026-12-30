@@ -65,8 +65,12 @@ El zip incluye en `bin` los archivos DLSS de NVIDIA (`nvngx_dlss.dll`, `nvngx_dl
 Estas bibliotecas de reescalado son archivos de terceros aparte, con sus propias licencias; puedes borrarlas.
 Las licencias de todos los archivos de terceros están en la carpeta `licenses`, con una lista en `licenses\THIRD-PARTY-NOTICES.md`.
 
-### Análisis de virus
-<!-- Completar después de empaquetar: packaging/windows/release_check.sh muestra el tamaño y el SHA-256; pegar el enlace de VirusTotal. -->
-El zip: `KillzoneShadowFall-OWL-1.4.1-windows.zip`, TAMAÑO bytes.
-SHA-256 del zip: `SHA256`
-VirusTotal: https://www.virustotal.com/gui/file/SHA256
+### Descargas y análisis de virus
+| Archivo | Para | Tamaño | SHA-256 |
+|---|---|---|---|
+| `KillzoneShadowFall-OWL-1.4.1-windows.zip` | Windows | 193.659.126 bytes | `0cc949e31afaf8a1d328c143cbcf35761b36024ff6fbdc7de94cbe5daebf2541` |
+| `KillzoneShadowFall-OWL-1.4.1-linux-x86_64.tar.gz` | Linux y Steam Deck (`install.sh`) | 120.001.020 bytes | `432d3d17b77cf2fcc17f3e9e598da35ae9f19a81fbb5ae98a64993a28ca933a4` |
+| `KillzoneShadowFall-OWL-1.4.1-linux-x86_64.AppImage` | RecompLauncher en Linux | 101.730.808 bytes | `e4c26a2ec4ed947e56209b3eb165618081ae6d1726e7a64d031c6a0bad212aa8` |
+| `KillzoneShadowFall-Deck-1.4.1-deck.tar.gz` | carpeta para la Steam Deck (ejecuta `kzsf.sh`) | 88.810.461 bytes | `c6356c7626cd3e69aaedf66de80b95d570b22db5eaddc95e0853bdc0114c4e74` |
+
+VirusTotal: [el zip de Windows, 0 de 51 motores lo marcaron](https://www.virustotal.com/gui/file/0cc949e31afaf8a1d328c143cbcf35761b36024ff6fbdc7de94cbe5daebf2541). También analizados: [el AppImage, 0 de 53](https://www.virustotal.com/gui/file/e4c26a2ec4ed947e56209b3eb165618081ae6d1726e7a64d031c6a0bad212aa8), [el paquete de Linux, 0 de 54](https://www.virustotal.com/gui/file/432d3d17b77cf2fcc17f3e9e598da35ae9f19a81fbb5ae98a64993a28ca933a4) y [el archivo de la Steam Deck, 0 de 51](https://www.virustotal.com/gui/file/c6356c7626cd3e69aaedf66de80b95d570b22db5eaddc95e0853bdc0114c4e74).

@@ -239,8 +239,9 @@ work, see the table under *What OWL adds*. Not tested on Intel P/E-core CPUs or 
 ## Getting started
 
 1. Download the latest zip from [Releases](../../releases/latest) and unzip it anywhere outside
-   "Program Files". For 1.4.0 that is `KillzoneShadowFall-OWL-1.4.0-windows.zip`, 184,761,178 bytes, SHA-256
-   `deeec5cd1e9f998bb1f2c8a4a16f5a5836fc752a4ee37272ce94deb8d6448116`. (RecompLauncher can install and update OWL too, but it can take a little while
+   "Program Files". For 1.4.1 that is `KillzoneShadowFall-OWL-1.4.1-windows.zip`, 193,659,126 bytes, SHA-256
+   `0cc949e31afaf8a1d328c143cbcf35761b36024ff6fbdc7de94cbe5daebf2541`
+   ([VirusTotal: 0 of 51 engines flagged it](https://www.virustotal.com/gui/file/0cc949e31afaf8a1d328c143cbcf35761b36024ff6fbdc7de94cbe5daebf2541)). (RecompLauncher can install and update OWL too, but it can take a little while
    to show a new version; the Releases page always has the newest.)
 2. Open **Killzone Shadow Fall OWL.exe** and choose your dump's folder (the one holding `eboot.bin`). The first
    setup checks the game files and offers a 60-second test that picks settings for this PC; you can skip it.
@@ -267,15 +268,15 @@ Your saves and settings live in `user\` next to the launcher, and updates never 
 
 ## On Linux
 
-OWL 1.4.0 runs on Linux two ways: the **Linux build** (new in 1.4.0: the game runs natively, no Wine, no Proton;
+OWL 1.4.1 runs on Linux two ways: the **Linux build** (new in 1.4.0: the game runs natively, no Wine, no Proton;
 experimental), or the **Windows build under Proton**. Everything below was checked on a Radeon RX 9070 XT with
 Bazzite, the Steam Deck lines on a Steam Deck LCD; the launcher shows the same notes in *Advanced → On Linux*.
 
 **Get the Linux build**
-- Download `KillzoneShadowFall-OWL-1.4.0-linux-x86_64.tar.gz` and the `.sha256` file beside it from
-  [Releases](../../releases/latest). `sha256sum -c KillzoneShadowFall-OWL-1.4.0-linux-x86_64.tar.gz.sha256` says
-  `OK` when the download is complete and unchanged. The 1.4.0 package is 111,167,846 bytes, SHA-256
-  `fc9101263141a898e21e9793a0427022688f845670a67d1d241e2eccc8c8a40d`.
+- Download `KillzoneShadowFall-OWL-1.4.1-linux-x86_64.tar.gz` and the `.sha256` file beside it from
+  [Releases](../../releases/latest). `sha256sum -c KillzoneShadowFall-OWL-1.4.1-linux-x86_64.tar.gz.sha256` says
+  `OK` when the download is complete and unchanged. The 1.4.1 package is 120,001,020 bytes, SHA-256
+  `432d3d17b77cf2fcc17f3e9e598da35ae9f19a81fbb5ae98a64993a28ca933a4`.
 - Unpack it and run `install.sh`. It installs to `~/Games/KillzoneShadowFall-OWL`, asks for no administrator
   password (no root), and adds a menu entry and a Desktop icon. Your saves and settings live in `user/` there.
 - There is no automatic update on Linux. To update, run the new package's `install.sh`; the version you had is
@@ -284,6 +285,9 @@ Bazzite, the Steam Deck lines on a Steam Deck LCD; the launcher shows the same n
 - It needs a 64-bit Intel or AMD processor and a graphics card with a Vulkan 1.3 driver. Tested on one PC only:
   Bazzite, Radeon RX 9070 XT with Mesa 26.3, Ryzen 7 5800X3D, a 4K TV. The full guide is `README-Linux.md` in the
   package ([packaging/linux/kzsf-folder/README-Linux.md](packaging/linux/kzsf-folder/README-Linux.md)).
+- RecompLauncher on Linux uses `KillzoneShadowFall-OWL-1.4.1-linux-x86_64.AppImage` (101,730,808 bytes, SHA-256
+  `e4c26a2ec4ed947e56209b3eb165618081ae6d1726e7a64d031c6a0bad212aa8`, with its own `.sha256` file). It holds the same
+  program files as the package; starting it through RecompLauncher has not been tried yet.
 
 **Same as Windows**
 - The game's menus and the OWL tab in its Options open as on Windows.
@@ -337,9 +341,13 @@ With the Windows build under Proton on an NVIDIA card, set the game's launch opt
 
 ## On the Steam Deck
 
-OWL 1.4.0 has a Steam Deck profile for the native Linux build (experimental).
-Deck players download the Linux package (`KillzoneShadowFall-OWL-1.4.0-linux-x86_64.tar.gz`) and install it in
-Desktop Mode as for Linux, above. It carries the Deck profile; there is no separate Deck download.
+OWL 1.4.1 has a Steam Deck profile for the native Linux build (experimental).
+Deck players download the Linux package (`KillzoneShadowFall-OWL-1.4.1-linux-x86_64.tar.gz`) and install it in
+Desktop Mode as for Linux, above. It carries the Deck profile, and `install.sh` gives you `undo-update.sh`.
+1.4.1 also has a Deck folder, `KillzoneShadowFall-Deck-1.4.1-deck.tar.gz` (88,810,461 bytes, SHA-256
+`c6356c7626cd3e69aaedf66de80b95d570b22db5eaddc95e0853bdc0114c4e74`): unpack it and run `kzsf.sh`, as
+[packaging/deck/README-Deck.md](packaging/deck/README-Deck.md) describes. It has no `install.sh`, so no menu
+entry and no `undo-update.sh`.
 
 On a Deck's first start the Deck profile is applied once. Your other settings stay, and the two settings files are
 backed up as `*.before-deck`.
@@ -392,12 +400,13 @@ as on a PC); `KZSF_DECK_PROFILE=1` switches it on for any machine.
 - The game has not been played through on the Deck.
 - The 1.4.0 install check ran in a gamescope with no screen: nobody looked at the Deck's screen or listened, and
   the game was not started from a Steam tile.
-- Not tried on the Deck: the launcher's folder button, *Add to Steam* with 1.4.0, and play past the first minute.
-  An update over an earlier 1.4 install, `undo-update.sh` and the update again were run by script with this
-  package (12 of 12 checks, 1 run; the same with the package before it).
+- Not tried on the Deck: the launcher's folder button, *Add to Steam* with 1.4.1, and play past the first minute.
+  An update from 1.4.0 to the 1.4.1 package, `undo-update.sh` back to 1.4.0 and the update again were run by
+  script (12 of 12 checks, 1 run, 2026-12-30): the saves and the Deck profile were kept. The same ran with the
+  1.4.0 package over an earlier 1.4 install.
 
 The Deck measurements and settings are in [packaging/deck/README-Deck.md](packaging/deck/README-Deck.md); the
-separate Deck build that guide describes is not a download of 1.4.0.
+Deck folder that guide describes is the `KillzoneShadowFall-Deck-1.4.1-deck.tar.gz` download (new in 1.4.1).
 
 ## How OWL was made
 
@@ -427,8 +436,8 @@ time, so everyone gets fewer stutters.
 
 The level-start numbers above come from my own automated capture flights through the chapters. Players' lists show
 combinations those flights never see, on other hardware and settings. Every list players sent by
-13:15 (US Eastern time) on 29 December 2026 is in 1.4.0: 14 lists from 4 players, @Admiralbison (issues #21
-and #23), @MonoPhantom (issue #25), @akashraj1988 (issues #30, #33, #34, #37, #41 and #42) and @alinaji97
+13:15 (US Eastern time) on 29 December 2026 is in 1.4.0, and 1.4.1 ships the same list: 14 lists from 4 players,
+@Admiralbison (issues #21 and #23), @MonoPhantom (issue #25), @akashraj1988 (issues #30, #33, #34, #37, #41 and #42) and @alinaji97
 (issues #32, #35, #36, #38 and #40). Lists sent after that go into 1.5. With the final list, the first 4K start of
 chapter 6 had no shader compile waits (281 ms start frame; 49 waits with the earlier 1.4 list); one PC, one run
 each.
@@ -466,7 +475,7 @@ Please keep sending yours: turn on **Prepare my shader list** in the launcher, t
 - Rarely, a level start runs short of RAM: when the graphics driver's own cache has lost part of OWL's shaders,
   OWL loads them from its own stored copies and that start needs far more memory (up to 11.7 GB instead of about
   3 GB on a 32 GB PC), leaves some shaders to the game and has more shader waits. Seen in 4 of 172 test starts,
-  with older shader lists too; in the two newest of them the game kept running. Not fixed in 1.4.0, which has one
+  with older shader lists too; in the two newest of them the game kept running. Not fixed in 1.4.1. 1.4.0 added one
   small guard in this path: the shader preload now switches to its stored copies only after two slow groups of
   64 shaders in a row, not one (on my PC a single slow group had made it load thousands of stored copies of about
   2 MiB each, for no gain in speed). It is unit-tested only and never had a game run, because a driver cache that
