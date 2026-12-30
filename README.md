@@ -27,6 +27,12 @@ work of Buser; the port underneath is Lesca's and the open-source projects it bu
 
 ## What OWL adds
 
+**New in OWL 1.4.1**
+- **At 4K with Full resolution (DLAA), the lights in the lower part of the screen are back:** a band of lights
+  was missing in some rooms, with a hard line across the middle of the picture. 1440p and 1800p with Full
+  resolution had the same fault lower on the screen. Nothing changes at 1080p and below. Details in the
+  [1.4.1 release notes](docs/release-notes/OWL-1.4.1.md).
+
 **New in OWL 1.4.0**
 - **Measured improvements:** see the table below this list.
 - **More shaders built ahead of time:** the shipped list is now 12,099 shader variants and 19,057 pipelines (see
@@ -75,8 +81,9 @@ will differ; the full table is in the release notes):
 | Every core full of other programs | 28–30 FPS | **51–52 FPS** | chapter 2, FOV 150, 1080p, 60 limit |
 
 
-The 1.4.0 release notes are in [docs/release-notes/OWL-1.4.0.md](docs/release-notes/OWL-1.4.0.md); every change
-is in [CHANGELOG-OWL.md](CHANGELOG-OWL.md).
+The 1.4.1 release notes are in [docs/release-notes/OWL-1.4.1.md](docs/release-notes/OWL-1.4.1.md), the 1.4.0
+ones in [docs/release-notes/OWL-1.4.0.md](docs/release-notes/OWL-1.4.0.md); every change is in
+[CHANGELOG-OWL.md](CHANGELOG-OWL.md).
 
 **Picture**
 - **True 4K.** "Full resolution (DLAA)" draws the 3D scene at the full output size, with the HUD,

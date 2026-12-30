@@ -1,4 +1,4 @@
-KILLZONE SHADOW FALL OWL 1.4.0 - by Buser
+KILLZONE SHADOW FALL OWL 1.4.1 - by Buser
 =======================================
   OWL is Buser's fork of Lesca's native Windows port (v0.8.1): bullet holes, lighting flicker
   fix, true 4K (DLAA), HDR output, SMAA, NVIDIA Reflex, AI texture packs built from your own
@@ -7,8 +7,10 @@ KILLZONE SHADOW FALL OWL 1.4.0 - by Buser
 [ENGLISH]
 
 New in 1.4
-  The release notes on the 1.4.0 release page have every change, with where and how often each
-  number was measured: https://github.com/buser2/killzone-shadowfall-owl/releases
+  The release notes on the 1.4.0 and 1.4.1 release pages have every change, with where and how
+  often each number was measured: https://github.com/buser2/killzone-shadowfall-owl/releases
+  - 1.4.1: at 4K with Full resolution (DLAA), a band of lights was missing in some rooms (a hard
+    line across the middle of the picture). Fixed. Nothing changes at 1080p and below.
   - Linux and Steam Deck: OWL now also runs natively on Linux, with a Steam Deck profile
     (experimental). It is a separate package: see "Linux and Steam Deck" below.
   - Fewer pauses when a level starts and on the first camera turn: OWL ships 12,099 shader
@@ -50,8 +52,8 @@ Game versions
   every region: without it the game will most likely not work. All of them share the same saves.
 
 Linux and Steam Deck
-  This zip is for Windows only. OWL 1.4.0 also has a native Linux build (no Wine, no Proton) in
-  its own package on the same release page: KillzoneShadowFall-OWL-1.4.0-linux-x86_64.tar.gz.
+  This zip is for Windows only. OWL 1.4.1 also has a native Linux build (no Wine, no Proton) in
+  its own package on the same release page: KillzoneShadowFall-OWL-1.4.1-linux-x86_64.tar.gz.
   Unpack it and run install.sh. It carries the Steam Deck profile (720p with FSR 1, 30 FPS),
   which a Deck gets by itself; both are experimental. Tested on one Linux PC (Bazzite, Radeon
   RX 9070 XT) and one Steam Deck LCD driven over the network. Not tested: NVIDIA and Intel
@@ -200,8 +202,11 @@ Credits
 [ESPAÑOL]
 
 Novedades de la 1.4
-  Las notas de la versión, en la página de la versión 1.4.0, tienen todos los cambios, con dónde
-  y cuántas veces se midió cada número: https://github.com/buser2/killzone-shadowfall-owl/releases
+  Las notas de la versión, en las páginas de las versiones 1.4.0 y 1.4.1, tienen todos los
+  cambios, con dónde y cuántas veces se midió cada número:
+  https://github.com/buser2/killzone-shadowfall-owl/releases
+  - 1.4.1: en 4K con Resolución completa (DLAA), en algunas salas faltaba una franja de luces (una
+    línea marcada que cruzaba la imagen por la mitad). Arreglado. A 1080p o menos no cambia nada.
   - Linux y Steam Deck: OWL ahora también funciona de forma nativa en Linux, con un perfil para
     la Steam Deck (experimental). Es un paquete aparte: mira "Linux y Steam Deck" más abajo.
   - Menos pausas al empezar un nivel y en el primer giro de cámara: OWL incluye 12,099 variantes
@@ -246,9 +251,9 @@ Versiones del juego
   comparten las mismas partidas.
 
 Linux y Steam Deck
-  Este zip es solo para Windows. OWL 1.4.0 también tiene una versión nativa para Linux (sin
+  Este zip es solo para Windows. OWL 1.4.1 también tiene una versión nativa para Linux (sin
   Wine ni Proton) en su propio paquete, en la misma página de la versión:
-  KillzoneShadowFall-OWL-1.4.0-linux-x86_64.tar.gz. Descomprímelo y ejecuta install.sh. Lleva el
+  KillzoneShadowFall-OWL-1.4.1-linux-x86_64.tar.gz. Descomprímelo y ejecuta install.sh. Lleva el
   perfil de la Steam Deck (720p con FSR 1, 30 FPS), que una Deck recibe sola; los dos son
   experimentales. Probado en un PC con Linux (Bazzite, Radeon RX 9070 XT) y en una Steam Deck
   LCD manejada por la red. Sin probar: tarjetas NVIDIA e Intel en Linux, otros sistemas que no

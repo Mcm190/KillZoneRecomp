@@ -678,6 +678,14 @@ class KeepTests(KeepBase):
         self.assertEqual(kzsf_keep.KNOWN['1.3.0']['sha256'],
                          '3451fd41ab997c05d43f49b353b9f3af7d0b1ae6190bd661b9396f23cbdb809c')
 
+    def test_the_published_1_4_0_zip_is_pinned(self):
+        # The zip Jan published on 2026-12-29: README and docs/release-notes/OWL-1.4.0.md give the same values.
+        self.assertEqual(kzsf_keep.KNOWN['1.4.0'], {'name': 'KillzoneShadowFall-OWL-1.4.0-windows.zip', 'size': 184761178,
+                         'sha256': 'deeec5cd1e9f998bb1f2c8a4a16f5a5836fc752a4ee37272ce94deb8d6448116'})
+        notes = (ROOT / 'docs' / 'release-notes' / 'OWL-1.4.0.md').read_text(encoding='utf-8')
+        self.assertIn('184,761,178 bytes', notes)
+        self.assertIn(kzsf_keep.KNOWN['1.4.0']['sha256'], notes)
+
     def test_item_and_note(self):
         with mock.patch.object(core, 'OWL_VERSION', '1.4.0'):
             self.assertEqual(kzsf_keep.item(core)['state'], 'none')

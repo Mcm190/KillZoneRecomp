@@ -4,6 +4,56 @@ OWL, by Buser, is a fork of [lesca-191204/killzone-shadowfall-pc](https://github
 v0.8.1 (GPL-2.0). All original credits and the licence stay. No game files are included or needed
 to build.
 
+## OWL 1.4.1 (release date: not yet released)
+
+Release entry, written on 2026-12-30 from the branch claude/141-4k-blocks (55400b9, 4174bb8) on top of owl-1.4
+`73dd022` (the 1.4.0 release). Where the numbers come from: the same Windows PC (GeForce RTX 4090, Ryzen 7 5800X3D,
+32 GB RAM, Windows 11) and Linux PC (Bazzite, Radeon RX 9070 XT with Mesa, Ryzen 7 5800X3D) as 1.4.0.
+
+Not tested: any AMD or Intel graphics card under Windows; NVIDIA or Intel cards on Linux; 8K output (the launcher
+has no 8K choice); the Steam Deck (it never draws a 3D scene taller than 1080 rows, so the fix does nothing there);
+a live change of the quality mode through the menu (the fix reads the sizes on every frame; "Full resolution"
+needs a restart anyway).
+
+### Picture: lights missing in the lower part of the screen at 4K "Full resolution (DLAA)"
+
+- **What was wrong**: the game sorts its lights into 64-pixel tiles of the screen and drops a light from a tile
+  when a small depth map says the light is behind everything there. That map always has 16 rows, which matches a
+  1080p scene. Above 1080 rows the light-tile mask (ps `ddeea567`, floor(W/64) x floor(H/64): 33 rows at 2160p,
+  28 at 1800p, 22 at 1440p) read the map at its own row: the wrong part of the screen, and past the end of the map
+  from row 16 down, where every depth-tested light was dropped. At a 3840x2160 scene row 16 starts at pixel 1047:
+  a hard line across the picture and a darker lower half (seen in chapter 3, section 4, the foggy hall with the
+  cylinder racks; on the RTX 4090 and the RX 9070 XT alike). 1800p and 1440p "Full resolution" had the same fault
+  lower on the screen.
+- **Fix**: a recompiler pass for that one shader (`light_tile_bounds_pass.cpp`, `light_tile_bounds.h`) reads the
+  one or two map rows under each tile row and keeps the larger far depth, so it can only keep more lights, never
+  fewer. It reads both images' sizes in the shader, so every scene size is covered. With 16 tile rows or fewer
+  (every 1080p scene, and 4K Native / Quality / Performance, which draw at 1080p or less) it selects the original
+  row: the game's own result. `GOW3_LIGHT_TILE_FIX=0` turns it off. Test: `light-tile-bounds-test`.
+- **Measured (Windows, RTX 4090)**, the spot, 4K DLAA: the brightness step at screen row 1046/1047 went from -9.6
+  (1.4.0: -9.5) to +0.1; the pillar, racks and hologram below the line are lit again. GPU time per 5 s at that spot:
+  9.0-11.4 ms per frame with the fix, 9.0-11.2 ms without (no measurable cost). No change in chapters 4, 8 and 9
+  and the prologue rooftop at 4K DLAA, nor at 1080p Native / Quality / Performance and 4K Native / Quality (within
+  the run-to-run noise of the camera route). 1440p and 1800p "Full resolution" stay as close to the 1080p picture
+  as before or a little closer. Ultrawide 3440x1440 and 5120x1440 ran with it on and off.
+- **Measured (Linux, RX 9070 XT, RADV)**, the same spot with 4K "Full resolution": the line is gone and the lower
+  half is lit as on Windows; no new warnings in the game log; GPU time 11.1-11.2 ms per frame with and without.
+- **Shader cache**: only that shader's cache record carries a new bit (as the soft shadows do), so nothing else is
+  rebuilt. A fresh cache builds the same 12,099 shaders and 19,057 pipelines with the fix on or off (+1,883 bytes).
+  The first start over a 1.4.0 cache rebuilds that one shader once while the level loads (one wait of 242 ms on
+  the RTX 4090, 17 ms on the RX 9070 XT, both inside the loading screen); the next start rebuilds nothing.
+- **Workaround on 1.4.0**: 4K with "Native (1080p scene)" or any upscaler quality mode has no line.
+
+### Launcher
+
+- `OWL_VERSION` 1.4.1. **Advanced > Previous version** knows the published 1.4.0 zip
+  (`KillzoneShadowFall-OWL-1.4.0-windows.zip`, 184,761,178 bytes, SHA-256 `deeec5cd...6448116`), as 1.4.0 knew 1.3.0.
+
+### Tests
+
+- Windows: C++ 97 passed, 0 failed, 1 skipped (needs the game folder); Python 1,305 tests OK. Linux (BuserMachine,
+  owl-tools/linux/regress.sh): build, C++ tests, Python and the GPU library's tests pass, boot to the menu in 7 s.
+
 ## OWL 1.4.0 (release date: 2026-12-29)
 
 Release entry, written on 2026-12-28 from the 346 commits between v1.3.0 and owl-1.4 `d3c7e07`, and brought up to

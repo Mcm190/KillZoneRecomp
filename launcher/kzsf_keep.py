@@ -43,7 +43,10 @@ REPO = 'buser2/killzone-shadowfall-owl'
 # 1.3.0: the zip Jan published on 2026-12-24 (confirmed by the coordinator 2026-12-25; the same line is in
 # owl-tools/research/OWL-1.3-PUBLISH.md and release/OWL-1.3.0/SHA256.txt). A download that does not match is
 # deleted before anything is unpacked; a release page whose own digest differs is never downloaded.
+# 1.4.0: the zip Jan published on 2026-12-29 (its size and SHA-256 are in the README and the 1.4.0 release notes).
 KNOWN = {
+    '1.4.0': {'name': 'KillzoneShadowFall-OWL-1.4.0-windows.zip', 'size': 184761178,
+              'sha256': 'deeec5cd1e9f998bb1f2c8a4a16f5a5836fc752a4ee37272ce94deb8d6448116'},
     '1.3.0': {'name': 'KillzoneShadowFall-OWL-1.3.0-windows.zip', 'size': 180158642,
               'sha256': '3451fd41ab997c05d43f49b353b9f3af7d0b1ae6190bd661b9396f23cbdb809c'},
     '1.2.0': {'name': 'KillzoneShadowFall-OWL-1.2.0-windows.zip', 'size': 119599238,
