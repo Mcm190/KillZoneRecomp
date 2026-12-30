@@ -79,8 +79,9 @@ on a card without INT8 support.
 
 ### Tests
 
-- Windows: C++ 97 passed, 0 failed, 1 skipped (needs the game folder); Python 1,305 tests OK. Linux (BuserMachine,
-  owl-tools/linux/regress.sh): build, C++ tests, Python and the GPU library's tests pass, boot to the menu in 7 s.
+- Windows: C++ 98 passed, 0 failed, 1 skipped (needs the game folder); Python 1,317 tests OK. Linux (BuserMachine,
+  owl-tools/linux/regress.sh) on the light-tile fix: build, C++ tests, Python and the GPU library's tests pass, boot
+  to the menu in 7 s; the warm-up step and the FSR 4 files are run there with the packages.
 
 ## OWL 1.4.0 (release date: 2026-12-29)
 
