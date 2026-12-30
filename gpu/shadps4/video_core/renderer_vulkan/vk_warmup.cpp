@@ -36,6 +36,7 @@
 #include "video_core/renderer_vulkan/vk_instance.h"
 #include "video_core/renderer_vulkan/vk_pipeline_cache.h"
 #include "shader_recompiler/ir/passes/light_tile_bounds.h"
+#include "shader_recompiler/recompiler_toggles.h"
 #include "video_core/renderer_vulkan/vk_pipeline_serialization.h"
 #include "video_core/renderer_vulkan/vk_warmup_build.h"
 #include "video_core/renderer_vulkan/vk_warmup_files.h"
@@ -545,6 +546,87 @@ bool SameBuildAndGpu(const Warmup::List& list, const Shader::Profile& profile) {
     return recorded == profile;
 }
 
+/// gow3: the light classification shader's variants that the cache holds from the other position
+/// of GOW3_LIGHT_TILE_FIX (every cache of OWL 1.4.0 or older, or a start with the switch flipped)
+/// are rebuilt here, at their own numbers, before the game starts. Their pipeline records then
+/// load as before and the pipeline preload builds them: nothing is left for the first level.
+/// Without this the precompile refused the old metas, removed their pipelines and the game
+/// compiled the shader in the level's loading screen (one wait of 242 ms on an RTX 4090, the
+/// first start after the update to 1.4.1). `perms`: one above the highest number of the program
+/// in the cache. Reads one meta per number on every start; builds only when one is stale.
+u32 RefreshLightTileVariants(const Shipped& shipped, const Shader::Profile& profile,
+                             const std::filesystem::path& folder, size_t perms,
+                             const Progress& progress) {
+    constexpr u64 pgm = Shader::Optimization::LightTile::ClassifyShaderHash;
+    auto& db = Storage::DataBase::Instance();
+    const auto started = Clock::now();
+    std::vector<Warmup::Variant> stale;
+    std::unordered_set<u64> current; // the specializations held in this session's position
+    for (size_t perm = 0; perm < perms; ++perm) {
+        std::vector<u8> data;
+        db.Load(Storage::BlobType::ShaderMeta, fmt::format("{:#018x}", HashCombine(pgm, u64(perm))),
+                data);
+        if (data.empty()) {
+            continue;
+        }
+        try {
+            Serialization::Archive ar{std::move(data)};
+            Shader::Info info;
+            Shader::StageSpecialization spec{};
+            size_t perm_idx{};
+            bool other = false;
+            if (!ReadLightTileMeta(ar, info, spec, perm_idx, other) || perm_idx != perm) {
+                continue;
+            }
+            auto bytes = Warmup::SpecBytes(spec);
+            if (!other) {
+                current.insert(XXH3_64bits(bytes.data(), bytes.size()));
+                continue;
+            }
+            stale.push_back({.pgm_hash = pgm,
+                             .hw_stage = u32(info.hw_stage),
+                             .sw_stage = u32(info.sw_stage),
+                             .perm = u32(perm),
+                             .spv_hash = 0,
+                             .spec = std::move(bytes)});
+        } catch (const std::exception&) {
+            // damaged: the precompile reports and removes it
+        }
+    }
+    // (A variant the cache also holds in this position under another number is left alone: two
+    // numbers for one variant are what the pipeline loader refuses.)
+    std::erase_if(stale, [&](const Warmup::Variant& v) {
+        return current.contains(XXH3_64bits(v.spec.data(), v.spec.size()));
+    });
+    if (stale.empty()) {
+        return 0;
+    }
+    u32 files = 0;
+    const auto code = LoadCode(shipped.index, WantedCode(stale), files, progress);
+    Counts counts;
+    u32 written = 0;
+    {
+        CrashGuard guard{folder};
+        BuildAll(stale, code, profile, false, true, guard, counts, progress, {},
+                 [&](Rebuilt& rebuilt) {
+                     const Warmup::Variant& v = rebuilt.variant;
+                     auto& spec = rebuilt.output.spec;
+                     RegisterShaderBinary(std::move(rebuilt.output.spv), v.pgm_hash, v.perm);
+                     RegisterShaderMeta(*rebuilt.output.info, spec.fetch_shader_data, spec,
+                                        HashCombine(v.pgm_hash, u64(v.perm)), v.perm);
+                     ++written;
+                 });
+    }
+    db.Flush();
+    std::printf("Shader warm-up: light tile fix %s: rebuilt %u of %zu light classification "
+                "variants written with it %s, in %.2f s (%u game files read): %s\n",
+                Shader::Toggles::LightTileBoundsFix() ? "on" : "off (GOW3_LIGHT_TILE_FIX=0)",
+                written, stale.size(), Shader::Toggles::LightTileBoundsFix() ? "off" : "on",
+                Seconds(started), files, Describe(counts).c_str());
+    std::fflush(stdout);
+    return written;
+}
+
 /// Seeded pipeline records until the warm-up that builds them has finished once: two starts
 /// that end before it does remove them (a record this GPU cannot build would otherwise end every
 /// start).
@@ -656,6 +738,12 @@ bool PipelineCache::RunShaderWarmup(const Progress& progress) {
     }
     const bool list_checkable = SameBuildAndGpu(shipped.list, profile);
     const auto& folder = db.Folder();
+    // Before the seed and the pipeline preload: the pipelines of a rebuilt variant are preloaded.
+    if (const auto light =
+            next_permutation.find(Shader::Optimization::LightTile::ClassifyShaderHash);
+        light != next_permutation.end()) {
+        RefreshLightTileVariants(shipped, profile, folder, light->second, progress);
+    }
 
     if (verify) {
         const auto started = Clock::now();

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "video_core/renderer_vulkan/upscaler_fallback.h"
+#include "video_core/renderer_vulkan/upscaler_notice.h"
 #include "video_core/renderer_vulkan/vk_temporal_upscaler.h"
 #include "video_core/renderer_vulkan/vk_gpu_profiler.h"
 #include "video_core/renderer_vulkan/motion_history.h"
@@ -16,6 +17,7 @@
 #include <vk_mem_alloc.h>
 
 #include "gow3_fg_stats.h"
+#include "gow3_overlay.h"
 #include "gow3_settings.h"
 #include "gow3_toggles.h"
 #include "ffx_vk_portable.h"
@@ -2318,6 +2320,11 @@ bool TemporalUpscaler::RecordFsr4(vk::CommandBuffer cmdbuf, Fsr4Upscaler::Image 
         std::printf("Upscaler: FSR 4.1.2 (AMD SDK) off for this session (%s); using %s\n", problem.c_str(),
                     fallback == Gow3Settings::UpscalerFsr4 ? "FSR 4 (v07)" : "FSR 3.1");
         std::fflush(stdout);
+        // gow3 (1.4.1): said in the game too, not only in game.log (upscaler_notice.h).
+        Gow3Overlay::ShowNotice(
+            UpscalerNotice::Text(Gow3Overlay::SpanishText(), "FSR 4.1.2", problem,
+                                 fallback == Gow3Settings::UpscalerFsr4 ? "FSR 4" : "FSR 3.1"),
+            UpscalerNotice::Milliseconds);
         fsr412_failed = true;
         Gow3Settings::Get().fsr412_failed = true;
         Gow3Settings::Get().upscaler = fallback;
@@ -2342,6 +2349,10 @@ bool TemporalUpscaler::RecordFsr4(vk::CommandBuffer cmdbuf, Fsr4Upscaler::Image 
     }
     if (!ok && fsr4->Fatal()) {
         std::printf("Upscaler: falling back to FSR 3.1\n");
+        // gow3 (1.4.1): said in the game too, not only in game.log (upscaler_notice.h).
+        Gow3Overlay::ShowNotice(UpscalerNotice::Text(Gow3Overlay::SpanishText(), "FSR 4",
+                                                     problem ? problem : "", "FSR 3.1"),
+                                UpscalerNotice::Milliseconds);
         Gow3Settings::Get().upscaler = Gow3Settings::UpscalerFsr3;
         fsr4_failed = true; // EnsureResources creates the FSR 3 context next frame
         reset = true;

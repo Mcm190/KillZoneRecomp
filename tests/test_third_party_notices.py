@@ -336,7 +336,7 @@ class PackagingTests(unittest.TestCase):
         call = script.index('packaging/windows/third_party_notices.py --stage')
         # After everything that adds program files to the package, before the forbidden-files check and the zip.
         for earlier in ('ldd "$dest/bin/KillzoneShadowFall.exe"', 'cp "$xess_cache/libxess.dll"', 'cp out/kz_texextract.exe',
-                        '/clang64/bin/openssl.exe', 'cp fsr4_shaders/opt/*.spv'):
+                        '/clang64/bin/openssl.exe', 'bash tools/fsr4_package.sh "$dest"'):
             self.assertLess(script.index(earlier), call, earlier)
         for later in ('forbidden=$(find', "zipfile.ZipFile(target, 'w'"):
             self.assertGreater(script.index(later), call, later)

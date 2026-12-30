@@ -169,5 +169,11 @@ std::string ShaderBinaryName(u64 pgm_hash, size_t perm_idx);
 bool SoftShadowVariant(u64 pgm_hash);
 /// gow3: the light classification shader recompiled with GOW3_LIGHT_TILE_FIX (on by default).
 bool LightTileVariant(u64 pgm_hash);
+/// gow3: reads the meta of a light classification shader variant written with either position of
+/// GOW3_LIGHT_TILE_FIX. `other`: written with the other position than this session's (the shader
+/// warm-up rebuilds such a variant in place before the game, so its pipelines keep their records).
+/// False for any other meta, an older format or another binary version.
+bool ReadLightTileMeta(Serialization::Archive& ar, Shader::Info& info,
+                       Shader::StageSpecialization& spec, size_t& perm_idx, bool& other);
 
 } // namespace Vulkan

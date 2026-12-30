@@ -52,7 +52,7 @@ else
     # The zip's listing and contents (MSYS2 has no unzip by default): one "LEVEL<tab>message" per
     # result, and indented detail lines.
     report=$("$python" -I - "$zip" "$dist" "$version" <<'PY'
-import gzip, re, sys, zipfile
+import gzip, hashlib, re, sys, zipfile
 from pathlib import Path
 
 zip_path, dist, version = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]
@@ -112,7 +112,7 @@ with zipfile.ZipFile(zip_path) as z:
         if (base in ('eboot.bin', 'param.sfo') or re.search(r'\.(core|sprx|pkg|self)$', base)
                 or (base.endswith('.prx') and inside not in OWN_PRX)
                 or {'sce_sys', 'sce_module'} & set(folders)
-                or (base.endswith('.spv') and not inside.startswith('fsr4_shaders/opt/'))):
+                or (base.endswith('.spv') and not inside.startswith('fsr4_shaders/'))):
             game.append(name)
         if ({'user', 'savedata', 'cache'} & set(folders) or base == 'launcher.json'
                 or re.search(r'\.(log|ini|sav|dmp)$', base)):
@@ -170,6 +170,28 @@ else:
         say('FAIL', 'licenses/LICENSE-XeSS.txt is not Intel\'s licence text')
     else:
         say('PASS', 'Intel XeSS: libxess.dll (SDK 3.0.2) with its licence and notices')
+
+# FSR 4 (since 1.4.1): AMD's v07 model ships whole, each file the one tools/fsr4_assets.sha256 names, with the
+# 24 passes of opt/ and its licence; before, a game started without the launcher (a Steam tile, --play) had none.
+fsr4_list = [line.split() for line in Path('tools/fsr4_assets.sha256').read_text(encoding='utf-8').splitlines()
+             if line.strip()]
+fsr4_names = {f for _, f in fsr4_list}
+with zipfile.ZipFile(zip_path) as z:
+    wrong = [f for digest, f in fsr4_list if f'fsr4_shaders/{f}' not in inside
+             or hashlib.sha256(z.read(inside[f'fsr4_shaders/{f}'])).hexdigest() != digest]
+opt = [n for n in inside if n.startswith('fsr4_shaders/opt/') and n.endswith('.spv')]
+extra = [n for n in inside if n.startswith('fsr4_shaders/') and not n.startswith('fsr4_shaders/opt/')
+         and not n.endswith('/') and n[len('fsr4_shaders/'):] not in fsr4_names]
+if wrong:
+    say('FAIL', f'FSR 4: {len(wrong)} of the {len(fsr4_list)} files of tools/fsr4_assets.sha256 missing or different:',
+        wrong)
+elif extra or len(opt) != 24:
+    say('FAIL', f'FSR 4: {len(opt)} passes in opt/ (24 expected), other files:', extra)
+elif 'licenses/LICENSE-FSR4-v07.txt' not in inside:
+    say('FAIL', 'FSR 4: licenses/LICENSE-FSR4-v07.txt is missing (third_party_notices.py)')
+else:
+    say('PASS', f'FSR 4: the {len(fsr4_list)} files of tools/fsr4_assets.sha256 and the 24 passes of opt/, '
+                'with the licence')
 
 readme = [n for n in names if n.partition('/')[2] == 'LEEME - README.txt']
 with zipfile.ZipFile(zip_path) as z:

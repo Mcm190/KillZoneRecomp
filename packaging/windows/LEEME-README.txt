@@ -10,7 +10,9 @@ New in 1.4
   The release notes on the 1.4.0 and 1.4.1 release pages have every change, with where and how
   often each number was measured: https://github.com/buser2/killzone-shadowfall-owl/releases
   - 1.4.1: at 4K with Full resolution (DLAA), a band of lights was missing in some rooms (a hard
-    line across the middle of the picture). Fixed. Nothing changes at 1080p and below.
+    line across the middle of the picture). Fixed. Nothing changes at 1080p and below. FSR 4 now
+    comes in the zip, so it also works when the game starts from Steam; if it cannot start, the
+    game says so on screen.
   - Linux and Steam Deck: OWL now also runs natively on Linux, with a Steam Deck profile
     (experimental). It is a separate package: see "Linux and Steam Deck" below.
   - Fewer pauses when a level starts and on the first camera turn: OWL ships 12,099 shader
@@ -207,6 +209,8 @@ Novedades de la 1.4
   https://github.com/buser2/killzone-shadowfall-owl/releases
   - 1.4.1: en 4K con Resolución completa (DLAA), en algunas salas faltaba una franja de luces (una
     línea marcada que cruzaba la imagen por la mitad). Arreglado. A 1080p o menos no cambia nada.
+    FSR 4 ahora viene en el zip, así que también funciona cuando el juego arranca desde Steam; si
+    no puede arrancar, el juego lo dice en pantalla.
   - Linux y Steam Deck: OWL ahora también funciona de forma nativa en Linux, con un perfil para
     la Steam Deck (experimental). Es un paquete aparte: mira "Linux y Steam Deck" más abajo.
   - Menos pausas al empezar un nivel y en el primer giro de cámara: OWL incluye 12,099 variantes

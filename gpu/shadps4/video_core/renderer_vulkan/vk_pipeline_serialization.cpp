@@ -1444,6 +1444,35 @@ bool LoadShaderMeta(Serialization::Archive& ar, Shader::Info& info,
     return true;
 }
 
+bool ReadLightTileMeta(Serialization::Archive& ar, Shader::Info& info,
+                       Shader::StageSpecialization& spec, size_t& perm_idx, bool& other) {
+    Serialization::Reader meta{ar};
+
+    u32 meta_version{};
+    meta.Read(meta_version);
+    if (meta_version != Serialization::ShaderMetaVersion) {
+        return false;
+    }
+    u32 binary_version{};
+    meta.Read(binary_version);
+    const u32 cache_version = CurrentShaderBinaryVersion();
+    const bool written_fixed =
+        binary_version == ShaderBinaryNames::MetaBinaryVersion(cache_version, false, true);
+    if (!written_fixed && binary_version != cache_version) {
+        return false;
+    }
+    u64 perm_hash_ar{};
+    meta.Read(perm_hash_ar);
+    meta.Read(perm_idx);
+    spec.Deserialize(ar);
+    info.Deserialize(ar);
+    if (!Shader::Optimization::LightTile::IsClassifyShader(info.pgm_hash)) {
+        return false;
+    }
+    other = written_fixed != Shader::Toggles::LightTileBoundsFix();
+    return true;
+}
+
 void ComputePipelineKey::Serialize(Serialization::Archive& ar) const {
     Serialization::Writer key{ar};
     key.Write(value);

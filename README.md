@@ -30,8 +30,11 @@ work of Buser; the port underneath is Lesca's and the open-source projects it bu
 **New in OWL 1.4.1**
 - **At 4K with Full resolution (DLAA), the lights in the lower part of the screen are back:** a band of lights
   was missing in some rooms, with a hard line across the middle of the picture. 1440p and 1800p with Full
-  resolution had the same fault lower on the screen. Nothing changes at 1080p and below. Details in the
-  [1.4.1 release notes](docs/release-notes/OWL-1.4.1.md).
+  resolution had the same fault lower on the screen. Nothing changes at 1080p and below.
+- **FSR 4 comes in every download** (Windows, Linux and Steam Deck), so it also works when the game starts from
+  Steam or RecompLauncher without the launcher's download step. If FSR 4 cannot start, the game says so on screen.
+- **No new shader wait after the update**: the one changed shader is rebuilt on the Preparing shaders screen.
+  Details in the [1.4.1 release notes](docs/release-notes/OWL-1.4.1.md).
 
 **New in OWL 1.4.0**
 - **Measured improvements:** see the table below this list.

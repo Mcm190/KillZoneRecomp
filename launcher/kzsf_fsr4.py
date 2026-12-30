@@ -1,8 +1,10 @@
 """FSR 4 shader files (v07 INT8 model): the same set and commit as tools/fetch_fsr4_assets.sh.
 
-Built by FireBurn/Q2RTX from AMD's MIT-licensed FidelityFX SDK source; they may not ship in the
-release zip (packaging/windows/package_kzsf.sh), so the launcher downloads them into fsr4_shaders next
-to the port, where the game reads them (GOW3_FSR4_DIR, gpu vk_fsr4.cpp).
+Built by FireBurn/Q2RTX from AMD's MIT-licensed FidelityFX SDK source. Since OWL 1.4.1 every package ships
+them in fsr4_shaders next to the port, where the game reads them (GOW3_FSR4_DIR, gpu vk_fsr4.cpp; the
+SHA-256 of each is in tools/fsr4_assets.sha256, tools/fsr4_package.sh). Before, only the optimized passes
+shipped and this download was the only way to the rest, so a game started without the launcher had no
+FSR 4. The launcher's Download button now finds them installed; it fetches a file that was deleted.
 """
 from pathlib import Path
 import http.client

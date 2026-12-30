@@ -43,6 +43,9 @@ bool Visible();
 /// Any thread: a short message in the lower right corner (a saved screenshot).
 void ShowNotice(const std::string& text, int milliseconds = 3000);
 
+/// Whether the overlay's own texts are in Spanish (GOW3_LANGUAGE, the game's language).
+bool SpanishText();
+
 /// Present thread: draws into `view` (layout ColorAttachmentOptimal).
 void Render(vk::CommandBuffer cmdbuf, vk::ImageView view, vk::Extent2D extent);
 /// The swapchain's format changed (HDR output on/off): the overlay pipeline is rebuilt. Call

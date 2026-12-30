@@ -92,20 +92,9 @@ cp patches/Killzone_Shadow_Fall.xml "$app/patches/"
 install -m644 packaging/deck/deck-profile.ini packaging/deck/deck-launcher.json packaging/deck/apply-profile.py "$app/"
 install -m755 packaging/linux/kzsf-folder/kzsf.sh "$app/"
 
-# FSR 4: the fixed and faster passes (tools/fsr4_optimize.sh). A tree that already has the 24 passes is not
-# asked to download again; the launcher downloads the rest of AMD's model next to them at first use.
-opt_count=$(find fsr4_shaders/opt -maxdepth 1 -name '*.spv' 2>/dev/null | wc -l || true)
-if [[ $opt_count != 24 ]] && command -v spirv-cross >/dev/null && command -v glslangValidator >/dev/null; then
-    bash tools/fetch_fsr4_assets.sh || true
-    opt_count=$(find fsr4_shaders/opt -maxdepth 1 -name '*.spv' 2>/dev/null | wc -l || true)
-fi
-if [[ $opt_count == 24 ]]; then
-    mkdir -p "$app/fsr4_shaders/opt"
-    cp fsr4_shaders/opt/*.spv "$app/fsr4_shaders/opt/"
-    cp fsr4_shaders/LICENSE-FSR4-v07.txt "$app/fsr4_shaders/"
-else
-    echo "warning: fsr4_shaders/opt holds $opt_count of 24 passes: FSR 4 uses the launcher's download only" >&2
-fi
+# FSR 4: AMD's MIT-licensed v07 model, all of it (a game started from a Steam tile or with --play
+# had none before), and the 24 fixed and faster passes built from it, each file checked (tools/fsr4_package.sh).
+bash tools/fsr4_package.sh "$app"
 find "$root" -name __pycache__ -prune -exec rm -r {} +
 
 # -- libraries: everything a desktop does not have, found through RUNPATH ----------------------------------------
@@ -190,7 +179,7 @@ cp "$root/VERSION.txt" "$app/"
 forbidden=$(find "$root" \( -iname eboot.bin -o -iname sce_module -o -iname sce_sys -o -iname savedata \
     -o -iname user -o -iname cache -o -iname '*.log' -o \( -iname '*.ini' -not -name deck-profile.ini \) \
     -o -iname launcher.json -o -iname '*.pkg' -o -iname '*.sprx' -o -iname '*.prx' \
-    -o \( -iname '*.spv' -not -path "$app/fsr4_shaders/opt/*" \) \) -print)
+    -o \( -iname '*.spv' -not -path "$app/fsr4_shaders/*" \) \) -print)
 if [[ -n $forbidden ]]; then
     echo 'Package holds files that must not ship:' >&2; echo "$forbidden" >&2; exit 1
 fi

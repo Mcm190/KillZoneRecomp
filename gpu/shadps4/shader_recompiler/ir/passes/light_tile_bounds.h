@@ -28,8 +28,10 @@
 namespace Shader::Optimization::LightTile {
 
 /// The light classification pixel shader (the game's shader hash).
+inline constexpr std::uint64_t ClassifyShaderHash = 0xddeea567ull;
+
 constexpr bool IsClassifyShader(std::uint64_t pgm_hash) {
-    return pgm_hash == 0xddeea567ull;
+    return pgm_hash == ClassifyShaderHash;
 }
 
 /// The first depth-bounds row under mask row `y` (mask_rows rows and bounds_rows rows, each

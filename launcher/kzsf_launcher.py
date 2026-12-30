@@ -98,7 +98,7 @@ SETTINGS_FILE = USER_DIR / 'settings.ini'
 PS4_DIR = USER_DIR / 'ps4'
 LOGS_DIR = USER_DIR / 'logs'
 UPDATE_DIR = USER_DIR / 'update'
-# FSR 4 shaders, downloaded by the launcher (kzsf_fsr4.py); the game reads GOW3_FSR4_DIR.
+# FSR 4 shaders: in every package since 1.4.1; the launcher fetches a missing one (kzsf_fsr4.py); the game reads GOW3_FSR4_DIR.
 FSR4_DIR = PORT_DIR / 'fsr4_shaders'
 # OWL: AMD's signed FSR SDK DLLs for FSR 4.1.2 (experimental), downloaded by the launcher with a SHA-256
 # check (kzsf_ffx.py), never in git or the zip; the game reads GOW3_FFX_DIR.

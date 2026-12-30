@@ -24,6 +24,10 @@ install -m755 packaging/deck/kzsf.sh packaging/deck/kzsf-pgo.sh "$root/"
 install -m644 packaging/deck/README-Deck.md "$root/"
 install -m644 packaging/deck/deck-profile.ini packaging/deck/deck-launcher.json "$root/"
 install -m755 packaging/deck/apply-profile.py "$root/"
+# FSR 4 (all of it, as in the Linux package): AMD's v07 model and the 24 passes built from it, each file
+# checked (tools/fsr4_package.sh). The Deck profile uses FSR 1; a player who picks FSR 4 gets it, or the game's
+# notice when this card cannot run it.
+bash tools/fsr4_package.sh "$root"
 find "$root" -name __pycache__ -prune -exec rm -r {} +
 
 # Libraries the system provides: bundling them breaks drivers, the display or sound, or (libstdc++)

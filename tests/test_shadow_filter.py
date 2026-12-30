@@ -161,9 +161,10 @@ class Wiring(unittest.TestCase):
         self.assertIn('ReadFirstLaneAll(), false);', m.group(1))
         ser = (ROOT / 'gpu/shadps4/video_core/renderer_vulkan/vk_pipeline_serialization.cpp').read_text(encoding='utf-8')
         self.assertIn('meta.Write(ShaderBinaryNames::MetaBinaryVersion(CurrentShaderBinaryVersion(),', ser)
-        # write, early check (plain, soft shadow and light tile metas) and exact check (LIGHT-TILE-4K-141.md:
-        # the light tile classification shader's meta carries its own bit the same way)
-        self.assertEqual(ser.count('ShaderBinaryNames::MetaBinaryVersion('), 4)
+        # write, early check (plain, soft shadow and light tile metas), exact check (LIGHT-TILE-4K-141.md:
+        # the light tile classification shader's meta carries its own bit the same way) and the reader
+        # of either light tile position (ReadLightTileMeta, for the warm-up's in-place rebuild)
+        self.assertEqual(ser.count('ShaderBinaryNames::MetaBinaryVersion('), 5)
         self.assertIn('LightTileVariant(info.pgm_hash)));', ser)
         self.assertNotIn('LightTileBoundsFix()', m.group(1))
         self.assertIn('ShaderBinaryNames::Parse(name, parsed)', ser)

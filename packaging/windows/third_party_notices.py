@@ -406,8 +406,11 @@ class Build:
                 else:
                     self.problems.append(f'{rel}: no entry (not part of an installed Python package, and not a '
                                          'folder third_party_notices.py knows)')
-        # FSR 4: the shader passes built from AMD's model (tools/fsr4_optimize.sh), with AMD's licence next to them.
-        if any(f.lower().startswith('fsr4_shaders/opt/') for f in files):
+        # FSR 4: AMD's v07 model (since 1.4.1 the whole set of tools/fsr4_assets.sha256) and the shader passes
+        # built from it (tools/fsr4_optimize.sh), with AMD's licence next to them.
+        model = [f for f in files if f.lower().startswith('fsr4_shaders/') and not f.lower().startswith('fsr4_shaders/opt/')
+                 and f.lower() != 'fsr4_shaders/license-fsr4-v07.txt']
+        if any(f.lower().startswith('fsr4_shaders/opt/') for f in files) or model:
             licence = 'fsr4_shaders/LICENSE-FSR4-v07.txt'
             if (self.stage / licence).is_file():
                 self.copy(self.stage / licence, 'licenses/LICENSE-FSR4-v07.txt')
@@ -415,9 +418,16 @@ class Build:
             else:
                 where = f'{NOT_FOUND} in the package'
                 self.missing.append('AMD FSR 4 shader passes')
-            self.row('fsr4_shaders/opt/ (all .spv files)', (
-                'AMD FidelityFX Super Resolution 4, shader passes built from AMD\'s model', 'MIT', where,
-                f'{OWL_SOURCE} (tools/fsr4_optimize.sh builds them; tools/fetch_fsr4_assets.sh names AMD\'s files)'))
+            if model:
+                self.row(f'fsr4_shaders/ ({len(model)} model files: .spv, .bin, .json)', (
+                    'AMD FidelityFX Super Resolution 4, v07 INT8 model (shader passes, initializers, weights, '
+                    'manifests) as built by FireBurn/Q2RTX', 'MIT', where,
+                    'https://github.com/FireBurn/Q2RTX/tree/ae8d628fae208813172446d1e49ed94150b04658/baseq2/fsr4_shaders '
+                    '(tools/fetch_fsr4_assets.sh; SHA-256 of each file in tools/fsr4_assets.sha256)'))
+            if any(f.lower().startswith('fsr4_shaders/opt/') for f in files):
+                self.row('fsr4_shaders/opt/ (all .spv files)', (
+                    'AMD FidelityFX Super Resolution 4, shader passes built from AMD\'s model', 'MIT', where,
+                    f'{OWL_SOURCE} (tools/fsr4_optimize.sh builds them; tools/fetch_fsr4_assets.sh names AMD\'s files)'))
 
     def inside_launcher(self):
         """Python packages frozen inside the launcher program, from PyInstaller's own table of its archive."""

@@ -6,14 +6,15 @@ to build.
 
 ## OWL 1.4.1 (release date: not yet released)
 
-Release entry, written on 2026-12-30 from the branch claude/141-4k-blocks (55400b9, 4174bb8) on top of owl-1.4
-`73dd022` (the 1.4.0 release). Where the numbers come from: the same Windows PC (GeForce RTX 4090, Ryzen 7 5800X3D,
+Release entry, written on 2026-12-30 from the branches claude/141-4k-blocks (55400b9, 4174bb8) and
+claude/141-release-prep on top of owl-1.4 `73dd022` (the 1.4.0 release). Where the numbers come from: the same Windows PC (GeForce RTX 4090, Ryzen 7 5800X3D,
 32 GB RAM, Windows 11) and Linux PC (Bazzite, Radeon RX 9070 XT with Mesa, Ryzen 7 5800X3D) as 1.4.0.
 
 Not tested: any AMD or Intel graphics card under Windows; NVIDIA or Intel cards on Linux; 8K output (the launcher
 has no 8K choice); the Steam Deck (it never draws a 3D scene taller than 1080 rows, so the fix does nothing there);
 a live change of the quality mode through the menu (the fix reads the sizes on every frame; "Full resolution"
-needs a restart anyway).
+needs a restart anyway); FSR 4 from the shipped files on an AMD card under Windows; the "cannot run FSR 4" message
+on a card without INT8 support.
 
 ### Picture: lights missing in the lower part of the screen at 4K "Full resolution (DLAA)"
 
@@ -40,9 +41,36 @@ needs a restart anyway).
   half is lit as on Windows; no new warnings in the game log; GPU time 11.1-11.2 ms per frame with and without.
 - **Shader cache**: only that shader's cache record carries a new bit (as the soft shadows do), so nothing else is
   rebuilt. A fresh cache builds the same 12,099 shaders and 19,057 pipelines with the fix on or off (+1,883 bytes).
-  The first start over a 1.4.0 cache rebuilds that one shader once while the level loads (one wait of 242 ms on
-  the RTX 4090, 17 ms on the RX 9070 XT, both inside the loading screen); the next start rebuilds nothing.
+- **No compile wait after the update**: without more, a 1.4.0 cache's record of that shader was refused, its
+  pipelines were dropped from the preload, and the game compiled it while the level loaded (one wait of 242 ms on
+  the RTX 4090, 17 ms on the RX 9070 XT). Now the shader warm-up (`vk_warmup.cpp`, `RefreshLightTileVariants`)
+  reads every cached variant of `ddeea567` (`ReadLightTileMeta` accepts both bit positions), rebuilds the ones
+  written with the fix in the other position from the game's code under the same variant number, and only then
+  runs the seed check and the pipeline preload, so the preload keeps every pipeline. It also runs the other way
+  (`GOW3_LIGHT_TILE_FIX=0` over a 1.4.1 cache). **Measured (RTX 4090)**, 1.4.1 on a 1.4.0 cache: "rebuilt 1 of 1
+  light classification variants ... in 0.01 s", "Pipeline warm-up: 18910 of 18910 pipelines in 9.06 s", no pipeline
+  record removed, and in play 0 waits for a compile and 0 draws skipped (2 runs; the same update without this step:
+  2 records removed, 1 wait of 28 ms, 242 ms the day before); the second start the same with nothing rebuilt. The
+  loading screen at that spot: worst frame 33.2 ms in both runs (1.4.0 on its own cache: 34.6 ms). A fresh cache
+  seeds as 1.4.0 does (12,099 shaders, 18,893 of 18,894 pipelines) and has the same first-play waits as 1.4.0
+  there (14 waits, 81 ms in all; 1.4.0: 14 waits, 103 ms). Test: `test_light_tile_preload.py`.
 - **Workaround on 1.4.0**: 4K with "Native (1080p scene)" or any upscaler quality mode has no line.
+
+### FSR 4 files in every package
+
+- **What was wrong**: the packages carried FSR 4's licence and its 24 optimized passes, but not the INT8 model
+  files; the launcher's **FSR 4 files > Download** fetched them (about 30 MB) into `fsr4_shaders`. A game started
+  without that step (a Steam tile, RecompLauncher, `--play`, a fresh Linux or Deck install) had no FSR 4 and fell
+  back to FSR 3.1 with only a game.log line (`vk_fsr4.cpp`).
+- **Fix**: the Windows zip, the Linux package and the Deck package hold all 189 files of the v07 INT8 set (30,567,137
+  bytes; about 8.9 MB compressed) next to the 24 passes. `tools/fsr4_package.sh` copies them for all three package
+  scripts after checking each against `tools/fsr4_assets.sha256` (the SHA-256 list the model's own manifests
+  agree with: 192 of 192); `tools/fetch_fsr4_assets.sh` checks the same list after a download. `release_check.sh`
+  checks the set in the zip and the licence; `THIRD-PARTY-NOTICES.md` lists the model files (MIT, built by
+  FireBurn/Q2RTX at `ae8d628`). The launcher row reads **Installed** at once; **Download** still repairs a missing file.
+- **In-game message**: when FSR 4 or FSR 4.1.2 cannot start, the game shows for 10 seconds what it uses instead and
+  why (files missing, with the launcher step; a card without INT8 support; anything else, see game.log), in
+  English or Spanish with the game's language (`upscaler_notice.h`, test `upscaler-notice-test`).
 
 ### Launcher
 

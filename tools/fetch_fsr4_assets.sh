@@ -30,6 +30,12 @@ for file in "${files[@]}"; do
     mv "$dest/$file.part" "$dest/$file"
     fetched=$((fetched + 1))
 done
+# Each file must be the one tools/fsr4_assets.sha256 names (the pinned commit's files, checked against the
+# model's own shader manifests on 2026-12-30): the packages ship this set (OWL 1.4.1).
+if command -v sha256sum >/dev/null; then
+    (cd "$dest" && sha256sum --quiet --ignore-missing -c ../tools/fsr4_assets.sha256) ||
+        { echo "FSR 4 assets: a file differs from tools/fsr4_assets.sha256" >&2; exit 1; }
+fi
 echo "FSR 4 assets: ${#files[@]} files in $PWD/$dest ($fetched downloaded)"
 # Faster, bit-exact post passes (fsr4_shaders/opt), when spirv-cross and glslang are available.
 if command -v spirv-cross >/dev/null && command -v glslangValidator >/dev/null; then

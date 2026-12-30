@@ -108,19 +108,9 @@ cp patches/Killzone_Shadow_Fall.xml "$dest/patches/"
 cp packaging/windows/LEEME-README.txt "$dest/LEEME - README.txt"
 # The launcher page in the player's web browser, for PCs where its own window stays black (kzsf_browser.py).
 cp "packaging/windows/OWL launcher in browser.bat" "$dest/"
-# FSR 4: the fixed and faster passes (tools/fsr4_optimize.sh: no data race in pass 11 at 1080p,
-# post passes ~3.5x faster), built here from AMD's MIT-licensed model (FireBurn/Q2RTX build) with
-# spirv-cross and glslang; players cannot build them. The launcher downloads the original files
-# next to them (launcher/kzsf_fsr4.py); vk_fsr4.cpp prefers opt/.
-bash tools/fetch_fsr4_assets.sh
-opt_count=$(ls fsr4_shaders/opt/*.spv 2>/dev/null | wc -l)
-if [[ $opt_count != 24 ]]; then
-    echo "fsr4_shaders/opt holds $opt_count passes, 24 expected (spirv-cross and glslangValidator needed)" >&2
-    exit 1
-fi
-mkdir -p "$dest/fsr4_shaders/opt"
-cp fsr4_shaders/opt/*.spv "$dest/fsr4_shaders/opt/"
-cp fsr4_shaders/LICENSE-FSR4-v07.txt "$dest/fsr4_shaders/"
+# FSR 4: AMD's MIT-licensed v07 model, all of it, and the 24 fixed and faster passes built
+# from it, each file checked (tools/fsr4_package.sh says why); vk_fsr4.cpp prefers opt/.
+bash tools/fsr4_package.sh "$dest"
 # Third-party notices: licenses\THIRD-PARTY-NOTICES.md names, for every program file of the package
 # (.dll, .exe, .pyd), its project, its licence and where its source code can be obtained, and the licence
 # texts go into licenses\ next to it. All of it is read from this PC at this moment (MSYS2's package
@@ -138,8 +128,7 @@ rm -f "$dest/_internal/pythonnet/runtime/Python.Runtime.xml"
 # No game files and nothing a player made (saves, caches, settings, logs) may ship.
 forbidden=$(find "$dest" \( -iname eboot.bin -o -iname sce_module -o -iname sce_sys -o -iname savedata \
     -o -iname user -o -iname cache -o -iname '*.log' -o -iname '*.ini' -o -iname launcher.json \
-    -o \( -path "$dest/fsr4_shaders/*" -not -path "$dest/fsr4_shaders/opt/*" -not -name LICENSE-FSR4-v07.txt -not -name opt \) \
-    -o \( -iname '*.spv' -not -path "$dest/fsr4_shaders/opt/*" \) -o -iname '*.pkg' -o -iname '*.sprx' -o -iname '*.prx' -o \( -iname '*.xml' -not -path "$dest/patches/Killzone_Shadow_Fall.xml" -not -path "$dest/multiplayer/server/fixtures/*" \) \) -print)
+    -o \( -iname '*.spv' -not -path "$dest/fsr4_shaders/*" \) -o -iname '*.pkg' -o -iname '*.sprx' -o -iname '*.prx' -o \( -iname '*.xml' -not -path "$dest/patches/Killzone_Shadow_Fall.xml" -not -path "$dest/multiplayer/server/fixtures/*" \) \) -print)
 if [[ -n $forbidden ]]; then
     echo "Package holds files that must not ship:" >&2
     echo "$forbidden" >&2
