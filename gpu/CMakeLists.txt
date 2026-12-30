@@ -486,6 +486,11 @@ add_executable(softshadow-cache-test EXCLUDE_FROM_ALL ../tests/test_softshadow_c
 target_compile_options(softshadow-cache-test PRIVATE -UNDEBUG -Wall -Wextra -Werror)
 target_include_directories(softshadow-cache-test PRIVATE shim shadps4 third_party/gcn/include)
 target_link_libraries(softshadow-cache-test PRIVATE fmt::fmt Boost::headers magic_enum::magic_enum)
+# gow3: the light classification fix above 1080p (light_tile_bounds.h; header only).
+add_executable(light-tile-bounds-test EXCLUDE_FROM_ALL ../tests/test_light_tile_bounds.cpp)
+target_compile_options(light-tile-bounds-test PRIVATE -UNDEBUG -Wall -Wextra -Werror)
+target_include_directories(light-tile-bounds-test PRIVATE shim shadps4 third_party/gcn/include)
+target_link_libraries(light-tile-bounds-test PRIVATE fmt::fmt Boost::headers magic_enum::magic_enum)
 # The bytes of the shader keys that the shipped shader list and the cache hold raw: the same on
 # Windows and Linux (the list is written on Windows). Header only.
 add_executable(key-layout-test EXCLUDE_FROM_ALL ../tests/test_key_layout.cpp)

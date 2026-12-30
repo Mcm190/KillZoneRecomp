@@ -35,6 +35,7 @@
 #include "video_core/renderer_vulkan/gow3_motion_preload.h"
 #include "video_core/renderer_vulkan/vk_instance.h"
 #include "video_core/renderer_vulkan/vk_pipeline_cache.h"
+#include "shader_recompiler/ir/passes/light_tile_bounds.h"
 #include "video_core/renderer_vulkan/vk_pipeline_serialization.h"
 #include "video_core/renderer_vulkan/vk_warmup_build.h"
 #include "video_core/renderer_vulkan/vk_warmup_files.h"
@@ -226,7 +227,9 @@ std::vector<Warmup::Variant> HeldVariants() {
                                .hw_stage = u32(info.hw_stage),
                                .sw_stage = u32(info.sw_stage),
                                .perm = u32(perm_idx),
-                               .spv_hash = SoftShadowVariant(info.pgm_hash)
+                               .spv_hash = SoftShadowVariant(info.pgm_hash) ||
+                                                   Shader::Optimization::LightTile::IsClassifyShader(
+                                                       info.pgm_hash)
                                                ? 0
                                                : XXH3_64bits(spv.data(), spv.size() * sizeof(u32)),
                                .spec = Warmup::SpecBytes(spec)});
@@ -443,7 +446,8 @@ void BuildAll(const std::vector<Warmup::Variant>& variants,
         // "Softer shadow edges" changes the SPIR-V of two shaders on purpose: no hash to compare.
         // A motion variant's recorded hash belongs to the recorder's buffer addresses.
         const bool compare =
-            check && v.spv_hash != 0 && !SoftShadowVariant(v.pgm_hash) && !motion;
+            check && v.spv_hash != 0 && !SoftShadowVariant(v.pgm_hash) &&
+            !Shader::Optimization::LightTile::IsClassifyShader(v.pgm_hash) && !motion;
         guard.Begin(name);
         Rebuilt rebuilt{v, {}};
         Warmup::BuildStatus status{};

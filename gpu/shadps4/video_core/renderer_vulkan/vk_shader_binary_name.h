@@ -24,12 +24,20 @@
 
 namespace Vulkan::ShaderBinaryNames {
 
+/// The bit of the light classification fix (GOW3_LIGHT_TILE_FIX, ir/passes/light_tile_bounds.h) in
+/// the meta of that one shader: above every bit of the cache version (device fallbacks end at bit
+/// 23), so a meta written before the fix, or with it off, is never taken for the fixed shader.
+inline constexpr std::uint32_t LightTileMetaSalt = 1u << 30;
+
 /// The binary version the meta of one shader carries: the cache version, plus the soft shadow bit
-/// for a soft shadow shader recompiled with the setting on. Never equal to another cache version:
-/// the cache version leaves that bit clear.
-inline constexpr std::uint32_t MetaBinaryVersion(std::uint32_t cache_version, bool soft_variant) {
+/// for a soft shadow shader recompiled with the setting on, plus LightTileMetaSalt for the light
+/// classification shader recompiled with its fix. Never equal to another cache version: the
+/// cache version leaves those bits clear.
+inline constexpr std::uint32_t MetaBinaryVersion(std::uint32_t cache_version, bool soft_variant,
+                                                 bool light_tile_variant = false) {
     return cache_version +
-           (soft_variant ? Shader::ToggleSaltUnit * Shader::Toggles::SoftShadowSalt : 0u);
+           (soft_variant ? Shader::ToggleSaltUnit * Shader::Toggles::SoftShadowSalt : 0u) +
+           (light_tile_variant ? LightTileMetaSalt : 0u);
 }
 
 struct Parsed {
