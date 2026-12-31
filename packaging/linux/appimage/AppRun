@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Killzone Shadow Fall for Linux, one file.
+#   <AppImage>                   the launcher (a page in the web browser)
+#   <AppImage> <folder>          remembers the game folder and starts the game
+#   <AppImage> --play            starts the game with the saved settings (Steam, Game Mode)
+# Settings, saves and the shader cache: data/ beside the AppImage when it exists or KZSF_PORTABLE=1, else
+# ~/.local/share/killzone-shadowfall. KZSF_USER_DIR names another folder.
+set -euo pipefail
+here=$(dirname -- "$(readlink -f -- "$0")")
+if [[ -z ${KZSF_USER_DIR:-} ]]; then
+    beside=''
+    [[ -n ${APPIMAGE:-} ]] && beside=$(dirname -- "$(readlink -f -- "$APPIMAGE")")/data
+    if [[ -n ${RECOMPLAUNCHER_DATA:-} ]]; then
+        KZSF_USER_DIR=$RECOMPLAUNCHER_DATA
+    elif [[ -n $beside && ( -d $beside || ${KZSF_PORTABLE:-} == 1 ) ]]; then
+        KZSF_USER_DIR=$beside
+    else
+        KZSF_USER_DIR=${XDG_DATA_HOME:-$HOME/.local/share}/killzone-shadowfall
+    fi
+fi
+export KZSF_USER_DIR
+# A folder given relative to where the program was started from (the launcher changes folder).
+args=()
+for arg in "$@"; do
+    if [[ $arg != -* && -d $arg ]]; then arg=$(readlink -f -- "$arg"); fi
+    args+=("$arg")
+done
+exec "$here/usr/share/killzone-shadowfall/kzsf.sh" ${args[@]+"${args[@]}"}

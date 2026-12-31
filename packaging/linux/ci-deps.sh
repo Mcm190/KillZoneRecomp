@@ -3,14 +3,14 @@
 # for GOW3, .github/workflows/kzsf-linux-appimage.yml for Killzone Shadow Fall).
 # Its glibc (2.39) is the oldest one players can have: SteamOS, Bazzite/Fedora, Debian 13 and
 # Ubuntu 24.04 or newer. A build on a rolling distro needs the host's glibc instead (#291).
-# What 24.04 lacks or ships too old is built into /usr/local: Vulkan-Headers, VMA, SDL3.
+# What 24.04 lacks or ships too old is built into /usr/local: Vulkan-Headers, SPIRV-Cross, VMA, SDL3.
 set -euo pipefail
 sudo=$([[ $(id -u) == 0 ]] || echo sudo)
 export DEBIAN_FRONTEND=noninteractive
 $sudo apt-get update
 $sudo apt-get install -y --no-install-recommends \
     build-essential g++-14 gcc-14 clang cmake ninja-build pkg-config git curl ca-certificates file patchelf binutils \
-    libvulkan-dev glslang-tools spirv-cross libboost-dev libfmt-dev libxxhash-dev libzydis-dev robin-map-dev \
+    libvulkan-dev glslang-tools libboost-dev libfmt-dev libxxhash-dev libzydis-dev robin-map-dev \
     libavcodec-dev libavformat-dev libavutil-dev libswscale-dev libswresample-dev libpng-dev directx-headers-dev libwebp-dev \
     libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxtst-dev libxfixes-dev \
     libxinerama-dev libxkbcommon-dev libwayland-dev wayland-protocols libdecor-0-dev libdrm-dev libgbm-dev \
@@ -27,6 +27,13 @@ VULKAN_HEADERS=${VULKAN_HEADERS:-vulkan-sdk-1.4.357.0}
 git clone -q --depth 1 -b "$VULKAN_HEADERS" https://github.com/KhronosGroup/Vulkan-Headers "$work/vulkan-headers"
 cmake -S "$work/vulkan-headers" -B "$work/vulkan-headers/build" -G Ninja -DCMAKE_INSTALL_PREFIX=/usr/local >/dev/null
 $sudo cmake --install "$work/vulkan-headers/build" >/dev/null
+# SPIRV-Cross: 24.04's stops at the FSR 4 passes ("Cannot resolve expression type", tools/fsr4_optimize.sh).
+SPIRV_CROSS=${SPIRV_CROSS:-vulkan-sdk-1.4.357.0}
+git clone -q --depth 1 -b "$SPIRV_CROSS" https://github.com/KhronosGroup/SPIRV-Cross "$work/spirv-cross"
+cmake -S "$work/spirv-cross" -B "$work/spirv-cross/build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_INSTALL_PREFIX=/usr/local -DSPIRV_CROSS_ENABLE_TESTS=OFF >/dev/null
+ninja -C "$work/spirv-cross/build" >/dev/null
+$sudo ninja -C "$work/spirv-cross/build" install >/dev/null
 # Vulkan Memory Allocator: header only, not packaged in 24.04.
 VMA=${VMA:-v3.1.0}
 $sudo curl -fsSL -o /usr/local/include/vk_mem_alloc.h \
