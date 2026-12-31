@@ -1566,11 +1566,11 @@ class Api(kzsf_wave2_api.Wave2Api):
         c = self._core
         folder = self._ask_folder(self._settings['game_dir'])
         if folder:
-            # The eboot.bin may be one level down (a folder holding CUSA00190/ or another release).
-            if not (folder / 'eboot.bin').is_file():
-                folder = next((folder / i for i in sorted(c.TITLE_IDS) if (folder / i / 'eboot.bin').is_file()),
-                              folder)
-            self._settings['game_dir'] = str(folder)
+            # The game may be one level down, with its update beside it.
+            game, update = c.find_dump(folder)
+            self._settings['game_dir'] = game
+            if update:
+                self._settings['update_dir'] = update
             c.save_launcher(self._settings)
         return {'game': self._game(), 'art': self._art('pic0.png', 1600), 'icon': self._art('icon0.png', 128),
                 'dlc': self._dlc()}  # the release may differ

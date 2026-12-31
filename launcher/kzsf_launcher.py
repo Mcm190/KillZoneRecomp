@@ -1272,7 +1272,7 @@ GAME_LANGUAGES = (  # (lumps folder, PS4 language id, name in that language, Win
     ('portuguese', 7, 'Português', 0x16), ('russian', 8, 'Русский', 0x19), ('korean', 9, '한국어', 0x12),
     ('japanese', 0, '日本語', 0x11), ('finnish', 12, 'Suomi', 0x0b), ('swedish', 13, 'Svenska', 0x1d),
     ('danish', 14, 'Dansk', 0x06), ('norwegian', 15, 'Norsk', 0x14), ('polish', 16, 'Polski', 0x15),
-    ('turkish', 19, 'Türkçe', 0x1f), ('arabic', 21, 'العربية', 0x01))
+    ('tur', 19, 'Türkçe', 0x1f), ('arabic', 21, 'العربية', 0x01))
 
 
 # The game's first speech lump (or its patch): a language folder without it stops the campaign on
@@ -1395,6 +1395,11 @@ def game_language_id(settings):
             primary = ctypes.windll.kernel32.GetUserDefaultUILanguage() & 0x3ff
         except (AttributeError, OSError):
             pass
+    else:
+        code = (os.environ.get('LC_ALL') or os.environ.get('LC_MESSAGES') or os.environ.get('LANG') or '')[:2]
+        primary = {'en': 0x09, 'fr': 0x0c, 'es': 0x0a, 'de': 0x07, 'it': 0x10, 'nl': 0x13, 'pt': 0x16, 'ru': 0x19,
+                   'ko': 0x12, 'ja': 0x11, 'fi': 0x0b, 'sv': 0x1d, 'da': 0x06, 'nb': 0x14, 'no': 0x14, 'pl': 0x15,
+                   'tr': 0x1f, 'ar': 0x01}.get(code, 0)
     for folder, ident, _, windows in available:
         if windows == primary:
             return ident
@@ -1492,6 +1497,50 @@ def partial_update(game_dir):
     update's content is really absent (no patch lumps, and the eboot is not 01.81)."""
     game = Path(game_dir)
     return (game / 'sce_discmap.plt').is_file() and not update_in_files(game)
+
+
+def find_dump(folder, update=''):
+    """(game folder, update folder) for a folder the player points at: the game folder itself, or one above it.
+    Extracted packages are often two folders side by side, the game and its 01.81 update: the update is found when
+    it is in the chosen folder or beside the game. What was asked for comes back when nothing better is there."""
+    folder = Path(folder)
+    if not folder.is_dir():
+        return str(folder), update
+
+    def kind(path):  # 'game', 'update' or ''
+        if not (path / 'eboot.bin').is_file():
+            return ''
+        sfo = read_sfo(path / 'sce_sys' / 'param.sfo') or {}
+        if str(sfo.get('TITLE_ID', '')).strip() not in TITLE_IDS:
+            return ''
+        # Only the whole game has this file: an update copied over a game carries the update's param.sfo.
+        return 'game' if (path / 'localcachepink/lumps/assets_description.system.core').is_file() else 'update'
+
+    def inside(path):
+        try:
+            return sorted(d for d in path.iterdir() if d.is_dir())
+        except OSError:
+            return []
+
+    def facts(path):
+        sfo = read_sfo(path / 'sce_sys' / 'param.sfo') or {}
+        return str(sfo.get('TITLE_ID', '')).strip(), str(sfo.get('APP_VER', '')).strip()
+
+    near = [folder, *inside(folder)]
+    if not any(kind(d) for d in near):  # one more level: <folder>/CUSA00002/<game>
+        near += [d for child in inside(folder)[:40] for d in inside(child)[:40]]
+    games = [d for d in near if kind(d) == 'game']
+    if not games and kind(folder) == 'update':  # the update was picked: the game is beside it
+        games = [d for d in inside(folder.parent) if kind(d) == 'game' and facts(d)[0] == facts(folder)[0]]
+    if not games:
+        return str(folder), update
+    game = games[0]
+    if update or facts(game)[1] == GAME_VERSION:
+        return str(game), update
+    for d in [*near, *inside(game.parent)]:
+        if kind(d) == 'update' and facts(d) == (facts(game)[0], GAME_VERSION):
+            return str(game), str(d)
+    return str(game), update
 
 
 def check_game(game_dir, update_dir):
@@ -2005,7 +2054,27 @@ def take_folder_args(args):
             rest.append(arg)
         elif arg[len(flag):]:
             passed_folders[FOLDER_ARGS[flag]] = os.path.abspath(arg[len(flag):])
+    if 'game_dir' in passed_folders:
+        game, update = find_dump(passed_folders['game_dir'], passed_folders.get('update_dir', ''))
+        passed_folders['game_dir'] = game
+        if update:
+            passed_folders['update_dir'] = update
     return rest
+
+
+def take_dropped_folder(args):
+    """A folder as the only argument (dropped on the program, or typed): it is saved as the game folder and
+    the game starts. Returns the arguments that are left."""
+    folders = [a for a in args if not a.startswith('-') and Path(a).is_dir()]
+    if len(folders) != 1:
+        return args
+    game, update = find_dump(os.path.abspath(folders[0]))
+    settings = load_launcher()
+    settings['game_dir'] = game
+    settings['update_dir'] = update
+    save_launcher(settings)
+    print(f'Game folder: {game}' + (f'\nUpdate folder: {update}' if update else ''))
+    return ['--play', *(a for a in args if a != folders[0] and a != '--play')]
 
 
 def folder_args():
@@ -2695,7 +2764,7 @@ def main():
     args = sys.argv[1:]
     if args and args[0] in ('--run', '--script'):
         sys.exit(run_role(args))
-    args = take_folder_args(args)
+    args = take_dropped_folder(take_folder_args(args))
     if RECOMPLAUNCHER:
         print(f"Started by RecompLauncher {os.environ.get('RECOMPLAUNCHER_VERSION', '')} "
               f"({os.environ.get('RECOMPLAUNCHER_MODE', 'desktop')}): OWL updates are off.")

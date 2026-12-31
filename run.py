@@ -311,6 +311,23 @@ def main():
             fail(str(error))
         game = update_view
         print(f'Game and update combined from {env["GOW3_PATCH_DIR"]}', flush=True)
+    # A dump whose files of the chosen language are damaged (some CUSA00002 copies): a whole language stands in
+    # for exactly those files, in the view (scripts/language_files.py).
+    import language_files
+    language = next((name for name in language_files.languages(game / 'localcachepink')
+                     if str(language_files.IDS[name]) == env.get('GOW3_LANGUAGE', '1')), '')
+    try:
+        if language and language_files.damaged(game / 'localcachepink', language):
+            if update_view is None:
+                import game_update
+                game = update_view = language_files.linked_view(game, out)
+            donor, bad = language_files.stand_in(game, language)
+            print(f'Language files: {len(bad)} {language} files of this dump hold other data (names and sizes are right); '
+                  + (f'the {donor} ones are used in their place, so speech and subtitles of the campaign are {donor}. '
+                     'A complete dump plays them in the chosen language.' if donor else
+                     'no language of this dump is whole, so the campaign cannot load.'), flush=True)
+    except (OSError, ValueError) as error:
+        print(f'Language files: not checked ({error})', flush=True)
     print(game_copy(game, env), flush=True)
     for line in game_file_lines(game):
         print(f'Game files: {line}', flush=True)

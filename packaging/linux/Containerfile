@@ -1,0 +1,5 @@
+# The AppImage's build system: Ubuntu 24.04 with packaging/linux/ci-deps.sh (glibc 2.39, the oldest one
+# players need). packaging/linux/container.sh builds and uses it.
+FROM docker.io/library/ubuntu:24.04
+COPY ci-deps.sh /tmp/ci-deps.sh
+RUN VENV=/opt/venv bash /tmp/ci-deps.sh && rm -rf /var/lib/apt/lists/*
