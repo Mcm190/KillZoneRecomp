@@ -42,18 +42,20 @@ def run(game, args, chapter, section):
     shutil.rmtree(saves, ignore_errors=True)
     shutil.copytree(args.saves, saves)
     launcher = {'game_language': args.language, **json.loads(args.set)}
-    game.start(args.game, args.update, launcher, {'show_fps': 1, 'cheat_chapters': 1, 'cheat_god': 1,
+    # settings.ini holds the shared ones too, and wins over launcher.json.
+    shared = {k: v for k, v in launcher.items() if k in ('game_language', 'res_method', 'frame_gen', 'upscale_quality')}
+    game.start(args.game, args.update, launcher, {'show_fps': 1, 'cheat_chapters': 1, 'cheat_god': 1, **shared,
                                                   **dict(x.split('=', 1) for x in args.ini)},
                dict(x.split('=', 1) for x in args.env), args.size, appimage=args.appimage)
     result = {'tag': tag, 'level': '', 'alive': False}
     if not game.wait(r'FPS log: (?:5[5-9]|60)', 420):
         result['problem'] = 'never reached the menu'
         return result
-    time.sleep(16)
-    game.tap('sdown', 'cross')
-    time.sleep(3)
-    game.tap(*['sdown'] * (chapter - 1))
-    game.tap(*['sright'] * section)
+    time.sleep(25)
+    game.tap('sdown', 'cross', after=1)
+    time.sleep(4)
+    game.tap(*['sdown'] * (chapter - 1), after=1)
+    game.tap(*['sright'] * section, after=1)
     game.shot(str(out / f'{tag}-0menu.png'))
     mark = len(game.log())
     game.tap('cross')

@@ -3,7 +3,7 @@
 """Reads single files out of the player's own PS4 package (a decryptable one made from a dump).
 
 Some extraction tools write another file's bytes into part of the game's language folders (sizes and
-names stay right). scripts/dump_check.py finds those files; this module reads the right ones back
+names stay right). scripts/language_files.py finds those files; this module reads what the PKG itself holds
 from the .pkg they came from. Read only, standard library plus the system's libcrypto.
 """
 import collections

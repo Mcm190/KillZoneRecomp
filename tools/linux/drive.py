@@ -14,6 +14,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import shutil
 import signal
 import subprocess
@@ -31,7 +32,7 @@ class Game:
         self.pidfile = self.user / 'drive.pid'
 
     def start(self, game, update='', launcher=None, ini=None, env=None, size='1920x1080', command=None,
-              appimage=''):
+              appimage='', kwin=False):
         self.stop()
         for path, values, sep in ((self.user / 'launcher.json', launcher, None), (self.user / 'settings.ini', ini, '=')):
             if not values:
@@ -56,9 +57,15 @@ class Game:
                 **(env or {})}
         for name in ('DISPLAY', 'WAYLAND_DISPLAY'):
             full.pop(name, None)
-        args = ['gamescope', '--backend', 'headless', '-W', w, '-H', h, '-w', w, '-h', h, '-r', '60', '--',
+        screen = ['gamescope', '--backend', 'headless', '-W', w, '-H', h, '-w', w, '-h', h, '-r', '60', '--']
+        if kwin:  # KDE's compositor on a virtual screen, with a session bus of its own
+            screen = ['dbus-run-session', '--', 'kwin_wayland', '--virtual', '--width', w, '--height', h, '--xwayland',
+                      '--no-lockscreen', '--socket', f'kzsf-test-{os.getpid()}', '--exit-with-session']
+        args = [*screen,
                 *command, *([str(game)] if appimage else
                             ['--play', f'--game={game}', *([f'--update={update}'] if update else [])])]
+        if kwin:  # it takes one command line
+            args = [*screen, shlex.join(args[len(screen):])]
         log = open(self.user / 'drive.log', 'wb')
         process = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, env=full,
                                    start_new_session=True)
@@ -159,6 +166,7 @@ def main():
     parser.add_argument('--env', action='append', default=[])
     parser.add_argument('--size', default='1920x1080')
     parser.add_argument('--appimage', default='', help='start this AppImage with the game folder instead')
+    parser.add_argument('--kwin', action='store_true', help='headless KWin instead of gamescope')
     parser.add_argument('action')
     parser.add_argument('rest', nargs='*')
     a = parser.parse_args()
@@ -171,7 +179,7 @@ def main():
                 return text
         pairs = [x.split('=', 1) for x in a.set]
         game.start(a.game, a.update, {k: value(v) for k, v in pairs}, dict(x.split('=', 1) for x in a.ini),
-                   dict(x.split('=', 1) for x in a.env), a.size, appimage=a.appimage)
+                   dict(x.split('=', 1) for x in a.env), a.size, appimage=a.appimage, kwin=a.kwin)
     elif a.action == 'tap':
         game.tap(*a.rest)
     elif a.action == 'hold':
