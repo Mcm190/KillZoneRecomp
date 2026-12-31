@@ -33,3 +33,8 @@ out_build.log
 out_package.log
 /play/
 launcher/kzsf.ico
+
+# This checkout: reference clones, notes and local state
+/upstream/
+/HANDOFF.md
+/local/
