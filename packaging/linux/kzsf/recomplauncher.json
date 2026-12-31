@@ -1,8 +1,8 @@
 {
   "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
   "format": 1,
-  "name": "Killzone Shadow Fall OWL",
-  "repo": "buser2/killzone-shadowfall-owl",
+  "name": "Killzone Shadow Fall",
+  "repo": "Mcm190/KillZoneRecomp",
   "inputs": [
     {
       "id": "game",
@@ -51,7 +51,7 @@
   "start": {
     "program": [
       "AppRun",
-      "Killzone-Shadow-Fall-OWL-x86_64.AppImage"
+      "KillzoneShadowFall-x86_64.AppImage"
     ],
     "args": [
       "--game={input:game}",

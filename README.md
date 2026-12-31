@@ -1,3 +1,26 @@
+# Killzone Shadow Fall for Linux
+
+One AppImage: point it at your own dump of the game and it runs, natively, without Wine or Proton.
+
+    ./KillzoneShadowFall-<version>-x86_64.AppImage "/path/to/your/dump"    # remembers the folder and starts
+    ./KillzoneShadowFall-<version>-x86_64.AppImage                         # the launcher, for the settings
+
+The folder can be the game, its 01.81 update, or the one that holds both. Settings, saves and the shader cache are
+in `~/.local/share/killzone-shadowfall`, or in a `data` folder beside the AppImage if you make one.
+
+This is a small fork of **Killzone Shadow Fall OWL** by Buser, below, which is where the port comes from, together
+with Lesca's port and shadPS4. What this fork adds:
+
+- the AppImage, built in an Ubuntu 24.04 container (`packaging/linux/container.sh`);
+- finding the game and its update from any of their folders;
+- dumps with damaged language files: a language that is whole stands in for them (`scripts/language_files.py`),
+  where the game stopped at the first loading screen. Nothing in the dump is changed;
+- a test driver for Linux: headless, scripted pad, screenshots, chapter sweep (`tools/linux`).
+
+The licence is OWL's (GPL-2.0-or-later). No game files are here. Everything below is OWL's own README.
+
+---
+
 # Killzone Shadow Fall OWL
 
 **A community PC port of Killzone Shadow Fall (PS4), rebuilt for 2026: true 4K, AI-upscaled textures

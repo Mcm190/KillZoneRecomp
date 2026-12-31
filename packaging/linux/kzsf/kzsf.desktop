@@ -6,5 +6,5 @@ Exec=AppRun
 Icon=killzone-shadowfall
 Categories=Game;
 Terminal=false
-StartupWMClass=Killzone Shadow Fall
+StartupWMClass=killzone-shadowfall-owl
 X-AppImage-Name=Killzone Shadow Fall

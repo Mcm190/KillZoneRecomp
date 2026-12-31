@@ -30,7 +30,8 @@ class Game:
         self.pad, self.trigger = self.user / 'pad.txt', self.user / 'shot.now'
         self.pidfile = self.user / 'drive.pid'
 
-    def start(self, game, update='', launcher=None, ini=None, env=None, size='1920x1080', command=None):
+    def start(self, game, update='', launcher=None, ini=None, env=None, size='1920x1080', command=None,
+              appimage=''):
         self.stop()
         for path, values, sep in ((self.user / 'launcher.json', launcher, None), (self.user / 'settings.ini', ini, '=')):
             if not values:
@@ -46,6 +47,8 @@ class Game:
         self.pad.write_text('')
         w, h = size.split('x')
         python = ROOT / 'out/venv/bin/python'
+        if appimage:  # as a player starts it: the file and the game folder, nothing else
+            command = [str(Path(appimage).resolve())]
         command = command or [str(python if python.is_file() else sys.executable), str(ROOT / 'launcher/kzsf_launcher.py')]
         full = {**os.environ, 'XDG_RUNTIME_DIR': os.environ.get('XDG_RUNTIME_DIR', f'/run/user/{os.getuid()}'),
                 'KZSF_USER_DIR': str(self.user), 'GOW3_PAD_FILE': str(self.pad), 'GOW3_FPS_LOG': '1',
@@ -54,7 +57,8 @@ class Game:
         for name in ('DISPLAY', 'WAYLAND_DISPLAY'):
             full.pop(name, None)
         args = ['gamescope', '--backend', 'headless', '-W', w, '-H', h, '-w', w, '-h', h, '-r', '60', '--',
-                *command, '--play', f'--game={game}', *([f'--update={update}'] if update else [])]
+                *command, *([str(game)] if appimage else
+                            ['--play', f'--game={game}', *([f'--update={update}'] if update else [])])]
         log = open(self.user / 'drive.log', 'wb')
         process = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, env=full,
                                    start_new_session=True)
@@ -154,6 +158,7 @@ def main():
     parser.add_argument('--ini', action='append', default=[], help='settings.ini key=value')
     parser.add_argument('--env', action='append', default=[])
     parser.add_argument('--size', default='1920x1080')
+    parser.add_argument('--appimage', default='', help='start this AppImage with the game folder instead')
     parser.add_argument('action')
     parser.add_argument('rest', nargs='*')
     a = parser.parse_args()
@@ -166,7 +171,7 @@ def main():
                 return text
         pairs = [x.split('=', 1) for x in a.set]
         game.start(a.game, a.update, {k: value(v) for k, v in pairs}, dict(x.split('=', 1) for x in a.ini),
-                   dict(x.split('=', 1) for x in a.env), a.size)
+                   dict(x.split('=', 1) for x in a.env), a.size, appimage=a.appimage)
     elif a.action == 'tap':
         game.tap(*a.rest)
     elif a.action == 'hold':
