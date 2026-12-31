@@ -2062,6 +2062,49 @@ def take_folder_args(args):
     return rest
 
 
+def linux_screen(root='/sys/class/drm'):
+    """(width, height) of the biggest connected screen, from the kernel (its first mode is the preferred one);
+    None when unknown."""
+    best = None
+    for connector in Path(root).glob('card*-*'):
+        try:
+            if (connector / 'status').read_text().strip() != 'connected':
+                continue
+            width, height = (connector / 'modes').read_text().split()[0].rstrip('i').split('x')
+            size = int(width), int(height)
+        except (OSError, ValueError, IndexError):
+            continue
+        if best is None or size[0] * size[1] > best[0] * best[1]:
+            best = size
+    return best
+
+
+def first_start(settings, screen=None, card=None):
+    """Settings for a first start without the launcher's page: a borderless picture at the screen's size, with the
+    upscaler and quality "Auto" picks for the card. At 4K "ultra" becomes "high": the scene at 1080p and the upscaler
+    to 4K, for a steady 60. Nothing on a Steam Deck (it has its own profile) or once settings.ini exists."""
+    if SETTINGS_FILE.exists() or not kzsf_platform.native_linux() or on_steam_deck():
+        return
+    screen = screen or linux_screen()
+    card = card or graphics_card()
+    preset, method = auto_preset(card)
+    height = screen[1] if screen else 1080
+    if preset == 'ultra' and height > 1440:
+        preset = 'high'
+    values, _ = apply_preset(preset, settings, card)
+    values['display_mode'] = 'borderless'
+    if method == 'native':  # Radeon RX 5000 / 6000: no upscaler, as Auto
+        settings.update(upscale_quality='native', frame_gen='off')
+    else:
+        settings['res_method'] = method
+        output = '4K' if height >= 2160 else '1800p' if height >= 1800 else '1440p' if height >= 1440 else 'native'
+        values['render_resolution'] = output
+        if output == 'native':  # nothing to upscale to
+            settings['upscale_quality'] = 'native'
+    save_graphics({**load_graphics(), **values})
+    print(f"First start: {card[0] or 'unknown card'}, screen {screen or 'unknown'}: preset {preset}, {values}")
+
+
 def take_dropped_folder(args):
     """A folder as the only argument (dropped on the program, or typed): it is saved as the game folder and
     the game starts. Returns the arguments that are left."""
@@ -2072,6 +2115,7 @@ def take_dropped_folder(args):
     settings = load_launcher()
     settings['game_dir'] = game
     settings['update_dir'] = update
+    first_start(settings)
     save_launcher(settings)
     print(f'Game folder: {game}' + (f'\nUpdate folder: {update}' if update else ''))
     return ['--play', *(a for a in args if a != folders[0] and a != '--play')]

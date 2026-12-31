@@ -44,7 +44,7 @@ def run(game, args, chapter, section):
     launcher = {'game_language': args.language, **json.loads(args.set)}
     game.start(args.game, args.update, launcher, {'show_fps': 1, 'cheat_chapters': 1, 'cheat_god': 1,
                                                   **dict(x.split('=', 1) for x in args.ini)},
-               dict(x.split('=', 1) for x in args.env), args.size)
+               dict(x.split('=', 1) for x in args.env), args.size, appimage=args.appimage)
     result = {'tag': tag, 'level': '', 'alive': False}
     if not game.wait(r'FPS log: (?:5[5-9]|60)', 420):
         result['problem'] = 'never reached the menu'
@@ -67,7 +67,8 @@ def run(game, args, chapter, section):
             break
         time.sleep(2)
     else:
-        result['problem'] = 'the level never loaded'
+        # A quiet cutscene draws little too: the pictures tell.
+        result['problem'] = 'no full scene in 3 minutes'
     result['load_s'] = round(time.monotonic() - start)
     for i in range(1, args.looks + 1):
         time.sleep(args.look_seconds)
@@ -107,6 +108,7 @@ def main():
     parser.add_argument('--ini', action='append', default=[])
     parser.add_argument('--env', action='append', default=[])
     parser.add_argument('--size', default='1920x1080')
+    parser.add_argument('--appimage', default='', help='run this AppImage, with --game as its folder')
     parser.add_argument('--looks', type=int, default=3)
     parser.add_argument('--look-seconds', type=float, default=12)
     parser.add_argument('--fights', type=int, default=2)
