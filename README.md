@@ -1,4 +1,4 @@
-# Killzone Shadow Fall for Linux 
+# Killzone Shadow Fall for Linux
 
 Killzone Shadow Fall (PS4) as a native Linux program, in one file. No Wine, no Proton, no emulator to set up: point it at
 your own copy of the game and play, at up to 4K, 120 FPS or ultrawide.
