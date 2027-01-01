@@ -1,4 +1,5 @@
-**No game files are included.** You need your own dump of Killzone Shadow Fall, version **01.81** (any region).
+**No game files are included.** You need your own dump of Killzone Shadow Fall, version **01.81**.
+Tested with the US copy, **CUSA00190** (recommended), and the European one, **CUSA00002**; other regions are untested.
 
 Killzone Shadow Fall as a native Linux program, in one file. No Proton, no emulator to set up.
 

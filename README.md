@@ -10,8 +10,19 @@ in `~/.local/share/killzone-shadowfall`, or in a `data` folder beside the AppIma
 
 ![Vekta City in 21:9](docs/images/linux/ultrawide-vekta-city.jpg)
 
-Any region works. Some copies of the European release have damaged campaign files in every language but one;
-`python3 scripts/language_files.py <game folder>` says which languages of yours are whole. Map packs, skins and the
+## Which copy of the game
+
+Version **01.81** is needed: a game folder with the update already in it, or the game and its update folder. Tested with:
+
+| Game ID | Region | Version | What was tested |
+| --- | --- | --- | --- |
+| **CUSA00190** | US | 01.81, update merged in | Recommended. Campaign in English, Elite Mode, map packs against bots, skins |
+| **CUSA00002** | Europe | 01.81, as a separate update folder | The start of all ten chapters. The campaign files of this copy were damaged in every language but Russian |
+
+CUSA00191, CUSA00085 and CUSA00008 are accepted too, but nobody has tested them with this build. The ID is in the folder's
+`sce_sys/param.sfo` and usually in its name.
+
+`python3 scripts/language_files.py <game folder>` says which languages of your copy are whole. Map packs, skins and the
 Insurgent Pack that lie in the game folder are used as they are.
 
 ## RecompLauncher
