@@ -19,6 +19,7 @@ TITLE_IDS = {'CUSA00190', 'CUSA00191', 'CUSA00002', 'CUSA00085', 'CUSA00008', 'C
 DEPTH = 3  # a chosen folder, a CUSAxxxxx folder, the add-on's own folder
 # SCE_APP_CONTENT_ADDCONT_DOWNLOAD_STATUS: a licence without data, or installed.
 NO_EXTRA_DATA, INSTALLED = 0, 4
+ADDON_CATEGORIES = ('ac', 'al')  # param.sfo: an add-on with data, or only its licence
 _LEVEL = re.compile(r'levels\.multi_player\.(mp_dlc\d\d|dlc_coop_\d\d)\.')
 
 
@@ -100,10 +101,14 @@ def _levels(path):
 
 
 def _packages(folder, depth=DEPTH):
-    """(directory, param.sfo values) of every package in folder; a package is not searched again."""
+    """(directory, param.sfo values) of every package in folder; a package is not searched again, except the
+    game itself: some copies hold the add-ons in the game folder, each in its own folder."""
     sfo_file = folder / 'sce_sys' / 'param.sfo'
     if sfo_file.is_file():
-        yield folder, read_sfo(sfo_file)
+        sfo = read_sfo(sfo_file)
+        yield folder, sfo
+        if sfo is not None and str(sfo.get('CATEGORY', '')) not in ADDON_CATEGORIES:
+            yield from _inside(folder)
         return
     if not depth:
         return
@@ -113,6 +118,23 @@ def _packages(folder, depth=DEPTH):
         return
     for child in children:
         yield from _packages(child, depth - 1)
+
+
+def _inside(game):
+    """(directory, param.sfo values) of the add-ons directly in a game folder."""
+    try:
+        children = sorted(entry for entry in Path(game).iterdir() if (entry / 'sce_sys' / 'param.sfo').is_file())
+    except OSError:
+        return
+    for child in children:
+        sfo = read_sfo(child / 'sce_sys' / 'param.sfo')
+        if sfo is not None and str(sfo.get('CATEGORY', '')) in ADDON_CATEGORIES:
+            yield child, sfo
+
+
+def holds_addons(game):
+    """True for a game folder with add-ons in it."""
+    return next(_inside(game), None) is not None
 
 
 def scan(folders, game_sfo=None, issues=None):
@@ -140,7 +162,7 @@ def scan(folders, game_sfo=None, issues=None):
                 note('unreadable', path, '', 'sce_sys/param.sfo cannot be read')
                 continue
             category = str(sfo.get('CATEGORY', ''))
-            if category not in ('ac', 'al'):
+            if category not in ADDON_CATEGORIES:
                 continue  # a game or an update, not an add-on
             content_id = str(sfo.get('CONTENT_ID', ''))
             label = content_id[20:]

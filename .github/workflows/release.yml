@@ -1,0 +1,140 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Builds the Linux AppImage in the same Ubuntu 24.04 container as packaging/linux/container.sh.
+#   a tag v<version> (v1.4.1-r4)   builds it and makes the release of that name
+#   Run workflow                   builds it only; the files are in the run's artifacts
+# Nothing of the game is needed or included: build-kzsf-folder.sh stops when a game file is in the package.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      label:
+        description: Name of the package (empty - the version and the commit)
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  appimage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Name of the package
+        env:
+          LABEL: ${{ inputs.label }}
+        run: |
+          set -euo pipefail
+          version=$(sed -n "s/^OWL_VERSION = '\\([^']*\\)'.*/\\1/p" launcher/kzsf_launcher.py)
+          if [[ $GITHUB_REF == refs/tags/v* ]]; then label=${GITHUB_REF_NAME#v}; else label=${LABEL:-$version-${GITHUB_SHA::7}}; fi
+          [[ $label =~ ^[0-9A-Za-z][0-9A-Za-z._-]*$ ]] || { echo "Not a name for a file: $label"; exit 1; }
+          [[ $label == "$version"* ]] || { echo "$label does not start with the launcher's version, $version"; exit 1; }
+          echo "OWL_PACKAGE_LABEL=$label" >> "$GITHUB_ENV"
+
+      - name: Room for the build
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          sudo fallocate -l 12G /mnt/build.swap && sudo chmod 600 /mnt/build.swap
+          sudo mkswap /mnt/build.swap && sudo swapon /mnt/build.swap
+          df -h / /mnt; free -h; nproc
+
+      - name: Tests that need nothing of the game
+        run: |
+          set -euo pipefail
+          for test in dlc_inside recomplauncher_manifest fsr4_library linux_notes health; do
+              echo "== $test"; python3 "tests/test_$test.py"
+          done
+
+      - name: Build container
+        run: bash packaging/linux/container.sh true
+
+      - name: Game and renderer
+        run: bash packaging/linux/container.sh bash build.sh
+
+      - name: FSR 4.1 library (kept from an earlier run)
+        id: fsr41
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: out/ubuntu-24.04/fsr41
+          key: fsr41-${{ hashFiles('tools/fsr41_build.sh', 'packaging/linux/Containerfile', 'packaging/linux/ci-deps.sh') }}
+
+      - name: FSR 4.1 library
+        if: steps.fsr41.outputs.cache-hit != 'true'
+        run: bash packaging/linux/container.sh bash tools/fsr41_build.sh
+
+      - name: AppImage
+        run: bash packaging/linux/container.sh bash packaging/linux/build-appimage.sh
+
+      - name: Check the package
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum -c ./*.sha256
+          "./KillzoneShadowFall-$OWL_PACKAGE_LABEL-x86_64.AppImage" --appimage-extract >/dev/null
+          share=squashfs-root/usr/share/killzone-shadowfall
+          cat $share/VERSION.txt
+          for file in bin/KillzoneShadowFall bin/gpu/libgow3gpu.so fsr41/amd_fidelityfx_upscaler_vk.so CREDITS.md licenses/GPL-2.0.txt; do
+              [[ -s $share/$file ]] || { echo "missing: $file"; exit 1; }
+          done
+          [[ -s squashfs-root/recomplauncher.json ]]
+          [[ $(find $share/fsr4_shaders/opt -name '*.spv' | wc -l) == 24 ]] || { echo 'FSR 4 passes incomplete'; exit 1; }
+          rm -rf squashfs-root
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: KillzoneShadowFall-${{ env.OWL_PACKAGE_LABEL }}
+          path: |
+            dist/*.AppImage
+            dist/*.AppImage.sha256
+            dist/*.tar.gz
+            dist/*.tar.gz.sha256
+          compression-level: 0
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: What the release says
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          notes=docs/release-notes/linux-$OWL_PACKAGE_LABEL.md
+          [[ -f $notes ]] || { echo "Missing $notes"; exit 1; }
+          cp "$notes" release-notes.md
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: startsWith(github.ref, 'refs/tags/v')
+        with:
+          name: release-notes
+          path: release-notes.md
+          retention-days: 14
+
+  # Apart from the build, so that only this job can write to the repository.
+  publish:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: appimage
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          merge-multiple: true
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          sha256sum -c ./*.sha256
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "Killzone Shadow Fall for Linux ${GITHUB_REF_NAME#v}" \
+              --notes-file release-notes.md ./*.AppImage ./*.tar.gz ./*.sha256

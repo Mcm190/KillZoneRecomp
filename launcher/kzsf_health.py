@@ -1154,7 +1154,7 @@ def check_hooks(ctx):
 
 def check_dlc(ctx):
     """The add-ons in the DLC folders: what is found (info), and what is wrong with the folders."""
-    folders = ctx.core.kzsf_dlc.folders(ctx.settings)
+    folders = ctx.core.kzsf_dlc.used(ctx.settings)
     if not folders:
         return ctx.check('dlc', OK, ctx.t('dlc_none_chosen'))
     import dlc_scan

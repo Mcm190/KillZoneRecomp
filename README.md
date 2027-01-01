@@ -10,6 +10,10 @@ in `~/.local/share/killzone-shadowfall`, or in a `data` folder beside the AppIma
 
 ![Vekta City in 21:9](docs/images/linux/ultrawide-vekta-city.jpg)
 
+Any region works. Some copies of the European release have damaged campaign files in every language but one;
+`python3 scripts/language_files.py <game folder>` says which languages of yours are whole. Map packs, skins and the
+Insurgent Pack that lie in the game folder are used as they are.
+
 ## RecompLauncher
 
 [RecompLauncher](https://recomplauncher.com) sets it up: the only thing it has to ask for is your game folder. The
@@ -223,7 +227,8 @@ ones in [docs/release-notes/OWL-1.4.0.md](docs/release-notes/OWL-1.4.0.md); ever
 **Extras**
 - **Photo mode (F8):** free camera, frozen world, no HUD.
 - **7.1 surround** for spatial sound on headphones (Windows Sonic, Dolby Atmos, DTS Headphone:X).
-- **DLC folders:** add your own extracted map packs, co-op packs and unlocks.
+- **DLC folders:** add your own extracted map packs, co-op packs and unlocks. Packs that lie in the game folder itself
+  (one folder each) are found without it.
 - **Trophies:** earn them in game with a PS4-style pop-up and chime (you can turn pop-ups off in the Insert menu). A new Trophies page in the launcher lists them by grade, with the date you earned each one. Trophy names and descriptions need your own trophy key, entered on the Trophies page (it links to where to find it). Without the key, trophies still unlock, but show as "Trophy #12" and so on instead of their real names.
 
 **Launcher**
