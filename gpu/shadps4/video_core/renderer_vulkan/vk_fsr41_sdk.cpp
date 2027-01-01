@@ -13,12 +13,14 @@
 
 #include "video_core/renderer_vulkan/vk_fsr41_sdk.h"
 
+#include <array>
 #include <cstdio>
 #include <cstdlib>
 #include <string>
 #include <utility>
 #include <vector>
 
+#include "gow3_settings.h"
 #include "video_core/renderer_vulkan/ffx_sdk_loader.h"
 #include "video_core/renderer_vulkan/vk_instance.h"
 #include "video_core/renderer_vulkan/vk_scheduler.h"
@@ -31,9 +33,56 @@ namespace Vulkan {
 
 namespace {
 
+constexpr const char* Name = Gow3Settings::Fsr412Name;
+#ifdef _WIN32
+constexpr uint32_t InputState = FFX_API_RESOURCE_STATE_GENERIC_READ;
+#else
+// The player's fsr4-vk library (ffx_sdk_loader.h): the same calls, but it takes its inputs in this state
+// only, and it reads them in layout ShaderReadOnlyOptimal (InputsReadOnly).
+constexpr uint32_t InputState = FFX_API_RESOURCE_STATE_COMPUTE_READ;
+#endif
+
+#ifndef _WIN32
+/// The game keeps the inputs in General: to read-only for the library's commands, and back after them.
+void InputsReadOnly(const Fsr41Sdk::Frame& f, bool to_read_only) {
+    const auto general = vk::ImageLayout::eGeneral, read_only = vk::ImageLayout::eShaderReadOnlyOptimal;
+    const auto barrier = [&](vk::Image image, vk::ImageAspectFlags aspect) {
+        return vk::ImageMemoryBarrier2{
+            .srcStageMask = vk::PipelineStageFlagBits2::eAllCommands,
+            .srcAccessMask = to_read_only ? vk::AccessFlagBits2::eMemoryWrite : vk::AccessFlagBits2::eNone,
+            .dstStageMask = vk::PipelineStageFlagBits2::eAllCommands,
+            .dstAccessMask = to_read_only ? vk::AccessFlagBits2::eShaderRead
+                                          : vk::AccessFlagBits2::eMemoryRead | vk::AccessFlagBits2::eMemoryWrite,
+            .oldLayout = to_read_only ? general : read_only,
+            .newLayout = to_read_only ? read_only : general,
+            .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+            .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+            .image = image,
+            .subresourceRange = {aspect, 0, 1, 0, 1},
+        };
+    };
+    const bool stencil = f.depth_format == vk::Format::eD32SfloatS8Uint || f.depth_format == vk::Format::eD24UnormS8Uint ||
+                         f.depth_format == vk::Format::eD16UnormS8Uint;
+    const auto depth = stencil ? vk::ImageAspectFlagBits::eDepth | vk::ImageAspectFlagBits::eStencil
+                               : vk::ImageAspectFlags{vk::ImageAspectFlagBits::eDepth};
+    const std::array barriers = {barrier(f.base.color.image, vk::ImageAspectFlagBits::eColor),
+                                 barrier(f.base.depth.image, depth),
+                                 barrier(f.base.motion.image, vk::ImageAspectFlagBits::eColor)};
+    f.base.cmdbuf.pipelineBarrier2(
+        {.imageMemoryBarrierCount = u32(barriers.size()), .pImageMemoryBarriers = barriers.data()});
+}
+#endif
+
 void Message(uint32_t type, const wchar_t* message) {
-    std::printf("Upscaler: AMD FSR SDK %s: %ls\n", type == FFX_API_MESSAGE_TYPE_ERROR ? "error" : "warning",
-                message ? message : L"");
+    static u32 lines = 0; // one a frame is possible
+    if (lines++ > 40) {
+        return;
+    }
+    std::printf("Upscaler: FSR library %s: ", type == FFX_API_MESSAGE_TYPE_ERROR ? "error" : "message");
+    for (const wchar_t* c = message ? message : L""; *c; ++c) {
+        std::putchar(*c < 128 ? int(*c) : '?'); // (%ls stops at the first one the C locale lacks)
+    }
+    std::putchar('\n');
     std::fflush(stdout);
 }
 
@@ -55,6 +104,14 @@ FfxApiResource Resource(vk::Image image, vk::Format format, u32 width, u32 heigh
     r.description.flags = FFX_API_RESOURCE_FLAGS_NONE;
     r.description.usage =
         usage | (ffxApiIsDepthFormat(VkFormat(format)) ? FFX_API_RESOURCE_USAGE_DEPTHTARGET : 0u);
+#ifndef _WIN32
+    if (format == vk::Format::eD32SfloatS8Uint) {
+        r.description.usage |= FFX_API_RESOURCE_USAGE_STENCILTARGET; // its views must name the real format
+    }
+    if (ffxApiIsDepthFormat(VkFormat(format))) {
+        r.description.format = FFX_API_SURFACE_FORMAT_R32_FLOAT;
+    }
+#endif
     r.state = state;
     return r;
 }
@@ -85,7 +142,7 @@ struct Fsr41Sdk::Impl {
 
     void Fail(std::string reason, bool permanent) {
         if (problem != reason || (permanent && !fatal)) {
-            std::printf("Upscaler: FSR 4.1.2 (AMD SDK) %s: %s\n", permanent ? "unavailable" : "skipped a frame",
+            std::printf("Upscaler: %s %s: %s\n", Name, permanent ? "unavailable" : "skipped a frame",
                         reason.c_str());
             std::fflush(stdout);
         }
@@ -116,7 +173,7 @@ struct Fsr41Sdk::Impl {
             Fail(library.problem, true);
             return false;
         }
-        std::printf("Upscaler: AMD FSR SDK loader %s\n", library.path.c_str());
+        std::printf("Upscaler: FSR library %s\n", library.path.c_str());
         // Which FSR builds the SDK has for this GPU and driver.
         VkDeviceContext device = Device();
         std::string error;
@@ -131,7 +188,7 @@ struct Fsr41Sdk::Impl {
             std::snprintf(id, sizeof(id), " (id 0x%llx)", static_cast<unsigned long long>(p.id));
             list += (list.empty() ? "" : ", ") + p.name + id;
         }
-        std::printf("Upscaler: AMD FSR SDK offers %s\n", list.empty() ? "nothing" : list.c_str());
+        std::printf("Upscaler: the FSR library offers %s\n", list.empty() ? "nothing" : list.c_str());
         const FfxSdk::Choice choice = FfxSdk::ChooseProvider(providers, EnvOn("GOW3_FFX_ANY_PROVIDER"));
         if (choice.index < 0) {
             Fail(choice.problem, true);
@@ -156,6 +213,11 @@ struct Fsr41Sdk::Impl {
         header_version.version = FFX_UPSCALER_VERSION;
         ffxCreateBackendVKDesc backend{};
         backend.header.type = FFX_API_CREATE_CONTEXT_DESC_TYPE_BACKEND_VK;
+#ifndef _WIN32
+        // The library knows the description by its number from before SDK 2.4 (the fields are the same).
+        static_assert(sizeof(ffxCreateBackendVKDesc) == sizeof(ffxCreateBackendVKDesc_DEPRECATED));
+        backend.header.type = FFX_API_CREATE_CONTEXT_DESC_TYPE_BACKEND_VK_DEPRECATED;
+#endif
         backend.header.pNext = &header_version.header;
         backend.deviceContext = Device();
         ffxCreateContextDescUpscale desc{};
@@ -164,6 +226,11 @@ struct Fsr41Sdk::Impl {
         // As OWL's FSR 3.1: native AA reads the linear HDR scene color with auto exposure; the
         // quality modes the tonemapped frame. Depth is not inverted (no flag either for FSR 3.1).
         desc.flags = hdr_input ? FFX_UPSCALE_ENABLE_HIGH_DYNAMIC_RANGE | FFX_UPSCALE_ENABLE_AUTO_EXPOSURE : 0u;
+#ifndef _WIN32
+        // It asks for an exposure image or this flag; and as today's FSR 4 (v07), which reads both kinds
+        // of frame as high dynamic range.
+        desc.flags |= FFX_UPSCALE_ENABLE_HIGH_DYNAMIC_RANGE | FFX_UPSCALE_ENABLE_AUTO_EXPOSURE;
+#endif
         if (EnvOn("GOW3_FFX_DEBUG")) {
             desc.flags |= FFX_UPSCALE_ENABLE_DEBUG_CHECKING;
         }
@@ -186,8 +253,8 @@ struct Fsr41Sdk::Impl {
         out_width = ow;
         out_height = oh;
         hdr = hdr_input;
-        std::printf("Upscaler: FSR 4.1.2 (AMD SDK) on, FSR build %s, %ux%u -> %ux%u (%s)\n", version.c_str(),
-                    rw, rh, ow, oh, hdr_input ? "HDR scene color" : "tonemapped frame");
+        std::printf("Upscaler: %s on, FSR build %s, %ux%u -> %ux%u (%s)\n", Name, version.c_str(), rw, rh, ow, oh,
+                    hdr_input ? "HDR scene color" : "tonemapped frame");
         std::fflush(stdout);
         return true;
     }
@@ -202,16 +269,18 @@ struct Fsr41Sdk::Impl {
             if (!CreateContext(b.render_width, b.render_height, b.output.width, b.output.height, f.hdr)) {
                 return false;
             }
+            std::printf("Upscaler: %s inputs: color %s, depth %s\n", Name, vk::to_string(f.color_format).c_str(),
+                        vk::to_string(f.depth_format).c_str());
         }
         ffxDispatchDescUpscale d{};
         d.header.type = FFX_API_DISPATCH_DESC_TYPE_UPSCALE;
         d.commandList = reinterpret_cast<void*>(VkCommandBuffer(b.cmdbuf));
         d.color = Resource(b.color.image, f.color_format, b.color.width, b.color.height,
-                           FFX_API_RESOURCE_USAGE_READ_ONLY, FFX_API_RESOURCE_STATE_GENERIC_READ);
+                           FFX_API_RESOURCE_USAGE_READ_ONLY, InputState);
         d.depth = Resource(b.depth.image, f.depth_format, b.depth.width, b.depth.height,
-                           FFX_API_RESOURCE_USAGE_READ_ONLY, FFX_API_RESOURCE_STATE_GENERIC_READ);
+                           FFX_API_RESOURCE_USAGE_READ_ONLY, InputState);
         d.motionVectors = Resource(b.motion.image, vk::Format::eR16G16Sfloat, b.motion.width, b.motion.height,
-                                   FFX_API_RESOURCE_USAGE_READ_ONLY, FFX_API_RESOURCE_STATE_GENERIC_READ);
+                                   FFX_API_RESOURCE_USAGE_READ_ONLY, InputState);
         d.output = Resource(b.output.image, vk::Format::eR16G16B16A16Sfloat, b.output.width, b.output.height,
                             FFX_API_RESOURCE_USAGE_UAV, FFX_API_RESOURCE_STATE_UNORDERED_ACCESS);
         // exposure, reactive, transparencyAndComposition: absent (zeroed, null resource).
@@ -229,7 +298,14 @@ struct Fsr41Sdk::Impl {
         d.cameraFovAngleVertical = b.vertical_fov;
         d.viewSpaceToMetersFactor = 1.0f;
         d.flags = 0;
-        if (const ffxReturnCode_t result = library.api.Dispatch(&context, &d.header); result != FFX_API_RETURN_OK) {
+#ifndef _WIN32
+        InputsReadOnly(f, true);
+#endif
+        const ffxReturnCode_t result = library.api.Dispatch(&context, &d.header);
+#ifndef _WIN32
+        InputsReadOnly(f, false);
+#endif
+        if (result != FFX_API_RETURN_OK) {
             // One bad frame is skipped; a run of them means it will not work in this session.
             Fail("ffxDispatch failed, " + FfxSdk::ReturnCodeText(result), ++failures >= 30);
             return false;

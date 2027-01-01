@@ -37,10 +37,9 @@ class Options(unittest.TestCase):
     def test_linux_greys_what_the_build_cannot_run(self):
         with mock.patch.object(plat.sys, 'platform', 'linux'):
             self.assertEqual(greyed(plat.grey_options(METHODS, 'res_method', RTX)),
-                             {'fsr4': 'Radeon RX 9000', 'dlss': 'Windows or Proton', 'xess': 'Proton only',
-                              'fsr412': 'Proton only'})
-            self.assertEqual(set(greyed(plat.grey_options(METHODS, 'res_method', RADEON))), {'dlss', 'xess', 'fsr412'})
-            self.assertEqual(set(greyed(plat.grey_options(METHODS, 'res_method', ''))), {'dlss', 'xess', 'fsr412'})
+                             {'fsr4': 'Radeon RX 9000', 'dlss': 'Windows or Proton', 'xess': 'Proton only'})
+            self.assertEqual(set(greyed(plat.grey_options(METHODS, 'res_method', RADEON))), {'dlss', 'xess'})
+            self.assertEqual(set(greyed(plat.grey_options(METHODS, 'res_method', ''))), {'dlss', 'xess'})
             frame = plat.grey_options([['off', 'Off'], ['fsr3', 'FSR 3.1'], ['dlss', 'DLSS']], 'frame_gen', RADEON)
             self.assertEqual(greyed(frame), {'dlss': 'Windows or Proton'})
             self.assertEqual(frame[0], ['off', 'Off'])
@@ -69,7 +68,7 @@ class Options(unittest.TestCase):
 
 class Page(unittest.TestCase):
     def fake(self, card=RTX):
-        return SimpleNamespace(_card=lambda: (card, 24564), _core=SimpleNamespace(LANG='en'))
+        return SimpleNamespace(_card=lambda: (card, 24564), _core=SimpleNamespace(LANG='en'), _settings={})
 
     def test_windows_page_is_untouched(self):
         item = {'options': [list(o) for o in METHODS]}
@@ -85,7 +84,8 @@ class Page(unittest.TestCase):
         self.assertEqual(set(greyed(out['options'])), {'fsr4', 'dlss', 'xess', 'fsr412'})
 
     def test_a_card_that_cannot_be_read_never_breaks_the_page(self):
-        broken = SimpleNamespace(_card=mock.Mock(side_effect=OSError), _core=SimpleNamespace(LANG='en'))
+        broken = SimpleNamespace(_card=mock.Mock(side_effect=OSError), _core=SimpleNamespace(LANG='en'),
+                                 _settings={})
         with mock.patch.object(plat.sys, 'platform', 'linux'):
             out = kzsf_web.Api._linux_select(broken, {'options': [list(o) for o in METHODS]}, 'res_method')
         self.assertEqual(set(greyed(out['options'])), {'dlss', 'xess', 'fsr412'})

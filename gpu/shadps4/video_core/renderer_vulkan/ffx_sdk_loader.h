@@ -48,6 +48,12 @@ struct Library {
     [[nodiscard]] bool Ok() const { return module && problem.empty(); }
 };
 
+/// Linux: FSR 4.1.1 as one shared library with the same five entry points (github.com/Astyyyyy/fsr4-vk,
+/// GPL-3.0), which the player brings; GOW3_FFX_DIR is the file or the folder it is in.
+inline constexpr const char* LinuxLibraryName = "amd_fidelityfx_upscaler_vk.so";
+/// The library file `path` means (itself, or the one in that folder); empty when there is none.
+std::string FindLinuxLibrary(std::string_view path);
+
 /// The folder from GOW3_FFX_DIR, or empty: the SDK is then not looked for at all (the default).
 /// GOW3_FSR412=0 also turns it off.
 std::string ConfiguredFolder();

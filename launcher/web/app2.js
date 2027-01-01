@@ -311,6 +311,7 @@ function folderCardNew() {
       h('div.folder', h('div.folder-path', { title: g.update_dir || '' }, g.update_dir || '—'),
         h('button.btn', { onclick: () => chooseFolder('choose_update') }, icon('folder'), T('browse'))),
       h('div.card-help', helpText(T('update_folder_help')))] : null,
+    fsr4libBlock(),
     h(`div.game-state.${g.level}`, icon(mark), h('div', g.message)));
 }
 

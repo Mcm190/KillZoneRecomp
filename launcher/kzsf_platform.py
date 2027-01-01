@@ -16,9 +16,6 @@ TEXTS = {
         'dlss': 'DLSS necesita DLL de Windows, así que la versión de Linux no lo tiene. En una NVIDIA, usa la versión '
                 'de Windows con Proton (todavía sin probar en Linux).',
         'dlss_short': 'Windows o Proton',
-        'fsr412': 'FSR 4.1.2 usa las DLL de Windows de AMD: anda con la versión de Windows con Proton, no en la '
-                  'versión de Linux.',
-        'fsr412_short': 'solo Proton',
         'xess': 'XeSS necesita DLL de Windows, así que la versión de Linux no lo tiene (con Proton, todavía sin '
                 'probar en Linux).',
         'xess_short': 'solo Proton',
@@ -29,9 +26,6 @@ TEXTS = {
         'dlss': 'DLSS needs Windows DLLs, so the Linux build does not have it. On an NVIDIA card, use the Windows '
                 'build under Proton (not tested on Linux yet).',
         'dlss_short': 'Windows or Proton',
-        'fsr412': "FSR 4.1.2 uses AMD's Windows DLLs: it runs with the Windows build under Proton, not in the "
-                  'Linux build.',
-        'fsr412_short': 'Proton only',
         'xess': 'XeSS needs Windows DLLs, so the Linux build does not have it (under Proton: not tested on '
                 'Linux yet).',
         'xess_short': 'Proton only',
@@ -119,7 +113,7 @@ def unavailable(key, value, card_name=''):
     if not native_linux():
         return ''
     if key == 'res_method':
-        if value in ('dlss', 'fsr412', 'xess'):
+        if value in ('dlss', 'xess'):
             return value
         if value == 'fsr4' and card_name and not is_radeon(card_name):
             return 'fsr4'

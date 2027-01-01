@@ -7,8 +7,8 @@
     {
       "id": "game",
       "role": "game",
-      "label": "Your extracted Killzone Shadow Fall game folder (CUSA00190 or another region)",
-      "help": "The folder with eboot.bin and sce_sys, dumped from your own PS4. OWL needs version 01.81: if yours is older, add the update folder too.",
+      "label": "Your extracted Killzone Shadow Fall folder (any region)",
+      "help": "The folder with eboot.bin and sce_sys, dumped from your own PS4, or the folder above it. An update folder beside it is found by itself.",
       "formats": [
         {
           "type": "folder"
@@ -30,7 +30,7 @@
       "role": "update",
       "optional": true,
       "label": "Your extracted 01.81 update folder",
-      "help": "Only when the game folder is older than 01.81.",
+      "help": "Only when the game is older than 01.81 and the update is not beside it.",
       "formats": [
         {
           "type": "folder"
@@ -46,6 +46,23 @@
           "CUSA00008"
         ]
       }
+    },
+    {
+      "id": "fsr4",
+      "optional": true,
+      "label": "Your FSR 4.1 library (amd_fidelityfx_upscaler_vk.so)",
+      "help": "Optional. FSR 4 is built in; this adds the newer model from your own library file.",
+      "formats": [
+        {
+          "type": "file",
+          "extensions": [
+            "so"
+          ]
+        },
+        {
+          "type": "folder"
+        }
+      ]
     }
   ],
   "start": {
@@ -54,9 +71,12 @@
       "KillzoneShadowFall-x86_64.AppImage"
     ],
     "args": [
+      "--play",
       "--game={input:game}",
-      "--update={input:update}"
-    ]
+      "--update={input:update}",
+      "--fsr4={input:fsr4}"
+    ],
+    "opens": "game"
   },
   "saves": [
     "{data}/ps4/savedata",
@@ -105,10 +125,7 @@
         {
           "path": "{data}/settings.ini"
         }
-      ],
-      "new": {
-        "vsync": "1"
-      }
+      ]
     },
     {
       "id": "launcher",
@@ -117,10 +134,7 @@
         {
           "path": "{data}/launcher.json"
         }
-      ],
-      "new": {
-        "res_method": "upscale"
-      }
+      ]
     }
   ],
   "settings": [
@@ -149,7 +163,7 @@
         }
       ],
       "defaults": {
-        "display_mode": "windowed"
+        "display_mode": "borderless"
       }
     },
     {
@@ -187,6 +201,47 @@
       }
     },
     {
+      "id": "ultrawide",
+      "label": "Ultrawide",
+      "help": "A wider view for 21:9 and 32:9 screens. Replaces the output resolution above.",
+      "group": "Display",
+      "choices": [
+        {
+          "label": "Off (16:9)",
+          "set": {
+            "ultrawide": "off"
+          }
+        },
+        {
+          "label": "2560 x 1080",
+          "set": {
+            "ultrawide": "2560x1080"
+          }
+        },
+        {
+          "label": "3440 x 1440",
+          "set": {
+            "ultrawide": "3440x1440"
+          }
+        },
+        {
+          "label": "3840 x 1600",
+          "set": {
+            "ultrawide": "3840x1600"
+          }
+        },
+        {
+          "label": "5120 x 1440",
+          "set": {
+            "ultrawide": "5120x1440"
+          }
+        }
+      ],
+      "defaults": {
+        "ultrawide": "off"
+      }
+    },
+    {
       "id": "fps_limit",
       "label": "Frame rate limit",
       "help": "Above 60 goes past what the PS4 ran and is experimental.",
@@ -202,6 +257,12 @@
           "label": "60 FPS",
           "set": {
             "fps_limit": "60"
+          }
+        },
+        {
+          "label": "120 FPS",
+          "set": {
+            "fps_limit": "120"
           }
         },
         {
@@ -253,9 +314,8 @@
     {
       "id": "res_method",
       "label": "Upscaler",
-      "help": "DLSS needs a GeForce RTX card, FSR 4 a Radeon RX 9000. FSR 3.1 works on any card.",
+      "help": "FSR 4 needs a Radeon RX 9000, FSR 4.1 also your own library file. FSR 3.1 works on any card.",
       "group": "Upscaling",
-      "in": "launcher",
       "choices": [
         {
           "label": "AMD FSR 3.1",
@@ -270,14 +330,14 @@
           }
         },
         {
-          "label": "NVIDIA DLSS",
+          "label": "AMD FSR 4.1 (your library)",
           "set": {
-            "res_method": "dlss"
+            "res_method": "fsr412"
           }
         }
       ],
       "defaults": {
-        "res_method": "upscale"
+        "res_method": "fsr4"
       }
     },
     {
@@ -324,13 +384,13 @@
         }
       ],
       "defaults": {
-        "upscale_quality": "native"
+        "upscale_quality": "quality"
       }
     },
     {
       "id": "frame_gen",
       "label": "Frame generation",
-      "help": "About twice the FPS on screen, with a little more input delay. DLSS needs a GeForce RTX 40 or 50.",
+      "help": "About twice the FPS on screen, with a little more input delay.",
       "group": "Upscaling",
       "in": "launcher",
       "choices": [
@@ -345,17 +405,29 @@
           "set": {
             "frame_gen": "fsr3"
           }
-        },
-        {
-          "label": "NVIDIA DLSS",
-          "set": {
-            "frame_gen": "dlss"
-          }
         }
       ],
       "defaults": {
         "frame_gen": "off"
       }
     }
-  ]
+  ],
+  "handles_discord_presence": true,
+  "system": {
+    "linux": {
+      "glibc": "2.39",
+      "graphics": {
+        "vulkan": "1.3"
+      }
+    },
+    "minimum": {
+      "gpu": "Vulkan 1.3 and 6 GB of video memory",
+      "ram": "16 GB",
+      "storage": "About 55 GB for your game folder (it stays where it is), plus the shader cache"
+    },
+    "recommended": {
+      "gpu": "Vulkan 1.3 and 12 GB of video memory (tested: AMD Radeon RX 9070 XT)",
+      "ram": "32 GB"
+    }
+  }
 }

@@ -126,7 +126,8 @@ class GameEnvTests(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.root, True)
         self.graphics = {**core.GRAPHICS_DEFAULTS, 'render_resolution': '4K'}
         self.base = {**core.LAUNCHER_DEFAULTS, 'game_dir': 'x', 'upscale_quality': 'quality'}
-        for patcher in (mock.patch.dict('os.environ', {}), mock.patch.object(ffx, 'FILES', stand_in_files()),
+        for patcher in (mock.patch.object(core.kzsf_platform, 'native_linux', return_value=False),
+                        mock.patch.dict('os.environ', {}), mock.patch.object(ffx, 'FILES', stand_in_files()),
                         mock.patch.object(core, 'FFX_DIR', self.root / 'ffx_sdk')):
             patcher.start()
             self.addCleanup(patcher.stop)

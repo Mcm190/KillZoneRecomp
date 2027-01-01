@@ -33,6 +33,7 @@ import kzsf_dlc
 import kzsf_fps
 import kzsf_fsr4
 import kzsf_ffx
+import kzsf_fsr4lib
 import kzsf_genpad
 import kzsf_health
 import kzsf_paths
@@ -1637,7 +1638,9 @@ PRESENT_MODES = ('auto', 'fifo', 'mailbox', 'immediate')
 VRR_SCREENS = ('auto', 'yes', 'no')
 # Written as on/off in settings.ini (gow3_settings.cpp), '1'/'0' inside the launcher.
 ON_OFF_KEYS = ('frame_pacer', 'fast_loading')
-LAUNCHER_DEFAULTS = {'game_dir': '', 'update_dir': '', 'dlc_dirs': [], 'language': '', 'window_size': '1920x1080',
+LAUNCHER_DEFAULTS = {'game_dir': '', 'update_dir': '', 'dlc_dirs': [],
+                     'fsr4_lib': '', 'fsr4_lib_used': '',  # Linux: the player's own FSR 4.1 library (kzsf_fsr4lib)
+                     'language': '', 'window_size': '1920x1080',
                      # Ask the Radeon driver for the FreeSync state in a helper process (kzsf_amdvrr): off until
                      # it is proven on a real Radeon under Windows; no control in the window.
                      'amd_vrr_probe': False,
@@ -2043,13 +2046,13 @@ SHARED_SETTINGS = {
 
 
 # Folders given on the command line (recomplauncher.json: --game={input:game}
-# --update={input:update}) are used for this run only: launcher.json keeps the player's own.
-FOLDER_ARGS = {'--game=': 'game_dir', '--update=': 'update_dir'}
+# --update={input:update} --fsr4={input:fsr4}) are used for this run only: launcher.json keeps the player's own.
+FOLDER_ARGS = {'--game=': 'game_dir', '--update=': 'update_dir', '--fsr4=': 'fsr4_lib'}
 passed_folders = {}  # settings key: folder
 
 
 def take_folder_args(args):
-    """Notes the --game= / --update= folders in passed_folders; returns the other arguments."""
+    """Notes the --game= / --update= / --fsr4= paths in passed_folders; returns the other arguments."""
     rest = []
     for arg in args:
         flag = next((f for f in FOLDER_ARGS if arg.startswith(f)), None)
@@ -2082,12 +2085,28 @@ def linux_screen(root='/sys/class/drm'):
     return best
 
 
+def ultrawide_for(screen):
+    """The ultrawide size for a screen (width, height): the biggest of its shape that fits; 'off' for 16:9 and 16:10."""
+    if not screen or screen[0] / screen[1] < 2.2:
+        return 'off'
+    if screen[0] / screen[1] > 3:
+        return '5120x1440'
+    sizes = [size for size in ULTRAWIDE[1:-1] if int(size.split('x')[1]) <= screen[1]]
+    return sizes[-1] if sizes else ULTRAWIDE[1]
+
+
 def first_start(settings, screen=None, card=None):
-    """Settings for a first start without the launcher's page: a borderless picture at the screen's size, with the
-    upscaler and quality "Auto" picks for the card. At 4K "ultra" becomes "high": the scene at 1080p and the upscaler
-    to 4K, for a steady 60. Nothing on a Steam Deck (it has its own profile) or once settings.ini exists."""
-    if SETTINGS_FILE.exists() or not kzsf_platform.native_linux() or on_steam_deck():
+    """Settings for a first start without the launcher's page: a borderless picture at the screen's size (and shape),
+    with the upscaler and quality "Auto" picks for the card. At 4K "ultra" becomes "high": the scene at 1080p and the
+    upscaler to 4K, for a steady 60. Nothing on a Steam Deck (it has its own profile) or once this launcher has saved
+    its settings. RecompLauncher can write some of the settings before the first start: those stay."""
+    if not kzsf_platform.native_linux() or on_steam_deck():
         return
+    from graphics_options import read_ini
+    chosen = read_ini(SETTINGS_FILE) if SETTINGS_FILE.exists() else {}
+    if 'game_dir' in read_launcher_file() or (chosen and not RECOMPLAUNCHER):
+        return
+    before = dict(settings)
     screen = screen or linux_screen()
     card = card or graphics_card()
     preset, method = auto_preset(card)
@@ -2102,8 +2121,15 @@ def first_start(settings, screen=None, card=None):
         settings['res_method'] = method
         output = '4K' if height >= 2160 else '1800p' if height >= 1800 else '1440p' if height >= 1440 else 'native'
         values['render_resolution'] = output
-        if output == 'native':  # nothing to upscale to
+        wide = 'off' if 'render_resolution' in chosen else ultrawide_for(screen)
+        if output == 'native' and wide == 'off':  # nothing to upscale to
             settings['upscale_quality'] = 'native'
+        if wide != 'off':
+            settings['ultrawide'] = wide
+    for key in chosen:
+        values.pop(key, None)
+        if key in before and key in SHARED_SETTINGS:
+            settings[key] = before[key]
     save_graphics({**load_graphics(), **values})
     print(f"First start: {card[0] or 'unknown card'}, screen {screen or 'unknown'}: preset {preset}, {values}")
 
@@ -2556,7 +2582,12 @@ def game_env(settings, graphics, needs_update):
     # The game looks for XeSS only when this names its folder: set below for XeSS alone.
     env.pop('GOW3_XESS_DIR', None)
     # The same for AMD's FSR SDK DLLs (FSR 4.1.2): set below for 'fsr412' alone, and only when checked.
+    # On Linux it is the player's own library (kzsf_fsr4lib), named whenever there is one: the in-game menu offers
+    # it beside the others, and the graphics device is created ready for it.
+    library = kzsf_fsr4lib.status(kzsf_fsr4lib.configured(settings, env)) if kzsf_platform.native_linux() else None
     env.pop('GOW3_FFX_DIR', None)
+    if library:
+        env.update(kzsf_fsr4lib.game_env(library))
     if output and (method != 'patch' or native_aa):
         # DLSS falls back to FSR 3.1 by itself when the card or the DLLs cannot run it.
         # FSR 4 falls back to FSR 3.1 the same way (no INT8 support, files missing: fsr4_problem).
@@ -2570,8 +2601,9 @@ def game_env(settings, graphics, needs_update):
         # downloaded and match their SHA-256 (kzsf_ffx.py); otherwise today's FSR 4, which falls back to
         # FSR 3.1 by itself. The game also falls back when the DLLs refuse the card.
         if method == 'fsr412':
-            upscaler = 'fsr412' if kzsf_ffx.status(FFX_DIR)['ok'] else 'fsr4'
-            if upscaler == 'fsr412':
+            ready = library['ok'] if library else kzsf_ffx.status(FFX_DIR)['ok']
+            upscaler = 'fsr412' if ready else 'fsr4'
+            if ready and not library:
                 env.update(kzsf_ffx.game_env(FFX_DIR))
         env.update({'GOW3_OUTPUT_RES': output, 'GOW3_UPSCALER': upscaler,
                     'GOW3_FSR4_DIR': os.environ.get('GOW3_FSR4_DIR', str(FSR4_DIR)),
@@ -2722,6 +2754,8 @@ def launch_game(settings, graphics, needs_update, notify=None):
         kzsf_previous.wait_for_previous(notify=(lambda: notify(tr('wait_previous'))) if notify else None)
     save_graphics(graphics)
     refused = note_language_crash(settings)  # before this run's folder exists: the run before it
+    if 'fsr4_lib' in passed_folders and kzsf_platform.native_linux():
+        kzsf_fsr4lib.first_use(settings)
     save_launcher(settings)  # the controls the game reads from gow3.ini (SHARED_SETTINGS)
     kzsf_undo.snapshot(sys.modules[__name__])
     run_dir = LOGS_DIR / time.strftime('%Y-%m-%d_%H-%M-%S')
@@ -2729,6 +2763,8 @@ def launch_game(settings, graphics, needs_update, notify=None):
     prune_logs()
     adopt_region_saves()
     env = game_env(settings, graphics, needs_update)
+    if env.get('GOW3_FFX_DIR') and kzsf_platform.native_linux():  # else the library writes it where the game runs
+        env.setdefault('FSR4_VK_LOG_PATH', str(run_dir / 'fsr4-library.log'))
     # AMD FreeSync state for the pacing hint, from a helper process; off unless switched on (kzsf_amdvrr).
     amd_vrr_line = kzsf_amdvrr.environment(sys.modules[__name__], settings, graphics, env)
     if settings.get('pad_record', True):
@@ -2818,6 +2854,9 @@ def main():
     for key, folder in passed_folders.items():
         print(f'{key} from the command line: {folder}')
     settings = load_launcher()
+    if 'game_dir' in passed_folders and args[:1] == ['--play']:  # RecompLauncher's Play: there is no page before it
+        first_start(settings)
+        save_launcher(settings)
     LANG = settings.get('language') or windows_language()
     # Big Picture mode goes straight to the game; the window opens only when a folder is not ready.
     if BIG_PICTURE or (args and args[0] in ('--play', '-play', '/play')):

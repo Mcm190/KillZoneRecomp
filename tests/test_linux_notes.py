@@ -66,9 +66,7 @@ class LinuxNotesTests(unittest.TestCase):
         self.assertIn('DLSS and XeSS need Windows DLLs', card)
         self.assertIn('Windows DLLs', plat.text('dlss'))
         self.assertIn('Windows DLLs', plat.text('xess'))
-        self.assertIn("FSR 4.1.2 uses AMD's Windows DLLs: it runs with the Windows build under Proton, not in the "
-                      'Linux build', card)
-        self.assertTrue(plat.text('fsr412').startswith("FSR 4.1.2 uses AMD's Windows DLLs"))
+        self.assertIn('FSR 4.1 is not included: it needs your own library for Linux', card)
 
 
 if __name__ == '__main__':

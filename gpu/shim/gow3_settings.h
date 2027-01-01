@@ -22,6 +22,13 @@ enum Upscaler : int { UpscalerOff = 0, UpscalerFsr3 = 1, UpscalerFsr4 = 2, Upsca
 inline bool IsFsr4(int upscaler) {
     return upscaler == UpscalerFsr4 || upscaler == UpscalerFsr411 || upscaler == UpscalerFsr412;
 }
+/// What the player reads for UpscalerFsr412: on Linux it is the library the player chose in the launcher.
+#ifdef _WIN32
+inline constexpr const char* Fsr412Name = "FSR 4.1.2 (AMD SDK)";
+#else
+inline constexpr const char* Fsr412Name = "FSR 4.1 (your library)";
+#endif
+
 /// Today's path when FSR 4.1.2 (AMD SDK) cannot run: FSR 4 v07 where the card runs it, else FSR 3.1
 /// (which is also what FSR 4 v07 itself falls back to when its files are missing).
 inline int Fsr412Fallback(bool fsr4_supported) {

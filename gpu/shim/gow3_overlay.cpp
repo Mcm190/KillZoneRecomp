@@ -442,7 +442,7 @@ const char* UpscalerLabel(int upscaler) {
     case Gow3Settings::UpscalerTaa: return "TAA";
     case Gow3Settings::UpscalerDlss: return "DLSS";
     case Gow3Settings::UpscalerXess: return "XeSS";
-    case Gow3Settings::UpscalerFsr412: return "FSR 4.1.2 (AMD SDK)";
+    case Gow3Settings::UpscalerFsr412: return Gow3Settings::Fsr412Name;
     default: return "";
     }
 }
@@ -968,7 +968,7 @@ void UpscalingSection() {
             return dir && *dir;
         }();
         if (ffx_session && !s.fsr412_failed.load()) {
-            labels[count] = "FSR 4.1.2 (AMD SDK, untested)";
+            labels[count] = Gow3Settings::Fsr412Name;
             values[count++] = Gow3Settings::UpscalerFsr412;
         }
         const int before = s.upscaler;
@@ -2946,7 +2946,7 @@ std::vector<OwlRow> OwlSetupRows() {
                   : s.fsr4_problem.load() ? std::string(s.fsr4_problem.load())
                                           : std::string(T("not available", "no disponible")));
     if (const char* problem = s.fsr412_problem.load()) {
-        info("FSR 4.1.2 (AMD SDK)", problem);
+        info(Gow3Settings::Fsr412Name, problem);
     }
     info(T("Frame generation", "Generaci\xc3\xb3n de fotogramas"),
          s.frame_gen_problem.load() ? std::string(s.frame_gen_problem.load())

@@ -21,6 +21,27 @@ class ManifestTests(unittest.TestCase):
         script = (ROOT / 'packaging' / 'windows' / 'package_kzsf.sh').read_text(encoding='utf-8')
         self.assertIn('cp recomplauncher.json "$dest/"', script)
 
+    def test_the_linux_build_sets_itself_up(self):
+        """Easy Setup: the game folder is the only thing to pick, Play starts the game, and every setting is one
+        the launcher reads with that value."""
+        import sys
+        sys.path.insert(0, str(ROOT / 'launcher'))
+        import kzsf_launcher as core
+        manifest = json.loads((ROOT / 'packaging/linux/kzsf/recomplauncher.json').read_text(encoding='utf-8'))
+        self.assertEqual([i['id'] for i in manifest['inputs'] if not i.get('optional')], ['game'])
+        self.assertEqual((manifest['start']['args'][0], manifest['start']['opens']), ('--play', 'game'))
+        for flag in manifest['start']['args'][1:]:
+            self.assertIn(flag.split('{')[0], core.FOLDER_ARGS)
+        known = {'render_resolution': core.RENDER_RESOLUTIONS, 'fps_limit': core.FPS_LIMITS, 'ultrawide': core.ULTRAWIDE,
+                 'res_method': core.RES_METHODS, 'upscale_quality': core.UPSCALE_QUALITIES,
+                 'display_mode': core.DISPLAY_MODES, 'frame_gen': core.FRAME_GENS, 'vsync': ('0', '1')}
+        for setting in manifest['settings']:
+            for choice in setting['choices']:
+                for key, value in choice['set'].items():
+                    self.assertIn(value, known[key])
+                    shared = key in core.SHARED_SETTINGS or key in core.GRAPHICS_DEFAULTS
+                    self.assertEqual(setting.get('in', 'main'), 'main' if shared else 'launcher', key)
+
 
 if __name__ == '__main__':
     unittest.main()

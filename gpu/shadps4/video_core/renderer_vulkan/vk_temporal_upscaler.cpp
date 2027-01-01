@@ -540,7 +540,9 @@ bool TemporalUpscaler::EnsureResources(u32 w, u32 h, u32 ow, u32 oh, bool hdr) {
         .arrayLayers = 1,
         .samples = vk::SampleCountFlagBits::e1,
         .tiling = vk::ImageTiling::eOptimal,
-        .usage = vk::ImageUsageFlagBits::eStorage | vk::ImageUsageFlagBits::eSampled,
+        // (TransferSrc: the FSR 4 library of the player's may copy the motion vectors)
+        .usage = vk::ImageUsageFlagBits::eStorage | vk::ImageUsageFlagBits::eSampled |
+                 vk::ImageUsageFlagBits::eTransferSrc,
         .initialLayout = vk::ImageLayout::eUndefined,
     });
     output_image = VideoCore::UniqueImage(device, allocator);
@@ -2317,12 +2319,12 @@ bool TemporalUpscaler::RecordFsr4(vk::CommandBuffer cmdbuf, Fsr4Upscaler::Image 
         // Not in this session (no DLLs, no FSR 4 build for this card, the context refused): today's
         // path, in this same frame when that is FSR 4 v07.
         const int fallback = Gow3Settings::Fsr412Fallback(instance.IsFsr4Int8Supported());
-        std::printf("Upscaler: FSR 4.1.2 (AMD SDK) off for this session (%s); using %s\n", problem.c_str(),
+        std::printf("Upscaler: %s off for this session (%s); using %s\n", Gow3Settings::Fsr412Name, problem.c_str(),
                     fallback == Gow3Settings::UpscalerFsr4 ? "FSR 4 (v07)" : "FSR 3.1");
         std::fflush(stdout);
         // gow3 (1.4.1): said in the game too, not only in game.log (upscaler_notice.h).
         Gow3Overlay::ShowNotice(
-            UpscalerNotice::Text(Gow3Overlay::SpanishText(), "FSR 4.1.2", problem,
+            UpscalerNotice::Text(Gow3Overlay::SpanishText(), Gow3Settings::Fsr412Name, problem,
                                  fallback == Gow3Settings::UpscalerFsr4 ? "FSR 4" : "FSR 3.1"),
             UpscalerNotice::Milliseconds);
         fsr412_failed = true;

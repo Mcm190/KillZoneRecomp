@@ -31,12 +31,12 @@ TEXTS = {
             'AI texture packs: built on Linux with OWL\'s own upscaler; a pack built on Windows loads too.',
             'A DualSense on a USB cable (PlayStation icons, light bar, adaptive triggers, rumble), and other pads '
             'through Steam Input (checked with an 8BitDo Ultimate 2).',
-            'FSR 4.1.2, with the Windows build of OWL under Proton.',
+            'FSR 4.1 from the player\'s own Linux library (Radeon RX 9070 XT).',
         ],
         'differs': [
             'Different, and why:',
             'DLSS and XeSS need Windows DLLs, so the Linux build lists FSR; the greyed choices say why.',
-            'FSR 4.1.2 uses AMD\'s Windows DLLs: it runs with the Windows build under Proton, not in the Linux build.',
+            'FSR 4.1 is not included: it needs your own library for Linux (amd_fidelityfx_upscaler_vk.so). FSR 4 is built in.',
             'NVIDIA cards: use the Windows build under Proton for now (DLSS needs it). The Linux build on NVIDIA '
             'is experimental.',
             'HDR needs the game started from Steam (gamescope, for example Game Mode).',
@@ -86,14 +86,14 @@ TEXTS = {
             'también carga.',
             'Un DualSense con cable USB (iconos de PlayStation, barra de luz, gatillos adaptativos, vibración), y otros '
             'mandos con Steam Input (comprobado con un 8BitDo Ultimate 2).',
-            'FSR 4.1.2, con la versión de OWL para Windows en Proton.',
+            'FSR 4.1 con la biblioteca de Linux del propio jugador (Radeon RX 9070 XT).',
         ],
         'differs': [
             'Distinto, y por qué:',
             'DLSS y XeSS necesitan DLL de Windows, así que la versión para Linux ofrece FSR; las opciones en gris dicen '
             'por qué.',
-            'FSR 4.1.2 usa las DLL de Windows de AMD: funciona con la versión para Windows en Proton, no en la versión '
-            'para Linux.',
+            'FSR 4.1 no viene incluido: necesita tu propia biblioteca para Linux (amd_fidelityfx_upscaler_vk.so). FSR 4 '
+            'sí está incluido.',
             'Tarjetas gráficas NVIDIA: por ahora usa la versión para Windows en Proton (DLSS la necesita). La versión '
             'para Linux en NVIDIA es experimental.',
             'HDR necesita que el juego se inicie desde Steam (gamescope, por ejemplo el Modo de juego).',

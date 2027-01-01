@@ -15,6 +15,8 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#else
+#include <dlfcn.h>
 #endif
 
 namespace FfxSdk {
@@ -26,6 +28,23 @@ std::string ConfiguredFolder() {
     }
     const char* folder = std::getenv("GOW3_FFX_DIR");
     return folder ? std::string{folder} : std::string{};
+}
+
+std::string FindLinuxLibrary(std::string_view path) {
+    if (path.empty()) {
+        return {};
+    }
+    std::error_code error;
+    const std::filesystem::path given{path};
+    if (std::filesystem::is_regular_file(given, error)) {
+        return std::filesystem::absolute(given, error).string();
+    }
+    for (const char* name : {LinuxLibraryName, "libamd_fidelityfx_upscaler_vk.so"}) {
+        if (std::filesystem::is_regular_file(given / name, error)) {
+            return std::filesystem::absolute(given / name, error).string();
+        }
+    }
+    return {};
 }
 
 Provider ParseName(std::uint64_t id, std::string_view name) {
@@ -252,14 +271,51 @@ void Unload(Library& library) {
 
 #else
 
-Library Load(std::string_view) {
+Library Load(std::string_view folder) {
     Library library;
-    library.problem = "AMD's FSR SDK DLLs are Windows DLLs (use the Windows build, also under Proton)";
+    if (folder.empty()) {
+        library.problem = "no FSR 4 library is set (the launcher asks where it is)";
+        return library;
+    }
+    const std::string file = FindLinuxLibrary(folder);
+    library.path = file.empty() ? std::string{folder} : file;
+    if (file.empty()) {
+        library.problem = std::string{LinuxLibraryName} + " is not in the FSR 4 library's folder";
+        return library;
+    }
+    // Its own symbols only: the game's FSR libraries have names in common with it.
+    void* module = dlopen(file.c_str(), RTLD_NOW | RTLD_LOCAL);
+    if (!module) {
+        const char* reason = dlerror();
+        library.problem = std::string{"the FSR 4 library could not be loaded ("} + (reason ? reason : "?") + ")";
+        return library;
+    }
+    library.module = module;
+    std::string missing;
+    const auto resolve = [&](auto& target, const char* name) {
+        target = reinterpret_cast<std::remove_reference_t<decltype(target)>>(dlsym(module, name));
+        if (!target) {
+            missing += missing.empty() ? name : std::string{", "} + name;
+        }
+    };
+    Api& api = library.api;
+    resolve(api.CreateContext, "ffxCreateContext");
+    resolve(api.DestroyContext, "ffxDestroyContext");
+    resolve(api.Configure, "ffxConfigure");
+    resolve(api.Query, "ffxQuery");
+    resolve(api.Dispatch, "ffxDispatch");
+    if (!missing.empty()) {
+        library.problem = "the file is not an FSR 4 library (no " + missing + " in it)";
+        Unload(library);
+    }
     return library;
 }
 
 void Unload(Library& library) {
-    library.module = nullptr;
+    if (library.module) {
+        dlclose(library.module);
+        library.module = nullptr;
+    }
     library.api = {};
 }
 

@@ -466,3 +466,7 @@ input.text:focus-visible { border-color: var(--accent); }
 .modal:has(.bench-page) { max-width: 860px; width: min(860px, 92vw); }
 .modal:has(.bench-page) .buttons { flex-wrap: wrap; }
 .fps-explain .fps-warn { margin-top: 4px; color: var(--warn, #e0a030); font-weight: 600; }
+
+/* The player's own FSR 4.1 library on Linux (app.js fsr4libBlock). */
+.fsr4lib-row { display: flex; gap: 10px; align-items: center; padding: 6px 20px 4px; }
+.fsr4lib-row .status-chip { flex: 1; min-width: 0; overflow-wrap: anywhere; }

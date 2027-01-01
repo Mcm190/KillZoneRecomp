@@ -229,6 +229,32 @@ function ffxControl() {
   return [chip, button];
 }
 
+// The player's own FSR 4.1 library on Linux (kzsf_fsr4lib.py): where it is. Used on the settings page, under the
+// game folder and in the first setup; `done` draws the place it is in again.
+function fsr4libControl(done) {
+  const lib = S.fsr4lib;
+  const chip = h(`span.status-chip${lib.state === 'ready' ? '.ok' : lib.state === 'error' ? '.error' : ''}`,
+    { title: lib.path || '' }, lib.text);
+  const change = async (call) => {
+    const r = await api()[call]();
+    if (!r) return;
+    if (r.error) return message(r.error);
+    S = r.state;
+    done();
+  };
+  return [chip, h('button.btn', { onclick: () => change('choose_fsr4_lib') }, icon('folder'), lib.browse),
+    lib.state === 'missing' ? null : h('button.btn.ghost', { onclick: () => change('clear_fsr4_lib') }, lib.clear)];
+}
+
+function fsr4libBlock(redraw = render) {
+  if (!S.fsr4lib) return null;
+  const box = h('div.fsr4lib');
+  const fill = () => box.replaceChildren(h('div.card-head', h('div.card-title', S.fsr4lib.label)),
+    h('div.fsr4lib-row', fsr4libControl(redraw === false ? fill : redraw)), h('div.card-help', S.fsr4lib.help));
+  fill();
+  return box;
+}
+
 function texpackControl(item) {
   const state = ui.texpack || S.texpack || { state: 'idle', text: item.have };
   if (!ui.texpackPreset) ui.texpackPreset = item.suggested;
@@ -325,6 +351,7 @@ function row(item) {
     case 'color': control = colorControl(item); wide = true; break;
     case 'fsr4': control = fsr4Control(); wide = true; break;
     case 'ffx': control = ffxControl(); wide = true; break;
+    case 'fsr4lib': control = fsr4libControl(render); wide = true; break;
     case 'texpack': control = texpackControl(item); wide = true; break;
     case 'keys_info': control = h('div.keys-row', item.keys.map(k => h('span.keycap.static', k))); wide = true; break;
     case 'paths': return pathsRow(item.kind);
@@ -733,6 +760,7 @@ function homePage() {
       h('div.folder', h('div.folder-path', g.update_dir || '—'),
         h('button.btn', { onclick: () => chooseFolder('choose_update') }, icon('folder'), T('browse'))),
       h('div.card-help', { style: 'padding-top:8px;padding-bottom:0' }, helpText(T('update_folder_help')))] : null,
+    fsr4libBlock(),
     h(`div.game-state.${g.level}`, icon(stateIcon), h('div', g.message)));
   const quick = h('section.card', h('div.card-head', h('div.card-title', T('quick_links'))),
     h('div.quick',

@@ -77,7 +77,7 @@ class PackageTests(unittest.TestCase):
 class NoticeTests(unittest.TestCase):
     def test_the_game_says_so_when_it_falls_back(self):
         up = text('gpu/shadps4/video_core/renderer_vulkan/vk_temporal_upscaler.cpp')
-        for chosen in ('"FSR 4.1.2", problem,', '"FSR 4",\n'):
+        for chosen in ('Gow3Settings::Fsr412Name, problem,', '"FSR 4",\n'):
             self.assertIn(chosen, up)
         self.assertEqual(up.count('UpscalerNotice::Milliseconds'), 2)
         fallback = up.index('std::printf("Upscaler: falling back to FSR 3.1\\n");')

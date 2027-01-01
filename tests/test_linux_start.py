@@ -92,6 +92,34 @@ class FirstStart(unittest.TestCase):
         k.first_start(settings, (3840, 2160), RX9070)
         self.assertEqual((settings, k.load_graphics()['display_mode']), ({}, 'windowed'))
 
+    def test_ultrawide_screens(self):
+        for screen, size in (((3440, 1440), '3440x1440'), ((2560, 1080), '2560x1080'), ((3840, 1600), '3840x1600'),
+                             ((5120, 2160), '3840x1600'), ((5120, 1440), '5120x1440'), ((3840, 2160), 'off'),
+                             ((1920, 1200), 'off'), (None, 'off')):
+            self.assertEqual(k.ultrawide_for(screen), size, screen)
+        settings, graphics = self.start((3440, 1440))
+        self.assertEqual((settings['ultrawide'], settings['res_method'], settings['upscale_quality']),
+                         ('3440x1440', 'fsr4', 'full'))
+        settings, _ = self.start((2560, 1080))
+        self.assertEqual((settings['ultrawide'], settings['upscale_quality']), ('2560x1080', 'full'))
+
+    def test_recomplauncher_settings_before_the_first_start_stay(self):
+        k.LAUNCHER_FILE.unlink(missing_ok=True)
+        k.SETTINGS_FILE.parent.mkdir(parents=True, exist_ok=True)
+        k.SETTINGS_FILE.write_text('res_method=upscale\nfps_limit=120\n')
+        with mock.patch.object(k, 'RECOMPLAUNCHER', True), mock.patch.object(k, 'on_steam_deck', return_value=False):
+            settings = k.load_launcher()
+            k.first_start(settings, (3840, 2160), RX9070)
+            graphics = k.load_graphics()
+            self.assertEqual((settings['res_method'], settings['upscale_quality']), ('upscale', 'quality'))
+            self.assertEqual((graphics['fps_limit'], graphics['render_resolution'], graphics['display_mode']),
+                             ('120', '4K', 'borderless'))
+            k.save_launcher(settings)  # the first start is over: later ones change nothing
+            k.save_graphics({'render_resolution': '1440p'})
+            k.first_start(k.load_launcher(), (3840, 2160), RX9070)
+            self.assertEqual(k.load_graphics()['render_resolution'], '1440p')
+        k.LAUNCHER_FILE.unlink()
+
     def test_screen(self):
         top = Path(tempfile.mkdtemp(dir=tmp.name))
         for name, status, modes in (('card1-DP-1', 'connected', '1920x1080\n'), ('card1-DP-2', 'disconnected', ''),

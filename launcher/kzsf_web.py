@@ -23,6 +23,7 @@ import zipfile
 import kzsf_bench
 import kzsf_browser
 import kzsf_fps
+import kzsf_fsr4lib
 import kzsf_health
 import kzsf_paths
 import kzsf_pads
@@ -190,6 +191,8 @@ WEB_TEXTS = {
         'res_method_help': 'Sugerido para tu tarjeta gráfica: {pick}. DLSS en una tarjeta gráfica que no lo tiene, FSR 4 en una '
                            'Radeon anterior o XeSS sin el libxess.dll de Intel pasan a FSR 3.1. FSR 4.1.2 '
                            '(experimental, sin probar) sin los archivos de AMD pasa a FSR 4.',
+        'res_method_help_linux': 'Sugerido para tu tarjeta gráfica: {pick}. FSR 4 en una tarjeta que no puede usarlo pasa '
+                                 'a FSR 3.1. FSR 4.1 usa tu propia biblioteca (abajo) y, si no arranca, pasa a FSR 4.',
         'upscale_quality': 'Calidad del escalado',
         'upscale_quality_help': 'Resolución completa dibuja la escena 3D a la resolución de salida (4K real en 4K): '
                                 'la más nítida y la más pesada. Nativa la dibuja en 1080p. Calidad, Equilibrado y '
@@ -448,6 +451,8 @@ WEB_TEXTS = {
         'res_method_help': 'Suggested for your graphics card: {pick}. DLSS on a card without it, FSR 4 on an '
                            'older Radeon, or XeSS without Intel\'s libxess.dll falls back to FSR 3.1. FSR 4.1.2 '
                            '(experimental, untested) without AMD\'s files falls back to FSR 4.',
+        'res_method_help_linux': 'Suggested for your graphics card: {pick}. FSR 4 on a card that cannot run it falls back '
+                                 'to FSR 3.1. FSR 4.1 uses your own library (below) and falls back to FSR 4.',
         'upscale_quality': 'Upscaling quality',
         'upscale_quality_help': 'Full resolution draws the 3D scene at the output resolution (true 4K at 4K): '
                                 'sharpest, heaviest. Native draws it at 1080p. Quality, Balanced and Performance '
@@ -820,12 +825,16 @@ class Api(kzsf_wave2_api.Wave2Api):
                 self._linux_select(self._xess_select(vselect('res_method', 'res_method', 'res_method', c.RES_METHODS,
                        [t('res_method_upscale'), t('res_method_fsr4'), t('res_method_dlss'), t('res_method_xess'),
                         t('res_method_fsr412')],
-                       help_text=t('res_method_help', pick=self._suggested_method()))), 'res_method'),
+                       help_text=t('res_method_help_linux' if kzsf_platform.native_linux() else 'res_method_help',
+                                   pick=self._suggested_method()))), 'res_method'),
                 {'type': 'fsr4', 'label': t('fsr4_files'), 'help': t('fsr4_help'),
                  'show_if': {'key': 'res_method', 'in': ['fsr4', 'fsr412']}},
                 # OWL: AMD's signed FSR SDK DLLs for FSR 4.1.2 (kzsf_ffx.py); FSR 4 v07 above is its fallback.
-                {'type': 'ffx', 'label': t('ffx_files'), 'help': t('ffx_help'),
-                 'show_if': {'key': 'res_method', 'in': ['fsr412']}},
+                # On Linux it is the player's own library instead, always shown: choosing it adds the upscaler.
+                *([{'type': 'fsr4lib', 'label': c.kzsf_fsr4lib.text('label', c.LANG),
+                    'help': c.kzsf_fsr4lib.text('help', c.LANG)}] if kzsf_platform.native_linux() else
+                  [{'type': 'ffx', 'label': t('ffx_files'), 'help': t('ffx_help'),
+                    'show_if': {'key': 'res_method', 'in': ['fsr412']}}]),
                 scene_marks(select('upscale_quality', 'upscale_quality', c.UPSCALE_QUALITIES,
                        [t('uq_full'), t('uq_native'), t('uq_quality'), t('uq_balanced'), t('uq_performance'), t('uq_ultra')],
                        'upscale_quality_help'), 'quality'),
@@ -1144,6 +1153,7 @@ class Api(kzsf_wave2_api.Wave2Api):
                 'pad_map': self._settings['pad_map'], 'playing': self._process is not None,
                 'fsr4_ready': not self._core.kzsf_fsr4.missing(c.FSR4_DIR),
                 'ffx': self._ffx_view(),
+                'fsr4lib': c.kzsf_fsr4lib.view(c, self._settings) if kzsf_platform.native_linux() else None,
                 'texpack': self._texpack_view,
                 'update': self._update_view(), 'reserved': sorted(c.RESERVED_KEYS),
                 'dlc': self._dlc(), 'trophy': self._trophy(), 'vram': self._vram_view(),
@@ -1450,6 +1460,8 @@ class Api(kzsf_wave2_api.Wave2Api):
         except Exception:  # the card name is a hint only: never break the settings page over it
             card = ''
         item['options'] = kzsf_platform.grey_options(item['options'], key, card, self._core.LANG)
+        if key == 'res_method':
+            item['options'] = kzsf_fsr4lib.grey_options(item['options'], self._settings, self._core.LANG)
         return item
 
     def _suggested_method(self):
@@ -1574,6 +1586,24 @@ class Api(kzsf_wave2_api.Wave2Api):
             c.save_launcher(self._settings)
         return {'game': self._game(), 'art': self._art('pic0.png', 1600), 'icon': self._art('icon0.png', 128),
                 'dlc': self._dlc()}  # the release may differ
+
+    # The player's own FSR 4.1 library on Linux (kzsf_fsr4lib): where it is, or none.
+    def choose_fsr4_lib(self):
+        c = self._core
+        lib = c.kzsf_fsr4lib
+        now = self._settings.get(lib.KEY) or ''
+        folder = now if Path(now).is_dir() else str(Path(now).parent) if now else ''
+        picked = self._file_dialog('open', directory=folder if Path(folder).is_dir() else '', allow_multiple=False,
+                                   file_types=('FSR 4 (*.so)', 'All files (*.*)'))
+        path = picked[0] if isinstance(picked, (list, tuple)) and picked else picked
+        if not path:
+            return None
+        state = lib.use(c, self._settings, path)
+        return {'state': self.get_state()} if state['ok'] else {'error': lib.message(state, c.LANG)}
+
+    def clear_fsr4_lib(self):
+        self._core.kzsf_fsr4lib.forget(self._core, self._settings)
+        return {'state': self.get_state()}
 
     def _dlc(self):
         return self._core.kzsf_dlc.view(self._core, self._settings)

@@ -329,11 +329,11 @@ Bazzite, the Steam Deck lines on a Steam Deck LCD; the launcher shows the same n
 - AI texture packs: built on Linux with OWL's own upscaler; a pack built on Windows loads too.
 - A DualSense on a USB cable (PlayStation icons, light bar, adaptive triggers, rumble), and other pads through
   Steam Input (checked with an 8BitDo Ultimate 2).
-- FSR 4.1.2, with the Windows build of OWL under Proton.
+- FSR 4.1 from the player's own Linux library (Radeon RX 9070 XT).
 
 **Different, and why**
 - DLSS and XeSS need Windows DLLs, so the Linux build lists FSR; the greyed choices say why.
-- FSR 4.1.2 uses AMD's Windows DLLs: it runs with the Windows build under Proton, not in the Linux build.
+- FSR 4.1 is not included: it needs your own library for Linux (amd_fidelityfx_upscaler_vk.so). FSR 4 is built in.
 - NVIDIA cards: use the Windows build under Proton for now (DLSS needs it). The Linux build on NVIDIA is
   experimental.
 - HDR needs the game started from Steam (gamescope, for example Game Mode).

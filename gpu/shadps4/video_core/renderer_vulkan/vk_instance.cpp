@@ -20,6 +20,7 @@
 #include "video_core/renderer_vulkan/liverpool_to_vk.h"
 #include "video_core/renderer_vulkan/vk_amd_paths.h"
 #include "video_core/renderer_vulkan/vk_dlss.h"
+#include "video_core/renderer_vulkan/vk_ffx_features.h"
 #include "video_core/renderer_vulkan/vk_xess.h"
 #include "video_core/renderer_vulkan/vk_anti_lag.h"
 #include "video_core/renderer_vulkan/vk_low_latency.h"
@@ -325,7 +326,7 @@ bool Instance::CreateDevice() {
         return false;
     }
 
-    boost::container::static_vector<const char*, 64> enabled_extensions;
+    boost::container::static_vector<const char*, 96> enabled_extensions;
     const auto add_extension = [&](std::string_view extension) -> bool {
         const auto result =
             std::find_if(available_extensions.begin(), available_extensions.end(),
@@ -727,6 +728,13 @@ bool Instance::CreateDevice() {
     if (Xess* xess = Xess::Get()) {
         xess->AppendDeviceExtensions(*instance, physical_device, dlss_extensions);
     }
+#ifndef _WIN32
+    // The player's FSR 4.1 library, likewise (only when GOW3_FFX_DIR is set).
+    FfxFeatures ffx_features;
+    for (const char* name : ffx_features.Extensions(physical_device, available_extensions)) {
+        dlss_extensions.push_back(name);
+    }
+#endif
     {
         for (const char* name : dlss_extensions) {
             if (std::none_of(enabled_extensions.begin(), enabled_extensions.end(),
@@ -999,6 +1007,12 @@ bool Instance::CreateDevice() {
         device_chain.unlink<vk::PhysicalDeviceAntiLagFeaturesAMD>();
     }
 
+#ifndef _WIN32
+    ffx_features.Append(device_chain.get<vk::DeviceCreateInfo>(),
+                        device_chain.get<vk::PhysicalDeviceFeatures2>().features,
+                        device_chain.get<vk::PhysicalDeviceVulkan12Features>(),
+                        device_chain.get<vk::PhysicalDeviceVulkan13Features>(), features, vk12_features, vk13_features);
+#endif
     if (Xess* xess = Xess::Get()) {
         xess->AppendDeviceFeatures(physical_device, *instance, device_chain.get<vk::DeviceCreateInfo>());
     }
