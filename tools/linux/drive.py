@@ -151,7 +151,7 @@ class Game:
             pid = self.padpid.read_text().strip()
             try:
                 if b'vpad.py' in Path(f'/proc/{pid}/cmdline').read_bytes():
-                    os.kill(int(pid), signal.SIGINT)
+                    os.kill(int(pid), signal.SIGTERM)  # (SIGINT is ignored after a start from a background shell)
             except (OSError, ValueError):
                 pass
             self.padpid.unlink(missing_ok=True)
