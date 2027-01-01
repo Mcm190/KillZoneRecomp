@@ -525,8 +525,8 @@ def _single_click(gid, *names):
 
 
 # kind: (Steam's controller type, extras). Every template is the pad as the game expects it (sticks, triggers,
-# bumpers, face buttons, D-pad, Start/Options = pause menu, L3 + D-pad = the OWL commands; R3 + L2 opens OWL's
-# overlay in the game itself). Extras:
+# bumpers, face buttons, D-pad, Start/Options = pause menu, L3 + D-pad = the OWL commands; Start + Select opens the
+# settings menu in the game itself). Extras:
 #   rear4    the four rear buttons give the four OWL commands (Steam Deck, Steam Controller)
 #   paddles  the two back paddles (DualSense Edge, 8BitDo and other pads with paddles) hold OWL's command
 #            modifier: keep one held and press a D-pad direction

@@ -43,10 +43,12 @@ def run(game, args, chapter, section):
     shutil.copytree(args.saves, saves)
     launcher = {'game_language': args.language, **json.loads(args.set)}
     # settings.ini holds the shared ones too, and wins over launcher.json.
-    shared = {k: v for k, v in launcher.items() if k in ('game_language', 'res_method', 'frame_gen', 'upscale_quality')}
+    shared = {k: v for k, v in launcher.items() if k in ('game_language', 'res_method', 'frame_gen', 'upscale_quality',
+                                                    'ultrawide', 'render_resolution')}
     game.start(args.game, args.update, launcher, {'show_fps': 1, 'cheat_chapters': 1, 'cheat_god': 1, **shared,
                                                   **dict(x.split('=', 1) for x in args.ini)},
-               dict(x.split('=', 1) for x in args.env), args.size, appimage=args.appimage)
+               dict(x.split('=', 1) for x in args.env), args.size, appimage=args.appimage,
+               refresh=args.refresh)
     result = {'tag': tag, 'level': '', 'alive': False}
     if not game.wait(r'FPS log: (?:5[5-9]|60)', 420):
         result['problem'] = 'never reached the menu'
@@ -86,6 +88,8 @@ def run(game, args, chapter, section):
     fps = [float(x) for x in re.findall(r'FPS log: ([\d.]+) FPS', level)]
     low = [float(x) for x in re.findall(r'FPS log: .*?([\d.]+) ms 99th', level)]
     busy = [float(x) for x in re.findall(r'GPU busy: ([\d.]+) ms per frame', level)]
+    presents = re.findall(r'Pacing: .*?presents \d+: mean ([\d.]+) ms, stdev ([\d.]+), p99 ([\d.]+)', level)
+    result['present_ms'] = presents[-3:]
     result.update(alive=bool(game.game_pid()), fps_min=min(fps[2:] or [0]), fps_mean=round(sum(fps[2:]) / max(1, len(fps[2:])), 1),
                   p99_worst=max(low[2:] or [0]), gpu_ms=max(busy or [0]))
     if waits := re.findall(r'^Shaders: .*waits for a compile.*$', text, re.M):
@@ -110,6 +114,7 @@ def main():
     parser.add_argument('--ini', action='append', default=[])
     parser.add_argument('--env', action='append', default=[])
     parser.add_argument('--size', default='1920x1080')
+    parser.add_argument('--refresh', type=int, default=60, help="the headless screen's Hz")
     parser.add_argument('--appimage', default='', help='run this AppImage, with --game as its folder')
     parser.add_argument('--looks', type=int, default=3)
     parser.add_argument('--look-seconds', type=float, default=12)

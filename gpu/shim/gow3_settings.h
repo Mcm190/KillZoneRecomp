@@ -50,6 +50,12 @@ inline constexpr int OutputHeights[] = {720, 1080, 1440, 2160, 1800};
 inline constexpr int OutputCount = 5;
 inline constexpr int OutputDefault = 1; ///< 1920x1080, the game's own size
 
+/// Controller shortcuts of the settings menu (menu_combo). Start + Select (Options + Share) works with
+/// every one but None; the others add a second pair. 0 was R3 + L2 and is the value every older
+/// settings.ini holds without the player's choice: aiming and pressing R3 opened the menu in a fight.
+enum MenuCombo : int { MenuComboStartSelect = 0, MenuComboL3R3 = 1, MenuComboOld = 2, MenuComboNone = 3,
+                       MenuComboR3L2 = 4 };
+
 struct Values {
     std::atomic<int> upscaler{UpscalerFsr3};
     std::atomic<int> preset{NativeAA};
@@ -197,7 +203,7 @@ struct Values {
     std::atomic<bool> quick_menu_hint{true};  ///< startup reminder of that shortcut
     std::atomic<bool> trophy_popups{true};    ///< the pop-up when a trophy is earned (gow3_trophy.h)
     std::atomic<int> pad_swipes{3};           ///< touchpad swipes on pads without one: 0 off, 1 L1+D-pad, 2 R1+D-pad, 3 L3+D-pad
-    std::atomic<int> menu_combo{0};           ///< controller shortcut of the menu: 0 R3+L2, 1 L3+R3, 2 Back+Start, 3 none
+    std::atomic<int> menu_combo{MenuComboStartSelect}; ///< controller shortcut of the menu (MenuCombo)
     /// OWL (src/runtime_owl_menu.c): an OWL tab in the game's own Options menus that opens the
     /// OWL pages (gow3_overlay.cpp OwlPage). 0 off, 1 on (default; the launcher's toggle). Read when the game
     /// first opens a menu file, so a change applies on the next launch. GOW3_OWL_MENU.
@@ -294,7 +300,8 @@ inline constexpr int UpscaleQualityFull = 5;
 /// without a row, and Native, give 1920x1080).
 struct SceneSize { int width, height; };
 inline SceneSize UpscaleSceneSize(int quality, int output_width, int output_height) {
-    if (quality == UpscaleQualityFull && output_width >= 1920 && output_height >= 1080) {
+    const bool wide = output_height > 0 && output_width * 9 > output_height * 16 * 101 / 100;
+    if (quality == UpscaleQualityFull && !wide && output_width >= 1920 && output_height >= 1080) {
         return {output_width, output_height};
     }
     struct Row { int width, height; SceneSize sizes[4]; };
@@ -312,7 +319,7 @@ inline SceneSize UpscaleSceneSize(int quality, int output_width, int output_heig
     // Ultrawide outputs (wider than 16:9; launcher ultrawide_scene): the scene keeps the output's
     // shape at 1080 lines at most (taller scenes brought lighting artefacts), the modes at the 1080p
     // heights; the width a multiple of 8.
-    if (output_height > 0 && output_width * 9 > output_height * 16 * 101 / 100) {
+    if (wide) {
         static constexpr int heights[UpscaleQualityCount] = {1080, 720, 630, 540, 360, 1080};
         const int base = output_height < 1080 ? output_height : 1080;
         const int h = heights[quality > 0 && quality < UpscaleQualityCount ? quality : 0] * base / 1080;

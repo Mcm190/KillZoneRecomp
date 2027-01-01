@@ -326,6 +326,52 @@ int main(void) {
     usleep(220000);
     data=read_pad();
     CHECK(data.buttons==0 && data.touch_count==0);
+    /* Start + Select opens the settings menu (gow3_overlay.cpp): the game gets neither, in any order,
+     * and nothing after they are released. */
+    for (int order=0;order<4;++order) {
+        const int first=order&1 ? SDL_GAMEPAD_BUTTON_BACK : SDL_GAMEPAD_BUTTON_START;
+        const int second=order&1 ? SDL_GAMEPAD_BUTTON_START : SDL_GAMEPAD_BUTTON_BACK;
+        input.menu_chord=1; input.quick_menu=order>>1;
+        CHECK(SDL_SetJoystickVirtualButton(joystick,first,true));
+        pump();
+        data=read_pad();
+        CHECK(data.buttons==0 && data.touch_count==0);
+        usleep(50000);
+        CHECK(SDL_SetJoystickVirtualButton(joystick,second,true));
+        pump();
+        for (int i=0;i<12;++i) { data=read_pad(); CHECK(data.buttons==0 && data.touch_count==0); usleep(100000); }
+        CHECK(!quick_menu_opened); /* held over a second: still not the quick menu */
+        CHECK(SDL_SetJoystickVirtualButton(joystick,first,false));
+        pump();
+        for (int i=0;i<4;++i) { data=read_pad(); CHECK(data.buttons==0 && data.touch_count==0); usleep(50000); }
+        CHECK(SDL_SetJoystickVirtualButton(joystick,second,false));
+        pump();
+        for (int i=0;i<6;++i) { data=read_pad(); CHECK(data.buttons==0 && data.touch_count==0); usleep(50000); }
+    }
+    /* Start alone: held, the game gets it a moment later; tapped, as a short press on release. */
+    CHECK(SDL_SetJoystickVirtualButton(joystick,SDL_GAMEPAD_BUTTON_START,true));
+    pump();
+    data=read_pad();
+    CHECK(data.buttons==0);
+    usleep(130000);
+    data=read_pad();
+    CHECK(data.buttons==BTN_OPTIONS);
+    CHECK(SDL_SetJoystickVirtualButton(joystick,SDL_GAMEPAD_BUTTON_START,false));
+    pump();
+    data=read_pad();
+    CHECK(data.buttons==0);
+    CHECK(SDL_SetJoystickVirtualButton(joystick,SDL_GAMEPAD_BUTTON_START,true));
+    pump();
+    data=read_pad();
+    usleep(30000);
+    CHECK(SDL_SetJoystickVirtualButton(joystick,SDL_GAMEPAD_BUTTON_START,false));
+    pump();
+    data=read_pad();
+    CHECK(data.buttons==BTN_OPTIONS);
+    usleep(110000);
+    data=read_pad();
+    CHECK(data.buttons==0);
+    input.menu_chord=0;
     /* With the quick menu on (the default), a short press of Back clicks when released... */
     input.quick_menu=1;
     CHECK(SDL_SetJoystickVirtualButton(joystick,SDL_GAMEPAD_BUTTON_BACK,true));

@@ -101,8 +101,7 @@ VkFormat overlay_format = VK_FORMAT_UNDEFINED; // the format the ImGui pipeline 
 std::atomic<float> hdr_paper_white{0.0f};       // > 0: HDR10 output, colors PQ-encoded
 std::atomic<bool> menu_open{false};
 bool r3_down = false, l2_down = false;
-// Controller shortcut of the menu (menu_combo, issue #63): 0 R3+L2, 1 L3+R3, 2 Back+Start,
-// 3 none (Insert only). The other buttons are tracked for combos 1 and 2.
+// Controller shortcut of the menu (menu_combo, Gow3Settings::MenuCombo): the buttons held now.
 bool l3_down = false, back_down = false, start_down = false;
 // Quick menu (hold Select/Back/Share, runtime_pad.c): Resume / Settings / Exit game.
 std::atomic<bool> quick_open{false};
@@ -129,6 +128,8 @@ std::mutex notice_mutex;
 std::string notice_text;
 std::atomic<s64> notice_until{0}; // steady_clock milliseconds
 bool dirty = false; // settings changed while open: saved on close
+std::atomic<bool> pad_last{false}; // the menu was opened or last used with a controller
+bool focus_body = false; // put the focus on the first row of the tab (menu opened, tab switched)
 int requested_tab = -1; // switch on the next frame (L1/R1, Q/E, menu opened)
 // OWL: the action whose key the next key or mouse button sets (HandleCaptureEvent), -1 none, and
 // why the last one was refused. Guarded by imgui_mutex.
@@ -161,6 +162,9 @@ std::atomic<bool> toast_active{false};
 std::chrono::steady_clock::time_point last_present{};
 float frame_ms_avg = 0.0f;
 
+// "Exit game" of the settings menu asks once more: it ends the game with its unsaved progress.
+std::chrono::steady_clock::time_point exit_armed{};
+
 void SetOpen(bool value) {
     if (menu_open.exchange(value) == value) {
         return;
@@ -169,6 +173,7 @@ void SetOpen(bool value) {
     capture_action = -1;
     if (value) {
         requested_tab = Gow3Settings::Get().menu_tab;
+        exit_armed = {};
     }
     if (!value && dirty) {
         dirty = false;
@@ -288,9 +293,32 @@ void Choice(const char* label, std::atomic<int>& target, const char* const* labe
 
 // Controller button names in the help text follow GOW3_GLYPHS (run.py sets xbox or nintendo when
 // the glyph feature is on); unset is PlayStation. Read once: the environment is fixed for a run.
+std::atomic<int> pad_family{0}; // the last controller used: 0 PlayStation, 1 Xbox and others, 2 Nintendo
+
+void NotePadFamily(SDL_JoystickID id) {
+    static SDL_JoystickID noted = 0;
+    if (id == noted) {
+        return;
+    }
+    noted = id;
+    switch (SDL_GetGamepadTypeForID(id)) {
+    case SDL_GAMEPAD_TYPE_PS3:
+    case SDL_GAMEPAD_TYPE_PS4:
+    case SDL_GAMEPAD_TYPE_PS5: pad_family = 0; break;
+    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO:
+    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_LEFT:
+    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_RIGHT:
+    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_PAIR: pad_family = 2; break;
+    default: pad_family = 1; break;
+    }
+}
+
 static const char* PadText(const char* playstation, const char* xbox, const char* nintendo) {
     static const char* style = std::getenv("GOW3_GLYPHS");
-    if (!style) return playstation;
+    if (!style) {
+        const int family = pad_family;
+        return family == 1 ? xbox : family == 2 ? nintendo : playstation;
+    }
     return !std::strcmp(style, "xbox") ? xbox : !std::strcmp(style, "nintendo") ? nintendo : playstation;
 }
 
@@ -743,9 +771,15 @@ void ControllerTab() {
                  s.quick_menu,
                  "Holding it about a second opens Resume / Settings / Exit game; a short press still "
                  "clicks the touchpad.");
-        static const char* const combo_labels[] = {"R3 + L2", "L3 + R3", "Share + Options", "None (Insert only)"};
-        ChoiceRow("Menu shortcut", s.menu_combo, combo_labels, nullptr, 4,
-                  "Controller buttons that open this menu.");
+        const std::string chord = PadText("Share + Options", "View + Menu", "- and +");
+        const std::string combo_names[] = {chord, chord + ", or L3 + R3",
+                                           chord + ", or R3 + L2", "None (Insert only)"};
+        const char* const combo_labels[] = {combo_names[0].c_str(), combo_names[1].c_str(),
+                                                   combo_names[2].c_str(), combo_names[3].c_str()};
+        static const int combo_values[] = {Gow3Settings::MenuComboStartSelect, Gow3Settings::MenuComboL3R3,
+                                           Gow3Settings::MenuComboR3L2, Gow3Settings::MenuComboNone};
+        ChoiceRow("Menu shortcut", s.menu_combo, combo_labels, combo_values, 4,
+                  "Controller buttons that open this menu, pressed together. The game does not see the first pair.");
         static const char* const swipe_labels[] = {"Off", "L1 + D-pad", "R1 + D-pad", "L3 + D-pad"};
         ChoiceRow("Swipes without a touchpad", s.pad_swipes, swipe_labels, nullptr, 4,
                   "Pads without a touchpad and the keyboard: hold the button and press a D-pad direction "
@@ -1002,6 +1036,109 @@ void UpscalingSection() {
     ImGui::EndTable();
 }
 
+// A settings.ini key as it is now or was when this launch started, `fallback` when the file has none.
+std::string SettingText(const char* key, const char* fallback, bool at_start = false) {
+    const auto find = [&](const std::map<std::string, std::string>& from) {
+        const auto it = from.find(key);
+        return it != from.end() && !it->second.empty() ? it->second : std::string(fallback);
+    };
+    return at_start ? find(Gow3Settings::StartupTexts()) : find(Gow3Settings::Texts());
+}
+
+// The picture's size on the main tab: one list for the launcher's two settings, render_resolution
+// (16:9) and ultrawide.
+struct PictureSize {
+    const char *resolution, *ultrawide, *label;
+};
+constexpr PictureSize PictureSizes[] = {
+    {"720p", "off", "1280 x 720 (low-end GPUs)"}, {"native", "off", "1920 x 1080 (as on PS4)"},
+    {"1440p", "off", "2560 x 1440"},              {"1800p", "off", "3200 x 1800"},
+    {"4K", "off", "3840 x 2160 (4K)"},            {nullptr, "2560x1080", "2560 x 1080 (ultrawide 21:9)"},
+    {nullptr, "3440x1440", "3440 x 1440 (ultrawide 21:9)"},
+    {nullptr, "3840x1600", "3840 x 1600 (ultrawide 21:9)"},
+    {nullptr, "5120x1440", "5120 x 1440 (ultrawide 32:9)"}};
+
+int PictureSizeIndex(bool at_start) {
+    const std::string wide = SettingText("ultrawide", "off", at_start);
+    const std::string size = SettingText("render_resolution", "native", at_start);
+    int native = 0;
+    for (int i = 0; i < int(std::size(PictureSizes)); ++i) {
+        const auto& p = PictureSizes[i];
+        if (!p.resolution ? wide == p.ultrawide : wide == "off" && size == p.resolution) {
+            return i;
+        }
+        if (p.resolution && !std::strcmp(p.resolution, "native")) {
+            native = i;
+        }
+    }
+    return native;
+}
+
+// The frame rate limit asks for more than this launch can give: it started paced at the game's own 60.
+bool FpsLimitNeedsRestart() {
+    static const bool vblank_paced = [] {
+        const char* v = std::getenv("GOW3_VBLANK_HZ");
+        return !v || std::atoi(v) > 0;
+    }();
+    const int resolved = Gow3Graphics::ResolveLimit(Gow3Settings::Get().fps_limit, double(Gow3DisplayRefreshHz()));
+    return vblank_paced && (resolved == 0 || resolved > 60);
+}
+
+void FpsLimitRow() {
+    namespace G = Gow3Graphics;
+    auto& s = Gow3Settings::Get();
+    const auto names = FpsLimitLabels();
+    std::vector<const char*> labels;
+    for (const auto& name : names) {
+        labels.push_back(name.c_str());
+    }
+    ChoiceRow("Frame rate limit", s.fps_limit, labels.data(), G::FpsLimits.data(), int(G::FpsLimits.size()),
+              s.frame_gen != Gow3Settings::FrameGenOff
+                  ? "Caps the frames shown, generated ones included: the game itself runs at "
+                    "half of it with 2x frame generation (a third with 3x, a quarter with 4x)."
+                  : "Caps the frame rate. The monitor choices follow its refresh rate; \"Just under "
+                    "refresh\" suits G-Sync / FreeSync monitors.");
+    if (FpsLimitNeedsRestart()) {
+        InfoRow("", "60 FPS now: above 60 applies on restart.");
+    }
+}
+
+// What players look for first (Start + Select opens the menu here): the picture's size, the frame rate,
+// the overlay and the upscaler.
+void MainTab() {
+    namespace G = Gow3Graphics;
+    auto& s = Gow3Settings::Get();
+    ImGui::SeparatorText("Picture");
+    if (BeginRows("##main_picture")) {
+        Row("Resolution");
+        const int now = PictureSizeIndex(false);
+        if (ImGui::BeginCombo("##value", PictureSizes[now].label)) {
+            for (int i = 0; i < int(std::size(PictureSizes)); ++i) {
+                if (ImGui::Selectable(PictureSizes[i].label, i == now) && i != now) {
+                    if (PictureSizes[i].resolution) {
+                        Gow3Settings::SetText("render_resolution", PictureSizes[i].resolution);
+                    }
+                    Gow3Settings::SetText("ultrawide", PictureSizes[i].ultrawide);
+                    dirty = true;
+                }
+                if (i == now) {
+                    ImGui::SetItemDefaultFocus();
+                }
+            }
+            ImGui::EndCombo();
+        }
+        Help("The size of the picture sent to the screen. Ultrawide shows more at the sides; the HUD stays in the "
+             "middle. Applied on restart.");
+        ImGui::PopID();
+        ChoiceRow("Display mode", s.display_mode, G::DisplayModeNames.data(), nullptr, G::DisplayModeCount,
+                  "Windowed, borderless window or exclusive fullscreen.");
+        FpsLimitRow();
+        CheckRow("Show FPS overlay", s.show_fps, "Frame rate and more in a corner (what it shows: the Overlay tab).");
+        ImGui::EndTable();
+    }
+    UpscalingSection();
+}
+
 void ImageTab() {
     namespace G = Gow3Graphics;
     auto& s = Gow3Settings::Get();
@@ -1101,7 +1238,6 @@ void ImageTab() {
                                 "without DLSS or FSR; costs well under 1 ms.");
         ImGui::EndTable();
     }
-    UpscalingSection();
     ImGui::SeparatorText("Textures");
     if (BeginRows("##texture_live")) {
         // The launcher's steps (MIP_BIASES), so both show the same value.
@@ -1213,26 +1349,7 @@ void PerformanceTab() {
     auto& s = Gow3Settings::Get();
     ImGui::SeparatorText("Live");
     if (BeginRows("##live")) {
-        const auto limit_names = FpsLimitLabels();
-        std::vector<const char*> fps_labels;
-        for (const auto& name : limit_names) {
-            fps_labels.push_back(name.c_str());
-        }
-        ChoiceRow("Frame rate limit", s.fps_limit, fps_labels.data(), G::FpsLimits.data(), int(G::FpsLimits.size()),
-                  s.frame_gen != Gow3Settings::FrameGenOff
-                      ? "Caps the frames shown, generated ones included: the game itself runs at "
-                        "half of it with 2x frame generation (a third with 3x, a quarter with 4x)."
-                      : "Caps the frame rate. The monitor choices follow its refresh rate; \"Just under "
-                        "refresh\" suits G-Sync / FreeSync monitors.");
-        // gow3: a vblank-paced session (launcher 30 / 60) cannot go above 60 live.
-        static const bool vblank_paced = [] {
-            const char* v = std::getenv("GOW3_VBLANK_HZ");
-            return !v || std::atoi(v) > 0;
-        }();
-        const int resolved = G::ResolveLimit(s.fps_limit, double(Gow3DisplayRefreshHz()));
-        if (vblank_paced && (resolved == 0 || resolved > 60)) {
-            InfoRow("Effective limit", "60 FPS: choose a limit above 60 in the launcher");
-        }
+        FpsLimitRow();
         static const char* const queued_labels[] = {"1 (lowest latency)", "2", "Unlimited"};
         ChoiceRow("Frames queued", s.frames_queued, queued_labels, G::FramesQueued.data(),
                   int(G::FramesQueued.size()), "More frames queued: steadier FPS, slower response to input.");
@@ -1268,17 +1385,17 @@ void PerformanceTab() {
                 sh = s.active_render_height.load();
                 std::snprintf(text, sizeof(text), "%d x %d scene, %d x %d output (quality mode)", sw, sh, w, h);
             } else {
-                std::snprintf(text, sizeof(text), "%d x %d (port; change it in the launcher)", w, h);
+                std::snprintf(text, sizeof(text), "%d x %d (port; change it on the Main tab)", w, h);
             }
-            InfoRow("Render resolution", text);
+            InfoRow("Now", text);
         } else {
         // The 720p patch (run.py sets GOW3_GAME_720P) is the only classic game resolution left:
         // sizes above 1080p go through the launcher (output resolution + FSR / DLSS quality).
         const char* game_720p = std::getenv("GOW3_GAME_720P");
         if (game_720p && game_720p[0] == '1') {
-            InfoRow("Render resolution", "1280 x 720 (low-end GPUs; change it in the launcher)");
+            InfoRow("Now", "1280 x 720 (low-end GPUs; change it on the Main tab)");
         } else {
-            InfoRow("Render resolution", "1920 x 1080 (higher: launcher > Graphics)");
+            InfoRow("Now", "1920 x 1080 (higher: the Main tab)");
         }
         }
         }
@@ -1594,7 +1711,7 @@ void TrophiesTab() {
 // Startup options changed since this launch (applied by "Apply and restart").
 int RestartChanges() {
     const auto& s = Gow3Settings::Get();
-    return (s.render_resolution != s.startup_render_resolution) +
+    return (PictureSizeIndex(false) != PictureSizeIndex(true)) + FpsLimitNeedsRestart() +
            (s.deferred_readback != s.startup_deferred_readback) + (s.stale_readback != s.startup_stale_readback) +
            (s.anisotropy != s.startup_anisotropy) + (s.motion_blur != s.startup_motion_blur) +
            (s.depth_of_field != s.startup_depth_of_field) + (s.bloom != s.startup_bloom) +
@@ -1649,17 +1766,13 @@ void QuickMenu() {
 // quick menu shortcut. Fades out.
 constexpr float HintSeconds = 10.0f;
 
-// " / R3+L2" for the heading: the controller shortcut menu_combo sets, in this pad's names.
+// " / Share+Options" for the heading: the controller shortcut that always works (menu_combo), in this pad's names.
 std::string MenuComboText() {
     switch (Gow3Settings::Get().menu_combo.load()) {
-    case 0:
-        return PadText(" / R3+L2", " / RS+LT", " / RS+ZL");
-    case 1:
-        return PadText(" / L3+R3", " / LS+RS", " / LS+RS");
-    case 2:
-        return PadText(" / Share+Options", " / View+Menu", " / -+(+)");
-    default:
+    case Gow3Settings::MenuComboNone:
         return "";
+    default:
+        return PadText(" / Share+Options", " / View+Menu", " / - and +");
     }
 }
 
@@ -1684,7 +1797,9 @@ void QuickHint() {
     const float alpha = t < HintSeconds - 1.0f ? 1.0f : HintSeconds - t;
     const char* lines[2];
     int count = 0;
-    lines[count++] = "OWL drone: hold Delete and move the mouse   |   Insert: settings";
+    const std::string combo = SDL_HasGamepad() ? MenuComboText() : std::string{};
+    const std::string hint = "OWL drone: hold Delete and move the mouse   |   Insert" + combo + ": settings";
+    lines[count++] = hint.c_str();
     if (Gow3Settings::Get().quick_menu.load() && SDL_HasGamepad()) {
         lines[count++] = PadText("Hold Share for the game menu", "Hold View for the game menu",
                                  "Hold - for the game menu");
@@ -1727,7 +1842,7 @@ void Menu() {
         return;
     }
     footer_help = nullptr;
-    enum Tab { Image, Sound, MouseKeyboard, Controller, Performance, Overlay, Cheats, Trophies, TabCount };
+    enum Tab { Main, Image, Sound, MouseKeyboard, Controller, Performance, Overlay, Cheats, Trophies, TabCount };
     const ImGuiIO& io = ImGui::GetIO();
     if (!io.WantTextInput) {
         const int step = ImGui::IsKeyPressed(ImGuiKey_GamepadR1, false) || ImGui::IsKeyPressed(ImGuiKey_E, false) ? 1
@@ -1738,9 +1853,9 @@ void Menu() {
             requested_tab = (s.menu_tab + step + TabCount) % TabCount;
         }
     }
-    const float footer = ImGui::GetFrameHeightWithSpacing() * 2.0f + ImGui::GetTextLineHeightWithSpacing() * 2.0f;
+    const float footer = ImGui::GetFrameHeightWithSpacing() * 2.0f + ImGui::GetTextLineHeightWithSpacing() * 2.5f;
     if (ImGui::BeginTabBar("##tabs")) {
-        static const char* const tab_names[TabCount] = {"Image",       "Sound",   "Mouse & keyboard", "Controller",
+        static const char* const tab_names[TabCount] = {"Main",        "Image",   "Sound",            "Mouse & keyboard", "Controller",
                                                         "Performance", "Overlay", "Cheats",
                                                         "Trophies"};
         for (int tab = 0; tab < TabCount; ++tab) {
@@ -1755,8 +1870,17 @@ void Menu() {
             if (tab != MouseKeyboard) {
                 capture_action = -1; // nothing waits for a key while the key list is not shown
             }
-            if (ImGui::BeginChild("##body", ImVec2(0, -footer))) {
+            // Flattened: the D-pad goes through the rows and on to the buttons below. Without it the first
+            // press landed on "Exit game".
+            if (ImGui::BeginChild("##body", ImVec2(0, -footer), ImGuiChildFlags_NavFlattened)) {
+                if (focus_body && requested_tab < 0) {
+                    focus_body = false;
+                    ImGui::FocusWindow(ImGui::GetCurrentWindow());
+                    ImGui::NavInitWindow(ImGui::GetCurrentWindow(), true);
+                    ImGui::SetNavCursorVisible(pad_last.load());
+                }
                 switch (tab) {
+                case Main: MainTab(); break;
                 case Image: ImageTab(); break;
                 case Sound: SoundTab(); break;
                 case MouseKeyboard: MouseKeyboardTab(); break;
@@ -1774,14 +1898,20 @@ void Menu() {
             s.menu_tab = requested_tab;
             dirty = true;
             requested_tab = -1;
+            focus_body = true;
         }
         ImGui::EndTabBar();
     }
 
     ImGui::Separator();
+    const float help_top = ImGui::GetCursorPosY();
     ImGui::PushTextWrapPos(0.0f);
-    ImGui::TextDisabled("%s", footer_help ? footer_help : PadText("L1 / R1 or Q / E: switch tabs. Settings are saved automatically.", "LB / RB or Q / E: switch tabs. Settings are saved automatically.", "L / R or Q / E: switch tabs. Settings are saved automatically."));
+    ImGui::TextDisabled("%s", footer_help ? footer_help : PadText("L1 / R1 or Q / E: switch tabs. Cross: change. Circle: close. Settings are saved automatically.",
+                                                                 "LB / RB or Q / E: switch tabs. A: change. B: close. Settings are saved automatically.",
+                                                                 "L / R or Q / E: switch tabs. B: change. A: close. Settings are saved automatically."));
     ImGui::PopTextWrapPos();
+    // Always two lines: the buttons stay where they are whatever the note's length.
+    ImGui::SetCursorPosY(std::max(ImGui::GetCursorPosY(), help_top + ImGui::GetTextLineHeightWithSpacing() * 2.0f));
     if (const int changes = RestartChanges()) {
         ImGui::TextColored(ImVec4(0.85f, 0.72f, 0.45f, 1.0f), "%d change%s need%s a restart (unsaved progress is lost).",
                            changes, changes == 1 ? "" : "s", changes == 1 ? "s" : "");
@@ -1798,9 +1928,15 @@ void Menu() {
     } else {
         ImGui::NewLine();
     }
-    if (ImGui::Button("Exit game")) {
-        Gow3Settings::Save();
-        ExitGame();
+    const auto now = std::chrono::steady_clock::now();
+    const bool armed = now - exit_armed < std::chrono::seconds(4);
+    if (ImGui::Button(armed ? "Press again: unsaved progress is lost###exit" : "Exit game###exit")) {
+        if (armed) {
+            Gow3Settings::Save();
+            ExitGame();
+        } else {
+            exit_armed = now;
+        }
     }
     ImGui::SameLine();
     const float close_width = ImGui::CalcTextSize("Close").x + ImGui::GetStyle().FramePadding.x * 2;
@@ -1808,6 +1944,14 @@ void Menu() {
     if (ImGui::Button("Close")) {
         keep_open = false;
     }
+    // Circle / B closes the menu, unless it just closed a list or a control was being changed.
+    static bool busy = false;
+    const bool busy_now = ImGui::IsAnyItemActive() || capture_action >= 0 ||
+                          ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);
+    if (!busy && !busy_now && ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false)) {
+        keep_open = false;
+    }
+    busy = busy_now;
     ImGui::End();
     if (!keep_open) {
         SetOpen(false);
@@ -2131,7 +2275,8 @@ std::vector<OwlRow> OwlSettingsRows(int page, const OwlIni& ini) {
                               "Ventana, ventana sin bordes o pantalla completa exclusiva."));
         setting("window_size", "1920x1080", T("Window size", "Tama\xc3\xb1o de ventana"),
                 {{"1280x720", "1280 x 720"}, {"1600x900", "1600 x 900"}, {"1920x1080", "1920 x 1080"},
-                 {"2560x1440", "2560 x 1440"}, {"3840x2160", "3840 x 2160"}},
+                 {"2560x1440", "2560 x 1440"}, {"3840x2160", "3840 x 2160"}, {"2560x1080", "2560 x 1080  21:9"},
+                 {"3440x1440", "3440 x 1440  21:9"}, {"3840x1600", "3840 x 1600  21:9"}, {"5120x1440", "5120 x 1440  32:9"}},
                 When::Restart, T("The window's size in Windowed mode.", "El tama\xc3\xb1o de la ventana en modo Ventana.") + by_launcher);
         setting("render_resolution", "native", T("Output resolution", "Resoluci\xc3\xb3n de salida"),
                 {{"720p", T("720p (low-end GPUs)", "720p (GPU modestas)")}, {"native", T("1080p (as on PS4)", "1080p (como en PS4)")},
@@ -2675,7 +2820,8 @@ std::vector<OwlRow> OwlSettingsRows(int page, const OwlIni& ini) {
                               "DualShock 4 no cambian."));
         header(T("PORT MENU", "MEN\xc3\x9A DEL PORT"));
         setting("menu_combo", "0", T("Buttons that open the port menu", "Botones que abren el men\xc3\xba del port"),
-                {{"0", "R3 + L2"}, {"1", "L3 + R3"}, {"2", "Share + Options"}, {"3", T("None (Insert only)", "Ninguno (solo Insert)")}},
+                {{"0", "Share + Options"}, {"1", T("Share + Options, or L3 + R3", "Share + Options, o L3 + R3")},
+                 {"4", T("Share + Options, or R3 + L2", "Share + Options, o R3 + L2")}, {"3", T("None (Insert only)", "Ninguno (solo Insert)")}},
                 When::Live, T("The controller buttons for the Insert menu.", "Los botones del mando para el men\xc3\xba Insert."));
         break;
     }
@@ -3736,6 +3882,9 @@ bool HandleEvent(const SDL_Event& event) {
     if (!initialized) {
         return false;
     }
+    if (event.type == SDL_EVENT_GAMEPAD_ADDED) {
+        NotePadFamily(event.gdevice.which);
+    }
     if (choice_active && !menu_open) {
         return HandleChoiceEvent(event);
     }
@@ -3744,7 +3893,7 @@ bool HandleEvent(const SDL_Event& event) {
     }
     ImGuiIO& io = ImGui::GetIO();
     const bool is_open = menu_open || quick_open || owl_page >= 0;
-    // Insert / R3+L2: the settings menu (from the quick menu too); Esc closes either.
+    // Insert / Start + Select: the settings menu (from the quick menu too); Esc closes either.
     const auto toggle_menu = [] {
         if (quick_open) {
             SetQuickOpen(false);
@@ -3757,6 +3906,7 @@ bool HandleEvent(const SDL_Event& event) {
     case SDL_EVENT_KEY_DOWN:
     case SDL_EVENT_KEY_UP: {
         const bool down = event.type == SDL_EVENT_KEY_DOWN;
+        pad_last = false;
         static const bool capture_key = [] {
             const char* env = std::getenv("GOW3_FRAME_CAPTURE_KEY");
             return env && *env == '1';
@@ -3800,7 +3950,9 @@ bool HandleEvent(const SDL_Event& event) {
     case SDL_EVENT_GAMEPAD_BUTTON_UP: {
         const bool down = event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN;
         const u8 button = event.gbutton.button;
-        // R3+L2 by default (L3+R3 is a game action in God of War III); menu_combo picks another.
+        NotePadFamily(event.gbutton.which);
+        pad_last = true;
+        // Start + Select together; menu_combo adds a second pair or turns both off (Gow3Settings::MenuCombo).
         const int combo = Gow3Settings::Get().menu_combo.load();
         bool* held = button == SDL_GAMEPAD_BUTTON_RIGHT_STICK ? &r3_down
                      : button == SDL_GAMEPAD_BUTTON_LEFT_STICK ? &l3_down
@@ -3811,13 +3963,16 @@ bool HandleEvent(const SDL_Event& event) {
             const bool was = *held;
             *held = down;
             const bool pressed = down && !was;
-            const bool r3_l2 = combo == 0 && button == SDL_GAMEPAD_BUTTON_RIGHT_STICK && l2_down;
-            const bool l3_r3 = combo == 1 && l3_down && r3_down &&
+            const bool r3_l2 = combo == Gow3Settings::MenuComboR3L2 && button == SDL_GAMEPAD_BUTTON_RIGHT_STICK && l2_down;
+            const bool l3_r3 = combo == Gow3Settings::MenuComboL3R3 && l3_down && r3_down &&
                                (button == SDL_GAMEPAD_BUTTON_LEFT_STICK || button == SDL_GAMEPAD_BUTTON_RIGHT_STICK);
-            const bool back_start = combo == 2 && back_down && start_down &&
+            const bool back_start = combo != Gow3Settings::MenuComboNone && back_down && start_down &&
                                     (button == SDL_GAMEPAD_BUTTON_BACK || button == SDL_GAMEPAD_BUTTON_START);
             if (pressed && (r3_l2 || l3_r3 || back_start)) {
                 toggle_menu();
+                if (menu_open && back_start) {
+                    requested_tab = 0; // the main settings, whatever tab was open last
+                }
                 return true;
             }
         }
@@ -3833,7 +3988,8 @@ bool HandleEvent(const SDL_Event& event) {
     case SDL_EVENT_GAMEPAD_AXIS_MOTION: {
         if (event.gaxis.axis == SDL_GAMEPAD_AXIS_LEFT_TRIGGER) {
             const bool down = event.gaxis.value > 16000;
-            if (down && !l2_down && r3_down && Gow3Settings::Get().menu_combo.load() == 0) {
+            if (down && !l2_down && r3_down &&
+                Gow3Settings::Get().menu_combo.load() == Gow3Settings::MenuComboR3L2) {
                 l2_down = true;
                 toggle_menu();
                 return true;

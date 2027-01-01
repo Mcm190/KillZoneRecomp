@@ -226,7 +226,7 @@ TEXTS = {
         'fsr1': 'Escalado FSR 1',
         'fsr1_help': 'Para pantallas de más de 1080p (1440p, 4K): imagen más nítida que el estirado normal. '
                      'A 1080p no cambia nada.',
-        'graphics_note': 'Durante el juego, Insert abre el menú del port (también con el mando: R3 + L2).',
+        'graphics_note': 'Durante el juego, Insert abre el menú del port (también con el mando: Select + Start juntos).',
         'effects_help': 'Se aplican al iniciar el juego; el temblor de cámara también cambia al instante desde el menú (Insert). El retroceso del arma se mantiene.',
         'motion_blur': 'Desenfoque de movimiento', 'depth_of_field': 'Profundidad de campo',
         'bloom': 'Bloom (brillo de las luces)', 'film_grain': 'Grano de película',
@@ -300,7 +300,7 @@ TEXTS = {
                              'aplica al volver a iniciar el juego.',
         'trophy_popups': 'Aviso al ganar un trofeo',
         'menu_combo': 'Botones que abren el menú del port',
-        'menu_combos': ['R3 + L2', 'L3 + R3', 'Share + Options', 'Ninguno (solo Insert)'],
+        'menu_combos': ['Share + Options (Select + Start)', 'También L3 + R3', 'También R3 + L2', 'Ninguno (solo Insert)'],
         'pad_swipes': 'Deslizar del touchpad sin touchpad (órdenes del OWL)',
         'pad_swipes_modes': ['No', 'L1 + cruceta', 'R1 + cruceta', 'L3 + cruceta'],
         'pad_swipes_help': 'Para mandos sin touchpad (Xbox, Switch Pro y otros) y para el teclado: mantén el botón elegido '
@@ -665,7 +665,7 @@ TEXTS = {
         'sharpen': 'Sharpening', 'show_fps': 'Show FPS on screen',
         'fsr1': 'FSR 1 upscaling',
         'fsr1_help': 'For screens above 1080p (1440p, 4K): sharper than plain stretching. No change at 1080p.',
-        'graphics_note': 'In game, Insert opens the port menu (on a controller: R3 + L2).',
+        'graphics_note': 'In game, Insert opens the port menu (on a controller: Select + Start together).',
         'effects_help': 'Applied when the game starts; camera shake also changes at once from the in-game menu (Insert). Weapon recoil stays.',
         'motion_blur': 'Motion blur', 'depth_of_field': 'Depth of field',
         'bloom': 'Bloom (glow around lights)', 'film_grain': 'Film grain',
@@ -739,7 +739,7 @@ TEXTS = {
                              'the game starts.',
         'trophy_popups': 'Trophy pop-ups',
         'menu_combo': 'Buttons that open the port menu',
-        'menu_combos': ['R3 + L2', 'L3 + R3', 'Share + Options', 'None (Insert only)'],
+        'menu_combos': ['Share + Options (Select + Start)', 'Also L3 + R3', 'Also R3 + L2', 'None (Insert only)'],
         'pad_swipes': 'Swipes for pads without a touchpad (OWL commands)',
         'pad_swipes_modes': ['Off', 'L1 + D-pad', 'R1 + D-pad', 'L3 + D-pad'],
         'pad_swipes_help': 'For Xbox, Switch Pro and other pads without a touchpad, and for the keyboard: hold the chosen '
@@ -1923,7 +1923,8 @@ def frame_gen_multiplier(settings, card=None):
 RESTART_CODE = 75  # the game's exit code for "Apply and restart" (src/probe.c runtime_restart)
 # Render resolutions the port draws itself (GOW3_OUTPUT_RES); 720p is the game patch (run.py).
 PORT_OUTPUTS = {'1440p': '2560x1440', '1800p': '3200x1800', '4K': '3840x2160'}
-WINDOW_SIZES = ('1280x720', '1600x900', '1920x1080', '2560x1440', '3840x2160')
+WINDOW_SIZES = ('1280x720', '1600x900', '1920x1080', '2560x1440', '3840x2160',
+                '2560x1080', '3440x1440', '3840x1600', '5120x1440')
 DISPLAY_MODES = ('windowed', 'borderless', 'fullscreen')
 # '-1' / '-2' / '-3' follow the monitor: its refresh rate, half of it, just under it (variable refresh
 # monitors); the game works the number out (gow3_graphics.h ResolveLimit), the launcher passes the word.
@@ -2016,7 +2017,9 @@ SHARED_SETTINGS = {
     'owl_menu': (bool, lambda v: '1' if v else '0'),  # the OWL tab in the game's Options (runtime_owl_menu.c)
     'third_person': (bool, lambda v: '1' if v else '0'),  # experimental camera (src/thirdperson_hook.h)
     'trophy_popups': (bool, lambda v: '1' if v else '0'),
-    'menu_combo': (int, lambda v: str(max(0, min(3, int(v))))),
+    # Share + Options always opens the menu except with 3 (none); 1 and 4 add L3 + R3 / R3 + L2; 2 is the old number
+    # of Share + Options alone (Gow3Settings::MenuCombo).
+    'menu_combo': (lambda v: 0 if int(v) == 2 else int(v), lambda v: str(0 if int(v) == 2 else max(0, min(4, int(v))))),
     'pad_swipes': (int, lambda v: str(max(0, min(3, int(v))))),
     'prompt_style': (int, lambda v: str(int(v))),
     # Quality mode: the in-game menu switches it live between reduced modes, or for the next start.

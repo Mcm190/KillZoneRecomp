@@ -80,7 +80,7 @@ void Set(Values& v, const std::string& key, const std::string& value) {
         return;
     }
     if (key == "menu_tab") {
-        v.menu_tab = i >= 0 && i <= 7 ? i : 0;
+        v.menu_tab = i >= 0 && i <= 8 ? i : 0;
         return;
     }
     // The free camera (GOW3_CHEAT_FREE_CAMERA) always starts off: it has no key.
@@ -298,7 +298,7 @@ void Set(Values& v, const std::string& key, const std::string& value) {
     } else if (key == "trophy_popups") {
         v.trophy_popups = i != 0;
     } else if (key == "menu_combo") {
-        v.menu_combo = std::clamp(i, 0, 3);
+        v.menu_combo = i == MenuComboOld ? int(MenuComboStartSelect) : std::clamp(i, 0, int(MenuComboR3L2));
     } else if (key == "owl_menu") {
         v.owl_menu = i ? 1 : 0;
     } else if (key == "third_person") {
@@ -694,7 +694,7 @@ std::string KnownText() {
     const auto& v = Get();
     std::string file;
     Appendf(file,
-                 "# gow3 settings (in-game menu: Insert / R3+L2)\n"
+                 "# gow3 settings (in-game menu: Insert / Start+Select)\n"
                  "upscaler=%s\npreset=%d\nsharpen=%d\nsharpness=%.2f\njitter=%d\n"
                  "reactive=%d\nobject_motion=%d\nreactive_scale=%.2f\nreactive_threshold=%.2f\nreactive_max=%.2f\n"
                  "debug_view=%d\nshow_fps=%d\nfsr4_auto_exposure=%d\nfsr4_invert_jitter=%d\n",

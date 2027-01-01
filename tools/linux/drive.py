@@ -5,7 +5,9 @@
   drive.py --game <dump> [--update <patch>] [--user local/test] start
   drive.py tap cross [down ...]      buttons one after another
   drive.py hold "lx=255 r2" 2.0      hold tokens (src/runtime_pad.c, GOW3_PAD_FILE) for a time
-  drive.py shot out.png              the game's own F12 picture
+  drive.py press back+start 0.15     a real gamepad's buttons (start it with --vpad; tools/linux/vpad.py)
+  drive.py shot out.png              the game's own F12 picture (the overlay's menus are not in it)
+  drive.py screen out.png            what the screen shows, menus included (gamescope)
   drive.py wait <regex> <seconds>    until a line of game.log matches
   drive.py stop | status | log
 """
@@ -30,9 +32,10 @@ class Game:
         self.user.mkdir(parents=True, exist_ok=True)
         self.pad, self.trigger = self.user / 'pad.txt', self.user / 'shot.now'
         self.pidfile = self.user / 'drive.pid'
+        self.fifo, self.padpid = self.user / 'vpad.fifo', self.user / 'vpad.pid'
 
     def start(self, game, update='', launcher=None, ini=None, env=None, size='1920x1080', command=None,
-              appimage='', kwin=False):
+              appimage='', kwin=False, refresh=60, vpad=False):
         self.stop()
         for path, values, sep in ((self.user / 'launcher.json', launcher, None), (self.user / 'settings.ini', ini, '=')):
             if not values:
@@ -57,7 +60,7 @@ class Game:
                 **(env or {})}
         for name in ('DISPLAY', 'WAYLAND_DISPLAY'):
             full.pop(name, None)
-        screen = ['gamescope', '--backend', 'headless', '-W', w, '-H', h, '-w', w, '-h', h, '-r', '60', '--']
+        screen = ['gamescope', '--backend', 'headless', '-W', w, '-H', h, '-w', w, '-h', h, '-r', str(refresh), '--']
         if kwin:  # KDE's compositor on a virtual screen, with a session bus of its own
             screen = ['dbus-run-session', '--', 'kwin_wayland', '--virtual', '--width', w, '--height', h, '--xwayland',
                       '--no-lockscreen', '--socket', f'kzsf-test-{os.getpid()}', '--exit-with-session']
@@ -70,7 +73,40 @@ class Game:
         process = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, env=full,
                                    start_new_session=True)
         self.pidfile.write_text(str(process.pid))
+        if vpad:
+            self.fifo.unlink(missing_ok=True)
+            helper = subprocess.Popen([sys.executable, str(ROOT / 'tools/linux/vpad.py'), 'serve', str(self.fifo)],
+                                      stdin=subprocess.DEVNULL, start_new_session=True)
+            self.padpid.write_text(str(helper.pid))
         return process
+
+    def press(self, command):
+        """Plays one vpad.py line on the virtual gamepad and waits until it is over."""
+        with open(self.fifo, 'w') as pad:
+            pad.write(command + '\n')
+        time.sleep(sum(float(x) for x in command.split()[1:]) + 0.4)
+
+    def screen(self, target):
+        """The composited picture of the headless gamescope (the overlay's menus too)."""
+        names = re.findall(r"Wayland display '([^']+)'|GAMESCOPE_WAYLAND_DISPLAY=(\S+)", self.log())
+        for pid in [] if names else self.pids():
+            try:
+                env = Path(f'/proc/{pid}/environ').read_bytes().split(b'\0')
+            except OSError:
+                continue
+            names += [('', x.split(b'=', 1)[1].decode()) for x in env if x.startswith(b'GAMESCOPE_WAYLAND_DISPLAY=')]
+        if not names:
+            return None
+        target = Path(target).resolve()
+        target.unlink(missing_ok=True)
+        subprocess.run(['gamescopectl', 'screenshot', str(target)], capture_output=True,
+                       env={**os.environ, 'GAMESCOPE_WAYLAND_DISPLAY': max(names[-1], key=len)})
+        for _ in range(40):
+            time.sleep(0.25)
+            if target.is_file() and target.stat().st_size:
+                time.sleep(0.5)
+                return str(target)
+        return None
 
     def pids(self):
         """The processes of the session this driver started."""
@@ -89,6 +125,14 @@ class Game:
         return 0
 
     def stop(self):
+        if self.padpid.is_file():  # the virtual gamepad, when its process is still the one started here
+            pid = self.padpid.read_text().strip()
+            try:
+                if b'vpad.py' in Path(f'/proc/{pid}/cmdline').read_bytes():
+                    os.kill(int(pid), signal.SIGINT)
+            except (OSError, ValueError):
+                pass
+            self.padpid.unlink(missing_ok=True)
         for sig in (signal.SIGTERM, signal.SIGKILL):
             for pid in self.pids():
                 try:
@@ -167,6 +211,8 @@ def main():
     parser.add_argument('--size', default='1920x1080')
     parser.add_argument('--appimage', default='', help='start this AppImage with the game folder instead')
     parser.add_argument('--kwin', action='store_true', help='headless KWin instead of gamescope')
+    parser.add_argument('--refresh', type=int, default=60, help="the headless gamescope screen's Hz")
+    parser.add_argument('--vpad', action='store_true', help='a virtual gamepad for "press"')
     parser.add_argument('action')
     parser.add_argument('rest', nargs='*')
     a = parser.parse_args()
@@ -179,11 +225,16 @@ def main():
                 return text
         pairs = [x.split('=', 1) for x in a.set]
         game.start(a.game, a.update, {k: value(v) for k, v in pairs}, dict(x.split('=', 1) for x in a.ini),
-                   dict(x.split('=', 1) for x in a.env), a.size, appimage=a.appimage, kwin=a.kwin)
+                   dict(x.split('=', 1) for x in a.env), a.size, appimage=a.appimage, kwin=a.kwin,
+                   refresh=a.refresh, vpad=a.vpad)
     elif a.action == 'tap':
         game.tap(*a.rest)
     elif a.action == 'hold':
         game.hold(a.rest[0], float(a.rest[1]))
+    elif a.action == 'press':
+        game.press(' '.join(a.rest))
+    elif a.action == 'screen':
+        print(game.screen(a.rest[0]) or 'no picture')
     elif a.action == 'shot':
         print(game.shot(a.rest[0]) or 'no picture')
     elif a.action == 'wait':

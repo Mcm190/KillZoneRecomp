@@ -615,6 +615,37 @@ static void key_axis(uint8_t *axis, bool negative, bool positive) {
  * that opened the menu, or a pad lost while holding, never reaches the game. */
 enum { QUICK_MENU_HOLD_US=1000000, QUICK_MENU_TAP_US=120000 };
 static struct { uint64_t since, tap_until; int opened; } back_hold;
+/* Start + Select (Options + Share) opens the settings menu (gow3_overlay.cpp, on the SDL events). The
+ * game must see neither button of it: each waits MENU_CHORD_US for the other before the game gets it
+ * (released sooner, it is played as a short press). Once both are down, both stay hidden until they
+ * are released. Bit 0 is Start, bit 1 Select (left to the quick menu, which waits longer, when that
+ * is on). */
+enum { MENU_CHORD_US=120000, MENU_CHORD_TAP_US=100000 };
+static struct { uint64_t since[2], tap_until[2]; int used; } menu_chord;
+/* The buttons to hide from the game in this sample; *tap: the ones to play as a short press. */
+static int menu_chord_hide(bool start, bool back, uint64_t now, int *tap) {
+    const bool down[2]={start,back};
+    int hide=0;
+    *tap=0;
+    if (!input.menu_chord) { memset(&menu_chord,0,sizeof(menu_chord)); return 0; }
+    if (start && back) { menu_chord.used=1; menu_chord.tap_until[0]=menu_chord.tap_until[1]=0; }
+    for (int i=0;i<2;++i) {
+        if (down[i]) {
+            if (!menu_chord.since[i]) menu_chord.since[i]=now;
+            if (now-menu_chord.since[i]<MENU_CHORD_US) hide|=1<<i;
+        } else {
+            if (menu_chord.since[i] && !menu_chord.used && now-menu_chord.since[i]<MENU_CHORD_US)
+                menu_chord.tap_until[i]=now+MENU_CHORD_TAP_US;
+            menu_chord.since[i]=0;
+        }
+        if (now<menu_chord.tap_until[i]) *tap|=1<<i;
+    }
+    if (menu_chord.used) {
+        hide=3;
+        if (!start && !back) menu_chord.used=0;
+    }
+    return hide;
+}
 static uint32_t quick_menu_buttons(SDL_Gamepad *g, uint64_t now) {
     uint32_t ps=0;
     for (size_t i=0;i<pad_map.count;++i)
@@ -622,6 +653,7 @@ static uint32_t quick_menu_buttons(SDL_Gamepad *g, uint64_t now) {
     if (!g || !input.quick_menu) { back_hold.since=0; back_hold.opened=0; return 0; }
     if (SDL_GetGamepadButton(g,SDL_GAMEPAD_BUTTON_BACK)) {
         if (!back_hold.since) back_hold.since=now;
+        if (menu_chord.used) back_hold.opened=1; /* part of Start + Select: no quick menu, no click */
         if (!back_hold.opened && now-back_hold.since>=QUICK_MENU_HOLD_US) {
             back_hold.opened=1;
             gow3gpu_quick_menu_open();
@@ -1003,15 +1035,23 @@ static void sample_host(PadData *d) {
     gyro_x=gyro_y=0.0f; /* until this sample's gyro (none with the menu open or no pad) */
     if (gow3gpu_overlay_captures_input()) { /* settings menu open: neutral input */
         if (back_hold.since) back_hold.opened=1; /* the press that opened it stays with the menu */
+        memset(&menu_chord,0,sizeof(menu_chord));
         return;
     }
     const bool *k=SDL_WasInit(SDL_INIT_VIDEO) ? SDL_GetKeyboardState(NULL) : NULL;
     load_button_maps();
-    if (!g) back_hold.since=0, back_hold.opened=0, back_hold.tap_until=0;
+    if (!g) back_hold.since=0, back_hold.opened=0, back_hold.tap_until=0, memset(&menu_chord,0,sizeof(menu_chord));
     if (g) {
+        int tap=0;
+        const int hide=menu_chord_hide(SDL_GetGamepadButton(g,SDL_GAMEPAD_BUTTON_START),
+                                       SDL_GetGamepadButton(g,SDL_GAMEPAD_BUTTON_BACK),d->timestamp,&tap);
         const uint32_t quick_tap=quick_menu_buttons(g,d->timestamp);
         for (size_t i=0;i<pad_map.count;++i) {
-            if (input.quick_menu && pad_map.entries[i].source==SDL_GAMEPAD_BUTTON_BACK) continue;
+            const int source=pad_map.entries[i].source;
+            if (input.quick_menu && source==SDL_GAMEPAD_BUTTON_BACK) continue;
+            const int chord=source==SDL_GAMEPAD_BUTTON_START ? 1 : source==SDL_GAMEPAD_BUTTON_BACK ? 2 : 0;
+            if (chord & tap) { d->buttons|=pad_map.entries[i].ps; continue; }
+            if (chord & hide) continue;
             if (SDL_GetGamepadButton(g,(SDL_GamepadButton)pad_map.entries[i].source)) d->buttons|=pad_map.entries[i].ps;
         }
         d->buttons|=quick_tap;

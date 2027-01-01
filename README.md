@@ -278,7 +278,7 @@ work, see the table under *What OWL adds*. Not tested on Intel P/E-core CPUs or 
 4. Optional: *Graphics → AI texture pack → Build*. It downloads two free tools once (texconv, about
    1 MB, and Real-ESRGAN, about 45 MB) and runs in the background.
 5. Press **PLAY**. In game, open the **OWL** tab in the main menu's Settings or the pause menu's
-   Options, or press **Insert** (**R3 + L2** on a controller) for the OWL menu.
+   Options, or press **Insert** (**Select + Start** together on a controller) for the OWL menu.
 
 Your saves and settings live in `user\` next to the launcher, and updates never touch them.
 
