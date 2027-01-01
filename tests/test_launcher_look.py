@@ -241,7 +241,7 @@ process.stdin.on('data', d => data += d).on('end', () => {
         self.assertIn('owl_menu', pages['controls'])   # the in-game OWL tab toggle (owl-1.3 bc2b4ce)
         self.assertIn('third_person', pages['controls'])  # experimental third-person camera (B20)
         self.assertIn('res_method', pages['graphics'])  # its XeSS choice greyed by kzsf_web._xess_select
-        for key in ('draw_pipe', 'launcher_ui', 'launcher_browser', 'reset_all', 'discord_rpc'):
+        for key in ('draw_pipe', 'launcher_ui', 'launcher_browser', 'reset_all'):
             self.assertIn(key if key != 'reset_all' else 'button', pages['advanced'], key)
 
     def test_spanish_small_card_and_unknown_pages(self):

@@ -49,7 +49,7 @@ SUSPECT_LAYERS = (('rtss', 'RivaTuner / MSI Afterburner'), ('overwolf', 'Overwol
                   ('bandicam', 'Bandicam'), ('bdcam', 'Bandicam'), ('fraps', 'Fraps'))
 RESHADE_LAYER = 'reshade'
 # docs/OVERLAYS.md (B43): ReShade, Special K and RivaTuner with Vulkan, the leftover VK_LAYER_reshade of issue #14.
-OVERLAY_GUIDE_URL = 'https://github.com/buser2/killzone-shadowfall-owl/blob/main/docs/OVERLAYS.md'
+OVERLAY_GUIDE_URL = 'https://github.com/Mcm190/KillZoneRecomp/blob/main/docs/OVERLAYS.md'
 # Vulkan extensions vk_instance.cpp cannot run without.
 REQUIRED_EXTENSIONS = ('VK_KHR_swapchain', 'VK_KHR_push_descriptor', 'VK_EXT_vertex_attribute_divisor',
                        'VK_EXT_robustness2')

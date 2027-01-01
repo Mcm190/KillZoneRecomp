@@ -704,7 +704,8 @@ class KeepTests(KeepBase):
 class PageTests(KeepBase):
     def test_state_pages_and_script(self):
         api = kzsf_web.Api(core)
-        state = api.get_state()
+        with mock.patch.object(core, 'UPDATES_ENABLED', True):  # the Windows launcher's page
+            state = api.get_state()
         self.assertIn('wave2', state)
         advanced = next(p for p in state['pages'] if p['id'] == 'advanced')
         ids = [i.get('id') for s in advanced['sections'] for i in s['items']]

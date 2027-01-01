@@ -337,7 +337,8 @@ class Page(Base):
         self.fail('the work did not end')
 
     def test_the_advanced_page_has_it(self):
-        pages = self.api().get_state()['pages']
+        with mock.patch.object(core, 'UPDATES_ENABLED', True):  # the Windows launcher's page
+            pages = self.api().get_state()['pages']
         advanced = next(p for p in pages if p['id'] == 'advanced')
         items = [i for s in advanced['sections'] for i in s['items']]
         self.assertIn('rollback', [i.get('id') for i in items])

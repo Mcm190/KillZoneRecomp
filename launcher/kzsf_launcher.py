@@ -1649,7 +1649,7 @@ LAUNCHER_DEFAULTS = {'game_dir': '', 'update_dir': '', 'dlc_dirs': [],
                      'mouse_invert': False, 'mouse_turn_boost': 6, 'check_updates': True,
                      'smart_pending': True, 'precompile': True,
                      'draw_pipe': True, 'nowait_writes': True, 'fast_locks': True,
-                     'res_method': 'upscale', 'discord_rpc': True, 'pad_dead_zone': 0,
+                     'res_method': 'upscale', 'discord_rpc': False, 'pad_dead_zone': 0,
                      'pad_look': True, 'pad_look_sens': 100, 'pad_look_curve': 16,
                      'mouse_look_ramp': False, 'mouse_aim_assist': False, 'mouse_ads': 100, 'mouse_sprint_turn': 100,
                      'pad_look_ramp': True, 'pad_record': True, 'pad_aim_assist': True, 'pad_ads': 100, 'pad_sprint_turn': 100,
@@ -1666,9 +1666,9 @@ LAUNCHER_DEFAULTS = {'game_dir': '', 'update_dir': '', 'dlc_dirs': [],
                      'vram_override': False}  # "I know what I'm doing": greyed-out video memory limits unlocked
 # Discord Rich Presence: the application "Killzone Shadow Fall" (its name is what Discord shows) and the
 # key of its large image asset. Empty ID: no presence.
-DISCORD_ID = '1580939961455218822'  # Buser's Discord application (OWL)
+DISCORD_ID = ''  # off in this fork: OWL's application is Buser's. An ID of its own brings the switch back
 DISCORD_IMAGE = 'logo'
-DISCORD_DETAILS = 'OWL by Buser'
+DISCORD_DETAILS = ''
 # The classic game resolution patch ('patch') was retired on 2026-12-10: it broke the HUD counters
 # and zoomed videos above 1080p; quality mode 'full' gives the same true-resolution scene through
 # the port. A saved 'patch' becomes 'dlss' (DLSS falls back to FSR 3.1 by itself without an RTX card).
@@ -2525,7 +2525,7 @@ def game_env(settings, graphics, needs_update):
         'GOW3_UPSCALER_FALLBACK': os.environ.get('GOW3_UPSCALER_FALLBACK', '1'),
         # An "Apply and restart" in the game ends it with code 75: game_ended starts it again.
         'GOW3_LAUNCHER_RESTART': '1',
-        'GOW3_DISCORD': '1' if DISCORD_ID and settings.get('discord_rpc', True) else '0',
+        'GOW3_DISCORD': '1' if DISCORD_ID and settings.get('discord_rpc', False) else '0',
         'GOW3_DISCORD_ID': DISCORD_ID,
         'GOW3_DISCORD_DETAILS': DISCORD_DETAILS,
         'GOW3_DISCORD_IMAGE': DISCORD_IMAGE,
