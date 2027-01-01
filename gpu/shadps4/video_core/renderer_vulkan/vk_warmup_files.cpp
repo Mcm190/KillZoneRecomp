@@ -479,6 +479,21 @@ bool IsLateSeed(bool stamped, bool interrupted, bool empty) {
     return !stamped && !interrupted && !empty;
 }
 
+bool IsRefill(size_t cached_pipelines, size_t list_pipelines, unsigned attempts) {
+    return list_pipelines >= 1000 && cached_pipelines < list_pipelines / 2 && attempts < 2;
+}
+
+bool IsOtherShaderVersion(std::string_view old_stamp, std::string_view stamp) {
+    const auto version = [](std::string_view text) {
+        const auto at = text.find(" binary "), end = text.find(" game ");
+        return at == std::string_view::npos || end == std::string_view::npos || end < at
+                   ? std::string_view{}
+                   : text.substr(at, end - at);
+    };
+    return old_stamp.starts_with("list ") && !version(old_stamp).empty() &&
+           !version(stamp).empty() && version(old_stamp) != version(stamp);
+}
+
 TopUpChoice TopUpPlaceFor(u32 list_perm, std::optional<u32> held, bool number_taken, u32 fresh) {
     if (held) {
         return {*held == list_perm ? TopUpPlace::Same : TopUpPlace::Elsewhere, *held};

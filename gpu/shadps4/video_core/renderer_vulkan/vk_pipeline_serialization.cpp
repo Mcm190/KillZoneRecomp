@@ -1299,6 +1299,10 @@ u32 ShaderBinaryVersionInUse() {
     return CurrentShaderBinaryVersion();
 }
 
+u32 PipelineKeyVersionInUse() {
+    return CurrentPipelineKeyVersion();
+}
+
 void RegisterPipelineData(const ComputePipelineKey& key,
                           ComputePipeline::SerializationSupport& sdata) {
     if (!Storage::DataBase::Instance().IsOpened()) {

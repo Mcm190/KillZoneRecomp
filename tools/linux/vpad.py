@@ -87,6 +87,8 @@ def main():
                         return
                     if line.strip():
                         pad.play(line.strip())
+    except KeyboardInterrupt:
+        pass
     finally:
         pad.close()
         os.unlink(fifo)

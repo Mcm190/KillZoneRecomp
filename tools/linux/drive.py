@@ -32,6 +32,7 @@ class Game:
         self.user.mkdir(parents=True, exist_ok=True)
         self.pad, self.trigger = self.user / 'pad.txt', self.user / 'shot.now'
         self.pidfile = self.user / 'drive.pid'
+        self.before = self.user / 'drive.before'  # the log folder of the run before this one
         self.fifo, self.padpid = self.user / 'vpad.fifo', self.user / 'vpad.pid'
 
     def start(self, game, update='', launcher=None, ini=None, env=None, size='1920x1080', command=None,
@@ -69,6 +70,9 @@ class Game:
                             ['--play', f'--game={game}', *([f'--update={update}'] if update else [])])]
         if kwin:  # it takes one command line
             args = [*screen, shlex.join(args[len(screen):])]
+        self.before.unlink(missing_ok=True)
+        if last := self.rundir():
+            self.before.write_text(last.name)
         log = open(self.user / 'drive.log', 'wb')
         process = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, env=full,
                                    start_new_session=True)
@@ -149,8 +153,8 @@ class Game:
         logs = self.user / 'logs'
         runs = sorted((d for d in logs.iterdir() if d.is_dir()), key=lambda d: d.stat().st_mtime) if logs.is_dir() else []
         # Only a run of the process started last: the newest folder may still be the one before it.
-        since = self.pidfile.stat().st_mtime - 2 if self.pidfile.is_file() else 0
-        return runs[-1] if runs and runs[-1].stat().st_mtime >= since else None
+        before = self.before.read_text() if self.before.is_file() else ''
+        return runs[-1] if runs and runs[-1].name != before else None
 
     def log(self):
         run = self.rundir()

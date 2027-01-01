@@ -264,6 +264,14 @@ bool IsTopUp(std::string_view old_stamp, std::string_view stamp);
 /// start in low memory mode, which seeds nothing, filled it while the player played; or it is from
 /// before the seed existed). The list is then added to it the way a top-up is, once.
 bool IsLateSeed(bool stamped, bool interrupted, bool empty);
+/// A "refill": the stamp says this list is in the cache, but most of its pipeline records are gone (a
+/// start with a compatibility switch that gives records another version removes the ones it cannot
+/// read). Without it the warm-up stayed empty for good and the game read its shaders from disk in the
+/// middle of play. `attempts`: refills in a row that did not last; after two it is left alone.
+bool IsRefill(size_t cached_pipelines, size_t list_pipelines, unsigned attempts);
+/// Whether a cache stamped `old_stamp` holds the shaders of another shader version: none of them can
+/// be read any more, so it starts afresh.
+bool IsOtherShaderVersion(std::string_view old_stamp, std::string_view stamp);
 
 /// Where a variant of the shipped list goes in a cache that has variants of its own (the late seed
 /// and the top-up). The game numbers a program's variants in the order it meets them and the list

@@ -301,6 +301,17 @@ static void TopUpStamps() {
     Check(!IsLateSeed(true, false, false), "a stamped cache is never a late seed");
     Check(!IsLateSeed(false, true, false), "an interrupted first seed continues instead");
     Check(!IsLateSeed(false, false, true), "an empty cache gets the first seed");
+    // A seeded cache that lost its pipeline records gets them again, but not at every start.
+    using Vulkan::Warmup::IsOtherShaderVersion;
+    using Vulkan::Warmup::IsRefill;
+    Check(IsRefill(15, 19057, 0) && IsRefill(15, 19057, 1), "records gone: filled again");
+    Check(!IsRefill(15, 19057, 2), "twice without lasting: left alone");
+    Check(!IsRefill(18893, 19057, 0), "a full cache");
+    Check(!IsRefill(0, 12, 0), "a short list is no measure");
+    Check(IsOtherShaderVersion("list 00aa binary 7 game 01.81\n", "list 00aa binary 8 game 01.81\n"), "other version");
+    Check(!IsOtherShaderVersion("list 00bb binary 8 game 01.81\n", "list 00aa binary 8 game 01.81\n"), "other list");
+    Check(!IsOtherShaderVersion("", "list 00aa binary 8 game 01.81\n") &&
+              !IsOtherShaderVersion("something else", "list 00aa binary 8 game 01.81\n"), "no stamp of ours");
 }
 
 // The seed's numbering against the rule of owl-1.4 d3c7e07, on model caches. A cache here is what

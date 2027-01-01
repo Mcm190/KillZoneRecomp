@@ -788,7 +788,37 @@ bool PipelineCache::RunShaderWarmup(const Progress& progress) {
     // at the first start that has the buffers.
     const bool motion_buffers = MotionPreload::Enabled();
     bool motion_topup = false;
-    const bool stamped = Warmup::ReadWholeFile(stamp_path, bytes);
+    bool refill = false;
+    const auto refill_path = folder / "seed-refills.txt";
+    unsigned refills = 0;
+    if (std::vector<u8> text; Warmup::ReadWholeFile(refill_path, text) && !text.empty()) {
+        refills = unsigned(text[0] - '0');
+    }
+    bool stamped = Warmup::ReadWholeFile(stamp_path, bytes);
+    if (stamped && Warmup::IsOtherShaderVersion(
+                       {reinterpret_cast<const char*>(bytes.data()), bytes.size()}, stamp)) {
+        // What it holds was built by another shader version (an update, or a compatibility switch):
+        // nothing of it loads, and it used to be left that way, without a seed.
+        std::printf("Shader warm-up seed: this cache is from another shader version: starting it again\n");
+        std::fflush(stdout);
+        std::vector<u8> profile_data;
+        db.Load(Storage::BlobType::ShaderProfile, "profile", profile_data);
+        std::vector<u8> layout;
+        const bool had_layout = Warmup::ReadWholeFile(folder / "keys.layout", layout);
+        db.Clear();
+        if (!profile_data.empty()) {
+            db.Save(Storage::BlobType::ShaderProfile, "profile", std::move(profile_data));
+        }
+        if (had_layout) {
+            if (std::FILE* file = std::fopen((folder / "keys.layout").string().c_str(), "wb")) {
+                std::fwrite(layout.data(), 1, layout.size(), file);
+                std::fclose(file);
+            }
+        }
+        next_permutation.clear();
+        disk_programs.clear();
+        stamped = false;
+    }
     if (stamped) {
         const std::string_view old_stamp{reinterpret_cast<const char*>(bytes.data()), bytes.size()};
         if (old_stamp == stamp) {
@@ -796,13 +826,23 @@ bool PipelineCache::RunShaderWarmup(const Progress& progress) {
             Warmup::ReadWholeFile(motion_stamp_path, motion_bytes);
             const std::string_view motion_stamp{reinterpret_cast<const char*>(motion_bytes.data()),
                                                 motion_bytes.size()};
-            if (!Warmup::NeedsMotionTopUp(stamp, motion_stamp, motion_buffers)) {
+            const size_t have = db.CountBlobs(Storage::BlobType::PipelineKey);
+            refill = PipelineKeyVersionInUse() == shipped.list.key_version &&
+                     Warmup::IsRefill(have, shipped.list.pipeline_keys.size(), refills);
+            if (refill) {
+                std::printf("Shader warm-up seed: %zu of the list's %zu pipelines are left in this cache: "
+                            "filling it again\n",
+                            have, shipped.list.pipeline_keys.size());
+            } else if (!Warmup::NeedsMotionTopUp(stamp, motion_stamp, motion_buffers)) {
+                if (have >= shipped.list.pipeline_keys.size() / 2) {
+                    std::filesystem::remove(refill_path, error);
+                }
                 std::printf("Shader warm-up seed: this cache was seeded already\n");
                 return marker.Retry();
             }
-            motion_topup = true;
+            motion_topup = !refill;
         }
-        topup = motion_topup || Warmup::IsTopUp(old_stamp, stamp);
+        topup = refill || motion_topup || Warmup::IsTopUp(old_stamp, stamp);
     }
     const bool interrupted = std::filesystem::exists(state_path, error);
     // gow3: a cache that was never seeded gets the list now, as a top-up (which never touches the
@@ -824,6 +864,9 @@ bool PipelineCache::RunShaderWarmup(const Progress& progress) {
             std::fclose(file);
         }
     };
+    if (refill) {
+        write_text(refill_path, std::to_string(refills + 1) + "\n");
+    }
     // (A top-up needs no state file: run again it skips what it wrote, by the cache's own contents.
     // Continuing it as an interrupted first seed would take the player's variants for the list's.)
     if (!topup) {
@@ -867,6 +910,7 @@ bool PipelineCache::RunShaderWarmup(const Progress& progress) {
                                      "older version filled it)"
                     : motion_topup ? "this cache was seeded without the motion-vector shaders (no "
                                      "upscaler or frame generation then)"
+                    : refill       ? "most of its pipelines were gone"
                                    : "a newer list than this cache was seeded with",
                     cached.specs.size());
         std::fflush(stdout);

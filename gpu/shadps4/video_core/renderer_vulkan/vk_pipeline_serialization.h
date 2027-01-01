@@ -161,6 +161,8 @@ bool LoadShaderMeta(Serialization::Archive& ar, Shader::Info& info,
 /// gow3: the version the shader blobs of this run carry (settings that change the SPIR-V
 /// included).
 u32 ShaderBinaryVersionInUse();
+/// The version a pipeline record written now gets: another one with the Intel switches that change it.
+u32 PipelineKeyVersionInUse();
 /// gow3: name of a shader binary in the cache: "<hash>_<permutation>"; the sun shadow resolve shaders
 /// recompiled with "Softer shadow edges" (GOW3_SOFT_SHADOWS) end in "s", so the two variants never
 /// replace each other. Their metas carry the switch in their version (vk_shader_binary_name.h) and
