@@ -2400,7 +2400,7 @@ def report_text(core, settings=None, graphics=None):
         settings = core.load_launcher() if settings is None else settings
         graphics = core.load_graphics() if graphics is None else graphics
         shown = view(core, run_checks(Context(core, settings, graphics, 'web')))
-        lines = [f"OWL {core.OWL_VERSION} · {tr(core, 'nav')}: {shown['summary']}"]
+        lines = [f"OWL {kzsf_platform.shown_version(core)} · {tr(core, 'nav')}: {shown['summary']}"]
         for item in shown['items']:
             lines.append(f"[{item['status'].upper()}] {item['title']}: {item['detail']}")
             if item['fix']:

@@ -42,6 +42,7 @@ import zipfile
 from pathlib import Path
 from typing import NamedTuple
 
+import kzsf_platform
 import kzsf_report
 try:
     import kzsf_health
@@ -514,7 +515,7 @@ def collect(core, settings, graphics, health=None, cap=LOG_CAP):
     """The Bundle. Every part is separate: one that fails is named in the manifest and the rest goes on.
     health(core, settings, graphics) -> text defaults to the Check my setup report."""
     bundle = Bundle(cap)
-    bundle.owl = str(core.OWL_VERSION)
+    bundle.owl = kzsf_platform.shown_version(core)
     _roots[:] = kzsf_report.folder_roots(core, settings)
     runs = sessions(core)
     latest_log = ''

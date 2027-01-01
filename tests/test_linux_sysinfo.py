@@ -185,7 +185,7 @@ class SystemText(unittest.TestCase):
                 mock.patch.object(kzsf_report, 'linux_gpu_list', return_value=['AMD Custom GPU 0405 (RADV VANGOGH), driver 25.2.3, Vulkan 1.4.318']) as gpus:
             text = kzsf_report.system_text(core)
             gpus.assert_called_once_with(core)
-        self.assertEqual(text, 'OWL 1.4.0 (port 0.8.1)\nLinux: SteamOS 3.7, kernel 6.11, Steam Deck\n'
+        self.assertEqual(text, 'OWL 1.4.0 (KillZoneRecomp) (port 0.8.1)\nLinux: SteamOS 3.7, kernel 6.11, Steam Deck\n'
                                'CPU: AMD Custom APU 0405\nGPU: AMD Custom GPU 0405 (RADV VANGOGH), driver 25.2.3, Vulkan 1.4.318\n')
         self.assertNotIn('Windows', text)
 

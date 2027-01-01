@@ -10,6 +10,9 @@ keeps the Windows choices), except under_wine(), which only the Proton hint in k
 """
 import os
 import sys
+from pathlib import Path
+
+FORK = 'KillZoneRecomp'  # this fork, beside the OWL version it is based on
 
 TEXTS = {
     'es': {
@@ -42,6 +45,22 @@ def text(key, lang='en'):
 def native_linux():
     """True when this launcher starts the native Linux (or Steam Deck) build."""
     return sys.platform != 'win32'
+
+
+def build_version(core):
+    """This build's own version ("1.4.1-r5"): the package name in VERSION.txt beside the launcher. OWL_VERSION stays
+    the plain number of the OWL it is based on, which versions are compared with; it is the answer from source."""
+    try:
+        lines = (Path(core.PORT_DIR) / 'VERSION.txt').read_text(encoding='utf-8').splitlines()
+    except (AttributeError, OSError, ValueError):
+        return core.OWL_VERSION
+    label = next((line.partition(':')[2].strip() for line in lines if line.startswith('package:')), '')
+    return label if label.startswith(core.OWL_VERSION) else core.OWL_VERSION
+
+
+def shown_version(core):
+    """What logs and reports say, so that they are not taken for reports about Buser's OWL."""
+    return f'{build_version(core)} ({FORK})'
 
 
 DMI_DIR = '/sys/devices/virtual/dmi/id'

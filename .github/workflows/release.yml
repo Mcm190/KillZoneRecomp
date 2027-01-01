@@ -53,7 +53,7 @@ jobs:
       - name: Tests that need nothing of the game
         run: |
           set -euo pipefail
-          for test in dlc_inside recomplauncher_manifest fsr4_library linux_notes health; do
+          for test in dlc_inside recomplauncher_manifest fsr4_library linux_notes health build_version shader_share; do
               echo "== $test"; python3 "tests/test_$test.py"
           done
 

@@ -250,7 +250,7 @@ WEB_TEXTS = {
         'safe_area_help': 'Por debajo de 100% el HUD y los subtítulos quedan así de lejos de los bordes (televisores '
                           'que recortan los bordes, pantallas anchas). No se agrandan. Se aplica al iniciar el juego.',
         'perf_help': 'Todas activadas por defecto. Si la imagen se ve mal o el juego se cierra, desactívalas de a '
-                     'una para encontrar la causa y cuéntanos en la página de OWL en GitHub.',
+                     'una para encontrar la causa y cuéntanos en la página de este port en GitHub.',
         'draw_pipe': 'Dibujo en paralelo', 'draw_pipe_help': 'Prepara el trabajo de la GPU en dos hilos. Más FPS.',
         'nowait_writes': 'No esperar copias de la GPU',
         'nowait_help': 'El juego sigue mientras la GPU copia datos. Más FPS.',
@@ -262,7 +262,7 @@ WEB_TEXTS = {
         'deferred_help': 'Menos pausas; desactívalo si texturas o sombras se ven mal.',
         'home_setup': 'Configuración actual', 'on': 'Activado', 'off': 'Desactivado',
         'online_warning': 'Beta: partidas privadas entre amigos, sin los servidores oficiales. Una PC crea la sala; '
-                          'los demás se unen por una LAN virtual. Reporta errores en la página de OWL en GitHub '
+                          'los demás se unen por una LAN virtual. Reporta errores en la página de este port en GitHub '
                           '(Issues) con la carpeta de logs de cada PC.',
         'online_steps_help': '1. Host: Multiplayer → Create your Warzone → elige mapas → Create Warzone (Q, '
                              'Triángulo o Y) → pon un nombre → Create new Warzone.\n2. Los demás: Multiplayer → '
@@ -507,7 +507,7 @@ WEB_TEXTS = {
         'safe_area_help': 'Below 100% the HUD and subtitles keep that far in from the screen edges (TVs that cut '
                           'the edges, wide screens). They do not get bigger. Applies when the game starts.',
         'perf_help': 'All on by default. If the picture looks wrong or the game closes, turn them off one at a '
-                     'time to find the cause, and tell us on the OWL GitHub page.',
+                     'time to find the cause, and tell us on this port’s GitHub page.',
         'draw_pipe': 'Parallel drawing', 'draw_pipe_help': 'Prepares GPU work on two threads. More FPS.',
         'nowait_writes': 'Don\'t wait for GPU copies',
         'nowait_help': 'The game goes on while the GPU copies data. More FPS.',
@@ -518,7 +518,7 @@ WEB_TEXTS = {
         'deferred_help': 'Fewer pauses; turn off if textures or shadows look wrong.',
         'home_setup': 'Current setup', 'on': 'On', 'off': 'Off',
         'online_warning': 'Beta: private matches between friends, without the official servers. One PC hosts '
-                          'the room; the others join over a virtual LAN. Report bugs on the OWL GitHub page '
+                          'the room; the others join over a virtual LAN. Report bugs on this port’s GitHub page '
                           '(Issues) with the log folder of every PC.',
         'online_steps_help': '1. Host: Multiplayer → Create your Warzone → pick maps → Create Warzone (Q, Triangle '
                              'or Y) → type a name → Create new Warzone.\n2. Everyone else: Multiplayer → Browse '
@@ -1147,7 +1147,7 @@ class Api(kzsf_wave2_api.Wave2Api):
 
     def get_state(self):
         c = self._core
-        return {'lang': c.LANG, 'version': c.VERSION, 'owl_version': c.OWL_VERSION, 'owl_author': c.OWL_AUTHOR, 'texts': self._texts(), 'pages': self._pages(),
+        return {'lang': c.LANG, 'version': c.VERSION, 'owl_version': kzsf_platform.build_version(c), 'owl_author': c.OWL_AUTHOR, 'texts': self._texts(), 'pages': self._pages(),
                 'values': self._values(), 'game': self._game(), 'art': self._art('pic0.png', 1600),
                 'icon': self._art('icon0.png', 128), 'key_map': self._settings['key_map'],
                 'pad_map': self._settings['pad_map'], 'playing': self._process is not None,

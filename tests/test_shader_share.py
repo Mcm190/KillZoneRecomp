@@ -263,7 +263,7 @@ class LogTests(Fixture):
     def test_issue_url(self):
         self.many(2)
         url = ss.issue_url(core, self.export(), 'owl-shaders-x.gz')
-        self.assertTrue(url.startswith('https://github.com/buser2/killzone-shadowfall-owl/issues/new?'))
+        self.assertTrue(url.startswith('https://github.com/Mcm190/KillZoneRecomp/issues/new?'))
         self.assertIn(f'title=Shader%20list%20%28OWL%20{core.OWL_VERSION}%2C%202%20pipelines%29', url)
         self.assertIn('body=', url)
 
