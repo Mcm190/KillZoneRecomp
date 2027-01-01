@@ -19,12 +19,14 @@ import subprocess
 import time
 import zipfile
 
+import kzsf_platform
+
 try:  # the launcher's health check, when this build has it
     import kzsf_health
 except ImportError:
     kzsf_health = None
 
-ISSUES_URL = 'https://github.com/buser2/killzone-shadowfall-owl/issues/new/choose'
+ISSUES_URL = 'https://github.com/Mcm190/KillZoneRecomp/issues/new/choose'
 MAX_LOG = 10 * 1024 * 1024  # of a longer log: its start and its end
 NO_WINDOW = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
 LINUX = os.name != 'nt'  # the native Linux build (and the Steam Deck): no registry, no nvidia-smi rows
@@ -241,7 +243,6 @@ def linux_version(os_release='/etc/os-release'):
         name = f'{name} {version}'.strip()
     parts = [name or 'unknown distribution', f'kernel {platform.release()}']
     try:
-        import kzsf_platform
         if kzsf_platform.steam_deck():
             parts.append('Steam Deck')
     except Exception:  # noqa: BLE001  (the report must still be written)
@@ -329,7 +330,7 @@ def gpu_list(core=None):
 
 def system_text(core):
     gpus = gpu_list(core) or ['unknown']
-    lines = [f'OWL {core.OWL_VERSION} (port {core.VERSION})', f'{os_label()}: {windows_version()}',
+    lines = [f'OWL {kzsf_platform.shown_version(core)} (port {core.VERSION})', f'{os_label()}: {windows_version()}',
              f'CPU: {cpu_name()}'] + [f'GPU: {g}' for g in gpus]
     try:   # Best on a PC with little RAM (kzsf_packram): the same line game.log gets
         pack_line = core.texture_pack_ram_line(core.load_launcher())
@@ -472,7 +473,7 @@ def benchmark(core):
             (core.tr('bench_low01'), core.tr('bench_low01_na'))]
     notes = [core.tr('bench_older')] if index else []
     notes.append(core.tr('bench_note', time=length, frames=result['frames']))
-    lines = [f'Killzone Shadow Fall OWL {core.OWL_VERSION} benchmark, {when}',
+    lines = [f'Killzone Shadow Fall OWL {kzsf_platform.shown_version(core)} benchmark, {when}',
              f'Average FPS: {result["average"]:.1f}',
              f'1% low (typical 5 s window): {result["low1"]:.1f}',
              f'1% low (worst 5 s window): {result["low1_worst"]:.1f}',

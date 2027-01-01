@@ -70,7 +70,7 @@ class OnePlaceTests(unittest.TestCase):
         self.assertIn('field package "$here/app/VERSION.txt"', (folder / 'undo-update.sh').read_text(encoding='utf-8'))
 
     def test_game_log_gets_the_same_number(self):
-        self.assertIn("'KZSF_OWL_VERSION': OWL_VERSION,", LAUNCHER.read_text(encoding='utf-8'))
+        self.assertIn("'KZSF_OWL_VERSION': kzsf_platform.shown_version(", LAUNCHER.read_text(encoding='utf-8'))
 
 
 @unittest.skipUnless(bash(), 'no bash to run the packaging script lines with')

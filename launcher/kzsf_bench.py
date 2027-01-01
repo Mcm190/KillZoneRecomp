@@ -26,6 +26,8 @@ import sys
 import time
 from pathlib import Path
 
+import kzsf_platform
+
 SCENE = (2, 2)            # chapter, section of Select chapter
 STILL_SECONDS = 10        # standing still before the sweep
 SWEEP = 4                 # right 5 s, left 5 s, this many times (owl-tools/preload14)
@@ -585,7 +587,7 @@ def history(core):
 def record(core, results, pick, system, hz=None, now=None, skipped=None):
     """Adds one benchmark to history.json and returns the entry."""
     now = now or datetime.datetime.now()
-    entry = {'date': now.strftime('%Y-%m-%d %H:%M'), 'owl': core.OWL_VERSION, 'hz': hz, **system,
+    entry = {'date': now.strftime('%Y-%m-%d %H:%M'), 'owl': kzsf_platform.build_version(core), 'hz': hz, **system,
              'scene': f'{SCENE[0]}:{SCENE[1]}', 'pick': pick.get('id'), 'why': pick.get('why', []),
              'apply': {'settings': pick.get('settings', {}), 'graphics': pick.get('graphics', {})} if pick.get('id')
              else None, 'skipped': list(skipped or []),

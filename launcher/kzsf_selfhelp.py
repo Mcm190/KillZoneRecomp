@@ -15,6 +15,7 @@ import subprocess
 import sys
 
 import kzsf_health
+import kzsf_platform
 import kzsf_report
 
 TEXTS = {
@@ -85,7 +86,7 @@ def last_error_line(run_dir):
 def summary_text(core, settings, graphics, run_dir=None, results=None):
     """The summary as one scrubbed plain-text block. results: Check my setup results (a kzsf_health.view dict) when
     the page already has them, else they are run now (no window)."""
-    lines = [f'OWL {core.OWL_VERSION}' + (' (RecompLauncher)' if os.environ.get('RECOMPLAUNCHER') else '')]
+    lines = [f'OWL {kzsf_platform.shown_version(core)}' + (' (RecompLauncher)' if os.environ.get('RECOMPLAUNCHER') else '')]
     try:
         lines.append(kzsf_report.system_text(core).strip())
     except Exception as error:  # noqa: BLE001  (the summary goes out without it)

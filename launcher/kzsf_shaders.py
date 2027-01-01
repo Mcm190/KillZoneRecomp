@@ -28,6 +28,8 @@ import textwrap
 import time
 from urllib.parse import quote
 
+import kzsf_platform
+
 MASK = (1 << 64) - 1
 KEY_VERSION = 5
 META_VERSION = 7
@@ -51,7 +53,7 @@ SHARE_DIR = 'shader-share'
 # and only its reviews reach the developer: until the review route is built (OWL 1.3), GitHub only.
 RL_ROUTE = False
 SHARED_FILE = 'shared.txt'
-ISSUE_URL = 'https://github.com/buser2/killzone-shadowfall-owl/issues/new'
+ISSUE_URL = 'https://github.com/Mcm190/KillZoneRecomp/issues/new'
 ISSUE_TEMPLATE = 'shader-list.yml'  # blank issues are off: the link must name the form
 TITLE_RE = re.compile(r'^[A-Z]{4}\d{5}$')
 VERSION_RE = re.compile(r'^\d{2}\.\d{2}$')
@@ -472,7 +474,7 @@ def log_text(core, export, count=None, part=1):
     b64 = base64.b64encode(export.gz(n)).decode('ascii')
     body = [b64[i:i + B64_LINE] for i in range(0, len(b64), B64_LINE)]
     head = ['OWL shader list v1',
-            f'owl={core.OWL_VERSION} title={export.title} app_ver={export.app_ver} part={part} pipelines={n} '
+            f'owl={kzsf_platform.build_version(core)} title={export.title} app_ver={export.app_ver} part={part} pipelines={n} '
             f'stages={export.stages_of(n)} remaining={export.pipelines - n}']
     return '\n'.join(head + [LOG_BEGIN] + body + [LOG_END]) + '\n'
 
@@ -534,7 +536,7 @@ def write_preview(core, export):
 
 
 def issue_url(core, export, name):
-    title = tr(core, 'issue_title', owl=core.OWL_VERSION, n=export.pipelines)
+    title = tr(core, 'issue_title', owl=kzsf_platform.build_version(core), n=export.pipelines)
     body = tr(core, 'issue_body', name=name, n=export.pipelines)
     return f'{ISSUE_URL}?template={ISSUE_TEMPLATE}&title={quote(title, safe="")}&body={quote(body, safe="")}'
 

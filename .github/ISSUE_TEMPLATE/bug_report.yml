@@ -12,7 +12,7 @@ body:
     attributes:
       label: Port version
       description: Shown at the bottom of the launcher sidebar (e.g. OWL 1.0)
-      placeholder: OWL 1.0
+      placeholder: 1.4.1-r5
     validations:
       required: true
 

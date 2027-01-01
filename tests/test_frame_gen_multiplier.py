@@ -62,7 +62,7 @@ class FrameGenMultiplierTests(unittest.TestCase):
 
     def test_environment_carries_the_owl_version_for_the_game_log(self):
         env = core.game_env(dict(core.LAUNCHER_DEFAULTS), dict(core.GRAPHICS_DEFAULTS), False)
-        self.assertEqual(env['KZSF_OWL_VERSION'], core.OWL_VERSION)
+        self.assertEqual(env['KZSF_OWL_VERSION'], f'{core.OWL_VERSION} (KillZoneRecomp)')
         self.assertEqual(core.OWL_VERSION, '1.4.1')
 
 

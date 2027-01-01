@@ -1214,7 +1214,7 @@ def open_log():
     except OSError:
         return
     sys.stdout, sys.stderr = (TeeStream(log, stream) if stream else log for stream in captured)
-    print(f'OWL {OWL_VERSION} launcher, {sys.platform}, {platform.platform()}')
+    print(f'OWL {kzsf_platform.shown_version(sys.modules[__name__])} launcher, {sys.platform}, {platform.platform()}')
 
 
 def run_role(argv):
@@ -2514,7 +2514,7 @@ def game_env(settings, graphics, needs_update):
         'PYTHONIOENCODING': 'utf-8',
         # Pads SDL has no mapping for, set up by the player (kzsf_genpad.py): SDL reads this file at start.
         **({'SDL_GAMECONTROLLERCONFIG_FILE': pad_file} if (pad_file := kzsf_genpad.sdl_config_file(sys.modules[__name__])) else {}),
-        'KZSF_OWL_VERSION': OWL_VERSION,   # run.py writes it at the top of game.log
+        'KZSF_OWL_VERSION': kzsf_platform.shown_version(sys.modules[__name__]),   # run.py writes it at the top of game.log
         # Sensitivity, fast turns, invert Y, FOV, dead zone, controller speaker and the quick
         # menu: the game reads them from gow3.ini (SHARED_SETTINGS), live.
         'GOW3_MOUSE_LOOK': '1' if settings.get('mouse_look', True) else '0',

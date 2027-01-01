@@ -22,6 +22,7 @@ import json
 import os
 from pathlib import Path
 
+import kzsf_platform
 import kzsf_tune
 
 FOLDER = 'benchmarks'
@@ -170,7 +171,7 @@ def make_entry(core, the_pc, system, result, rec, now=None):
     setup = (result or {}).get('setup')
     return {
         'version': 1, 'kind': 'test' if result else 'rules', 'date': now.strftime('%Y-%m-%d %H:%M'),
-        'id': now.strftime('%Y%m%d-%H%M%S'), 'owl': core.OWL_VERSION,
+        'id': now.strftime('%Y%m%d-%H%M%S'), 'owl': kzsf_platform.build_version(core),
         'gpu': the_pc.get('name', ''), 'vram_mb': the_pc.get('mb'), 'hz': the_pc.get('hz'),
         'desktop': 'x'.join(map(str, the_pc['desktop'])) if the_pc.get('desktop') else '',
         'cpu': system.get('cpu', ''), 'windows': system.get('windows', ''), 'driver': system.get('driver', ''),
