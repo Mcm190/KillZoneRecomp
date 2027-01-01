@@ -66,7 +66,7 @@ class LinuxNotesTests(unittest.TestCase):
         self.assertIn('DLSS and XeSS need Windows DLLs', card)
         self.assertIn('Windows DLLs', plat.text('dlss'))
         self.assertIn('Windows DLLs', plat.text('xess'))
-        self.assertIn('FSR 4.1 is not included: it needs your own library for Linux', card)
+        self.assertIn('FSR 4.1 is included (fsr4-vk)', card)
 
 
 if __name__ == '__main__':

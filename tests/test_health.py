@@ -784,11 +784,12 @@ class HealthTests(unittest.TestCase):
             self.assertEqual(core.auto_preset((name, 8192))[1], method, name)
             self.assertEqual(core.is_radeon_rdna12(name), method == 'native', name)
 
-    def test_linux_radv_names_of_rdna_1_and_2_stay_native(self):
-        # Linux reports Vulkan's names: RADV names the chip (the Steam Deck is VANGOGH).
+    def test_linux_radv_names(self):
+        # Linux reports Vulkan's names: RADV names the chip (the Steam Deck is VANGOGH). The lost card of RDNA 1 and 2
+        # is from AMD's Windows driver: Mesa's gets FSR 3.1, but for the Deck's chip.
         for name, method in (('AMD Custom GPU 0405 (RADV VANGOGH)', 'native'), ('AMD Custom GPU 0932 (RADV VANGOGH)', 'native'),
-                             ('AMD Radeon Graphics (RADV REMBRANDT)', 'native'), ('AMD Radeon RX 6800 XT (RADV NAVI21)', 'native'),
-                             ('AMD Radeon RX 5700 XT (RADV NAVI10)', 'native'), ('AMD Radeon Graphics (RADV GFX1036)', 'native'),
+                             ('AMD Radeon Graphics (RADV REMBRANDT)', 'upscale'), ('AMD Radeon RX 6800 XT (RADV NAVI21)', 'upscale'),
+                             ('AMD Radeon RX 5700 XT (RADV NAVI10)', 'upscale'), ('AMD Radeon RX 6600', 'native'),
                              ('AMD Radeon RX 7900 XTX (RADV NAVI31)', 'upscale'), ('AMD Radeon 780M (RADV GFX1103_R1)', 'upscale'),
                              ('AMD Radeon RX 9070 XT (RADV GFX1201)', 'fsr4'), ('AMD Custom GPU 0405', 'upscale')):
             self.assertEqual(core.auto_preset((name, 4096))[1], method, name)
@@ -863,8 +864,10 @@ class HealthTests(unittest.TestCase):
             up = self.run_one(health.check_fsr, probe=deck, upscale_quality='quality')
             fg = self.run_one(health.check_fsr, probe=deck, frame_gen='fsr3')
             both = self.run_one(health.check_fsr, probe=deck, graphics={'render_resolution': '4K'}, frame_gen='fsr3')
-            desktop = self.run_one(health.check_fsr, probe=gpu(name='AMD Radeon RX 6600 (RADV NAVI23)', vendor=0x1002),
-                                   upscale_quality='quality')
+            pc = gpu(name='AMD Radeon RX 6600 (RADV NAVI23)', vendor=0x1002)
+            desktop = self.run_one(health.check_fsr, probe=pc, upscale_quality='quality', frame_gen='fsr3')
+            with mock.patch('kzsf_platform.native_linux', return_value=True):  # what Auto picks: nothing to say
+                self.assertIsNone(self.run_one(health.check_fsr, probe=pc, upscale_quality='quality'))
         self.assertEqual((ok.status, up.status, fg.status, both.status), ('ok', 'warn', 'warn', 'warn'))
         for result in (ok, up, fg, both, desktop):
             self.assertEqual(result.title, 'FSR 3.1 on this Radeon chip')

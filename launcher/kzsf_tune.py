@@ -226,7 +226,7 @@ def desktop_size():
 def card_class(core, name):
     """'rtx_fg' (GeForce RTX 40/50: DLSS frame generation), 'rtx', 'rx9000', 'rdna12' (no FSR 3.1) or 'other'."""
     upper = str(name).upper()
-    if core.is_radeon_rdna12(name):
+    if core.avoids_fsr3(name):
         return 'rdna12'
     if 'RTX' in upper:
         return 'rtx_fg' if kzsf_bench._dlss_fg(name) else 'rtx'

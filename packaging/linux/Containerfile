@@ -3,3 +3,6 @@
 FROM docker.io/library/ubuntu:24.04
 COPY ci-deps.sh /tmp/ci-deps.sh
 RUN VENV=/opt/venv bash /tmp/ci-deps.sh && rm -rf /var/lib/apt/lists/*
+# For tools/fsr41_build.sh (FSR 4.1 for Linux from its source).
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends llvm unzip curl git \
+    && /opt/venv/bin/pip install --no-cache-dir zstandard==0.25.0 && rm -rf /var/lib/apt/lists/*

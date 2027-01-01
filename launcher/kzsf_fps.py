@@ -372,7 +372,7 @@ def view(core, settings, graphics, fg_max=2):
             'advice': advice(core)}
 
 
-METHOD_NAMES = {'upscale': 'FSR 3.1', 'fsr4': 'FSR 4', 'dlss': 'DLSS', 'xess': 'XeSS', 'fsr412': 'FSR 4.1.2'}
+METHOD_NAMES = {'upscale': 'FSR 3.1', 'fsr4': 'FSR 4', 'dlss': 'DLSS', 'xess': 'XeSS', 'fsr412': 'FSR 4.1'}
 LATENCY = {'0': 'off', '1': 'Reflex on', '2': 'Reflex on + boost'}
 
 

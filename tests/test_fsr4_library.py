@@ -112,7 +112,48 @@ class Game(Base):
         options = [['fsr4', 'FSR 4'], ['fsr412', 'AMD FSR 4.1.2 ...']]
         self.assertTrue(lib.grey_options(options, {})[1][2]['off'])
         self.assertEqual(lib.grey_options(options, {'fsr4_lib': str(self.file)}),
-                         [['fsr4', 'FSR 4'], ['fsr412', 'AMD FSR 4.1 (your library)']])
+                         [['fsr4', 'FSR 4'], ['fsr412', 'AMD FSR 4.1']])
+
+
+class Included(Game):
+    """A package that brings the library (fsr41/)."""
+
+    def setUp(self):
+        super().setUp()
+        self.own = self.root / 'own'
+        self.own.mkdir()
+        (self.own / lib.NAME).write_bytes(self.file.read_bytes())
+        patcher = mock.patch.object(lib, 'INCLUDED', self.root)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_without_it_or_with_a_wrong_one_the_built_in_fsr4(self):  # here: the included one
+        for given in ('', str(self.root / 'gone.so')):
+            env = self.env(res_method='fsr412', fsr4_lib=given)
+            self.assertEqual((env['GOW3_UPSCALER'], env['GOW3_FFX_DIR']), ('fsr412', str(self.file)))
+
+    def test_the_players_own_comes_first(self):
+        env = self.env(res_method='fsr412', fsr4_lib=str(self.own))
+        self.assertEqual(env['GOW3_FFX_DIR'], str(self.own / lib.NAME))
+
+    def test_the_choice_is_greyed_until_there_is_one(self):
+        self.assertEqual(lib.grey_options([['fsr412', 'x']], {}), [['fsr412', 'AMD FSR 4.1']])
+
+    def test_removing_the_own_one_keeps_the_upscaler(self):
+        settings = dict(core.LAUNCHER_DEFAULTS, res_method='fsr412', fsr4_lib=str(self.own))
+        lib.forget(mock.Mock(LANG='en'), settings)
+        self.assertEqual((settings['fsr4_lib'], settings['res_method']), ('', 'fsr412'))
+        row = lib.view(mock.Mock(LANG='en'), settings)
+        self.assertEqual((row['state'], row['text'], row['own']), ('ready', 'Included', False))
+
+    def test_the_automatic_choice_by_card(self):
+        for card, method in ((('AMD Radeon RX 9070 XT (RADV NAVI48)', 16304), 'fsr412'),
+                             (('AMD Radeon RX 7800 XT (RADV NAVI32)', 16304), 'upscale'),
+                             (('AMD Radeon RX 6600 (RADV NAVI23)', 8176), 'upscale'),
+                             (('NVIDIA GeForce RTX 4070', 12282), 'upscale')):
+            self.assertEqual(core.auto_preset(card)[1], method, card)
+        with mock.patch.object(lib, 'INCLUDED', None):
+            self.assertEqual(core.auto_preset(('AMD Radeon RX 9070 XT (RADV NAVI48)', 16304))[1], 'fsr4')
 
 
 class Choose(Base):

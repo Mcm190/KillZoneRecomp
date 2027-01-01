@@ -95,6 +95,14 @@ install -m755 packaging/linux/kzsf-folder/kzsf.sh "$app/"
 # FSR 4: AMD's MIT-licensed v07 model, all of it (a game started from a Steam tile or with --play
 # had none before), and the 24 fixed and faster passes built from it, each file checked (tools/fsr4_package.sh).
 bash tools/fsr4_package.sh "$app"
+# FSR 4.1.1 as a library, built from fsr4-vk (GPL-3.0) and AMD's MIT-licensed model: tools/fsr41_build.sh.
+if [[ -f out/fsr41/amd_fidelityfx_upscaler_vk.so ]]; then
+    mkdir -p "$app/fsr41"
+    install -m755 out/fsr41/amd_fidelityfx_upscaler_vk.so "$app/fsr41/"
+    cp -r out/fsr41/licenses "$app/licenses/fsr4-vk"
+else
+    echo 'warning: out/fsr41 is missing (tools/fsr41_build.sh): FSR 4.1 needs the player'"'"'s own library' >&2
+fi
 find "$root" -name __pycache__ -prune -exec rm -r {} +
 
 # -- libraries: everything a desktop does not have, found through RUNPATH ----------------------------------------
@@ -164,16 +172,18 @@ libraries: $(ls "$app/lib" | wc -l) in app/lib
 texture pack tools:${texture_tools:- none}
 VERSION
 cp "$root/VERSION.txt" "$app/"
-{
-    echo 'Libraries in app/lib are unmodified copies from the build system (Ubuntu 24.04 packages, and SDL3 built'
-    echo 'from its release source); their licences are the ones of those projects. The launcher in app/ is OWL'
-    echo "frozen with PyInstaller: its _internal/ folder holds Python and the Python packages it uses (Pillow,"
-    echo 'iced-x86, Tcl/Tk). bin/texconv is built from Microsoft DirectXTex and DirectXMath (MIT);'
-    echo 'bin/realesrgan-ncnn-vulkan from Real-ESRGAN-ncnn-vulkan (MIT) and ncnn (BSD 3-Clause).'
-    echo
-    ls "$app/lib"
-} > "$app/licenses/THIRD-PARTY-Linux.txt"
-[[ -f gpu/third_party/fonts/LICENSE-NotoSans.txt ]] && cp gpu/third_party/fonts/LICENSE-NotoSans.txt "$app/licenses/"
+cat > "$app/licenses/README.txt" <<TEXT
+Who made this is in CREDITS.md. The licence texts here:
+
+  GPL-2.0.txt   the port itself (GPL-2.0-or-later)
+  source/       code built into the game
+  fsr4-vk/      FSR 4.1 (fsr41/amd_fidelityfx_upscaler_vk.so): GPL-3.0, its model MIT; SOURCE.txt says where its source is
+  libraries/    app/lib: unmodified copies from Ubuntu 24.04 packages (LIST.txt), and SDL3 built from its release
+  python/       the launcher is frozen with PyInstaller: _internal/ holds Python and the packages it uses
+bin/texconv is built from Microsoft DirectXTex and DirectXMath (MIT), bin/realesrgan-ncnn-vulkan from
+Real-ESRGAN-ncnn-vulkan (MIT) and ncnn (BSD 3-Clause), when they are in this package.
+TEXT
+PYTHON=$python bash packaging/linux/licenses.sh "$app"
 
 # No game files and nothing a player made (saves, caches, settings, logs) may ship.
 forbidden=$(find "$root" \( -iname eboot.bin -o -iname sce_module -o -iname sce_sys -o -iname savedata \

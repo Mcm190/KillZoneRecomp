@@ -229,7 +229,7 @@ function ffxControl() {
   return [chip, button];
 }
 
-// The player's own FSR 4.1 library on Linux (kzsf_fsr4lib.py): where it is. Used on the settings page, under the
+// The FSR 4.1 library on Linux (kzsf_fsr4lib.py): the included one, or where the player's own is. Used on the settings page, under the
 // game folder and in the first setup; `done` draws the place it is in again.
 function fsr4libControl(done) {
   const lib = S.fsr4lib;
@@ -243,7 +243,7 @@ function fsr4libControl(done) {
     done();
   };
   return [chip, h('button.btn', { onclick: () => change('choose_fsr4_lib') }, icon('folder'), lib.browse),
-    lib.state === 'missing' ? null : h('button.btn.ghost', { onclick: () => change('clear_fsr4_lib') }, lib.clear)];
+    !lib.own ? null : h('button.btn.ghost', { onclick: () => change('clear_fsr4_lib') }, lib.clear)];
 }
 
 function fsr4libBlock(redraw = render) {

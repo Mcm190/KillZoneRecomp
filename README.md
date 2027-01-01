@@ -8,16 +8,66 @@ One AppImage: point it at your own dump of the game and it runs, natively, witho
 The folder can be the game, its 01.81 update, or the one that holds both. Settings, saves and the shader cache are
 in `~/.local/share/killzone-shadowfall`, or in a `data` folder beside the AppImage if you make one.
 
+![Vekta City in 21:9](docs/images/linux/ultrawide-vekta-city.jpg)
+
+## RecompLauncher
+
+[RecompLauncher](https://recomplauncher.com) sets it up: the only thing it has to ask for is your game folder. The
+01.81 update (when it is not beside the game) and your own FSR 4.1 library are optional. Play starts the game, with no
+page in between; the first start picks the resolution, upscaler and quality for your screen and graphics card, and the
+settings are on the game's page in RecompLauncher as well.
+
+## Settings in the game
+
+Press **Start + Select** together (Share + Options on a PlayStation pad) or Insert. The first tab
+has what people change most: resolution and ultrawide, frame rate limit, performance overlay, upscaler, quality and frame
+generation. Most of it switches at once; a new output size needs "Apply and restart", which is on the same page.
+
+## Ultrawide
+
+2560x1080, 3440x1440, 3840x1600 and 5120x1440. The view gets wider, nothing is stretched or cut off; the HUD, menus and
+films stay in the middle at 16:9. On an ultrawide screen the first start turns it on by itself.
+
+![The landing pad in 21:9](docs/images/linux/ultrawide-landing.jpg)
+
+![A station in Vekta City at 5120 x 1440, 32:9](docs/images/linux/ultrawide-32x9.jpg)
+
+## 120 FPS
+
+Set the frame rate limit to 120 (or any other, or "Monitor refresh"). The game runs at its normal speed. Menus and films
+stay at 60, as the game made them. The screen has to show 120 Hz at the chosen resolution: many TVs do that only at 1080p.
+
+Most of the campaign stays near 120 on a Radeon RX 9070 XT, 5120x1440 with FSR 4.1 Quality included. Big fights and the
+widest views fall to about 70, and there the processor is the limit, so a lower resolution does not help; frame generation
+does.
+
+## FSR 4
+
+FSR 4.1 is included, as [fsr4-vk](https://github.com/Astyyyyy/fsr4-vk)'s library for Vulkan (GPL-3.0) with AMD's MIT-licensed
+model, and is what a Radeon RX 9000 gets by default. When it cannot start, the game uses the FSR 4 built into it, and
+then FSR 3.1, which is also the default on other cards.
+
+Nothing has to be chosen. Who has another build of `amd_fidelityfx_upscaler_vk.so` can use that instead: **Graphics > FSR
+4.1 library** in the launcher, the optional row in RecompLauncher, or
+
+    ./KillzoneShadowFall-<version>-x86_64.AppImage --play --fsr4=/path/to/amd_fidelityfx_upscaler_vk.so
+
+## About this fork
+
 This is a small fork of **Killzone Shadow Fall OWL** by Buser, below, which is where the port comes from, together
 with Lesca's port and shadPS4. What this fork adds:
 
 - the AppImage, built in an Ubuntu 24.04 container (`packaging/linux/container.sh`);
+- RecompLauncher setup, and a first start that picks the settings by itself;
+- FSR 4.1, and the in-game settings on Start + Select;
 - finding the game and its update from any of their folders;
 - dumps with damaged language files: a language that is whole stands in for them (`scripts/language_files.py`),
   where the game stopped at the first loading screen. Nothing in the dump is changed;
 - a test driver for Linux: headless, scripted pad, screenshots, chapter sweep (`tools/linux`).
 
-The licence is OWL's (GPL-2.0-or-later). No game files are here. Everything below is OWL's own README.
+**[CREDITS.md](CREDITS.md) names everyone whose work is in it.** The licence is OWL's (GPL-2.0-or-later); the packages, which
+hold fsr4-vk's library, are as a whole under the GPL version 3. No game files are here. Everything below is OWL's own
+README.
 
 ---
 
@@ -329,11 +379,11 @@ Bazzite, the Steam Deck lines on a Steam Deck LCD; the launcher shows the same n
 - AI texture packs: built on Linux with OWL's own upscaler; a pack built on Windows loads too.
 - A DualSense on a USB cable (PlayStation icons, light bar, adaptive triggers, rumble), and other pads through
   Steam Input (checked with an 8BitDo Ultimate 2).
-- FSR 4.1 from the player's own Linux library (Radeon RX 9070 XT).
+- FSR 4.1 through fsr4-vk (Radeon RX 9070 XT).
 
 **Different, and why**
 - DLSS and XeSS need Windows DLLs, so the Linux build lists FSR; the greyed choices say why.
-- FSR 4.1 is not included: it needs your own library for Linux (amd_fidelityfx_upscaler_vk.so). FSR 4 is built in.
+- FSR 4.1 is included (fsr4-vk); when it cannot start, the game uses its built-in FSR 4.
 - NVIDIA cards: use the Windows build under Proton for now (DLSS needs it). The Linux build on NVIDIA is
   experimental.
 - HDR needs the game started from Steam (gamescope, for example Game Mode).

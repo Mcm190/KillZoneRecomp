@@ -101,6 +101,7 @@ LOGS_DIR = USER_DIR / 'logs'
 UPDATE_DIR = USER_DIR / 'update'
 # FSR 4 shaders: in every package since 1.4.1; the launcher fetches a missing one (kzsf_fsr4.py); the game reads GOW3_FSR4_DIR.
 FSR4_DIR = PORT_DIR / 'fsr4_shaders'
+kzsf_fsr4lib.INCLUDED = PORT_DIR / 'fsr41'  # Linux packages: FSR 4.1 (tools/fsr41_build.sh)
 # OWL: AMD's signed FSR SDK DLLs for FSR 4.1.2 (experimental), downloaded by the launcher with a SHA-256
 # check (kzsf_ffx.py), never in git or the zip; the game reads GOW3_FFX_DIR.
 FFX_DIR = kzsf_ffx.folder(PORT_DIR)
@@ -1792,6 +1793,14 @@ def is_radeon_rdna12(name):
                 re.search(r'\bRADV (NAVI[12]\d|VANGOGH|REMBRANDT|RAPHAEL_MENDOCINO|MENDOCINO|GFX10[13]\d)\b', upper))
 
 
+def avoids_fsr3(name):
+    """The cards Auto keeps off FSR 3.1: Radeon RX 5000/6000 with AMD's driver. With Mesa's driver on Linux nobody
+    has reported the lost card, so a card that cannot run FSR 4 gets FSR 3.1 there like every other. Not the Steam Deck's
+    chip: FSR 3.1 ran slower on it than the Deck profile."""
+    return is_radeon_rdna12(name) and not (kzsf_platform.native_linux() and is_mesa_radv(name) and
+                                           'VANGOGH' not in name.upper())
+
+
 def is_mesa_radv(name):
     """True for a Vulkan card name from Mesa's RADV driver (Linux, the Steam Deck), which carries the driver's
     name: 'AMD Custom GPU 0405 (RADV VANGOGH)'. AMD's own drivers (Windows, AMDVLK) name the card only."""
@@ -1829,7 +1838,7 @@ def on_steam_deck():
 
 def auto_preset(card=None):
     """(preset, upscaling method) for a graphics card: DLSS on GeForce RTX, FSR 4 on Radeon RX 9000,
-    'native' (no upscaler, no frame generation) on Radeon RX 5000/6000, FSR 3.1 elsewhere; the preset
+    'native' (no upscaler, no frame generation) on Radeon RX 5000/6000 on Windows, FSR 3.1 elsewhere; the preset
     from the video memory. A Steam Deck: ('low', 'native'), the Deck profile's values, whatever memory its
     shared chip reports (apply_preset adds the profile's 720p, FSR 1 and 30 FPS limit)."""
     import re
@@ -1837,10 +1846,12 @@ def auto_preset(card=None):
     if on_steam_deck():
         return 'low', 'native'
     upper = name.upper()
-    method = ('native' if is_radeon_rdna12(name) else 'dlss' if 'RTX' in upper else
+    method = ('native' if avoids_fsr3(name) else 'dlss' if 'RTX' in upper else
               'fsr4' if re.search(r'RX\s*9\d{3}', upper) else 'upscale')
     if method == 'dlss' and kzsf_platform.native_linux():
         method = 'upscale'  # the native Linux build has no DLSS (LINUX-PLAN.md 9.5; the Proton build keeps it)
+    if method == 'fsr4' and kzsf_platform.native_linux() and kzsf_fsr4lib.included()['ok']:
+        method = 'fsr412'  # the newer model; the game goes back to FSR 4 by itself when the driver cannot run it
     # The limits are in launcher/data/vram_tiers.json (kzsf_vram), the same table that greys out options.
     preset = kzsf_vram.preset_for(mb) if mb else 'medium'
     return preset, method
@@ -2115,7 +2126,7 @@ def first_start(settings, screen=None, card=None):
         preset = 'high'
     values, _ = apply_preset(preset, settings, card)
     values['display_mode'] = 'borderless'
-    if method == 'native':  # Radeon RX 5000 / 6000: no upscaler, as Auto
+    if method == 'native':  # a card kept off FSR 3.1 (avoids_fsr3): no upscaler, as Auto
         settings.update(upscale_quality='native', frame_gen='off')
     else:
         settings['res_method'] = method
@@ -2582,9 +2593,9 @@ def game_env(settings, graphics, needs_update):
     # The game looks for XeSS only when this names its folder: set below for XeSS alone.
     env.pop('GOW3_XESS_DIR', None)
     # The same for AMD's FSR SDK DLLs (FSR 4.1.2): set below for 'fsr412' alone, and only when checked.
-    # On Linux it is the player's own library (kzsf_fsr4lib), named whenever there is one: the in-game menu offers
+    # On Linux it is the player's own library or the included one (kzsf_fsr4lib), named whenever there is one: the in-game menu offers
     # it beside the others, and the graphics device is created ready for it.
-    library = kzsf_fsr4lib.status(kzsf_fsr4lib.configured(settings, env)) if kzsf_platform.native_linux() else None
+    library = kzsf_fsr4lib.usable(settings, env) if kzsf_platform.native_linux() else None
     env.pop('GOW3_FFX_DIR', None)
     if library:
         env.update(kzsf_fsr4lib.game_env(library))

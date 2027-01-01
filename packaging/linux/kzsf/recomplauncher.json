@@ -50,8 +50,8 @@
     {
       "id": "fsr4",
       "optional": true,
-      "label": "Your FSR 4.1 library (amd_fidelityfx_upscaler_vk.so)",
-      "help": "Optional. FSR 4 is built in; this adds the newer model from your own library file.",
+      "label": "Another FSR 4.1 library (amd_fidelityfx_upscaler_vk.so)",
+      "help": "Optional. FSR 4.1 is included; this uses your own build of the library instead.",
       "formats": [
         {
           "type": "file",
@@ -314,7 +314,7 @@
     {
       "id": "res_method",
       "label": "Upscaler",
-      "help": "FSR 4 needs a Radeon RX 9000, FSR 4.1 also your own library file. FSR 3.1 works on any card.",
+      "help": "FSR 4.1 and FSR 4 are made for a Radeon RX 9000. FSR 3.1 works on any card.",
       "group": "Upscaling",
       "choices": [
         {
@@ -330,14 +330,14 @@
           }
         },
         {
-          "label": "AMD FSR 4.1 (your library)",
+          "label": "AMD FSR 4.1",
           "set": {
             "res_method": "fsr412"
           }
         }
       ],
       "defaults": {
-        "res_method": "fsr4"
+        "res_method": "fsr412"
       }
     },
     {

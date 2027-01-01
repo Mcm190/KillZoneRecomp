@@ -2085,6 +2085,8 @@ def check_fsr(ctx):
     radv = ctx.core.is_mesa_radv(device['name'])
     suffix, title = ('_radv', ctx.t('fsr_title_radv')) if radv else ('', '')
     upscaling, frame_gen = ctx.core.fsr3_in_use(ctx.settings, ctx.graphics)
+    if upscaling and not frame_gen and not kzsf_platform.steam_deck() and not ctx.core.avoids_fsr3(device['name']):
+        return None  # what Auto picks there
     if upscaling or frame_gen:
         key = 'fsr_both' if upscaling and frame_gen else 'fsr_upscale' if upscaling else 'fsr_framegen'
         fix, action = (('fsr_fix_deck', 'deck_render') if radv and kzsf_platform.steam_deck()

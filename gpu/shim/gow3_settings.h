@@ -26,7 +26,7 @@ inline bool IsFsr4(int upscaler) {
 #ifdef _WIN32
 inline constexpr const char* Fsr412Name = "FSR 4.1.2 (AMD SDK)";
 #else
-inline constexpr const char* Fsr412Name = "FSR 4.1 (your library)";
+inline constexpr const char* Fsr412Name = "FSR 4.1";
 #endif
 
 /// Today's path when FSR 4.1.2 (AMD SDK) cannot run: FSR 4 v07 where the card runs it, else FSR 3.1

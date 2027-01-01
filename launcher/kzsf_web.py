@@ -192,7 +192,7 @@ WEB_TEXTS = {
                            'Radeon anterior o XeSS sin el libxess.dll de Intel pasan a FSR 3.1. FSR 4.1.2 '
                            '(experimental, sin probar) sin los archivos de AMD pasa a FSR 4.',
         'res_method_help_linux': 'Sugerido para tu tarjeta gráfica: {pick}. FSR 4 en una tarjeta que no puede usarlo pasa '
-                                 'a FSR 3.1. FSR 4.1 usa tu propia biblioteca (abajo) y, si no arranca, pasa a FSR 4.',
+                                 'a FSR 3.1. FSR 4.1 pasa a FSR 4 si no arranca.',
         'upscale_quality': 'Calidad del escalado',
         'upscale_quality_help': 'Resolución completa dibuja la escena 3D a la resolución de salida (4K real en 4K): '
                                 'la más nítida y la más pesada. Nativa la dibuja en 1080p. Calidad, Equilibrado y '
@@ -452,7 +452,7 @@ WEB_TEXTS = {
                            'older Radeon, or XeSS without Intel\'s libxess.dll falls back to FSR 3.1. FSR 4.1.2 '
                            '(experimental, untested) without AMD\'s files falls back to FSR 4.',
         'res_method_help_linux': 'Suggested for your graphics card: {pick}. FSR 4 on a card that cannot run it falls back '
-                                 'to FSR 3.1. FSR 4.1 uses your own library (below) and falls back to FSR 4.',
+                                 'to FSR 3.1. FSR 4.1 falls back to FSR 4 when it cannot start.',
         'upscale_quality': 'Upscaling quality',
         'upscale_quality_help': 'Full resolution draws the 3D scene at the output resolution (true 4K at 4K): '
                                 'sharpest, heaviest. Native draws it at 1080p. Quality, Balanced and Performance '
@@ -830,7 +830,7 @@ class Api(kzsf_wave2_api.Wave2Api):
                 {'type': 'fsr4', 'label': t('fsr4_files'), 'help': t('fsr4_help'),
                  'show_if': {'key': 'res_method', 'in': ['fsr4', 'fsr412']}},
                 # OWL: AMD's signed FSR SDK DLLs for FSR 4.1.2 (kzsf_ffx.py); FSR 4 v07 above is its fallback.
-                # On Linux it is the player's own library instead, always shown: choosing it adds the upscaler.
+                # On Linux it is the included library or the player's own (kzsf_fsr4lib), always shown.
                 *([{'type': 'fsr4lib', 'label': c.kzsf_fsr4lib.text('label', c.LANG),
                     'help': c.kzsf_fsr4lib.text('help', c.LANG)}] if kzsf_platform.native_linux() else
                   [{'type': 'ffx', 'label': t('ffx_files'), 'help': t('ffx_help'),

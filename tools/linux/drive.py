@@ -26,6 +26,17 @@ import time
 ROOT = Path(__file__).resolve().parents[2]
 
 
+def desktop_session():
+    """The running desktop's display variables (KDE or GNOME), for a shell that was started without them."""
+    wanted = ('DISPLAY', 'WAYLAND_DISPLAY', 'XAUTHORITY', 'DBUS_SESSION_BUS_ADDRESS', 'XDG_RUNTIME_DIR',
+              'XDG_SESSION_TYPE', 'XDG_CURRENT_DESKTOP')
+    for shell in ('plasmashell', 'gnome-shell'):
+        for pid in subprocess.run(['pgrep', '-x', shell], capture_output=True, text=True).stdout.split():
+            pairs = (x.partition('=') for x in Path(f'/proc/{pid}/environ').read_text(errors='replace').split('\0'))
+            return {k: v for k, _, v in pairs if k in wanted}
+    return {}
+
+
 class Game:
     def __init__(self, user):
         self.user = Path(user).resolve()
@@ -36,7 +47,7 @@ class Game:
         self.fifo, self.padpid = self.user / 'vpad.fifo', self.user / 'vpad.pid'
 
     def start(self, game, update='', launcher=None, ini=None, env=None, size='1920x1080', command=None,
-              appimage='', kwin=False, refresh=60, vpad=False):
+              appimage='', kwin=False, refresh=60, vpad=False, desktop=False):
         self.stop()
         for path, values, sep in ((self.user / 'launcher.json', launcher, None), (self.user / 'settings.ini', ini, '=')):
             if not values:
@@ -59,12 +70,19 @@ class Game:
                 'KZSF_USER_DIR': str(self.user), 'GOW3_PAD_FILE': str(self.pad), 'GOW3_FPS_LOG': '1',
                 'GOW3_SCREENSHOT_FILE': str(self.trigger), 'SDL_AUDIO_DRIVER': 'dummy', 'PYTHONUNBUFFERED': '1',
                 **(env or {})}
-        for name in ('DISPLAY', 'WAYLAND_DISPLAY'):
-            full.pop(name, None)
+        if desktop:  # a window to watch on the running desktop, with sound
+            full.update(desktop_session())
+            if not (env or {}).get('SDL_AUDIO_DRIVER'):
+                full.pop('SDL_AUDIO_DRIVER', None)
+        else:
+            for name in ('DISPLAY', 'WAYLAND_DISPLAY'):
+                full.pop(name, None)
         screen = ['gamescope', '--backend', 'headless', '-W', w, '-H', h, '-w', w, '-h', h, '-r', str(refresh), '--']
         if kwin:  # KDE's compositor on a virtual screen, with a session bus of its own
             screen = ['dbus-run-session', '--', 'kwin_wayland', '--virtual', '--width', w, '--height', h, '--xwayland',
                       '--no-lockscreen', '--socket', f'kzsf-test-{os.getpid()}', '--exit-with-session']
+        if desktop:
+            screen = []
         args = [*screen,
                 *command, *([str(game)] if appimage else
                             ['--play', f'--game={game}', *([f'--update={update}'] if update else [])])]
@@ -214,6 +232,7 @@ def main():
     parser.add_argument('--env', action='append', default=[])
     parser.add_argument('--size', default='1920x1080')
     parser.add_argument('--appimage', default='', help='start this AppImage with the game folder instead')
+    parser.add_argument('--desktop', action='store_true', help='a window on the running desktop, to watch')
     parser.add_argument('--kwin', action='store_true', help='headless KWin instead of gamescope')
     parser.add_argument('--refresh', type=int, default=60, help="the headless gamescope screen's Hz")
     parser.add_argument('--vpad', action='store_true', help='a virtual gamepad for "press"')
@@ -229,7 +248,7 @@ def main():
                 return text
         pairs = [x.split('=', 1) for x in a.set]
         game.start(a.game, a.update, {k: value(v) for k, v in pairs}, dict(x.split('=', 1) for x in a.ini),
-                   dict(x.split('=', 1) for x in a.env), a.size, appimage=a.appimage, kwin=a.kwin,
+                   dict(x.split('=', 1) for x in a.env), a.size, appimage=a.appimage, kwin=a.kwin, desktop=a.desktop,
                    refresh=a.refresh, vpad=a.vpad)
     elif a.action == 'tap':
         game.tap(*a.rest)

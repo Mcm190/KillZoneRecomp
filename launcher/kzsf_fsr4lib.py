@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""The player's own FSR 4.1 library on Linux (optional; the game side is gpu ffx_sdk_loader.cpp).
+"""The FSR 4.1 library on Linux (the game side is gpu ffx_sdk_loader.cpp).
 
-The game has FSR 4 built in. Who has the newer model as a Linux library, amd_fidelityfx_upscaler_vk.so
-(github.com/Astyyyyy/fsr4-vk), says here where it is: the launcher setting 'fsr4_lib' (the file, or the folder it
-is in), --fsr4=<path> for one run, or GOW3_FFX_DIR in the environment. OWL does not include, download or change
-it. The checks here only read the file; nothing of it runs in the launcher.
+The packages bring amd_fidelityfx_upscaler_vk.so (github.com/Astyyyyy/fsr4-vk, GPL-3.0; tools/fsr41_build.sh) in
+fsr41/. Who has another build of it says here where that is, and it is used instead: the launcher setting 'fsr4_lib'
+(the file, or the folder it is in), --fsr4=<path> for one run, or GOW3_FFX_DIR in the environment. The checks here only
+read the file; nothing of it runs in the launcher. Without any, or when it cannot start, the game has its own FSR 4.
 """
 import os
 import struct
@@ -14,15 +14,17 @@ NAME = 'amd_fidelityfx_upscaler_vk.so'
 NAMES = (NAME, 'libamd_fidelityfx_upscaler_vk.so')
 REQUIRED = ('ffxCreateContext', 'ffxDestroyContext', 'ffxConfigure', 'ffxQuery', 'ffxDispatch')
 KEY = 'fsr4_lib'
+INCLUDED = None  # the package's folder for it (kzsf_launcher sets it)
 
 TEXTS = {
     'es': {
         'label': 'Biblioteca FSR 4.1 (opcional)',
-        'help': 'El juego ya trae FSR 4. Si tienes la biblioteca FSR 4.1 para Linux (' + NAME + '), di aquí dónde '
-                'está y aparece como un escalador más, aquí y en el menú del juego. OWL no la incluye ni la descarga.',
+        'help': 'No hace falta elegir nada. Si tienes otra versión de la biblioteca FSR 4.1 para Linux (' + NAME + '), '
+                'di aquí dónde está y se usa esa.',
         'none': 'Sin elegir: se usa el FSR 4 incluido',
+        'included': 'Incluida',
         'ready': 'Lista: {path}',
-        'method': 'AMD FSR 4.1 (tu biblioteca)',
+        'method': 'AMD FSR 4.1',
         'browse': 'Elegir archivo…', 'clear': 'Quitar', 'title': 'Elige ' + NAME,
         'not_found': 'No se encuentra: {path}',
         'no_file': NAME + ' no está en {path}',
@@ -35,11 +37,12 @@ TEXTS = {
     },
     'en': {
         'label': 'FSR 4.1 library (optional)',
-        'help': 'The game has FSR 4 built in. If you have the FSR 4.1 library for Linux (' + NAME + '), say where it is '
-                'and it becomes one more upscaler, here and in the game\'s menu. OWL does not include or download it.',
+        'help': 'Nothing needs choosing. If you have another version of the FSR 4.1 library for Linux (' + NAME + '), '
+                'say where it is and that one is used.',
         'none': 'None chosen: the built-in FSR 4 is used',
+        'included': 'Included',
         'ready': 'Ready: {path}',
-        'method': 'AMD FSR 4.1 (your library)',
+        'method': 'AMD FSR 4.1',
         'browse': 'Choose file…', 'clear': 'Remove', 'title': 'Choose ' + NAME,
         'not_found': 'Not found: {path}',
         'no_file': NAME + ' is not in {path}',
@@ -146,6 +149,17 @@ def status(given):
     return {'ok': not known[2], 'reason': known[2] or 'ready', 'path': str(path.absolute())}
 
 
+def included():
+    """status() of the library this package brings."""
+    return status(INCLUDED if INCLUDED and find(INCLUDED) else '')
+
+
+def usable(settings, environ=None):
+    """The library a start uses: the player's own when it is good, else the included one."""
+    own = status(configured(settings, environ))
+    return own if own['ok'] else included()
+
+
 def message(state, lang='en'):
     return text(state['reason'], lang, path=state['path'])
 
@@ -168,9 +182,9 @@ def use(core, settings, path):
 
 
 def forget(core, settings):
-    """No library any more: back to the FSR 4 the game has built in."""
+    """No library of the player's own any more: back to the included one, or to the FSR 4 in the game."""
     settings[KEY] = settings['fsr4_lib_used'] = ''
-    if settings.get('res_method') == 'fsr412':
+    if settings.get('res_method') == 'fsr412' and not included()['ok']:
         settings['res_method'] = 'fsr4'
     core.save_launcher(settings)
 
@@ -188,14 +202,15 @@ def view(core, settings):
     """What the page's row shows."""
     given = configured(settings)
     state = status(given)
-    return {'state': 'ready' if state['ok'] else 'missing' if state['reason'] == 'none' else 'error',
-            'text': message(state, core.LANG), 'path': state['path'], 'label': text('label', core.LANG),
+    brought = not given and included()['ok']
+    return {'state': 'ready' if state['ok'] or brought else 'missing' if state['reason'] == 'none' else 'error',
+            'own': bool(given), 'text': text('included', core.LANG) if brought else message(state, core.LANG), 'path': state['path'], 'label': text('label', core.LANG),
             'help': text('help', core.LANG), 'browse': text('browse', core.LANG), 'clear': text('clear', core.LANG)}
 
 
 def grey_options(options, settings, lang='en'):
-    """The upscaler choices: the library's own, greyed out with the reason while none is chosen."""
-    ready = status(configured(settings))['ok']
+    """The upscaler choices: the library's own, greyed out with the reason while there is none."""
+    ready = usable(settings)['ok']
     out = []
     for entry in options:
         if entry[0] == 'fsr412':
