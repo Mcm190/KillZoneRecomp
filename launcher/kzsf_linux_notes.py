@@ -6,7 +6,7 @@ build (kzsf_platform.native_linux) or the Windows build under Proton (kzsf_platf
 Every line comes from a proven row of owl-tools/linux/PARITY-FINAL.md (2026-12-25 to 27, Bazzite on an RX 9070 XT)
 or, for the Steam Deck lines, of STEAMDECK-TEST-1227.md (a Deck LCD, 2026-12-27) and of the 1.4.0 install check in
 owl-tools/linux/deck-1229 (the same Deck, 2026-12-29, 1 run);
-a row that is not proven goes under "Not tested yet", never under "Same as Windows". README.md "On Linux" says the
+a row that is not proven goes under "Not tested yet", never under "Same as Windows". docs/OWL-README.md "On Linux" says the
 same in the same words; the greyed upscaler choices (kzsf_platform.TEXTS) use the same reasons. The Spanish card says
 the same, point for point (tests/test_linux_notes.py checks that each group has as many points).
 """

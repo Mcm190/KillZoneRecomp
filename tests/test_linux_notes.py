@@ -1,4 +1,4 @@
-"""The "On Linux" card (launcher/kzsf_linux_notes.py): only on Linux, the same words as README.md "On Linux",
+"""The "On Linux" card (launcher/kzsf_linux_notes.py): only on Linux, the same words as docs/OWL-README.md "On Linux",
 and the greyed upscaler reasons (kzsf_platform) say the same thing."""
 import sys
 import unittest
@@ -37,7 +37,7 @@ class LinuxNotesTests(unittest.TestCase):
         self.assertEqual(len(notes.tr('same', 'es')), len(notes.tr('same', 'en')))
 
     def test_readme_says_the_same(self):
-        readme = (ROOT / 'README.md').read_text(encoding='utf-8')
+        readme = (ROOT / 'docs/OWL-README.md').read_text(encoding='utf-8')
         start = readme.index('## On Linux')
         section = ' '.join(readme[start:readme.index('\n## ', start + 5)].split())
         for group in notes.GROUPS:
