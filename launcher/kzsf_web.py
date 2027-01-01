@@ -670,7 +670,7 @@ def available():
 
 
 # docs/RESHADE.md (STUNNING-PLAN.md section 5): links only, no effect files. Works once the doc is on GitHub main.
-RESHADE_GUIDE_URL = 'https://github.com/buser2/killzone-shadowfall-owl/blob/main/docs/RESHADE.md'
+RESHADE_GUIDE_URL = 'https://github.com/Mcm190/KillZoneRecomp/blob/main/docs/RESHADE.md'
 
 
 # Options that change the 3D scene size or FSR 4's memory: the greyed choices follow them (kzsf_vram, issue #18).
@@ -1010,7 +1010,7 @@ class Api(kzsf_wave2_api.Wave2Api):
             ]},
             {'title': t('sec_launcher'), 'items': [
                 select('launcher_ui', 'ui_look', list(LOOKS), t('ui_look_labels'), 'ui_look_help'),
-                toggle('discord_rpc', 'discord_rpc', 'discord_rpc_help'),
+                *([toggle('discord_rpc', 'discord_rpc', 'discord_rpc_help')] if c.DISCORD_ID else []),
                 toggle('launcher_browser', 'launcher_browser', 'launcher_browser_help'),
                 {'type': 'button', 'label': t('reshade'), 'id': 'open_bin', 'button': t('open_bin'), 'icon': 'folder',
                  'help': t('reshade_help') + ' ' + t('reshade_found' if any(
@@ -1038,7 +1038,8 @@ class Api(kzsf_wave2_api.Wave2Api):
                  'id': 'reset_all', 'danger': True},
             ]},
             # Going back to OWL 1.2.0 (kzsf_rollback.py, web/rollback.js). Not inside RecompLauncher: it installs OWL.
-            *([] if c.RECOMPLAUNCHER else [{'title': kzsf_rollback.tr(c, 'sec'), 'items': [
+            # Not on Linux either: the older versions are OWL's Windows zips.
+            *([] if not c.UPDATES_ENABLED else [{'title': kzsf_rollback.tr(c, 'sec'), 'items': [
                 *self._w2_keep_items(),  # "Go back to OWL <previous>" in this folder (kzsf_keep.py)
                 {'type': 'button', 'label': kzsf_rollback.tr(c, 'label'), 'help': kzsf_rollback.tr(c, 'help'),
                  'button': kzsf_rollback.tr(c, 'button'), 'id': 'rollback', 'icon': 'reset'}]}]),
@@ -1518,7 +1519,7 @@ class Api(kzsf_wave2_api.Wave2Api):
         self._settings.update(window_size='1920x1080', key_map={}, pad_map={}, mouse_look=True, mouse_sens=1.0,
                               mouse_invert=False, mouse_turn_boost=6, smart_pending=True, precompile=True,
                               draw_pipe=True, nowait_writes=True, fast_locks=True, res_method='upscale', frame_gen='off',
-                              ultrawide='off', discord_rpc=True, pad_dead_zone=0, pad_speaker=100, fov=100,
+                              ultrawide='off', discord_rpc=False, pad_dead_zone=0, pad_speaker=100, fov=100,
                               sound_output='auto', light_strip='game',
                               light_strip_color=c.LAUNCHER_DEFAULTS['light_strip_color'],
                               quick_menu=True, quick_menu_hint=True, trophy_popups=True,
