@@ -1,4 +1,4 @@
-# Killzone Shadow Fall for Linux
+# Killzone Shadow Fall for Linux 
 
 One AppImage: point it at your own dump of the game and it runs, natively, without Wine or Proton.
 
